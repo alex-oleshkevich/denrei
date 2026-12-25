@@ -8,7 +8,8 @@ const meta = preview.meta({
     args: { release: inProgressRelease },
 })
 
-export const InProgress = meta.story({})
+export const CodeFreeze = meta.story({})
+export const Changeable = meta.story({ args: { wrapStatus: (trigger) => trigger } })
 export const PlannedWithoutName = meta.story({ args: { release: plannedRelease } })
 export const Released = meta.story({ args: { release: releasedRelease } })
 export const Canceled = meta.story({ args: { release: canceledRelease } })

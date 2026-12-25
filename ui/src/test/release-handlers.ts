@@ -8,6 +8,7 @@ import {
     sampleAppVersions,
     sampleReleaseActivity,
     sampleReleaseDetail,
+    sampleReleaseStatuses,
     sampleReleaseViews,
     sampleUser,
 } from "./sample-data"
@@ -102,7 +103,7 @@ export function mockReleases(
     }
     const find = (release_id: unknown) => releases.find((release) => release.release_id === release_id)
     const detail = (release: ReleaseView): ReleaseDetail => {
-        const isOpen = release.stage === "planned" || release.stage === "in_progress"
+        const isOpen = release.stage === "planning" || release.stage === "stabilizing"
         return {
             release: { notes: sample.release.notes, release_notes: sample.release.release_notes, ...release },
             readiness: isOpen && !release.deleted_at ? sample.readiness : null,
@@ -117,6 +118,9 @@ export function mockReleases(
     }
 
     return [
+        http.get("/api/workspaces/:slug/projects/:project_id/release-statuses", ({ params }) =>
+            HttpResponse.json(sampleReleaseStatuses.filter((status) => status.project_id === params.project_id)),
+        ),
         http.get(RELEASES_PATH, ({ request, params }) => {
             const isTrash = new URL(request.url).searchParams.get("trashed") === "only"
             return HttpResponse.json(
@@ -144,7 +148,9 @@ export function mockReleases(
                 project_id: String(params.project_id),
                 version,
                 name: input.name ?? null,
-                stage: "planned",
+                status_id: "planned",
+                stage: "planning",
+                status: sampleReleaseViews[1]?.status as ReleaseView["status"],
                 target_date: input.target_date ?? null,
                 released_on: null,
                 apps: apps.map((app) => ({ app_id: app.app_id, version: app.version ?? version })),
@@ -157,14 +163,16 @@ export function mockReleases(
         http.patch(`${RELEASES_PATH}/:release_id`, async ({ request, params }) => {
             const { apps, ...input } = (await request.json()) as ReleaseChange
             const version = input.version ?? find(params.release_id)?.version ?? ""
+            const status = sampleReleaseStatuses.find((candidate) => candidate.status_id === input.status_id)
             return change(params.release_id, {
                 ...input,
+                ...(status && { stage: status.category }),
                 ...(apps && { apps: apps.map((app) => ({ app_id: app.app_id, version: app.version ?? version })) }),
             })
         }),
         http.post(`${RELEASES_PATH}/:release_id/ship`, async ({ request, params }) => {
             const { released_on = localToday() } = (await request.json()) as { released_on?: string }
-            return change(params.release_id, { stage: "released", released_on })
+            return change(params.release_id, { status_id: "released", stage: "released", released_on })
         }),
         http.delete(`${RELEASES_PATH}/:release_id`, ({ params }) => {
             const release = find(params.release_id)

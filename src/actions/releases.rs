@@ -37,27 +37,6 @@ pub enum ReleaseTrash {
     Only,
 }
 
-// The stage words the current interface still reads and sends.
-#[derive(Clone, Copy, Serialize, Deserialize, Enum)]
-#[serde(rename_all = "snake_case")]
-pub enum LegacyStage {
-    Planned,
-    InProgress,
-    Released,
-    Canceled,
-}
-
-impl From<LegacyStage> for ReleaseStage {
-    fn from(stage: LegacyStage) -> Self {
-        match stage {
-            LegacyStage::Planned => Self::Planning,
-            LegacyStage::InProgress => Self::Stabilizing,
-            LegacyStage::Released => Self::Released,
-            LegacyStage::Canceled => Self::Canceled,
-        }
-    }
-}
-
 #[derive(db::FromRow, Serialize)]
 pub struct ReleaseView {
     release_id: Uuid,
@@ -65,7 +44,7 @@ pub struct ReleaseView {
     version: String,
     name: Option<String>,
     status_id: Uuid,
-    stage: LegacyStage,
+    stage: ReleaseStage,
     target_date: Option<Date>,
     released_on: Option<Date>,
     apps: db::Json<Vec<ReleaseApp>>,
@@ -153,7 +132,6 @@ pub struct ReleaseChange {
     pub release_notes: Sometimes<Option<String>>,
     pub apps: Sometimes<Vec<ReleaseAppInput>>,
     pub status_id: Sometimes<Uuid>,
-    pub stage: Sometimes<LegacyStage>,
 }
 
 #[laravel::input]
@@ -175,9 +153,7 @@ pub async fn release_rows(
     let is_live = trash != ReleaseTrash::Only;
     let is_trashed = trash != ReleaseTrash::Live;
     db::query!(
-        "SELECT r.id AS release_id, r.project_id, r.version, r.name, r.status_id,
-                CASE r.stage WHEN 'planning' THEN 'planned' WHEN 'stabilizing' THEN 'in_progress' ELSE r.stage END
-                    AS stage,
+        "SELECT r.id AS release_id, r.project_id, r.version, r.name, r.status_id, r.stage,
                 r.target_date, r.released_on, r.created_at, r.updated_at, r.deleted_at,
                 COALESCE((SELECT jsonb_agg(jsonb_build_object('app_id', app_id, 'version', version) ORDER BY app_id)
                           FROM release_apps WHERE release_id = r.id), '[]'::jsonb) AS apps
@@ -663,29 +639,19 @@ fn changed_status(
     statuses: &[ReleaseStatusView],
     change: &ReleaseChange,
 ) -> laravel::Result<(Uuid, ReleaseStage)> {
-    if let Some(&status_id) = change.status_id.present() {
-        let status = statuses
-            .iter()
-            .find(|status| status.status_id == status_id)
-            .ok_or_else(|| InvalidInput::new().with("status_id", "Choose a release status of this project."))?;
-        check_stage_change(release, status.category, "status_id")?;
-        return Ok((status_id, status.category));
-    }
-
-    let Some(&stage) = change.stage.present() else {
+    let Some(&status_id) = change.status_id.present() else {
         return Ok((release.status_id, release.stage));
     };
-    let stage = ReleaseStage::from(stage);
-    check_stage_change(release, stage, "stage")?;
-    // An old word for the current category keeps the exact status, such as Staging.
-    if stage == release.stage {
-        return Ok((release.status_id, stage));
-    }
+    let status = statuses
+        .iter()
+        .find(|status| status.status_id == status_id)
+        .ok_or_else(|| InvalidInput::new().with("status_id", "Choose a release status of this project."))?;
+    check_stage_change(release, status.category)?;
 
-    Ok((first_status(statuses, stage)?.status_id, stage))
+    Ok((status_id, status.category))
 }
 
-fn check_stage_change(release: &Release, stage: ReleaseStage, field: &str) -> laravel::Result<()> {
+fn check_stage_change(release: &Release, stage: ReleaseStage) -> laravel::Result<()> {
     use ReleaseStage::{Canceled, Planning, Released, Stabilizing};
 
     let message = match (release.stage, stage) {
@@ -697,7 +663,7 @@ fn check_stage_change(release: &Release, stage: ReleaseStage, field: &str) -> la
         | (Canceled, Planning) => return Ok(()),
         _ => "The release cannot move directly to this stage.",
     };
-    Err(InvalidInput::new().with(field, message).into())
+    Err(InvalidInput::new().with("status_id", message).into())
 }
 
 pub async fn ship_release(
