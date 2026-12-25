@@ -687,7 +687,7 @@ async fn ensure_open_release(workspace_id: Uuid, project_id: Uuid, release_id: U
     let stage = match release.stage {
         ReleaseStage::Released => "released",
         ReleaseStage::Canceled => "canceled",
-        ReleaseStage::Planned | ReleaseStage::InProgress => return Ok(()),
+        ReleaseStage::Planning | ReleaseStage::Stabilizing => return Ok(()),
     };
 
     Err(InvalidInput::new()
@@ -846,7 +846,7 @@ async fn new_issue_release(
                             & Release::project_id.eq(project_id)
                             & Release::workspace_id.eq(workspace_id)
                             & Release::deleted_at.is_null()
-                            & Release::stage.is_in([ReleaseStage::Planned, ReleaseStage::InProgress]),
+                            & Release::stage.is_in([ReleaseStage::Planning, ReleaseStage::Stabilizing]),
                     )
                     .value(Release::id)
                     .await
