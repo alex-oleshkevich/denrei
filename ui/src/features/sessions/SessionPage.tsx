@@ -10,7 +10,7 @@ import { ShellHeader } from "@/layouts/PanelLayout"
 import { apiErrorMessage } from "@/lib/api"
 import { useDocumentTitle } from "@/lib/document-title"
 import { SessionAside, SessionAsideSummary } from "./SessionAside"
-import { CHAT_SCROLLBAR_VAR, SessionChat } from "./SessionChat"
+import { CHAT_SCROLLBAR_VAR, SessionChat, type SessionChatHandle } from "./SessionChat"
 import { SessionDock, type SessionDockHandle } from "./SessionDock"
 import { SessionHeader, sessionsCrumb } from "./SessionHeader"
 import { isQueueHeld, type PromptEntry, useAgentChoices, useSession, waitingMessages } from "./sessions-data"
@@ -57,6 +57,7 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
     const { agents } = useAgentChoices(workspace, sessionId)
     const [editing, setEditing] = useState<PromptEntry>()
     const [editedSessionId, setEditedSessionId] = useState(sessionId)
+    const chatHandle = useRef<SessionChatHandle>(null)
     const dock = useRef<SessionDockHandle>(null)
     if (editedSessionId !== sessionId) {
         setEditedSessionId(sessionId)
@@ -74,16 +75,18 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
         const chat = (
             <>
                 <SessionChat
+                    ref={chatHandle}
+                    key={session.session_id}
                     session={session}
                     workspace={workspace}
-                    onAnswer={(entryId, optionId) => void onAnswer(entryId, optionId).catch(notifyFailure)}
+                    onAnswer={(entryId, optionId) => onAnswer(entryId, optionId).catch(notifyFailure)}
                 />
                 <KeyboardInset>
                     <div
-                        className="@container shrink-0 px-4 pb-4 max-md:mb-(--keyboard-inset) max-md:pb-safe-keyboard @md:px-8"
+                        className="@container shrink-0 px-4 pt-2 pb-6 max-md:mb-(--keyboard-inset) max-md:pb-safe-keyboard @md:px-8"
                         style={{ marginRight: `var(${CHAT_SCROLLBAR_VAR}, 0px)` }}
                     >
-                        <div className="mx-auto w-full max-w-doc">
+                        <div className="mx-auto flex w-full max-w-doc flex-col gap-4">
                             <WaitingMessagesConnected
                                 session={session}
                                 workspace={workspace}
@@ -103,7 +106,9 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
                                 newSession={area.newSession}
                                 runnerChoice={runnerChoice}
                                 editing={editing}
-                                onSend={(input) => onSend(input).catch(rethrowWithToast)}
+                                onSend={(input) =>
+                                    onSend(input).then(() => chatHandle.current?.scrollToEnd(), rethrowWithToast)
+                                }
                                 onUpdate={(entry_id, input) => onChangeMessage(entry_id, input).catch(rethrowWithToast)}
                                 onEditEnd={() => setEditing(undefined)}
                                 onSetOptions={(options) => void onSetOptions(options).catch(notifyFailure)}

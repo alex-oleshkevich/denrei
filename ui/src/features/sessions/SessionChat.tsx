@@ -1,6 +1,16 @@
 import { cn } from "@denrei/kit/lib/utils"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+    type MouseEvent,
+    type Ref,
+    useCallback,
+    useEffect,
+    useImperativeHandle,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react"
 import {
     agentNameOf,
     isRunnerOffline,
@@ -9,12 +19,13 @@ import {
     sentEntries,
     type ToolCall,
 } from "./sessions-data"
-import { EntryView, WorkingRow } from "./timeline-items"
+import { EntryView, type EntryViewProps, WorkingRow } from "./timeline-items"
 import { ToolRow } from "./tool-views"
 
 const ROW_ESTIMATE_PX = 48
 const OVERSCAN_ROWS = 8
-const AT_BOTTOM_PX = 80
+const AT_BOTTOM_PX = 2
+const CHAT_PADDING_PX = 16
 const CLOCK_TICK_MS = 1000
 export const CHAT_SCROLLBAR_VAR = "--chat-scrollbar"
 
@@ -23,6 +34,8 @@ type ChatRow =
     | { key: string; type: "entry"; entry: SessionEntry; nested?: boolean }
     | { key: string; type: "tools"; tools: ToolCall[]; firstId: string }
     | { key: string; type: "working"; startedAt: string; hasActivity: boolean }
+
+const isAtEnd = (element: HTMLElement) => element.scrollHeight - element.scrollTop - element.clientHeight < AT_BOTTOM_PX
 
 const isWorkingNow = (session: SessionDetail) => session.status === "running" && !isRunnerOffline(session.runner)
 
@@ -68,13 +81,16 @@ function chatRows(session: SessionDetail, openIds: ReadonlySet<string>): ChatRow
     return rows
 }
 
+export type SessionChatHandle = { scrollToEnd(): void }
+
 export type SessionChatProps = {
     session: SessionDetail
     workspace: string
-    onAnswer: (entryId: string, optionId: string) => void
+    onAnswer: EntryViewProps["onAnswer"]
+    ref?: Ref<SessionChatHandle>
 }
 
-export function SessionChat({ session, workspace, onAnswer }: SessionChatProps) {
+export function SessionChat({ session, workspace, onAnswer, ref }: SessionChatProps) {
     const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set())
     const [now, setNow] = useState(Date.now)
     const rows = useMemo(() => chatRows(session, openIds), [session, openIds])
@@ -89,22 +105,43 @@ export function SessionChat({ session, workspace, onAnswer }: SessionChatProps) 
 
     const scrollRef = useRef<HTMLDivElement>(null)
     const atBottom = useRef(true)
-    const lastTotal = useRef(0)
+    const restsAtEnd = useRef(true)
+    const lastTop = useRef(0)
     const virtualizer = useVirtualizer({
         count: rows.length,
         getScrollElement: () => scrollRef.current,
         estimateSize: () => ROW_ESTIMATE_PX,
         getItemKey: (index) => rows[index]?.key ?? index,
         overscan: OVERSCAN_ROWS,
-        // Measured rows grow after they render; stay pinned to the end while the reader is there.
-        onChange: (instance) => {
-            const total = instance.getTotalSize()
-            if (total === lastTotal.current) return
-            lastTotal.current = total
-            const element = scrollRef.current
-            if (element && atBottom.current) element.scrollTop = element.scrollHeight
-        },
+        paddingStart: CHAT_PADDING_PX,
+        paddingEnd: CHAT_PADDING_PX,
     })
+    const totalSize = virtualizer.getTotalSize()
+
+    const settle = useCallback(() => {
+        const element = scrollRef.current
+        if (!element) return
+        if (atBottom.current) {
+            element.scrollTop = element.scrollHeight
+            lastTop.current = element.scrollTop
+        }
+        restsAtEnd.current = isAtEnd(element)
+    }, [])
+
+    // biome-ignore lint/correctness/useExhaustiveDependencies: new activity resumes the pinning that opening a row stopped, if the chat still rests at its end
+    useLayoutEffect(() => {
+        if (restsAtEnd.current) atBottom.current = true
+    }, [session])
+
+    // biome-ignore lint/correctness/useExhaustiveDependencies: a new height needs a new pin
+    useLayoutEffect(settle, [totalSize, settle])
+
+    useImperativeHandle(ref, () => ({
+        scrollToEnd() {
+            atBottom.current = true
+            settle()
+        },
+    }))
 
     useEffect(() => {
         const element = scrollRef.current
@@ -115,22 +152,27 @@ export function SessionChat({ session, workspace, onAnswer }: SessionChatProps) 
                 CHAT_SCROLLBAR_VAR,
                 `${element.offsetWidth - element.clientWidth}px`,
             )
-            if (atBottom.current) element.scrollTop = element.scrollHeight
+            settle()
         })
         observer.observe(element)
         return () => observer.disconnect()
-    }, [])
-
-    const last = rows.length - 1
-    useEffect(() => {
-        const element = scrollRef.current
-        if (element && element.scrollHeight <= element.clientHeight) atBottom.current = true
-        if (atBottom.current) virtualizer.scrollToIndex(last, { align: "end" })
-    }, [last, virtualizer])
+    }, [settle])
 
     const onScroll = () => {
         const element = scrollRef.current
-        if (element) atBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < AT_BOTTOM_PX
+        if (!element) return
+        const movedUp = element.scrollTop < lastTop.current
+        lastTop.current = element.scrollTop
+        // Pins and row measurements fire this event too; only a move up is the reader leaving the end.
+        if (!isAtEnd(element) && !movedUp) return
+        atBottom.current = isAtEnd(element)
+        restsAtEnd.current = atBottom.current
+    }
+
+    const keepOpenedRowInPlace = (event: MouseEvent<HTMLElement>) => {
+        if (!(event.target as Element).closest("[aria-expanded=false]")) return
+        atBottom.current = false
+        restsAtEnd.current = false
     }
 
     const setExpanded = useCallback(
@@ -178,11 +220,9 @@ export function SessionChat({ session, workspace, onAnswer }: SessionChatProps) 
                         tool={row.tools}
                         isRunnerOffline={isRunnerOffline(session.runner)}
                         open={openIds.has(row.key)}
-                        onOpenChange={(open) => {
-                            // Opening a group should keep its trigger in view, even at the bottom.
-                            if (open && row.tools.length > 1) atBottom.current = false
+                        onOpenChange={(open) =>
                             setExpanded(row.key, open, row.tools.length === 1 ? row.firstId : undefined)
-                        }}
+                        }
                     />
                 )}
                 {row.type === "entry" && (
@@ -204,6 +244,7 @@ export function SessionChat({ session, workspace, onAnswer }: SessionChatProps) 
         <div
             ref={scrollRef}
             onScroll={onScroll}
+            onClickCapture={keepOpenedRowInPlace}
             // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users scroll a chat that holds no focusable entry
             tabIndex={0}
             className="@container min-h-0 flex-1 overflow-auto px-4 outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset @md:px-8"
@@ -212,7 +253,7 @@ export function SessionChat({ session, workspace, onAnswer }: SessionChatProps) 
                 role="log"
                 aria-label="Session chat"
                 className="relative mx-auto w-full max-w-doc"
-                style={{ height: virtualizer.getTotalSize() }}
+                style={{ height: totalSize }}
             >
                 {virtualRows}
             </div>

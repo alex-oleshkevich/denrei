@@ -198,7 +198,7 @@ export type EntryViewProps = {
     workspace: string
     open: boolean
     onOpenChange: (entryId: string, open: boolean) => void
-    onAnswer: (entryId: string, optionId: string) => void
+    onAnswer: (entryId: string, optionId: string) => Promise<unknown> | undefined
 }
 
 export const EntryView = memo(function EntryView({
