@@ -9,6 +9,7 @@ export const Route = createFileRoute("/$workspace/projects/$key/releases/$releas
 
 function ReleaseRoute() {
     const { workspace, key: routeKey, release_id } = Route.useParams()
+    const { user, workspace: membership } = Route.useRouteContext()
     const key = routeKey.toUpperCase()
     const { projects } = useWorkspaceProjects(workspace)
     const project = projects.find((candidate) => candidate.key === key)
@@ -24,7 +25,12 @@ function ReleaseRoute() {
             ) : (
                 <DocumentTitle parts={["Releases", key]} />
             )}
-            <ReleasePage workspace={workspace} projectKey={key} release_id={release_id} />
+            <ReleasePage
+                workspace={workspace}
+                projectKey={key}
+                release_id={release_id}
+                viewer={{ user_id: user.user_id, role: membership.role }}
+            />
         </>
     )
 }
