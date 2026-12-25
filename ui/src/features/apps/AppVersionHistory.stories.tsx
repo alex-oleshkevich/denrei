@@ -50,7 +50,14 @@ const manyVersions: AppVersionData[] = Array.from({ length: MANY_VERSIONS_COUNT 
 const meta = preview.meta({
     title: "Blocks/Apps/Version history",
     component: AppVersionHistory,
-    args: { name: "Web", versions: sampleVersions, onRetry: fn(), onRename: fn(), onSetVersion: fn() },
+    args: {
+        name: "Web",
+        versions: sampleVersions,
+        onRetry: fn(),
+        onRename: fn(),
+        onSetVersion: fn(),
+        onOpenDeliveryStatuses: fn(),
+    },
     decorators: [
         (Story) => (
             <div className="max-w-3xl">
