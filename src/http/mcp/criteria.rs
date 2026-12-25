@@ -27,12 +27,14 @@ struct CriteriaUpdateParams {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct CriterionMark {
     criterion_id: String,
     status: String,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct CriterionEdit {
     criterion_id: String,
     text: String,
