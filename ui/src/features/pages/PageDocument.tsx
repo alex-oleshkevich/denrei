@@ -6,8 +6,9 @@ import {
     type UploadFile,
 } from "@denrei/editor"
 import { EmojiPicker } from "@denrei/kit/components/app/emoji-picker"
-import { DocumentOutline } from "@denrei/kit/components/app/outline"
+import { DocumentOutline, DocumentOutlineSheet } from "@denrei/kit/components/app/outline"
 import { Button } from "@denrei/kit/components/ui/button"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { cn } from "@denrei/kit/lib/utils"
 import { TriangleAlert } from "lucide-react"
 import { memo, type ReactNode, useEffect, useRef } from "react"
@@ -44,6 +45,7 @@ export const PageDocument = memo(function PageDocument({
     onCopyMine,
     subpages,
 }: PageDocumentProps) {
+    const isMobile = useIsMobile()
     const titleField = useRef<HTMLTextAreaElement>(null)
     const bodyRef = useRef<HTMLDivElement>(null)
     const saveTimer = useRef<number>(undefined)
@@ -89,15 +91,17 @@ export const PageDocument = memo(function PageDocument({
 
     return (
         <>
-            <div className="sticky top-6 z-10 hidden h-0 @2xl/main:block">
-                <div className="absolute top-0 right-3">
-                    <DocumentOutline container={bodyRef} className="max-h-[50svh]" />
+            {!isMobile && (
+                <div className="sticky top-6 z-10 hidden h-0 @2xl/main:block">
+                    <div className="absolute top-0 right-3">
+                        <DocumentOutline container={bodyRef} className="max-h-[50svh]" />
+                    </div>
                 </div>
-            </div>
+            )}
             <article
                 className={cn(
                     page.full_width ? "doc-column-full" : "doc-column",
-                    "flex min-h-full flex-col pt-8 pb-12",
+                    "flex min-h-full flex-col pt-8 pb-12 max-md:pt-4",
                 )}
             >
                 {conflict && (
@@ -174,6 +178,7 @@ export const PageDocument = memo(function PageDocument({
                         className="field-sizing-content mt-2 wrap-anywhere resize-none bg-transparent text-fg-primary text-doc-title outline-none placeholder:text-fg-quaternary"
                     />
                 </div>
+                {isMobile && <DocumentOutlineSheet container={bodyRef} className="-ml-2 mt-1 self-start" />}
                 <div className="mt-3 flex flex-col">
                     <div ref={bodyRef} className="flex min-h-24 flex-col">
                         <DocumentEditor

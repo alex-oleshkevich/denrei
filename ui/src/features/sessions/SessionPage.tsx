@@ -1,10 +1,11 @@
 import { SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
-import { Skeleton } from "@denrei/kit/components/ui/skeleton"
+import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { Link } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
 import { type ReactElement, useRef, useState } from "react"
+import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { apiErrorMessage } from "@/lib/api"
 import { useDocumentTitle } from "@/lib/document-title"
@@ -77,37 +78,39 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
                     workspace={workspace}
                     onAnswer={(entryId, optionId) => void onAnswer(entryId, optionId).catch(notifyFailure)}
                 />
-                <div
-                    className="@container shrink-0 px-4 pb-4 @md:px-8"
-                    style={{ marginRight: `var(${CHAT_SCROLLBAR_VAR}, 0px)` }}
-                >
-                    <div className="mx-auto w-full max-w-doc">
-                        <WaitingMessagesConnected
-                            session={session}
-                            workspace={workspace}
-                            editingId={editing?.entry_id}
-                            onEdit={setEditing}
-                            onSteer={onSteer}
-                            onMove={(entry_id, position) => onChangeMessage(entry_id, { position })}
-                            onRemove={onRemoveMessage}
-                            onRelease={onRelease}
-                            onFocusComposer={() => dock.current?.focus()}
-                        />
-                        <SessionDock
-                            ref={dock}
-                            key={session.session_id}
-                            session={session}
-                            workspace={workspace}
-                            newSession={area.newSession}
-                            runnerChoice={runnerChoice}
-                            editing={editing}
-                            onSend={(input) => onSend(input).catch(rethrowWithToast)}
-                            onUpdate={(entry_id, input) => onChangeMessage(entry_id, input).catch(rethrowWithToast)}
-                            onEditEnd={() => setEditing(undefined)}
-                            onSetOptions={(options) => void onSetOptions(options).catch(notifyFailure)}
-                        />
+                <KeyboardInset>
+                    <div
+                        className="@container shrink-0 px-4 pb-4 max-md:mb-(--keyboard-inset) max-md:pb-safe-keyboard @md:px-8"
+                        style={{ marginRight: `var(${CHAT_SCROLLBAR_VAR}, 0px)` }}
+                    >
+                        <div className="mx-auto w-full max-w-doc">
+                            <WaitingMessagesConnected
+                                session={session}
+                                workspace={workspace}
+                                editingId={editing?.entry_id}
+                                onEdit={setEditing}
+                                onSteer={onSteer}
+                                onMove={(entry_id, position) => onChangeMessage(entry_id, { position })}
+                                onRemove={onRemoveMessage}
+                                onRelease={onRelease}
+                                onFocusComposer={() => dock.current?.focus()}
+                            />
+                            <SessionDock
+                                ref={dock}
+                                key={session.session_id}
+                                session={session}
+                                workspace={workspace}
+                                newSession={area.newSession}
+                                runnerChoice={runnerChoice}
+                                editing={editing}
+                                onSend={(input) => onSend(input).catch(rethrowWithToast)}
+                                onUpdate={(entry_id, input) => onChangeMessage(entry_id, input).catch(rethrowWithToast)}
+                                onEditEnd={() => setEditing(undefined)}
+                                onSetOptions={(options) => void onSetOptions(options).catch(notifyFailure)}
+                            />
+                        </div>
                     </div>
-                </div>
+                </KeyboardInset>
             </>
         )
 
@@ -141,17 +144,7 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
         )
     }
 
-    if (isLoading)
-        return (
-            <>
-                <ShellHeader crumbs={[area.crumb, { label: <Skeleton className="h-4 w-40" /> }]} />
-                <div role="status" aria-label="Loading session" className="flex flex-col gap-3 px-10 pt-8">
-                    <Skeleton className="h-8 w-2/3" />
-                    <Skeleton className="h-4 w-full" />
-                    <Skeleton className="h-4 w-1/2" />
-                </div>
-            </>
-        )
+    if (isLoading) return <DetailLoading label="Loading session" parents={[area.crumb]} />
 
     if (notFound)
         return (

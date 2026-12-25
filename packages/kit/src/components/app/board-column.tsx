@@ -12,6 +12,8 @@ export type BoardColumnProps = {
     icon?: ReactNode
     actions?: ReactNode
     empty?: ReactNode
+    /** The title is already shown above the column, e.g. by tabs. */
+    hidesHeader?: boolean
     collapsed?: boolean
     onCollapsedChange?: (collapsed: boolean) => void
     bodyRef?: Ref<HTMLDivElement>
@@ -26,6 +28,7 @@ export const BoardColumn = memo(function BoardColumn({
     icon,
     actions,
     empty,
+    hidesHeader = false,
     collapsed = false,
     onCollapsedChange,
     bodyRef,
@@ -63,12 +66,12 @@ export const BoardColumn = memo(function BoardColumn({
             ref={setNodeRef}
             aria-label={title}
             className={cn(
-                "@container/card flex w-80 min-w-[260px] max-w-[340px] shrink-0 flex-col",
+                "@container/card flex w-80 min-w-[260px] max-w-[340px] shrink-0 flex-col max-md:w-full max-md:max-w-none",
                 surface,
                 className,
             )}
         >
-            <div className="flex h-row shrink-0 items-center gap-2 pr-3 pl-4 text-ui">
+            <div className={cn("flex h-row shrink-0 items-center gap-2 pr-3 pl-4 text-ui", hidesHeader && "sr-only")}>
                 {icon}
                 <h2 className="truncate font-medium text-fg-secondary">{title}</h2>
                 <div className="ml-auto flex items-center gap-0.5">
@@ -86,7 +89,14 @@ export const BoardColumn = memo(function BoardColumn({
                     )}
                 </div>
             </div>
-            <div ref={bodyRef} className={cn("flex min-h-24 flex-col gap-2 overflow-y-auto px-2 pb-2", bodyClassName)}>
+            <div
+                ref={bodyRef}
+                className={cn(
+                    "flex min-h-24 flex-col gap-2 overflow-y-auto px-2 pb-2",
+                    hidesHeader && "pt-2",
+                    bodyClassName,
+                )}
+            >
                 {Children.count(children) === 0 && empty ? (
                     <p className="px-2 py-6 text-center text-fg-tertiary text-ui">{empty}</p>
                 ) : (

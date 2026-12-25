@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { parseSessionsSearch, SessionsPage } from "@/features/sessions"
 
 export const Route = createFileRoute("/$workspace/sessions/")({
-    staticData: { title: "Sessions" },
+    staticData: { title: "Sessions", scrollsInside: true, createCommand: "new-session" },
     validateSearch: parseSessionsSearch,
     component: SessionsRoute,
 })

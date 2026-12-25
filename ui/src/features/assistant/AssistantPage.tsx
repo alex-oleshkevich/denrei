@@ -13,7 +13,7 @@ export function AssistantPage({ workspace }: AssistantPageProps) {
     return (
         <>
             <ShellHeader crumbs={[{ label: "Assistant" }]} />
-            <StartView title="How can I help?" description="Ask an agent about your work.">
+            <StartView title="How can I help?" description="Ask an agent about your work." isDockedOnPhone>
                 <NewSessionComposer
                     workspace={workspace}
                     autoFocus

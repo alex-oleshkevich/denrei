@@ -15,7 +15,7 @@ const newAction = (
 const meta = preview.meta({
     component: ProjectHeader,
     title: "Blocks/Projects/ProjectHeader",
-    args: { workspace: "acme", projectKey: "MOB", crumbs: [{ label: "Issues" }], actions: newAction },
+    args: { workspace: "acme", projectKey: "MOB", crumbs: [{ label: "Issues" }], create: newAction },
     parameters: { bare: true },
     decorators: [
         (Story) => (

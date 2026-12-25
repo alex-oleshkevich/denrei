@@ -54,7 +54,7 @@ export function SessionsPage({ workspace, projectKey, search, onSearchChange }: 
     const hasNoSessions = !isLoading && !error && sessions.length === 0
     const header: ShellHeaderProps = {
         crumbs: [{ label: "Sessions" }],
-        actions: (
+        create: (
             <Button
                 variant="ghost"
                 nativeButton={false}
@@ -74,23 +74,23 @@ export function SessionsPage({ workspace, projectKey, search, onSearchChange }: 
                         aria-label="Session views"
                     />
                 }
+                search={
+                    <SearchField
+                        label="Search sessions"
+                        placeholder="Search sessions"
+                        value={query}
+                        onValueChange={setQuery}
+                        className="w-48 max-md:w-full"
+                    />
+                }
                 right={
-                    <>
-                        <SearchField
-                            label="Search sessions"
-                            placeholder="Search sessions"
-                            value={query}
-                            onValueChange={setQuery}
-                            className="w-48"
-                        />
-                        <SessionFilters
-                            sessions={sessions}
-                            projects={projects}
-                            search={search}
-                            isProjectScoped={projectKey !== undefined}
-                            onSearchChange={onSearchChange}
-                        />
-                    </>
+                    <SessionFilters
+                        sessions={sessions}
+                        projects={projects}
+                        search={search}
+                        isProjectScoped={projectKey !== undefined}
+                        onSearchChange={onSearchChange}
+                    />
                 }
             />
         ),

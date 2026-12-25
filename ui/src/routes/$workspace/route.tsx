@@ -17,7 +17,7 @@ import {
     useWorkspaceProjects,
 } from "@/features/projects"
 import { CreateReleaseHost } from "@/features/releases"
-import { AppShell } from "@/layouts/AppShell"
+import { AppShell, MobileNav } from "@/layouts/AppShell"
 import { PanelLayout } from "@/layouts/PanelLayout"
 import { SettingsNav } from "@/layouts/SettingsLayout"
 import { WorkspaceNav } from "@/layouts/Sidebar"
@@ -38,7 +38,7 @@ function WorkspaceShell() {
     const { config, user, workspace } = Route.useRouteContext()
     const router = useRouter()
     const signOut = useSignOut()
-    const { projects, createProject } = useWorkspaceProjects(workspace.slug)
+    const { projects, isLoading: isLoadingProjects, createProject } = useWorkspaceProjects(workspace.slug)
     useLeaveDeletedProject(workspace.slug, projects)
     const favoritePages = useFavoritePages(workspace.slug)
     const [isCreatingProject, setIsCreatingProject] = useState(false)
@@ -100,6 +100,14 @@ function WorkspaceShell() {
             workspaces={user.workspaces}
             user={user}
             showWorkspaceMenu={!isSettings}
+            bottomNav={
+                <MobileNav
+                    workspace={workspace.slug}
+                    projectKeys={projects.map((project) => project.key)}
+                    isLoadingProjects={isLoadingProjects}
+                    routeProjectKey={routeProjectKey}
+                />
+            }
             panelClassName={isSettings ? "bg-settings-panel" : undefined}
             sidebarNav={
                 isSettings ? (

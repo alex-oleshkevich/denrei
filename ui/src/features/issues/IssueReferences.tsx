@@ -67,7 +67,7 @@ export const IssueReferences = memo(function IssueReferences({
     const menu = (trigger: ReactElement) => (
         <DropdownMenu>
             <DropdownMenuTrigger render={trigger} />
-            <DropdownMenuContent align="start">
+            <DropdownMenuContent align="start" landmarkLabel="Add link or file">
                 <DropdownMenuItem onClick={onPick}>Upload file</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setAddingLink(true)}>Add link</DropdownMenuItem>
             </DropdownMenuContent>
@@ -90,7 +90,7 @@ export const IssueReferences = memo(function IssueReferences({
         >
             {items.length === 0 ? (
                 menu(
-                    <Button variant="ghost" size="sm">
+                    <Button variant="ghost" size="sm" className="max-md:-ml-3">
                         <Plus /> Add link or file
                     </Button>,
                 )

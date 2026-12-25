@@ -44,7 +44,7 @@ export function SuggestionList({
             onValueChange={onActiveChange}
             onMouseDown={(event) => event.preventDefault()}
             tabIndex={0}
-            className="no-scrollbar max-h-[320px] w-[300px] overflow-y-auto rounded-lg! p-0 shadow-high ring-1 ring-line-secondary"
+            className="no-scrollbar max-h-[320px] w-[min(300px,100vw-1rem)] overflow-y-auto rounded-lg! p-0 shadow-high ring-1 ring-line-secondary"
         >
             {items.length === 0 ? (
                 <p className="px-2 py-3 text-center text-fg-tertiary text-ui">{empty}</p>

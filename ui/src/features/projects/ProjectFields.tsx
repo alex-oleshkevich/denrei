@@ -27,6 +27,7 @@ export function ProjectFields({ form, keyHint, deriveKeyFromName, nameRef }: Pro
                 <div className="min-w-0 flex-1">
                     <form.AppField
                         name="name"
+                        validators={{ onChange: ({ value }) => (value.trim() ? undefined : "Enter a name") }}
                         listeners={{
                             onChange: ({ value }) => {
                                 if (!isKeyEdited.current)

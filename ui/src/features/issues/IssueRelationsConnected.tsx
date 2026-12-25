@@ -1,6 +1,7 @@
 import { toast } from "@denrei/kit/components/ui/toast"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { memo, useCallback } from "react"
-import { IssueRelationProps } from "./IssueRelationProps"
+import { IssueRelationProps, IssueRelationsAddMenu } from "./IssueRelationProps"
 import { IssueRelations, type IssueRelationsProps } from "./IssueRelations"
 import { reportIssueError } from "./issue-format"
 import { type AddableRelationKind, type RelatedIssue, useIssueRelations } from "./relations-data"
@@ -21,6 +22,7 @@ export const IssueRelationsSection = memo(function IssueRelationsSection({
     pickers,
 }: SectionProps) {
     const { open, openChange } = usePickerOpen(pickers)
+    const isMobile = useIsMobile()
     const { relations, isLoading, hasError, retry, add, remove } = useIssueRelations(workspace, project_id, issue_id)
     const onRemove = useCallback(
         (kind: AddableRelationKind, other: RelatedIssue) =>
@@ -43,6 +45,7 @@ export const IssueRelationsSection = memo(function IssueRelationsSection({
         [add],
     )
 
+    const AddRelations = isMobile ? IssueRelationsAddMenu : IssueRelationProps
     return (
         <>
             <SectionStatus label="relations" isLoading={isLoading} hasError={hasError} onRetry={retry} />
@@ -52,7 +55,7 @@ export const IssueRelationsSection = memo(function IssueRelationsSection({
                 statuses={statuses}
                 onRemove={onRemove}
                 actions={
-                    <IssueRelationProps
+                    <AddRelations
                         workspace={workspace}
                         issue_id={issue_id}
                         relations={relations}

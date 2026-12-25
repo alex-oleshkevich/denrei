@@ -140,7 +140,7 @@ export function CreateLoopDialog({
                 </form.AppField>
                 <form.AppField name="description">
                     {(field) => (
-                        <>
+                        <div className="flex flex-col gap-4">
                             <DeferredEditor
                                 value={field.state.value}
                                 onCommit={field.handleChange}
@@ -148,7 +148,7 @@ export function CreateLoopDialog({
                                 label="Description"
                             />
                             <FieldServerError form={form} name="description" />
-                        </>
+                        </div>
                     )}
                 </form.AppField>
                 <form.AppField name="instructions">
@@ -167,7 +167,12 @@ export function CreateLoopDialog({
                 <div className="flex flex-wrap items-center gap-1.5">
                     <form.AppField name="agent_id">
                         {(field) => (
-                            <RunsAsPicker agents={agents} value={field.state.value} onChange={field.handleChange}>
+                            <RunsAsPicker
+                                agents={agents}
+                                value={field.state.value}
+                                title="Runs as"
+                                onChange={field.handleChange}
+                            >
                                 <Chip
                                     icon={
                                         <Person
@@ -215,6 +220,7 @@ export function CreateLoopDialog({
                                     noneLabel={null}
                                     placeholder="Change owner…"
                                     hotkey=""
+                                    title="Owner"
                                     onChange={(owner_id) => owner_id && field.handleChange(owner_id)}
                                 >
                                     {ownerChip}

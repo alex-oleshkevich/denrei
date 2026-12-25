@@ -56,7 +56,7 @@ export const GroupBand = memo(function GroupBand({
     return (
         <div
             className={cn(
-                "group sticky top-0 z-10 flex h-band items-center gap-2 bg-band text-ui",
+                "group sticky top-0 z-10 flex h-band items-center gap-2 bg-band text-ui max-md:h-touch",
                 onToggle ? "pr-4 pl-1.5" : "px-4",
                 className,
             )}
@@ -68,7 +68,7 @@ export const GroupBand = memo(function GroupBand({
                     aria-expanded={!collapsed}
                     title={onToggleAll ? `${collapsed ? "Expand" : "Collapse"} · Alt-click for all groups` : undefined}
                     onClick={toggle}
-                    className="-my-1 flex min-w-0 items-center gap-2 rounded-md py-1 pr-1.5 pl-1 hover:bg-hover"
+                    className="-my-1 flex min-w-0 items-center gap-2 rounded-md py-1 pr-1.5 pl-1 hover:bg-hover max-md:my-0 max-md:flex-1 max-md:self-stretch"
                 >
                     <ChevronRight
                         aria-hidden
@@ -83,7 +83,7 @@ export const GroupBand = memo(function GroupBand({
                 heading
             )}
             {actions && (
-                <span className="ml-auto flex opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 group-hover:duration-0 group-has-data-popup-open:opacity-100">
+                <span className="ml-auto flex opacity-0 transition-opacity max-md:opacity-100 duration-150 focus-within:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 group-hover:duration-0 group-has-data-popup-open:opacity-100">
                     {actions}
                 </span>
             )}
@@ -138,6 +138,55 @@ export const ListRow = memo(function ListRow({
     })
 })
 
+const STRETCHED_LINK =
+    "min-w-0 font-medium text-fg-secondary after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-focus focus-visible:after:-outline-offset-2"
+
+export type RowTitleLinkProps = { link?: ReactElement; title?: string; className?: string; children: ReactNode }
+
+/** A row's title link; its stretched hit area makes the whole (positioned) row the tap target. */
+export function RowTitleLink({ link, title, className, children }: RowTitleLinkProps) {
+    return useRender({
+        defaultTagName: link ? "a" : "span",
+        render: link,
+        props: { title, className: cn(STRETCHED_LINK, className), children },
+    })
+}
+
+export type TwoLineRowProps = Omit<ListRowProps, "render" | "title" | "children"> & {
+    title: ReactNode
+    /** Second line, muted: key, state, time. */
+    meta?: ReactNode
+    icon?: ReactNode
+    /** At the right edge, 44 px tall at most one control, e.g. a RowMenu. */
+    trailing?: ReactNode
+    /** The link element; its stretched hit area makes the whole row the tap target. */
+    render?: ReactElement
+}
+
+/** The phone list row: title on up to two lines, a meta line, at least 56 px tall. */
+export const TwoLineRow = memo(function TwoLineRow({
+    title,
+    meta,
+    icon,
+    trailing,
+    render,
+    className,
+    ...props
+}: TwoLineRowProps) {
+    return (
+        <ListRow {...props} className={cn("h-auto min-h-14 py-2", className)}>
+            {icon && <span className="grid shrink-0 place-items-center text-fg-tertiary">{icon}</span>}
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <RowTitleLink link={render} className="line-clamp-2">
+                    {title}
+                </RowTitleLink>
+                {meta && <span className="min-w-0 truncate text-fg-tertiary text-meta">{meta}</span>}
+            </span>
+            {trailing && <span className="relative z-[1] -mr-2 flex shrink-0 items-center">{trailing}</span>}
+        </ListRow>
+    )
+})
+
 const ROW_SELECTOR = "[data-list-row]"
 const NAV_IGNORED = "input,textarea,select,[contenteditable],[role=menu],[role=listbox],[aria-expanded=true]"
 
@@ -152,7 +201,7 @@ export function ListHeader({ className, ...props }: ListHeaderProps) {
     return (
         <div
             className={cn(
-                "flex @max-md/panel:hidden h-band items-center gap-3 px-4 text-fg-tertiary text-meta",
+                "flex @max-md/panel:hidden h-band items-center gap-3 px-4 text-fg-tertiary text-meta max-md:hidden",
                 className,
             )}
             {...props}

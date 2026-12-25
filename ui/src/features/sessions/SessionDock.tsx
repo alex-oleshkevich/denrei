@@ -1,9 +1,10 @@
 import { Composer, type ComposerHandle } from "@denrei/kit/components/app/composer"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { Plus } from "lucide-react"
 import { type ReactElement, type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react"
-import { commandActions, commands, type SessionPickerKind, usePageCommandContext } from "@/commands"
+import { commandActions, commands, type SessionPickerKind, usePageCommandContext, useRunCommand } from "@/commands"
 import type { SendMode } from "@/commands/registry"
 import { ApiError } from "@/lib/api"
 import { PromptAttachments } from "./PromptAttachments"
@@ -79,6 +80,8 @@ export function SessionDock({
     onSetOptions,
     ref,
 }: SessionDockProps) {
+    const isMobile = useIsMobile()
+    const runCommand = useRunCommand()
     const files = useAttachments(workspace)
     const composer = useRef<ComposerHandle>(null)
     const draftText = useRef<string>(undefined)
@@ -178,7 +181,7 @@ export function SessionDock({
         <Composer
             ref={composer}
             aria-label="Message"
-            placeholder={`Reply to ${agentNameOf(session)}…`}
+            placeholder={isMobile ? "Reply…" : `Reply to ${agentNameOf(session)}…`}
             canSubmit={!files.isUploading && !files.hasProblem}
             onSubmit={submit}
             sendLabel={editing ? "Update message" : sendModeTitle}
@@ -198,6 +201,7 @@ export function SessionDock({
                     : undefined
             }
             onCancel={editing ? cancelEdit : undefined}
+            onStop={isMobile && session.status === "running" && !editing ? () => runCommand("session-stop") : undefined}
             attachments={
                 files.attachments.length > 0 && (
                     <PromptAttachments workspace={workspace} attachments={files.attachments} onRemove={files.remove} />

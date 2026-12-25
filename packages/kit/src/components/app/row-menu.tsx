@@ -1,5 +1,6 @@
 import { Check, MoreHorizontal } from "lucide-react"
 import { type FocusEventHandler, memo, type ReactElement, type ReactNode, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
 import {
@@ -97,6 +98,7 @@ export const RowMenu = memo(function RowMenu({
 }: RowMenuProps) {
     const [open, setOpen] = useState(false)
     const actionMovedFocus = useRef(false)
+    const trigger = useRef<HTMLButtonElement>(null)
 
     const handle = {
         openChange(next: boolean) {
@@ -105,6 +107,9 @@ export const RowMenu = memo(function RowMenu({
         },
         choose(movesFocus: boolean) {
             actionMovedFocus.current = movesFocus
+            // A picker the action opens notes the focused element, so the menu closes and its button takes focus first.
+            flushSync(() => setOpen(false))
+            trigger.current?.focus({ preventScroll: true })
         },
     }
 
@@ -113,6 +118,7 @@ export const RowMenu = memo(function RowMenu({
             <DropdownMenuTrigger
                 render={
                     <Button
+                        ref={trigger}
                         variant="ghost"
                         size="icon-sm"
                         aria-label={label}

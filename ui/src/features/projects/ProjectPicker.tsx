@@ -74,7 +74,14 @@ export const ProjectPicker = memo(function ProjectPicker({
         if (projectId !== selection.value) selection.onChange(projectId)
     }
     return (
-        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} side={side}>
+        <PickerPopover
+            trigger={children}
+            open={isOpen}
+            onOpenChange={setOpen}
+            align={align}
+            side={side}
+            title={selection.multiple ? "Projects" : "Project"}
+        >
             <PickerList
                 options={options}
                 isSelected={isSelected}

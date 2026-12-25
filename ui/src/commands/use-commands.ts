@@ -1,4 +1,5 @@
 import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
+import { MOBILE_QUERY } from "@denrei/kit/hooks/use-is-mobile"
 import { useTheme } from "@denrei/kit/theme"
 import { useNavigate, useParams, useRouteContext, useRouter } from "@tanstack/react-router"
 import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react"
@@ -146,10 +147,11 @@ export function runCommand(command: Command, env: CommandEnv) {
 export function commandActions(ids: readonly string[], ctx: CommandContext & Partial<CommandEnv>): RowMenuAction[] {
     const runContext = ctx as Required<CommandRunContext>
     const actions: RowMenuAction[] = []
+    const isPhone = window.matchMedia(MOBILE_QUERY).matches
     let startsGroup = false
     for (const id of ids) {
         const command = commands.find((candidate) => candidate.id === id)
-        if (!command) continue
+        if (!command || (isPhone && command.hiddenOnPhone)) continue
         startsGroup ||= command.startsGroup === true
         if (!isCommandAvailable(command, runContext)) continue
         if (startsGroup && actions.length > 0) actions.push({ type: "separator", id: `${command.id}-separator` })

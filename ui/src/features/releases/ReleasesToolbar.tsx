@@ -26,24 +26,24 @@ export const ReleasesToolbar = memo(function ReleasesToolbar({
     return (
         <Toolbar
             left={<ResponsiveTabs items={RELEASE_TAB_ITEMS} value={view} onChange={show} aria-label="Release views" />}
+            search={
+                <SearchField
+                    label="Search releases"
+                    placeholder="Search releases"
+                    value={query}
+                    onValueChange={onQueryChange}
+                    className="w-36 max-md:w-full"
+                />
+            }
             right={
-                <>
-                    <SearchField
-                        label="Search releases"
-                        placeholder="Search releases"
-                        value={query}
-                        onValueChange={onQueryChange}
-                        className="w-36"
-                    />
-                    <OptionsPopover
-                        label="Filters"
-                        icon={<ListFilter className={search.state ? "text-brand" : undefined} />}
-                    >
-                        <OptionRow label="Status">
-                            <OptionSelect label="Status" value={view} options={RELEASE_TAB_ITEMS} onChange={show} />
-                        </OptionRow>
-                    </OptionsPopover>
-                </>
+                <OptionsPopover
+                    label="Filters"
+                    icon={<ListFilter className={search.state ? "text-brand" : undefined} />}
+                >
+                    <OptionRow label="Status">
+                        <OptionSelect label="Status" value={view} options={RELEASE_TAB_ITEMS} onChange={show} />
+                    </OptionRow>
+                </OptionsPopover>
             }
         />
     )

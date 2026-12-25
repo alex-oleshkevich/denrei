@@ -73,3 +73,10 @@ export const States = meta.story({
         </div>
     ),
 })
+
+/** Below 768 px the menu opens as a bottom sheet with 44 px rows and no shortcut hints. */
+export const OpenMobile = meta.story({
+    args: { defaultOpen: true },
+    parameters: { layout: "fullscreen" },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})

@@ -1,3 +1,4 @@
+import { ArrowUpDown } from "lucide-react"
 import { useState } from "react"
 import preview from "../../../../.storybook/preview"
 import { OptionSelect, type SelectOption } from "./select"
@@ -67,4 +68,8 @@ const describedOptions: SelectOption<string>[] = [
 
 export const WithDescriptions = meta.story({
     args: { label: "Role", options: describedOptions, value: "member" },
+})
+
+export const IconTrigger = meta.story({
+    args: { icon: <ArrowUpDown /> },
 })

@@ -25,6 +25,8 @@ const meta = preview.meta({
 
 export const SignedOut = meta.story({})
 
+export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })
+
 export const Loading = meta.story({
     beforeEach({ msw }) {
         msw.use(http.get("/api/invitations/sample-token", () => new Promise(() => undefined)))

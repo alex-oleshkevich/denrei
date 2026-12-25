@@ -51,7 +51,7 @@ export function LoopsPage({ workspace, viewer, search, onSearchChange }: LoopsPa
         <>
             <ShellHeader
                 crumbs={[{ label: "Loops" }]}
-                actions={
+                create={
                     <Button variant="ghost" onClick={create}>
                         <Plus />
                         <CollapsibleLabel>New loop</CollapsibleLabel>
@@ -68,18 +68,16 @@ export function LoopsPage({ workspace, viewer, search, onSearchChange }: LoopsPa
                                     aria-label="Loop owner"
                                 />
                             }
-                            right={
-                                <>
-                                    <SearchField
-                                        label="Search loops"
-                                        placeholder="Search loops"
-                                        value={query}
-                                        onValueChange={setQuery}
-                                        className="w-48"
-                                    />
-                                    <LoopFilters search={search} onSearchChange={onSearchChange} />
-                                </>
+                            search={
+                                <SearchField
+                                    label="Search loops"
+                                    placeholder="Search loops"
+                                    value={query}
+                                    onValueChange={setQuery}
+                                    className="w-48 max-md:w-full"
+                                />
                             }
+                            right={<LoopFilters search={search} onSearchChange={onSearchChange} />}
                         />
                     )
                 }

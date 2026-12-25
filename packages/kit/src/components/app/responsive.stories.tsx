@@ -161,6 +161,24 @@ export const SplitStacked = meta.story({
 
 export const SplitStackedDark = meta.story({ ...SplitStacked.input, globals: { theme: "dark" } })
 
+/** Without an aside only the main pane shows, for a screen that lays its aside into the main pane on phones. */
+const phone = { viewport: { value: "mobile1", isRotated: false } }
+
+export const SplitMobile = meta.story({
+    render: () => <Split summary="Backlog" storageKey="story.split-view.mobile" />,
+    globals: phone,
+})
+
+export const SplitMobileDark = meta.story({ ...SplitMobile.input, globals: { ...phone, theme: "dark" } })
+
+export const SplitMainOnly = meta.story({
+    render: () => (
+        <div className="@container/panel flex h-[480px] w-[375px]">
+            <SplitView {...splitArgs} aside={undefined} />
+        </div>
+    ),
+})
+
 const FILL_ROWS = 40
 const FILL_ASIDE_ROWS = 30
 const rows = (count: number) => Array.from({ length: count }, (_, index) => index + 1)

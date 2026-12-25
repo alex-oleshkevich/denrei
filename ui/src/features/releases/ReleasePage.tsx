@@ -4,7 +4,6 @@ import { CollapsibleLabel } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
-import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { Rocket, Trash2 } from "lucide-react"
@@ -13,6 +12,7 @@ import { commandActions, commandIdsOf, usePageCommandContext } from "@/commands"
 import { useProjectApps } from "@/features/apps"
 import { useProjectIssues, useReferenceChips, useReferenceSources, useWorkspacePeople } from "@/features/issues"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
+import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
 import { compactAgo } from "@/lib/dates"
@@ -43,21 +43,8 @@ export function ReleasePage({ workspace, projectKey, release_id }: ReleasePagePr
 
     if (project)
         return <ProjectReleasePage key={release_id} workspace={workspace} project={project} release_id={release_id} />
-    if (isLoading) return <ReleaseLoading />
+    if (isLoading) return <DetailLoading label="Loading release" />
     return <ReleaseNotFound workspace={workspace} />
-}
-
-function ReleaseLoading() {
-    return (
-        <>
-            <ShellHeader crumbs={[{ label: <Skeleton className="h-4 w-40" /> }]} />
-            <div role="status" aria-label="Loading release" className="doc-column flex flex-col gap-3 pt-8">
-                <Skeleton className="h-8 w-2/3" />
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-1/2" />
-            </div>
-        </>
-    )
 }
 
 function ReleaseNotFound({ workspace }: { workspace: string }) {
@@ -96,9 +83,9 @@ function ProjectReleasePage({ workspace, project, release_id }: ProjectReleasePa
                     />
                 </>
             )
-        return <ReleaseLoading />
+        return <DetailLoading label="Loading release" />
     }
-    if (areAppsLoading) return <ReleaseLoading />
+    if (areAppsLoading) return <DetailLoading label="Loading release" />
 
     const canShip = !commands.isTrashed && (commands.stage === "planned" || commands.stage === "in_progress")
 
@@ -133,20 +120,21 @@ function ProjectReleasePage({ workspace, project, release_id }: ProjectReleasePa
                         ),
                     },
                 ]}
+                phoneTitle="Releases"
+                wideActions={
+                    canShip && (
+                        <Button variant="ghost" onClick={() => commands.openDialog("ship")}>
+                            <Rocket />
+                            <CollapsibleLabel>Release</CollapsibleLabel>
+                        </Button>
+                    )
+                }
                 actions={
-                    <>
-                        {canShip && (
-                            <Button variant="ghost" onClick={() => commands.openDialog("ship")}>
-                                <Rocket />
-                                <CollapsibleLabel>Release</CollapsibleLabel>
-                            </Button>
-                        )}
-                        <RowMenu
-                            label="Release actions"
-                            className="size-8"
-                            getActions={() => commandActions(RELEASE_COMMAND_IDS, { workspace, release: commands })}
-                        />
-                    </>
+                    <RowMenu
+                        label="Release actions"
+                        className="size-8"
+                        getActions={() => commandActions(RELEASE_COMMAND_IDS, { workspace, release: commands })}
+                    />
                 }
             />
             <ReleaseBody workspace={workspace} project={project} detail={detail} onRestore={commands.restore} />
@@ -197,7 +185,7 @@ function ReleaseBody({ workspace, project, detail, onRestore }: ReleaseBodyProps
 
     return (
         <div className="@container/main min-h-0 flex-1 overflow-auto">
-            <article className="doc-column flex flex-col gap-3 pt-8 pb-12">
+            <article className="doc-column flex flex-col gap-3 pt-8 pb-12 max-md:pt-4">
                 <ReleaseHeader release={release} />
                 {isTrashed && (
                     <div className="flex flex-wrap items-center gap-3 rounded-lg bg-band p-3 text-fg-secondary text-ui">

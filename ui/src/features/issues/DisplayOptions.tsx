@@ -63,14 +63,16 @@ export const DisplayOptions = memo(function DisplayOptions({ search, onChange }:
                     onChange={(next) => onChange({ ...search, orderBy: next })}
                 />
             </OptionRow>
-            <OptionRow label="Show completed issues">
-                <Switch
-                    size="sm"
-                    aria-label="Show completed issues"
-                    checked={search.completed !== false}
-                    onCheckedChange={(checked) => onChange({ ...search, completed: checked ? undefined : false })}
-                />
-            </OptionRow>
+            {/* biome-ignore lint/a11y/noLabelWithoutControl: Base UI Switch renders the control inside the label */}
+            <label>
+                <OptionRow label="Show completed issues">
+                    <Switch
+                        size="sm"
+                        checked={search.completed !== false}
+                        onCheckedChange={(checked) => onChange({ ...search, completed: checked ? undefined : false })}
+                    />
+                </OptionRow>
+            </label>
             <div className="flex flex-col gap-2 border-line-primary border-t pt-3">
                 <span className="text-fg-tertiary text-meta">Display properties</span>
                 <div className="flex flex-wrap gap-1.5">

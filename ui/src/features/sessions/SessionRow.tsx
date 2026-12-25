@@ -1,13 +1,15 @@
-import { ListRow } from "@denrei/kit/components/app/list"
+import { ListRow, RowTitleLink, TwoLineRow } from "@denrei/kit/components/app/list"
 import { Person } from "@denrei/kit/components/app/people"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { formatRunTime } from "@denrei/kit/lib/recurrence"
+import { cn } from "@denrei/kit/lib/utils"
 import { Link } from "@tanstack/react-router"
-import { type CSSProperties, memo } from "react"
-import { RowTitleLink } from "@/features/issues"
+import { type CSSProperties, memo, type Ref } from "react"
+import { ago } from "@/lib/dates"
 import { agentPerson } from "./agent-person"
 import { ContextRing } from "./ContextRing"
-import { SessionStatusIcon } from "./session-status"
+import { SessionStatusIcon, statusLabelOf } from "./session-status"
 import { agentNameOf, isRunnerOffline, type SessionSummary } from "./sessions-data"
 import { rowUsageText } from "./usage-format"
 
@@ -19,20 +21,18 @@ export type SessionRowProps = {
     startTimeZone?: string
     style?: CSSProperties
     "data-index"?: number
+    ref?: Ref<HTMLDivElement>
 }
 
-export const SessionRow = memo(function SessionRow({
-    session,
-    workspace,
-    startTimeZone,
-    style,
-    "data-index": index,
-}: SessionRowProps) {
+export const SessionRow = memo(function SessionRow({ session, workspace, startTimeZone, ...props }: SessionRowProps) {
+    const isMobile = useIsMobile()
+    if (isMobile) return <SessionPhoneRow session={session} workspace={workspace} {...props} />
+
     const { context, model, effort } = session
     const agentName = agentNameOf(session)
 
     return (
-        <ListRow style={style} data-index={index}>
+        <ListRow {...props}>
             <SessionStatusIcon status={session.status} isRunnerOffline={isRunnerOffline(session.runner)} />
             <RowTitleLink
                 link={
@@ -78,3 +78,31 @@ export const SessionRow = memo(function SessionRow({
         </ListRow>
     )
 })
+
+type SessionPhoneRowProps = Omit<SessionRowProps, "startTimeZone">
+
+function SessionPhoneRow({ session, workspace, ...props }: SessionPhoneRowProps) {
+    const isOffline = isRunnerOffline(session.runner)
+    const isAsking = session.status === "asking"
+    const details = [session.issue?.key, agentNameOf(session), ago(session.last_activity_at)].filter(Boolean)
+
+    return (
+        <TwoLineRow
+            {...props}
+            render={
+                <Link to="/$workspace/sessions/$session_id" params={{ workspace, session_id: session.session_id }} />
+            }
+            icon={<SessionStatusIcon status={session.status} isRunnerOffline={isOffline} />}
+            title={session.title}
+            meta={
+                <span className="flex items-center gap-1">
+                    <span className={cn("shrink-0", isAsking && "font-medium text-status-started")}>
+                        {statusLabelOf(session.status, isOffline)}
+                    </span>
+                    <span aria-hidden>·</span>
+                    <span className="truncate">{details.join(" · ")}</span>
+                </span>
+            }
+        />
+    )
+}

@@ -23,6 +23,7 @@ import { useProjectReleases } from "@/features/releases"
 import { useDocumentTitle } from "@/lib/document-title"
 
 export const Route = createFileRoute("/$workspace/projects/$key/$section")({
+    staticData: { scrollsInside: true, createCommand: "new-issue" },
     validateSearch: parseIssueViewSearch,
     component: ProjectSectionRoute,
 })
@@ -71,7 +72,7 @@ function ProjectSectionRoute() {
                     workspace={workspace}
                     projectKey={key}
                     crumbs={[{ label: section.label }]}
-                    actions={
+                    create={
                         <Button variant="ghost" onClick={() => openOverlay("createIssue")}>
                             <Plus />
                             <CollapsibleLabel>New issue</CollapsibleLabel>

@@ -1,14 +1,18 @@
 import { SettingsTitle } from "@denrei/kit/components/app/settings/layout"
+import { Link } from "@tanstack/react-router"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt } from "@/test/screen-story"
 import preview from "../../.storybook/preview"
 import { AppShell } from "./AppShell"
-import { SettingsNav, SettingsPage } from "./SettingsLayout"
+import { SettingsHeader, SettingsNav, SettingsPage } from "./SettingsLayout"
 
 const page = (
-    <SettingsPage>
-        <SettingsTitle title="Profile" description="Your name, email and password will be edited here." />
-    </SettingsPage>
+    <>
+        <SettingsHeader title="Profile" back={<Link to="/" />} />
+        <SettingsPage>
+            <SettingsTitle title="Profile" description="Your name, email and password will be edited here." />
+        </SettingsPage>
+    </>
 )
 
 const meta = preview.meta({
@@ -28,6 +32,8 @@ const meta = preview.meta({
 export const Default = meta.story()
 
 export const Dark = meta.story({ globals: { theme: "dark" } })
+
+export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })
 
 export const PerfNavClick = meta.story({
     tags: ["perf", "!dev"],

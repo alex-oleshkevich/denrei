@@ -122,7 +122,7 @@ function AppHistory({ workspace, projectKey, app, onRename, onSetVersion }: AppH
                 params={{ workspace, key: projectKey }}
                 activeOptions={{ exact: true }}
                 replace
-                className={cn(navItemClass, "mb-4 ml-2 w-fit pr-2.5 text-fg-secondary")}
+                className={cn(navItemClass, "mb-4 ml-2 w-fit pr-2.5 text-fg-secondary max-md:-ml-2.5")}
             >
                 <ChevronLeft /> Apps
             </Link>

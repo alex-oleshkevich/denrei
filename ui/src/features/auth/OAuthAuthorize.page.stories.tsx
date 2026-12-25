@@ -55,6 +55,13 @@ export const PerProject = meta.story({
     ),
 })
 
+export const PerProjectMobile = meta.story({
+    render: () => (
+        <AppAt to={Route.to} search={{ ...search, resource: "https://denrei.dev/mcp/pay" }} user={sampleUser} />
+    ),
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})
+
 export const UnknownClient = meta.story({
     beforeEach({ msw }) {
         msw.use(

@@ -19,7 +19,7 @@ export function AttachmentChip({ name, isUploading, onRemove }: AttachmentChipPr
                 type="button"
                 aria-label={`Remove ${name}`}
                 onClick={onRemove}
-                className="grid size-5 shrink-0 place-items-center rounded-full outline-none hover:bg-line-secondary focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:size-control"
+                className="grid size-5 shrink-0 place-items-center rounded-full outline-none hover:bg-line-secondary focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:size-7.5"
             >
                 <X className="size-3.5" />
             </button>

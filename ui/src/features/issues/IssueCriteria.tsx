@@ -1,4 +1,4 @@
-import { CollapsibleSection } from "@denrei/kit/components/app/collapsible-section"
+import { CollapsibleSection, labeledOnPhone } from "@denrei/kit/components/app/collapsible-section"
 import { List } from "@denrei/kit/components/app/list"
 import { ItemRow } from "@denrei/kit/components/app/properties"
 import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
@@ -114,6 +114,7 @@ const CriterionRow = memo(function CriterionRow({
             indicatorLabel={markLabel}
             onIndicatorClick={() => onMark(criterion_id, nextStatus)}
             muted={status === "passed"}
+            className="max-md:items-center max-md:[&>button]:-mx-3.5 max-md:[&>button]:size-touch"
             onFocus={(event) => {
                 if (event.target === event.currentTarget) onFocusChange(criterion_id)
             }}
@@ -264,7 +265,7 @@ export const IssueCriteria = memo(function IssueCriteria({
 
     if (!criteria.length && !isAdding && !isLoadingError)
         return (
-            <div className="mt-2 flex items-center gap-1 self-start">
+            <div className="mt-2 flex items-center gap-1 self-start max-md:-ml-3">
                 <Button ref={addButton} variant="ghost" size="sm" onClick={() => onAddingChange(true)}>
                     <Plus /> Add acceptance criteria
                 </Button>
@@ -288,8 +289,10 @@ export const IssueCriteria = memo(function IssueCriteria({
                             size="icon-sm"
                             aria-label="Add criterion"
                             onClick={() => onAddingChange(true)}
+                            className={labeledOnPhone}
                         >
                             <Plus />
+                            <span className="md:hidden">Add</span>
                         </Button>
                     )
                 }

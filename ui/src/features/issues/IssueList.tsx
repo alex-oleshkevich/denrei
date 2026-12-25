@@ -1,9 +1,10 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { GroupBand, List, positionStyle } from "@denrei/kit/components/app/list"
 import { type PersonOption, PersonPicker } from "@denrei/kit/components/app/pickers"
-import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
+import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { Link } from "@tanstack/react-router"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { CircleDot, Plus, TriangleAlert } from "lucide-react"
@@ -32,6 +33,7 @@ import type { IssueViewSearch } from "./view-search"
 
 const BAND_GAP_PX = 4
 const BAND_ESTIMATE_PX = 36
+const MOBILE_BAND_PX = 44
 const ROW_ESTIMATE_PX = 40
 const OVERSCAN_ROWS = 12
 const SKELETON_ROWS = 8
@@ -95,6 +97,7 @@ export function IssueList({
     onCreate,
 }: IssueListProps) {
     const [collapsed, setCollapsed] = useState(NO_COLLAPSED)
+    const isMobile = useIsMobile()
 
     const { groupBy = "status", orderBy, completed, hide } = search
     const labelIds = useMemo(
@@ -131,12 +134,13 @@ export function IssueList({
     const scrollRef = useRef<HTMLDivElement>(null)
     const listRef = useRef<HTMLDivElement>(null)
     const { activeBand, rangeExtractor } = useStickyBand(bandIndexes)
+    const bandHeight = isMobile ? MOBILE_BAND_PX : BAND_ESTIMATE_PX
     const lastRowHeight = useRef(ROW_ESTIMATE_PX)
     const virtualizer = useVirtualizer({
         count: items.length,
         getScrollElement: () => scrollRef.current,
         estimateSize: (index) =>
-            items[index]?.type === "band" ? BAND_ESTIMATE_PX + (index === 0 ? 0 : BAND_GAP_PX) : lastRowHeight.current,
+            items[index]?.type === "band" ? bandHeight + (index === 0 ? 0 : BAND_GAP_PX) : lastRowHeight.current,
         measureElement: (element) => {
             const height = element.getBoundingClientRect().height
             if (height > 0 && element.hasAttribute("data-list-row")) lastRowHeight.current = height
@@ -147,7 +151,7 @@ export function IssueList({
             return item?.type === "band" ? `band:${item.group.group_id}` : item ? rowKeyOf(item) : index
         },
         rangeExtractor,
-        scrollPaddingStart: BAND_ESTIMATE_PX,
+        scrollPaddingStart: bandHeight,
         overscan: OVERSCAN_ROWS,
     })
 
@@ -250,7 +254,7 @@ export function IssueList({
     }
 
     return (
-        <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto pb-4">
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto pb-4 max-md:pb-create-button">
             <List
                 ref={listRef}
                 tabIndex={-1}
@@ -316,6 +320,7 @@ export function IssueList({
                             apps={appNames(issue.app_ids, apps)}
                             hide={hide}
                             focused={rowKey === cursorKey}
+                            showMenu={isMobile}
                             onChange={onChange}
                             getActions={getActions}
                         />
@@ -362,6 +367,7 @@ type ConnectedRowProps = {
     apps: string
     hide: IssueViewSearch["hide"]
     focused: boolean
+    showMenu: boolean
     onChange: IssueListProps["onChange"]
     getActions: (issue: IssueData) => readonly RowMenuAction[]
 } & Omit<React.ComponentProps<"div">, "children" | "title" | "onChange">
@@ -381,6 +387,7 @@ function ConnectedRowView({
     apps,
     hide,
     focused,
+    showMenu,
     onChange,
     getActions,
     ...rest
@@ -427,12 +434,24 @@ function ConnectedRowView({
                     people={assignable}
                     onChange={(id) => onChange(issue_id, { assignee_id: id ?? null })}
                     align="end"
+                    title="Assignee"
                 >
                     {trigger}
                 </PersonPicker>
             )
         },
         [issue_id, status_id, priority, assignee_id, delegate_id, statusOptions, assignable, agents, onChange],
+    )
+    const menu = useMemo(
+        () =>
+            showMenu && (
+                <RowMenu
+                    label={`Actions for ${key} · ${issue.title}`}
+                    getActions={() => getActions(issue)}
+                    className="-mr-2"
+                />
+            ),
+        [showMenu, key, issue, getActions],
     )
     return (
         <IssueRow
@@ -451,7 +470,8 @@ function ConnectedRowView({
             hide={hide}
             updated={compactAgo(issue.updated_at)}
             link={link}
-            wrapProperty={wrapProperty}
+            wrapProperty={showMenu ? undefined : wrapProperty}
+            actions={menu}
             focused={focused}
         />
     )

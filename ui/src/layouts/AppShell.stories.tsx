@@ -71,13 +71,31 @@ export const Frame = meta.story({
     ),
 })
 
+const mobile = { viewport: { value: "mobile1", isRotated: false } }
+
 export const Mobile = meta.story({
-    globals: { viewport: { value: "mobile1", isRotated: false } },
+    render: () => <AppAt to="/$workspace/inbox" params={{ workspace: "acme" }} user={sampleUser} />,
+    globals: mobile,
 })
 
-export const PerfDrawerOpen = meta.story({
-    tags: ["perf", "!dev"],
-    globals: { viewport: { value: "mobile1", isRotated: false } },
+export const MobileDark = meta.story({ ...Mobile.input, globals: { ...mobile, theme: "dark" } })
+
+export const MobileIssues = meta.story({
+    render: () => (
+        <AppAt
+            to="/$workspace/projects/$key/$section"
+            params={{ workspace: "acme", key: "MOB", section: "issues" }}
+            user={sampleUser}
+        />
+    ),
+    globals: mobile,
+})
+
+export const MobileWithBack = meta.story({
+    render: () => (
+        <AppAt to="/$workspace/projects/$key/epics" params={{ workspace: "acme", key: "MOB" }} user={sampleUser} />
+    ),
+    globals: mobile,
 })
 
 export const SettingsDrawerHasNoWorkspaceSwitcher = meta.story({

@@ -1,5 +1,4 @@
-import { useRender } from "@base-ui/react/use-render"
-import { ListRow } from "@denrei/kit/components/app/list"
+import { ListRow, RowTitleLink } from "@denrei/kit/components/app/list"
 import { Person, type PersonData } from "@denrei/kit/components/app/people"
 import { type LabelData, LabelPills, Pill } from "@denrei/kit/components/app/pills"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
@@ -49,29 +48,16 @@ function propertyTrigger(
 const hoverOnly =
     "opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 group-data-focused:opacity-100 aria-expanded:opacity-100"
 
-type IssueKeyColumnProps = { issueKey: string }
+type IssueKeyColumnProps = { issueKey: string; className?: string }
 
-export function IssueKeyColumn({ issueKey }: IssueKeyColumnProps) {
+export function IssueKeyColumn({ issueKey, className }: IssueKeyColumnProps) {
     return (
-        <RowColumn priority={1}>
+        <RowColumn priority={1} className={className}>
             <span className="tabular min-w-[9ch] shrink-0 whitespace-nowrap text-fg-tertiary text-meta tracking-[-0.02em]">
                 {issueKey}
             </span>
         </RowColumn>
     )
-}
-
-const stretchedLink =
-    "min-w-0 font-medium text-fg-secondary after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-focus focus-visible:after:-outline-offset-2"
-
-type RowTitleLinkProps = { link?: ReactElement; title?: string; className?: string; children: ReactNode }
-
-export function RowTitleLink({ link, title, className, children }: RowTitleLinkProps) {
-    return useRender({
-        defaultTagName: link ? "a" : "span",
-        render: link,
-        props: { title, className: cn(stretchedLink, className), children },
-    })
 }
 
 export type PropertyPillProps = { name: "Release" | "Apps"; value: string }
@@ -108,7 +94,8 @@ export type IssueRowProps = Omit<ComponentProps<typeof ListRow>, "title" | "chil
 
 /**
  * Below `@md/panel`, where the key and value columns are hidden, the row grows to two lines: the title, then the key and
- * the assignee (virtualized lists must measure rows rather than assume `h-row`).
+ * the assignee (virtualized lists must measure rows rather than assume `h-row`). Below `md` the title wraps to two lines
+ * and the status and priority move to the meta line.
  */
 export const IssueRow = memo(function IssueRow({
     issueKey,
@@ -130,6 +117,7 @@ export const IssueRow = memo(function IssueRow({
     className,
     ...props
 }: IssueRowProps) {
+    const priorityLabel = PRIORITY_LABELS[priority] ?? PRIORITY_LABELS[0]
     const assigneeMark = (
         <>
             {delegate && <Person person={delegate} />}
@@ -138,35 +126,49 @@ export const IssueRow = memo(function IssueRow({
     )
     const wrapDelegate = canDelegate ? wrapProperty : undefined
     return (
-        <ListRow {...props} className={cn("@max-md/panel:h-[calc(var(--spacing-row)*1.6)]", className)}>
+        <ListRow
+            {...props}
+            className={cn(
+                "@max-md/panel:h-auto @max-md/panel:min-h-[calc(var(--spacing-row)*1.6)] max-md:h-auto max-md:min-h-[calc(var(--spacing-row)*1.6)] max-md:py-2.5",
+                className,
+            )}
+        >
             {propertyTrigger(
                 wrapProperty,
                 "priority",
-                `Priority: ${PRIORITY_LABELS[priority] ?? PRIORITY_LABELS[0]}`,
-                "-m-1 grid shrink-0 place-items-center p-1",
+                `Priority: ${priorityLabel}`,
+                "-m-1 grid shrink-0 place-items-center p-1 max-md:hidden",
                 <PriorityIcon priority={priority} />,
             )}
-            <IssueKeyColumn issueKey={issueKey} />
+            <IssueKeyColumn issueKey={issueKey} className="max-md:hidden" />
             {propertyTrigger(
                 wrapProperty,
                 "status",
                 `Status: ${status?.name ?? "None"}`,
-                "-m-1 grid shrink-0 place-items-center p-1",
+                "-m-1 grid shrink-0 place-items-center p-1 max-md:hidden",
                 <StatusIcon status={status} />,
             )}
             <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="flex min-w-0 items-center gap-2">
-                    <RowTitleLink link={link} className="truncate font-medium text-fg-primary text-row">
+                    <RowTitleLink
+                        link={link}
+                        className="truncate font-medium text-fg-primary text-row max-md:line-clamp-2 max-md:whitespace-normal"
+                    >
                         {title}
                     </RowTitleLink>
                     {type === "bug" && <TypeIcon type="bug" />}
                 </span>
-                <span className="@max-md/panel:flex hidden min-w-0 items-center gap-2 text-fg-tertiary text-meta">
+                <span className="@max-md/panel:flex hidden min-w-0 items-center gap-2 text-fg-tertiary text-meta max-md:flex">
+                    <span className="flex shrink-0 items-center gap-2 md:hidden">
+                        <span className="sr-only">{`Priority: ${priorityLabel}, status: ${status?.name ?? "None"}`}</span>
+                        <PriorityIcon priority={priority} />
+                        <StatusIcon status={status} />
+                    </span>
                     <span className="tabular whitespace-nowrap tracking-[-0.02em]">{issueKey}</span>
                     <span className="ml-auto flex shrink-0 items-center -space-x-1">{assigneeMark}</span>
                 </span>
             </span>
-            <span className="ml-auto flex shrink-0 items-center gap-3">
+            <span className="ml-auto flex shrink-0 items-center gap-3 max-md:hidden">
                 {labels && labels.length > 0 && !hide?.includes("labels") && (
                     <RowColumn priority={4}>
                         <LabelPills labels={labels} max={ROW_LABELS} />

@@ -30,7 +30,7 @@ export function NewSessionPage({ workspace, projectKey }: NewSessionPageProps) {
     return (
         <>
             {header}
-            <StartView title="Start a session">
+            <StartView title="Start a session" isDockedOnPhone>
                 <NewSessionComposer workspace={workspace} autoFocus {...newSession} />
             </StartView>
         </>

@@ -9,6 +9,7 @@ import { movedPages, type PageMove } from "./page-tree"
 
 const PAGES_MODEL = "pages"
 const WIKI_HOME = "wiki"
+const MAX_RETRIES = 3
 
 export type PageSummaryData = {
     page_id: string
@@ -71,11 +72,17 @@ export const pageQueryKey = (slug: string, scope: string) => workspaceQueryKey(s
 function usePageQuery(workspace: string, scope: string, path: string) {
     const { getToken } = useAuthAdapter()
     const queryClient = useQueryClient()
-    const query = useLiveFetch(workspace, [PAGES_MODEL, "epic_pages", "epics"], scope, async () => {
-        const cached = queryClient.getQueryData<PageDetailData>(pageQueryKey(workspace, scope))
-        const wire = await api<PageDetailWire>("GET", withKnownVersion(path, cached), undefined, getToken)
-        return mergePageBody(wire, cached)
-    })
+    const query = useLiveFetch(
+        workspace,
+        [PAGES_MODEL, "epic_pages", "epics"],
+        scope,
+        async () => {
+            const cached = queryClient.getQueryData<PageDetailData>(pageQueryKey(workspace, scope))
+            const wire = await api<PageDetailWire>("GET", withKnownVersion(path, cached), undefined, getToken)
+            return mergePageBody(wire, cached)
+        },
+        { retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < MAX_RETRIES },
+    )
     return { page: query.data, isLoading: query.isLoading, error: query.error ?? undefined }
 }
 

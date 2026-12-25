@@ -50,6 +50,7 @@ export const TypeToConfirmDialog = memo(function TypeToConfirmDialog({
             onOpenChange={change}
             title={title}
             width={DIALOG_WIDTH_PX}
+            compact
             initialFocus={input}
             onSubmit={confirm}
             primary={{ label: confirmLabel, tone: "danger", disabled: !isMatch || isPending }}

@@ -3,6 +3,7 @@ import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
 import { List, positionStyle } from "@denrei/kit/components/app/list"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
 import {
     type ClientRect,
@@ -23,6 +24,7 @@ import { FileText, ListFilter, Plus, Trash2, TriangleAlert } from "lucide-react"
 import { memo, type ReactNode, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
 import { commandActions } from "@/commands"
 import { pageLink } from "@/lib/page-path"
+import { MoveToPicker, type MoveToPickerProps } from "./MoveToPicker"
 import { PageIcon } from "./PageIcon"
 import { PageRow, type PageRowProps, TrashedPageRow } from "./PageRow"
 import {
@@ -30,15 +32,17 @@ import {
     type DropZone,
     flatRows,
     groupByParent,
+    moveTargetsOf,
     type PageMove,
     pageMove,
     parentPath,
     subtreeIds,
     visibleRows,
 } from "./page-tree"
-import type { PageSummaryData } from "./pages-data"
+import type { PageChange, PageSummaryData } from "./pages-data"
 
 const ROW_ESTIMATE_PX = 40
+const PHONE_ROW_ESTIMATE_PX = 64
 const OVERSCAN_ROWS = 12
 const SKELETON_ROWS = 6
 const DRAG_DISTANCE_PX = 5
@@ -59,6 +63,7 @@ const PAGE_ROW_MENU_IDS = [
     "page-move-up",
     "page-move-down",
     "duplicate-page",
+    "page-move-to",
     "copy-page-link",
     "page-trash",
 ]
@@ -73,6 +78,8 @@ function zoneAt(pointerY: number, { top, height }: ClientRect): DropZone {
 
 export type PageListProps = {
     pages: readonly PageSummaryData[]
+    /** Every page of the home, also the ones a filter hides: a page can move under any of them. */
+    homePages?: readonly PageSummaryData[]
     isLoading: boolean
     error?: Error
     onRetry: () => void
@@ -88,6 +95,9 @@ export type PageListProps = {
     onMovePage?: (page_id: string, move: PageMove) => void
     onDuplicatePage: (page: PageSummaryData) => void
     onTrashPage: (page: PageSummaryData) => void
+    homes?: MoveToPickerProps["homes"]
+    onMovePageTo?: (page_id: string, change: Pick<PageChange, "project_id" | "parent_id">) => void
+    authors?: ReadonlyMap<string, string>
 }
 
 type RowFrameProps = PageRowProps & {
@@ -129,6 +139,7 @@ const RowFrame = memo(function RowFrame({ top, index, disabled, measure, ...rowP
 
 export function PageList({
     pages,
+    homePages = pages,
     isLoading,
     error,
     onRetry,
@@ -144,8 +155,13 @@ export function PageList({
     onMovePage,
     onDuplicatePage,
     onTrashPage,
+    homes,
+    onMovePageTo,
+    authors,
 }: PageListProps) {
     const router = useRouter()
+    const isMobile = useIsMobile()
+    const [moving, setMoving] = useState<PageSummaryData>()
     const [deleting, setDeleting] = useState<PageSummaryData>()
     const deferredQuery = useDeferredValue(query.trim().toLowerCase())
 
@@ -170,8 +186,11 @@ export function PageList({
         () => (isTree ? visibleRows(groups, expanded) : flatRows(shown)),
         [isTree, groups, shown, expanded],
     )
+    const reservesExpander = useMemo(() => rows.some((row) => row.hasChildren), [rows])
     const rowById = useMemo(() => new Map(rows.map((row) => [row.page.page_id, row])), [rows])
     const byId = useMemo(() => new Map(pages.map((page) => [page.page_id, page])), [pages])
+    const canReorder = isTree && !isMobile
+    const moveTargets = useMemo(() => (moving ? moveTargetsOf(moving.page_id, homePages) : []), [moving, homePages])
     const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: DRAG_DISTANCE_PX } }))
 
     const rowsRef = useRef(rows)
@@ -184,12 +203,13 @@ export function PageList({
         [onMovePage],
     )
 
-    const latest = useRef({ workspace, onAddSubpage, onDuplicatePage, onTrashPage })
-    latest.current = { workspace, onAddSubpage, onDuplicatePage, onTrashPage }
+    const canMoveTo = isMobile && homes !== undefined && onMovePageTo !== undefined
+    const latest = useRef({ workspace, onAddSubpage, onDuplicatePage, onTrashPage, canMoveTo })
+    latest.current = { workspace, onAddSubpage, onDuplicatePage, onTrashPage, canMoveTo }
     const getActions = useCallback(
         (page: PageSummaryData) => {
             const row = rowsRef.current.find((candidate) => candidate.page.page_id === page.page_id)
-            const { workspace, onAddSubpage, onDuplicatePage, onTrashPage } = latest.current
+            const { workspace, onAddSubpage, onDuplicatePage, onTrashPage, canMoveTo } = latest.current
             return commandActions(PAGE_ROW_MENU_IDS, {
                 workspace,
                 page: {
@@ -199,6 +219,7 @@ export function PageList({
                     moveUp: row && row.index > 0 ? () => onMove(page.page_id, -1) : undefined,
                     moveDown: row && row.index < row.siblings.length - 1 ? () => onMove(page.page_id, 1) : undefined,
                     duplicate: () => onDuplicatePage(page),
+                    openPicker: canMoveTo ? () => setMoving(page) : undefined,
                     copyLink: () =>
                         void copyToClipboard(
                             new URL(router.buildLocation(pageLink(workspace, page)).href, location.origin).href,
@@ -250,14 +271,14 @@ export function PageList({
     const virtualizer = useVirtualizer({
         count: rows.length,
         getScrollElement: () => scrollRef.current,
-        estimateSize: () => ROW_ESTIMATE_PX,
+        estimateSize: () => (isMobile ? PHONE_ROW_ESTIMATE_PX : ROW_ESTIMATE_PX),
         getItemKey: (index) => rows[index]?.page.page_id ?? index,
         overscan: OVERSCAN_ROWS,
     })
 
     const dragged = draggedId ? byId.get(draggedId) : undefined
     const tree = (list: ReactNode) =>
-        isTree ? (
+        canReorder ? (
             <DndContext
                 sensors={sensors}
                 collisionDetection={pointerWithin}
@@ -324,16 +345,18 @@ export function PageList({
                         title="No pages yet"
                         description="Create the first page for this project."
                         action={
-                            <Button onClick={onCreate}>
-                                <Plus /> New page
-                            </Button>
+                            !isMobile && (
+                                <Button onClick={onCreate}>
+                                    <Plus /> New page
+                                </Button>
+                            )
                         }
                     />
                 )
             ) : shown.length === 0 ? (
                 <EmptyState icon={<ListFilter />} title="No pages match these filters." action={clearAction} />
             ) : (
-                <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto pb-4">
+                <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto pb-4 max-md:pb-create-button">
                     {tree(
                         <List
                             aria-label={isTrash ? "Trashed pages" : "Pages"}
@@ -366,10 +389,12 @@ export function PageList({
                                         key={virtualItem.key}
                                         index={virtualItem.index}
                                         top={top}
-                                        disabled={!isTree}
+                                        disabled={!canReorder}
                                         dropZone={drop?.page_id === page.page_id ? drop.zone : undefined}
                                         measure={virtualizer.measureElement}
                                         page={page}
+                                        authorName={authors?.get(page.author_id)}
+                                        reservesExpander={reservesExpander}
                                         workspace={workspace}
                                         depth={row.depth}
                                         hasChildren={row.hasChildren}
@@ -384,6 +409,21 @@ export function PageList({
                         </List>,
                     )}
                 </div>
+            )}
+            {canMoveTo && (
+                <MoveToPicker
+                    title="Move to"
+                    homes={homes}
+                    pages={moveTargets}
+                    value={moving?.project_id ?? null}
+                    parent_id={moving?.parent_id}
+                    open={moving !== undefined}
+                    onOpenChange={(open) => !open && setMoving(undefined)}
+                    onChange={(project_id) => moving && onMovePageTo(moving.page_id, { project_id, parent_id: null })}
+                    onChangeParent={(parent_id) => moving && onMovePageTo(moving.page_id, { parent_id })}
+                >
+                    <button type="button" tabIndex={-1} aria-hidden className="absolute size-0 overflow-hidden" />
+                </MoveToPicker>
             )}
             <ConfirmDialog
                 open={deleting !== undefined}

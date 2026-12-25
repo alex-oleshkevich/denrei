@@ -157,3 +157,8 @@ export const TooManyAttachments = meta.story({})
 export const Dark = meta.story({ globals: { theme: "dark" } })
 
 export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })
+
+export const MobileRunningStopsInPlaceOfSend = meta.story({
+    args: { session: sessionNamed("session-1"), runnerChoice: runnerChoiceOf(sessionNamed("session-1")) },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})

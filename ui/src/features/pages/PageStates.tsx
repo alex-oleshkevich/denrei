@@ -1,6 +1,6 @@
 import { NotFoundState } from "@denrei/kit/components/app/route-states"
-import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Link } from "@tanstack/react-router"
+import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
 
 export type PagesNotFoundProps = { workspace: string }
@@ -15,14 +15,5 @@ export function PagesNotFound({ workspace }: PagesNotFoundProps) {
 }
 
 export function PagesLoading() {
-    return (
-        <>
-            <ShellHeader crumbs={[{ label: <Skeleton className="h-4 w-40" /> }]} />
-            <div role="status" aria-label="Loading page" className="flex flex-col gap-3 px-10 pt-8">
-                <Skeleton className="h-8 w-2/3" />
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-1/2" />
-            </div>
-        </>
-    )
+    return <DetailLoading label="Loading page" />
 }

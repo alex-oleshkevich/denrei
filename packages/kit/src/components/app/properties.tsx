@@ -1,27 +1,88 @@
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
-import { type ComponentProps, type MouseEventHandler, memo, type ReactNode } from "react"
+import { Ellipsis } from "lucide-react"
+import { type ComponentProps, createContext, type MouseEventHandler, memo, type ReactNode, use } from "react"
 import { cn } from "../../lib/utils"
+import { BottomSheet } from "./bottom-sheet"
+import { usePickerOpen } from "./pickers/PickerList"
 
-export type PropGroupProps = { title: ReactNode; action?: ReactNode; children: ReactNode }
+const PropStripContext = createContext(false)
+
+export const usePropStrip = () => use(PropStripContext)
+
+export type PropStripProps = {
+    /** Up to four PropRows (or PropGroups of them): they show as labeled chips. */
+    children: ReactNode
+    /** The complete property list as normal rows. Opens in a bottom sheet from a "More" chip after the chips. */
+    more?: ReactNode
+    /** Controls the "More" sheet, so a command can open it. */
+    moreOpen?: boolean
+    onMoreOpenChange?: (open: boolean) => void
+}
+
+/** Lays the property groups inside it out as one wrapping row of labeled chips, for narrow screens. */
+export function PropStrip({ children, more, moreOpen, onMoreOpenChange }: PropStripProps) {
+    const [open, setOpen] = usePickerOpen(moreOpen, onMoreOpenChange)
+    return (
+        <div className="flex flex-wrap items-center gap-1.5">
+            <PropStripContext value={true}>{children}</PropStripContext>
+            {more && (
+                <>
+                    <button
+                        type="button"
+                        onClick={() => setOpen(true)}
+                        className="flex h-touch items-center gap-1.5 rounded-full border border-line-secondary px-3 font-medium text-fg-secondary text-ui outline-none transition-colors duration-150 hover:bg-band focus-visible:ring-2 focus-visible:ring-focus"
+                    >
+                        <Ellipsis aria-hidden className="size-3.5" />
+                        More
+                    </button>
+                    <BottomSheet open={open} onOpenChange={setOpen} title="Properties">
+                        <PropStripContext value={false}>{more}</PropStripContext>
+                    </BottomSheet>
+                </>
+            )}
+        </div>
+    )
+}
+
+export type PropGroupProps = {
+    title: ReactNode
+    action?: ReactNode
+    children: ReactNode
+}
 
 export const PropGroup = memo(function PropGroup({ title, action, children }: PropGroupProps) {
+    const strip = usePropStrip()
     return (
-        <section className="mb-4">
-            <div className="mb-1 flex items-center justify-between gap-2">
-                <h2 className="px-2 font-[540] text-fg-tertiary text-meta">{title}</h2>
+        <section className={strip ? "contents" : "mb-4"}>
+            <div className={strip ? "contents" : "mb-1 flex items-center justify-between gap-2"}>
+                <h2 className={cn("px-2 font-[540] text-fg-tertiary text-meta", strip && "sr-only")}>{title}</h2>
                 {action}
             </div>
-            <div className="flex flex-col">{children}</div>
+            <div className={strip ? "contents" : "flex flex-col"}>{children}</div>
         </section>
     )
 })
 
 export type PropRowProps = useRender.ComponentProps<"button"> & {
     icon: ReactNode
+    /** The property name: visible on phones, read out everywhere. */
+    label?: string
+    /** Shown in the muted tone when `children` is empty, e.g. "No epic"; next to a visible `label` it is "None". */
+    emptyText?: string
 }
 
-export const PropRow = memo(function PropRow({ icon, className, children, render, ...props }: PropRowProps) {
+export const PropRow = memo(function PropRow({
+    icon,
+    label,
+    emptyText = "None",
+    className,
+    children,
+    render,
+    ...props
+}: PropRowProps) {
+    const strip = usePropStrip()
+    const name = label && <span className="shrink-0 text-fg-tertiary md:sr-only">{label}</span>
     return useRender({
         defaultTagName: "button",
         render,
@@ -30,14 +91,24 @@ export const PropRow = memo(function PropRow({ icon, className, children, render
                 type: render ? undefined : "button",
                 className: cn(
                     "flex h-control w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left font-medium text-fg-secondary text-ui transition-colors duration-150 hover:bg-band hover:text-fg-primary hover:duration-0 disabled:hover:bg-transparent disabled:hover:text-fg-secondary aria-expanded:bg-band aria-expanded:text-fg-primary",
+                    strip && "h-touch w-auto max-w-full rounded-full border border-line-secondary px-3",
                     className,
                 ),
                 children: (
                     <>
+                        {strip && name}
                         <span aria-hidden className="grid size-4 shrink-0 place-items-center [&_svg]:size-3.5">
                             {icon}
                         </span>
-                        <span className="min-w-0 flex-1 truncate">{children}</span>
+                        {!strip && name}
+                        <span className={cn("min-w-0 flex-1 truncate", label && !strip && "max-md:text-right")}>
+                            {children ?? (
+                                <span className="text-fg-tertiary">
+                                    <span className={cn(label && "max-md:hidden")}>{emptyText}</span>
+                                    {label && <span className="md:hidden">None</span>}
+                                </span>
+                            )}
+                        </span>
                     </>
                 ),
             },

@@ -9,7 +9,7 @@ import { memo } from "react"
 import { TYPE_LABELS, TypeIcon } from "./issue-icons"
 import type { IssueType } from "./issues-data"
 
-export type TypePickerProps = PickerBaseProps & {
+export type TypePickerProps = Omit<PickerBaseProps, "title"> & {
     value: IssueType | undefined
     onChange: (type: IssueType) => void
 }
@@ -32,7 +32,7 @@ export const TypePicker = memo(function TypePicker({
 }: TypePickerProps) {
     const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
     return (
-        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} side={side}>
+        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} side={side} title="Type">
             <PickerList
                 options={OPTIONS}
                 isSelected={(option) => option === value}

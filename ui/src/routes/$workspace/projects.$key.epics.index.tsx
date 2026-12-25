@@ -10,6 +10,7 @@ import { ProjectHeader, useWorkspaceProjects } from "@/features/projects"
 import { useDocumentTitle } from "@/lib/document-title"
 
 export const Route = createFileRoute("/$workspace/projects/$key/epics/")({
+    staticData: { createCommand: "new-epic" },
     validateSearch: parseEpicsSearch,
     component: ProjectEpicsRoute,
 })
@@ -49,7 +50,7 @@ function ProjectEpicsRoute() {
                 workspace={workspace}
                 projectKey={key}
                 crumbs={[{ label: "Epics" }]}
-                actions={
+                create={
                     <Button variant="ghost" onClick={() => openOverlay("createEpic")}>
                         <Plus />
                         <CollapsibleLabel>New epic</CollapsibleLabel>

@@ -54,15 +54,13 @@ export const RunnerRow = memo(function RunnerRow({ runner, canDelete, onDelete }
                     </>
                 )
             }
-            control={
-                <>
-                    <PresenceLabel
-                        state={state}
-                        since={state === "disconnected" ? ago(runner.status_changed_at) : undefined}
-                    />
-                    {canDelete && <RowMenu label={`Actions for ${runner.name}`} getActions={getActions} />}
-                </>
+            meta={
+                <PresenceLabel
+                    state={state}
+                    since={state === "disconnected" ? ago(runner.status_changed_at) : undefined}
+                />
             }
+            menu={canDelete && <RowMenu label={`Actions for ${runner.name}`} getActions={getActions} />}
         />
     )
 })

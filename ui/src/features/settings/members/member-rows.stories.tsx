@@ -83,9 +83,7 @@ const meta = preview.meta({
 export const Default = meta.story({
     render: () => (
         <>
-            <MembersToolbar query="" onQueryChange={fn()}>
-                <Button className="ml-auto">Invite</Button>
-            </MembersToolbar>
+            <MembersToolbar query="" onQueryChange={fn()} actions={<Button>Invite</Button>} />
             <MembersGroup title="Members" header>
                 {rows}
             </MembersGroup>
@@ -96,9 +94,7 @@ export const Default = meta.story({
 export const Empty = meta.story({
     render: () => (
         <>
-            <MembersToolbar query="zzz" onQueryChange={fn()}>
-                {null}
-            </MembersToolbar>
+            <MembersToolbar query="zzz" onQueryChange={fn()} />
             <MembersGroup title="Members" header>
                 <p className="p-4 text-fg-tertiary text-ui">No members match "zzz".</p>
             </MembersGroup>

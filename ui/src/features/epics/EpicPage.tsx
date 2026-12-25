@@ -4,12 +4,13 @@ import { CollapsibleLabel, SplitView } from "@denrei/kit/components/app/responsi
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
-import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { CircleDot, ListPlus, Plus } from "lucide-react"
 import { memo, useState } from "react"
 import {
+    CommandButton,
     type CommandContext,
     commandActions,
     commandIdsOf,
@@ -30,6 +31,7 @@ import {
     useWorkspacePeople,
 } from "@/features/issues"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
+import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { formatDate } from "@/lib/dates"
 import { AddIssuesPicker, type AddIssuesPickerProps } from "./AddIssuesPicker"
@@ -40,6 +42,7 @@ import { EpicProperties, type EpicPropertiesProps } from "./EpicProperties"
 import { visibleEpics } from "./epics-search"
 
 const EPIC_COMMAND_IDS = commandIdsOf("epic")
+const PHONE_EPIC_COMMAND_IDS = ["new-issue", ...EPIC_COMMAND_IDS]
 
 export type EpicPageProps = { workspace: string; projectKey: string; epic_id: string }
 
@@ -48,21 +51,8 @@ export function EpicPage({ workspace, projectKey, epic_id }: EpicPageProps) {
     const project = projects.find((candidate) => candidate.key === projectKey)
 
     if (project) return <ProjectEpicPage workspace={workspace} project={project} epic_id={epic_id} />
-    if (isLoading) return <EpicLoading />
+    if (isLoading) return <DetailLoading label="Loading epic" />
     return <EpicNotFound workspace={workspace} />
-}
-
-function EpicLoading() {
-    return (
-        <>
-            <ShellHeader crumbs={[{ label: <Skeleton className="h-4 w-40" /> }]} />
-            <div role="status" aria-label="Loading epic" className="flex flex-col gap-3 px-10 pt-8">
-                <Skeleton className="h-8 w-2/3" />
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-1/2" />
-            </div>
-        </>
-    )
 }
 
 function EpicNotFound({ workspace }: { workspace: string }) {
@@ -82,6 +72,8 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
     const { people, assignable } = useWorkspacePeople(workspace)
     const [isConfirmingDelete, setConfirmingDelete] = useState(false)
     const [pickers] = useState(() => createPickerStore<EpicPickerKind>())
+    const [isAsideOpen, setAsideOpen] = useState(false)
+    const isMobile = useIsMobile()
     const { issues, statuses, updateIssue } = useProjectIssues(workspace, project.project_id)
     const references = useReferenceSources(workspace, project, undefined, issues, statuses, assignable)
     const { renderLinkedReference } = useReferenceChips(workspace, project, issues, statuses, people)
@@ -96,13 +88,17 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
         issuePreset: preset,
         previousId: ordered[position - 1]?.epic_id,
         nextId: ordered[position + 1]?.epic_id,
-        openPicker: pickers.setOpen,
+        openPicker: (kind) => {
+            // "Add issues" has its picker in the header; the others live in the aside, a closed sheet on phones.
+            if (isMobile && kind !== "issues") setAsideOpen(true)
+            pickers.setOpen(kind)
+        },
         remove: () => setConfirmingDelete(true),
     }
     usePageCommandContext({ epic: epicCommands })
 
     if (!epic) {
-        if (isLoading) return <EpicLoading />
+        if (isLoading) return <DetailLoading label="Loading epic" />
         if (error)
             return (
                 <ErrorState
@@ -152,39 +148,48 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
                     },
                     { id: epic_id, label: epic.title },
                 ]}
-                actions={
-                    <>
-                        <EpicAddIssues
-                            pickers={pickers}
-                            projectKey={project.key}
-                            epic_id={epic_id}
-                            issues={issues}
-                            epics={epics}
-                            align="end"
-                            onChange={(issue_id, next) => updateIssue(issue_id, { epic_id: next }).catch(reportFailure)}
-                        >
-                            <Button variant="ghost">
-                                <ListPlus />
-                                <CollapsibleLabel>Add issues</CollapsibleLabel>
-                            </Button>
-                        </EpicAddIssues>
-                        <Button variant="ghost" onClick={newIssue}>
-                            <Plus />
-                            <CollapsibleLabel>New issue</CollapsibleLabel>
+                phoneTitle="Epics"
+                wideActions={
+                    <EpicAddIssues
+                        pickers={pickers}
+                        projectKey={project.key}
+                        epic_id={epic_id}
+                        issues={issues}
+                        epics={epics}
+                        align="end"
+                        onChange={(issue_id, next) => updateIssue(issue_id, { epic_id: next }).catch(reportFailure)}
+                    >
+                        <Button variant="ghost">
+                            <ListPlus />
+                            <CollapsibleLabel>Add issues</CollapsibleLabel>
                         </Button>
-                        <RowMenu
-                            label="Epic actions"
-                            className="size-8"
-                            getActions={() =>
-                                commandActions(EPIC_COMMAND_IDS, { navigate, workspace, epic: epicCommands })
-                            }
-                        />
-                    </>
+                    </EpicAddIssues>
+                }
+                create={
+                    <Button variant="ghost" onClick={newIssue}>
+                        <Plus />
+                        <CollapsibleLabel>New issue</CollapsibleLabel>
+                    </Button>
+                }
+                actions={
+                    <RowMenu
+                        label="Epic actions"
+                        className="size-8"
+                        getActions={() =>
+                            commandActions(isMobile ? PHONE_EPIC_COMMAND_IDS : EPIC_COMMAND_IDS, {
+                                navigate,
+                                workspace,
+                                epic: epicCommands,
+                            })
+                        }
+                    />
                 }
             />
             <SplitView
                 asideLabel="Properties"
                 asideFirstWhenStacked
+                asideOpen={isAsideOpen}
+                onAsideOpenChange={setAsideOpen}
                 storageKey="denrei.epic.properties"
                 asideSummary={
                     <>
@@ -205,7 +210,7 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
                             })
                         }
                     >
-                        <div className="mt-6 flex max-h-[70vh] min-h-0 flex-col">
+                        <div className="mt-6 flex max-h-[70vh] min-h-0 flex-col max-md:-mx-4">
                             <ProjectIssues
                                 key={project.project_id}
                                 workspace={workspace}
@@ -215,7 +220,18 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
                                     <EmptyState
                                         icon={<CircleDot />}
                                         title="No issues in this epic"
-                                        description="Use Add issues to put issues in this epic."
+                                        description={
+                                            isMobile
+                                                ? "Add issues to plan the work of this epic."
+                                                : "Use Add issues to put issues in this epic."
+                                        }
+                                        action={
+                                            isMobile && (
+                                                <CommandButton commandId="epic-add-issues" variant="outline">
+                                                    Add issues
+                                                </CommandButton>
+                                            )
+                                        }
                                     />
                                 }
                             />

@@ -1,5 +1,6 @@
 import { Composer } from "@denrei/kit/components/app/composer"
 import { toast } from "@denrei/kit/components/ui/toast"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { type ReactNode, useState } from "react"
 import { apiErrorMessage } from "@/lib/api"
 import { type AgentsState, agentSetupHint } from "./agent-setup-hint"
@@ -33,6 +34,7 @@ export function NewSessionComposer({
     const [selectedModel, setModel] = useState<string | null>(null)
     const [selectedEffort, setEffort] = useState<string | null>(null)
     const files = useAttachments(workspace)
+    const isMobile = useIsMobile()
 
     const agent =
         agents.find((candidate) => candidate.user_id === agentId) ??
@@ -71,7 +73,7 @@ export function NewSessionComposer({
     return (
         <Composer
             aria-label="Describe a task"
-            placeholder={`Describe a task for ${agent?.name ?? "an agent"}…`}
+            placeholder={isMobile ? "Describe a task…" : `Describe a task for ${agent?.name ?? "an agent"}…`}
             disabled={!agent}
             canSubmit={runner !== undefined && !files.isUploading && !files.hasProblem}
             onSubmit={start}

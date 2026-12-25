@@ -11,6 +11,7 @@ import { ProjectReleases, parseReleasesSearch, ReleasesToolbar } from "@/feature
 import { useDocumentTitle } from "@/lib/document-title"
 
 export const Route = createFileRoute("/$workspace/projects/$key/releases/")({
+    staticData: { scrollsInside: true, createCommand: "new-release" },
     validateSearch: parseReleasesSearch,
     component: ProjectReleasesRoute,
 })
@@ -50,7 +51,7 @@ function ProjectReleasesRoute() {
                 workspace={workspace}
                 projectKey={key}
                 crumbs={[{ label: "Releases" }]}
-                actions={
+                create={
                     <Button variant="ghost" onClick={() => openOverlay("createRelease")}>
                         <Plus />
                         <CollapsibleLabel>New release</CollapsibleLabel>

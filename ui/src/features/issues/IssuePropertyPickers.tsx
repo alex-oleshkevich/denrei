@@ -31,6 +31,7 @@ export type IssuePropertyPickersProps = {
     onChange: (change: IssueChange) => void
     trigger: (property: PropertyPicker, state: IssuePropertyState) => ReactElement
     withReporter?: boolean
+    only?: readonly PropertyPicker[]
     open?: PropertyPicker | null
     onOpenChange?: (picker: PropertyPicker) => (next: boolean) => void
 }
@@ -51,6 +52,7 @@ export function ReporterPicker({ value, people, onChange, ...props }: ReporterPi
             people={people}
             onChange={(reporter_id) => reporter_id && onChange(reporter_id)}
             placeholder="Change reporter…"
+            title="Reporter"
             noneLabel={null}
             hotkey="R"
             {...props}
@@ -75,6 +77,7 @@ export function DelegatePicker({ value, agents, onChange, ...props }: DelegatePi
             people={agents}
             onChange={(delegate_id) => onChange(delegate_id ?? null)}
             placeholder="Change delegate…"
+            title="Delegate"
             noneLabel="No agent"
             hotkey="D"
             {...props}
@@ -91,6 +94,7 @@ export const IssuePropertyPickers = memo(function IssuePropertyPickers({
     onChange,
     trigger,
     withReporter,
+    only,
     open,
     onOpenChange,
 }: IssuePropertyPickersProps) {
@@ -103,37 +107,47 @@ export const IssuePropertyPickers = memo(function IssuePropertyPickers({
     }
     const control = (picker: PropertyPicker) =>
         onOpenChange ? { open: open === picker, onOpenChange: onOpenChange(picker) } : {}
+    const shows = (picker: PropertyPicker) => !only || only.includes(picker)
 
     return (
         <>
-            <StatusPicker
-                value={values.status_id ?? ""}
-                statuses={statusOptions}
-                onChange={(status_id) => onChange({ status_id })}
-                {...control("status")}
-            >
-                {trigger("status", state)}
-            </StatusPicker>
-            <PriorityPicker
-                value={values.priority}
-                onChange={(priority) => onChange({ priority })}
-                {...control("priority")}
-            >
-                {trigger("priority", state)}
-            </PriorityPicker>
-            <TypePicker value={values.type} onChange={(type) => onChange({ type })} {...control("type")}>
-                {trigger("type", state)}
-            </TypePicker>
-            <PersonPicker
-                value={values.assignee_id ?? undefined}
-                people={assignable}
-                onChange={(assignee_id) => onChange({ assignee_id: assignee_id ?? null })}
-                placeholder="Change assignee…"
-                {...control("assignee")}
-            >
-                {trigger("assignee", state)}
-            </PersonPicker>
-            {agents && (
+            {shows("status") && (
+                <StatusPicker
+                    value={values.status_id ?? ""}
+                    statuses={statusOptions}
+                    onChange={(status_id) => onChange({ status_id })}
+                    {...control("status")}
+                >
+                    {trigger("status", state)}
+                </StatusPicker>
+            )}
+            {shows("priority") && (
+                <PriorityPicker
+                    value={values.priority}
+                    onChange={(priority) => onChange({ priority })}
+                    {...control("priority")}
+                >
+                    {trigger("priority", state)}
+                </PriorityPicker>
+            )}
+            {shows("type") && (
+                <TypePicker value={values.type} onChange={(type) => onChange({ type })} {...control("type")}>
+                    {trigger("type", state)}
+                </TypePicker>
+            )}
+            {shows("assignee") && (
+                <PersonPicker
+                    value={values.assignee_id ?? undefined}
+                    people={assignable}
+                    onChange={(assignee_id) => onChange({ assignee_id: assignee_id ?? null })}
+                    placeholder="Change assignee…"
+                    title="Assignee"
+                    {...control("assignee")}
+                >
+                    {trigger("assignee", state)}
+                </PersonPicker>
+            )}
+            {agents && shows("delegate") && (
                 <DelegatePicker
                     value={values.delegate_id ?? undefined}
                     agents={agents}
@@ -143,7 +157,7 @@ export const IssuePropertyPickers = memo(function IssuePropertyPickers({
                     {trigger("delegate", state)}
                 </DelegatePicker>
             )}
-            {withReporter && (
+            {withReporter && shows("reporter") && (
                 <ReporterPicker
                     value={values.reporter_id}
                     people={assignable}

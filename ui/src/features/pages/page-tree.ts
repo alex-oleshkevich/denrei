@@ -64,6 +64,15 @@ export function subtreeIds(page_id: string, groups: PageGroups): Set<string> {
     return ids
 }
 
+/** The pages that `page_id` can move under: every page outside its own subtree. */
+export function moveTargetsOf(page_id: string, pages: readonly PageSummaryData[]) {
+    const excluded = subtreeIds(page_id, groupByParent(pages))
+    const byId = new Map(pages.map((page) => [page.page_id, page]))
+    return pages
+        .filter((page) => !excluded.has(page.page_id))
+        .map((page) => ({ page_id: page.page_id, title: page.title, path: parentPath(page, byId) }))
+}
+
 export function afterPageIdAt(row: PageTreeRow, toIndex: number): string | null {
     const order = arrayMove([...row.siblings], row.index, toIndex)
     return order[toIndex - 1]?.page_id ?? null

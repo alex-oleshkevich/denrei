@@ -2,9 +2,11 @@ import { BoardColumn } from "@denrei/kit/components/app/board-column"
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { positionStyle } from "@denrei/kit/components/app/list"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
-import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
+import { TabPills } from "@denrei/kit/components/app/responsive"
+import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { cn } from "@denrei/kit/lib/utils"
 import {
     type Announcements,
@@ -125,6 +127,7 @@ type BoardContext = GroupLookups & {
     labelById: ReadonlyMap<string, WorkspaceLabel>
     apps: readonly AppView[]
     hide: IssueViewSearch["hide"]
+    getActions?: (issue: IssueData) => readonly RowMenuAction[]
 }
 
 type BoardCardProps = Omit<ComponentProps<"div">, "title" | "children"> & { issue: IssueData; board: BoardContext }
@@ -153,6 +156,14 @@ const BoardCard = memo(function BoardCard({ issue, board, ...props }: BoardCardP
             hide={board.hide}
             updated={compactAgo(issue.updated_at)}
             link={link}
+            menu={
+                board.getActions && (
+                    <RowMenu
+                        label={`Actions for ${key} · ${issue.title}`}
+                        getActions={() => board.getActions?.(issue) ?? []}
+                    />
+                )
+            }
         />
     )
 })
@@ -223,7 +234,7 @@ type BoardLaneProps = {
     groupBy: GroupBy
     board: BoardContext
     collapsed: boolean
-    onCollapsedChange: (group_id: string, collapsed: boolean) => void
+    onCollapsedChange?: (group_id: string, collapsed: boolean) => void
     onOpen: (issue: IssueData) => void
     onPeek: (issue: IssueData) => void
     onFocusCard: (issue: IssueData) => void
@@ -252,17 +263,18 @@ const BoardLane = memo(function BoardLane({
         getItemKey: (index) => issues[index]?.issue_id ?? index,
         overscan: OVERSCAN_CARDS,
     })
-    const toggle = useCallback((next: boolean) => onCollapsedChange(group_id, next), [group_id, onCollapsedChange])
+    const toggle = useCallback((next: boolean) => onCollapsedChange?.(group_id, next), [group_id, onCollapsedChange])
     return (
         <BoardColumn
             id={group_id}
             title={display.label}
             icon={display.icon}
             empty="No issues"
+            hidesHeader={!onCollapsedChange}
             collapsed={collapsed}
-            onCollapsedChange={toggle}
+            onCollapsedChange={onCollapsedChange && toggle}
             bodyRef={setBody}
-            bodyClassName="min-h-0 flex-1"
+            bodyClassName="min-h-0 flex-1 max-md:pb-create-button"
         >
             {issues.length > 0 ? (
                 <div className="relative w-full shrink-0" style={{ height: virtualizer.getTotalSize() }}>
@@ -389,6 +401,8 @@ export function IssueBoard({
         // A released or canceled release takes no issue, so it gets a column only while it has one.
         return grouped.filter((group) => group.issues.length > 0 || !frozenIds.has(group.group_id))
     }, [issues, statuses, assignable, groupBy, orderBy, completed, labelIds, epicIds, releases, releaseIds, appIds])
+    const isMobile = useIsMobile()
+    const [activeGroupId, setActiveGroupId] = useState<string>()
     const board = useMemo<BoardContext>(
         () => ({
             workspace,
@@ -401,26 +415,28 @@ export function IssueBoard({
             appById: new Map(apps.map((app) => [app.app_id, app])),
             apps,
             hide,
+            getActions: isMobile ? getActions : undefined,
         }),
-        [workspace, projectKey, statuses, people, labels, epics, releases, apps, hide],
+        [workspace, projectKey, statuses, people, labels, epics, releases, apps, hide, isMobile, getActions],
     )
     const setCollapsed = useCallback(
         (group_id: string, collapsed: boolean) =>
             setCollapsedByUser((previous) => new Map(previous).set(group_id, collapsed)),
         [],
     )
-    const sensors = useSensors(
-        useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-        useSensor(KeyboardSensor, {
-            coordinateGetter: moveToNextColumn,
-            scrollBehavior: "auto",
-            keyboardCodes: KEYBOARD_CODES,
-        }),
-    )
+    const pointerSensor = useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
+    const keyboardSensor = useSensor(KeyboardSensor, {
+        coordinateGetter: moveToNextColumn,
+        scrollBehavior: "auto",
+        keyboardCodes: KEYBOARD_CODES,
+    })
+    // Phones show one column at a time and move a card from its "···" menu, so a touch never starts a drag.
+    const sensors = useSensors(isMobile ? undefined : pointerSensor, keyboardSensor)
 
     const draggedIssue = (active: DragStartEvent["active"]) =>
         issues.find((issue) => issue.issue_id === active.data.current?.issue_id)
-    const columnName = (id: UniqueIdentifier) => groupDisplayOf(groupBy, String(id), board).label
+    const columnDisplay = (id: UniqueIdentifier) => groupDisplayOf(groupBy, String(id), board)
+    const columnName = (id: UniqueIdentifier) => columnDisplay(id).label
     const cardName = (active: DragStartEvent["active"]) => {
         const issue = draggedIssue(active)
         return issue ? issueKey({ key: projectKey }, issue) : "card"
@@ -457,6 +473,8 @@ export function IssueBoard({
         })
     }
 
+    const activeGroup = groups.find((group) => group.group_id === activeGroupId) ?? groups[0]
+
     if (error) return <IssueListError message={error} onRetry={onRetry} />
     if (isLoading) return <IssueListLoading />
     if (issues.length === 0) {
@@ -488,16 +506,25 @@ export function IssueBoard({
             onDragEnd={onDragEnd}
             onDragCancel={() => setDragged(undefined)}
         >
-            <div className="flex min-h-0 flex-1 gap-2 overflow-x-auto px-3 pb-3">
-                {groups.map((group) => (
+            {isMobile && (
+                <TabPills
+                    aria-label="Board columns"
+                    items={groups.map(({ group_id }) => ({ value: group_id, ...columnDisplay(group_id) }))}
+                    value={activeGroup?.group_id ?? ""}
+                    onChange={setActiveGroupId}
+                    className="shrink-0 overflow-x-auto px-4 pb-2"
+                />
+            )}
+            <div className="flex min-h-0 flex-1 gap-2 overflow-x-auto px-3 pb-3 max-md:px-4">
+                {(isMobile && activeGroup ? [activeGroup] : groups).map((group) => (
                     <BoardLane
                         key={group.group_id}
                         group_id={group.group_id}
                         issues={group.issues}
                         groupBy={groupBy}
                         board={board}
-                        collapsed={collapsedByUser.get(group.group_id) ?? group.issues.length === 0}
-                        onCollapsedChange={setCollapsed}
+                        collapsed={!isMobile && (collapsedByUser.get(group.group_id) ?? group.issues.length === 0)}
+                        onCollapsedChange={isMobile ? undefined : setCollapsed}
                         onOpen={onOpen}
                         onPeek={onPeek}
                         onFocusCard={focusCard}

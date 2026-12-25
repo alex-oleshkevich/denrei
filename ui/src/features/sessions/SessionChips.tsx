@@ -41,7 +41,7 @@ const chipTrigger = ({ title, label, mark, disabled, disabledReason, className }
         }
         icon={<ChevronDown />}
         iconClassName="@max-sm/panel:hidden"
-        className={cn("shrink-0 flex-row-reverse", className)}
+        className={cn("shrink-0 flex-row-reverse max-md:min-h-touch", className)}
     />
 )
 
@@ -89,6 +89,7 @@ export const ChoiceChip = memo(function ChoiceChip({
             open={open}
             onOpenChange={setOpen}
             side="top"
+            title={title}
             trigger={chipTrigger({ title, label, mark, disabled, disabledReason, className })}
         >
             <PickerList

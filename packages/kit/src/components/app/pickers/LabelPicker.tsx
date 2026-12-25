@@ -26,6 +26,7 @@ export const LabelPicker = memo(function LabelPicker({
     hotkey = "L",
     align,
     side,
+    title,
 }: LabelPickerProps) {
     const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
     const options = useMemo<PickerOption[]>(
@@ -42,7 +43,7 @@ export const LabelPicker = memo(function LabelPicker({
         [labels],
     )
     return (
-        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} side={side}>
+        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} side={side} title={title}>
             <PickerList
                 options={options}
                 isSelected={(labelId) => value.includes(labelId)}

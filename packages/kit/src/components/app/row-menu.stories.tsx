@@ -124,3 +124,10 @@ export const MovesFocus = meta.story({
 export const PerfOpen = meta.story({
     tags: ["perf", "!dev"],
 })
+
+/** Below 768 px the menu opens as a scrolling bottom sheet that keeps its groups. */
+export const ItemsInOtherMenuMobile = meta.story({
+    ...ItemsInOtherMenu.input,
+    parameters: { layout: "fullscreen" },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})

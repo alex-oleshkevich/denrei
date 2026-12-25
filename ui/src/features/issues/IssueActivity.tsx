@@ -9,8 +9,10 @@ import { CommentCard, CommentReply, FeedEvent, type Reaction } from "@denrei/kit
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
 import { Person } from "@denrei/kit/components/app/people"
 import { Button } from "@denrei/kit/components/ui/button"
+import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { GitFork } from "lucide-react"
-import { memo, useMemo, useState } from "react"
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { compactAgo } from "@/lib/dates"
 import { type ActivityLookups, describeActivity } from "./activity-text"
 import { CommentBox } from "./CommentBox"
@@ -70,6 +72,24 @@ export const IssueActivity = memo(function IssueActivity({
     const [closedReplyId, setClosedReplyId] = useState<string>()
     const [deletingId, setDeletingId] = useState<string>()
     const [openReplyIds, setOpenReplyIds] = useState<readonly string[]>([])
+    const section = useRef<HTMLElement>(null)
+    const dock = useRef<HTMLDivElement>(null)
+    const isMobile = useIsMobile()
+
+    // On phones the comment box is fixed to the screen, so the section ends with room for it.
+    useLayoutEffect(() => {
+        const list = section.current
+        if (!isMobile || !list || !dock.current) return
+        const observer = new ResizeObserver(([entry]) => {
+            list.style.paddingBottom = `${entry?.borderBoxSize[0]?.blockSize ?? 0}px`
+        })
+        observer.observe(dock.current)
+        return () => {
+            observer.disconnect()
+            list.style.paddingBottom = ""
+        }
+    }, [isMobile])
+
     const entries = useMemo(() => {
         const topLevel = comments.filter((comment) => !comment.parent_id)
         return [
@@ -107,7 +127,7 @@ export const IssueActivity = memo(function IssueActivity({
         }))
 
     return (
-        <section aria-label="Activity" className="mt-6 flex flex-col border-line-secondary border-t pt-5">
+        <section ref={section} aria-label="Activity" className="mt-6 flex flex-col border-line-secondary border-t pt-5">
             <h2 className="mb-2 font-medium text-body text-fg-primary">Activity</h2>
             {status}
             {entries.map((entry) => {
@@ -208,7 +228,19 @@ export const IssueActivity = memo(function IssueActivity({
                     </CommentCard>
                 )
             })}
-            <CommentBox onSubmit={onPost} upload={upload} references={references} renderReference={renderReference} />
+            <KeyboardInset>
+                <div
+                    ref={dock}
+                    className="max-md:fixed max-md:inset-x-0 max-md:bottom-[var(--mobile-nav-height,env(safe-area-inset-bottom))] max-md:focus-within:bottom-[max(var(--keyboard-inset,0px),var(--mobile-nav-height,env(safe-area-inset-bottom)))] max-md:z-10 max-md:bg-panel max-md:px-4"
+                >
+                    <CommentBox
+                        onSubmit={onPost}
+                        upload={upload}
+                        references={references}
+                        renderReference={renderReference}
+                    />
+                </div>
+            </KeyboardInset>
             <ConfirmDialog
                 open={deletingId !== undefined}
                 onOpenChange={(open) => !open && setDeletingId(undefined)}
