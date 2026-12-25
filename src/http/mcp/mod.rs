@@ -1,6 +1,7 @@
 mod apps;
 mod comments;
 mod criteria;
+mod environments;
 mod epics;
 mod issues;
 mod labels;
@@ -336,6 +337,7 @@ impl Denrei {
                 + Self::epic_router()
                 + Self::app_router()
                 + Self::release_router()
+                + Self::environment_router()
                 + Self::label_router()
                 + Self::page_router()
                 + Self::relation_router()

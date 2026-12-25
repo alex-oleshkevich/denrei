@@ -19,6 +19,7 @@ use super::{
 use crate::actions::apps::app_rows;
 use crate::actions::comments::issue_comments;
 use crate::actions::criteria::{CriteriaChanges, change_criteria, criteria_view, ensure_criteria_passed};
+use crate::actions::environments::issue_environments;
 use crate::actions::epics::{EpicTrash, project_epics};
 use crate::actions::issues::{
     IssueChange, NewIssue, create_issue, find_issue, issue_summaries, issue_summary, project_statuses, set_deleted_at,
@@ -556,6 +557,7 @@ impl Denrei {
             "relations": relations_view(caller.workspace_id, issue.id, &caller.projects).await?,
             "criteria": criteria_view(caller.workspace_id, issue.id).await?,
             "references": linked_references(caller.workspace_id, issue.id).await?,
+            "environments": issue_environments(caller.workspace_id, issue.id, &caller.projects).await?,
         }))
     }
 

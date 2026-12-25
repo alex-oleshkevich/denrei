@@ -55,6 +55,16 @@ only. A new term goes here before a schema or code uses it.
 : The category of a release status: Planning, Stabilizing, Released or Canceled. A released or
   canceled release is frozen: no issue joins it, and its apps and versions do not change.
 
+**Environment**
+: A place where the code of a project runs, such as Staging. A **preview** is an environment for
+  one pull request.
+  _Avoid_: stage, target
+
+**Deployment**
+: One attempt to put a commit in an environment. Denrei records what it is told; it does not
+  deploy. It is not a delivery: it never changes the version of an app in a release.
+  _Avoid_: deploy (as a noun), rollout
+
 **Live version**
 : The version of an app that is live now: the version row with the latest release date, then the
   latest creation time. Each release that is released adds one for each app it covers.

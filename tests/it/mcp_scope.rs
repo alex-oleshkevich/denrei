@@ -249,6 +249,27 @@ fn reference_outside_calls() -> [(&'static str, Value, &'static str); 3] {
     ]
 }
 
+fn environment_outside_calls(deployment_id: &str) -> [(&'static str, Value, &'static str); 4] {
+    [
+        ("environment_list", json!({ "project": "WEB" }), "Not found."),
+        (
+            "deployment_get",
+            json!({ "deployment_id": deployment_id }),
+            "Not found.",
+        ),
+        (
+            "deployment_report",
+            json!({ "project": "WEB", "environment": "Staging", "status": "running" }),
+            "Not found.",
+        ),
+        (
+            "deployment_report",
+            json!({ "deployment_id": deployment_id, "status": "running" }),
+            "Not found.",
+        ),
+    ]
+}
+
 fn outside_calls(
     epic_id: &str,
     page_id: &str,
@@ -260,6 +281,7 @@ fn outside_calls(
     calls.extend(reference_outside_calls());
     calls.extend(app_outside_calls(epic_id));
     calls.extend(release_outside_calls(epic_id));
+    calls.extend(environment_outside_calls(epic_id));
     calls.extend([
         ("project_get", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
         (
