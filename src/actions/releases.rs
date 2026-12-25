@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use laravel::db;
 use laravel::model::{create, update};
@@ -11,6 +11,7 @@ use laravel::validation::{InvalidInput, Sometimes};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::actions::activity::ActivityView;
 use crate::actions::apps::{VERSION_LENGTH, app_rows, release_day, today_utc};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
@@ -26,6 +27,7 @@ use readiness::{Readiness, ReleaseEpic, ReleaseIssue, release_epics, release_iss
 
 pub const RELEASE_LIMIT: i64 = 500;
 const APPS_PER_RELEASE: usize = 500;
+const SCOPE_ISSUE_LIMIT: usize = 100;
 
 #[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -304,10 +306,16 @@ async fn replace_apps(release: &Release, apps: &[ReleaseApp]) -> laravel::Result
     Ok(())
 }
 
-async fn release_activity(release: &Release, actor_id: Uuid, kind: &str, data: Value) -> laravel::Result<Change> {
+async fn release_activity(
+    workspace_id: Uuid,
+    release_id: Uuid,
+    actor_id: Uuid,
+    kind: &str,
+    data: Value,
+) -> laravel::Result<Change> {
     let activity = create!(Activity {
-        workspace_id: release.workspace_id,
-        release_id: release.id,
+        workspace_id,
+        release_id,
         actor_id,
         kind,
         data
@@ -318,6 +326,62 @@ async fn release_activity(release: &Release, actor_id: Uuid, kind: &str, data: V
         id: activity.id,
         action: Action::Insert,
     })
+}
+
+pub async fn release_scope_activity(
+    workspace_id: Uuid,
+    release_id: Uuid,
+    actor_id: Uuid,
+    kind: &str,
+    issue_ids: &[Uuid],
+    mut data: Value,
+) -> laravel::Result<Change> {
+    data["issue_ids"] = json!(issue_ids[..issue_ids.len().min(SCOPE_ISSUE_LIMIT)]);
+    data["count"] = json!(issue_ids.len());
+    release_activity(workspace_id, release_id, actor_id, kind, data).await
+}
+
+#[derive(Clone, Serialize, db::FromRow)]
+struct ScopeIssue {
+    issue_id: Uuid,
+    key: String,
+    title: String,
+    is_trashed: bool,
+}
+
+#[derive(Serialize)]
+pub struct ReleaseActivityView {
+    #[serde(flatten)]
+    activity: ActivityView,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    issues: Option<Vec<ScopeIssue>>,
+}
+
+pub async fn release_activity_views(
+    release: &Release,
+    activity: &[Activity],
+) -> laravel::Result<Vec<ReleaseActivityView>> {
+    let listed_ids = |row: &Activity| Vec::<Uuid>::deserialize(&row.data["issue_ids"]).ok();
+    let issue_ids = db::Json(activity.iter().filter_map(listed_ids).flatten().collect::<HashSet<_>>());
+    let issues: HashMap<Uuid, ScopeIssue> = db::query!(
+        "SELECT i.id AS issue_id, p.key || '-' || i.number AS key, i.title, i.deleted_at IS NOT NULL AS is_trashed
+         FROM issues i JOIN projects p ON p.id = i.project_id
+         WHERE i.workspace_id = {release.workspace_id} AND i.project_id = {release.project_id}
+           AND i.id IN (SELECT value::uuid FROM jsonb_array_elements_text({issue_ids}::jsonb))"
+    )
+    .select_as::<ScopeIssue>()
+    .await?
+    .into_iter()
+    .map(|issue| (issue.issue_id, issue))
+    .collect();
+
+    Ok(activity
+        .iter()
+        .map(|row| ReleaseActivityView {
+            activity: ActivityView::from(row),
+            issues: listed_ids(row).map(|ids| ids.iter().filter_map(|id| issues.get(id).cloned()).collect()),
+        })
+        .collect())
 }
 
 fn optional_name(name: Option<&str>) -> Option<String> {
@@ -503,7 +567,7 @@ pub async fn create_release(
         if !apps.is_empty() {
             replace_apps(&release, &apps).await?;
         }
-        let activity = release_activity(&release, actor_id, "release.created", json!({})).await?;
+        let activity = release_activity(workspace_id, release.id, actor_id, "release.created", json!({})).await?;
         record_change(
             tx,
             workspace_id,
@@ -579,7 +643,8 @@ pub async fn update_release(
         for (field, from, to) in fields.into_iter().filter(|(_, from, to)| from != to) {
             changes.push(
                 release_activity(
-                    &release,
+                    workspace_id,
+                    release.id,
                     actor_id,
                     "release.changed",
                     json!({ "field": field, "from": from, "to": to }),
@@ -589,7 +654,7 @@ pub async fn update_release(
         }
         if release_notes != release.release_notes {
             let data = json!({ "field": "release_notes" });
-            changes.push(release_activity(&release, actor_id, "release.notes_updated", data).await?);
+            changes.push(release_activity(workspace_id, release.id, actor_id, "release.notes_updated", data).await?);
         }
         if changes.len() == 1 {
             return Ok(version_write(&project, release_detail(release).await?));
@@ -699,7 +764,14 @@ pub async fn ship_release(
                 id: release_id,
                 action: Action::Update,
             },
-            release_activity(&release, actor_id, "release.released", json!({ "released_on": day })).await?,
+            release_activity(
+                workspace_id,
+                release.id,
+                actor_id,
+                "release.released",
+                json!({ "released_on": day }),
+            )
+            .await?,
         ];
         for app in apps {
             AppVersion::record(
@@ -759,7 +831,7 @@ pub async fn set_release_deleted_at(
                     id: release_id,
                     action: trash_action(deleted_at.is_some()),
                 },
-                release_activity(&release, actor_id, kind, json!({})).await?,
+                release_activity(workspace_id, release.id, actor_id, kind, json!({})).await?,
             ];
             let issues = Issue::query()
                 .filter(
