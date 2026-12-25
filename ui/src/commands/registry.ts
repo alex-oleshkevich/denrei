@@ -47,6 +47,7 @@ export type CommandScope =
     | "shell"
     | "github"
     | "codeHost"
+    | "overview"
 
 export type SessionPickerKind = "model" | "effort"
 
@@ -96,6 +97,7 @@ export type CommandContext = {
     epics?: { create(): void }
     app?: { title: string; rename(): void; setVersion(): void }
     labels?: { create(): void }
+    overview?: { canEdit: boolean; canWrite: boolean; write(): void; chooseWriter(): void }
     mcpServers?: { create(): void }
     mcpServer?: {
         allTools: boolean
@@ -602,6 +604,24 @@ export const commands: readonly Command[] = [
         keywords: ["create", "tag"],
         scope: "labels",
         run: ({ labels }) => labels.create(),
+    },
+    {
+        id: "write-overview",
+        title: "Write a new page",
+        section: "General",
+        keywords: ["overview", "summary", "briefing"],
+        scope: "overview",
+        when: ({ overview }) => overview?.canWrite === true,
+        run: ({ overview }) => overview.write(),
+    },
+    {
+        id: "choose-overview-writer",
+        title: "Choose who writes this page",
+        section: "General",
+        keywords: ["overview", "agent", "schedule", "instructions"],
+        scope: "overview",
+        when: ({ overview }) => overview?.canEdit === true,
+        run: ({ overview }) => overview.chooseWriter(),
     },
     {
         id: "add-mcp-server",

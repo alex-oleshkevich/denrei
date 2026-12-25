@@ -111,7 +111,7 @@ export function IssuePage({ workspace, issueKey, viewer }: IssuePageProps) {
             <ErrorState
                 message={error instanceof Error ? error.message : undefined}
                 onReload={() => location.reload()}
-                home={<Link to="/$workspace/inbox" params={{ workspace }} />}
+                home={<Link to="/$workspace/" params={{ workspace }} />}
             />
         )
     return <IssueNotFound workspace={workspace} />
@@ -132,7 +132,7 @@ function IssueNotFound({ workspace }: { workspace: string }) {
     return (
         <>
             <ShellHeader crumbs={[{ label: "Issue not found" }]} />
-            <NotFoundState line="Issue not found" home={<Link to="/$workspace/inbox" params={{ workspace }} />} />
+            <NotFoundState line="Issue not found" home={<Link to="/$workspace/" params={{ workspace }} />} />
         </>
     )
 }
@@ -303,7 +303,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
             <ErrorState
                 message={loadError instanceof Error ? loadError.message : undefined}
                 onReload={() => location.reload()}
-                home={<Link to="/$workspace/inbox" params={{ workspace }} />}
+                home={<Link to="/$workspace/" params={{ workspace }} />}
             />
         )
     }

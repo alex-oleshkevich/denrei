@@ -3,7 +3,7 @@ import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { ErrorState, NotFoundState } from "./route-states"
 
-const home = <a href="#inbox">Go to inbox</a>
+const home = <a href="#overview">Go to Overview</a>
 
 const meta = preview.meta({
     component: NotFoundState,

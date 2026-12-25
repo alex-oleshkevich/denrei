@@ -47,6 +47,7 @@ import { Route as WorkspaceSettingsWorkspaceRouteImport } from './routes/$worksp
 import { Route as WorkspaceWikiIndexRouteImport } from './routes/$workspace/wiki.index'
 import { Route as WorkspaceProjectsKeyIndexRouteImport } from './routes/$workspace/projects.$key.index'
 import { Route as WorkspaceProjectsKeySectionRouteImport } from './routes/$workspace/projects.$key.$section'
+import { Route as WorkspaceProjectsKeyOverviewRouteImport } from './routes/$workspace/projects.$key.overview'
 import { Route as WorkspaceSettingsIntegrationsGithubRouteImport } from './routes/$workspace/settings/integrations.github'
 import { Route as WorkspaceSettingsMcpServersMcp_server_idRouteImport } from './routes/$workspace/settings/mcp-servers.$mcp_server_id'
 import { Route as WorkspaceSettingsProjectsKeyRouteImport } from './routes/$workspace/settings/projects.$key'
@@ -262,6 +263,12 @@ const WorkspaceProjectsKeySectionRoute =
     path: '/projects/$key/$section',
     getParentRoute: () => WorkspaceRouteRoute,
   } as any)
+const WorkspaceProjectsKeyOverviewRoute =
+  WorkspaceProjectsKeyOverviewRouteImport.update({
+    id: '/projects/$key/overview',
+    path: '/projects/$key/overview',
+    getParentRoute: () => WorkspaceRouteRoute,
+  } as any)
 const WorkspaceSettingsIntegrationsGithubRoute =
   WorkspaceSettingsIntegrationsGithubRouteImport.update({
     id: '/github',
@@ -379,6 +386,7 @@ export interface FileRoutesByFullPath {
   '/$workspace/settings/': typeof WorkspaceSettingsIndexRoute
   '/$workspace/wiki/': typeof WorkspaceWikiIndexRoute
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
+  '/$workspace/projects/$key/overview': typeof WorkspaceProjectsKeyOverviewRoute
   '/$workspace/settings/integrations/github': typeof WorkspaceSettingsIntegrationsGithubRoute
   '/$workspace/settings/mcp-servers/$mcp_server_id': typeof WorkspaceSettingsMcpServersMcp_server_idRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRouteWithChildren
@@ -430,6 +438,7 @@ export interface FileRoutesByTo {
   '/$workspace/settings': typeof WorkspaceSettingsIndexRoute
   '/$workspace/wiki': typeof WorkspaceWikiIndexRoute
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
+  '/$workspace/projects/$key/overview': typeof WorkspaceProjectsKeyOverviewRoute
   '/$workspace/settings/integrations/github': typeof WorkspaceSettingsIntegrationsGithubRoute
   '/$workspace/settings/mcp-servers/$mcp_server_id': typeof WorkspaceSettingsMcpServersMcp_server_idRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRouteWithChildren
@@ -484,6 +493,7 @@ export interface FileRoutesById {
   '/$workspace/settings/': typeof WorkspaceSettingsIndexRoute
   '/$workspace/wiki/': typeof WorkspaceWikiIndexRoute
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
+  '/$workspace/projects/$key/overview': typeof WorkspaceProjectsKeyOverviewRoute
   '/$workspace/settings/integrations/github': typeof WorkspaceSettingsIntegrationsGithubRoute
   '/$workspace/settings/mcp-servers/$mcp_server_id': typeof WorkspaceSettingsMcpServersMcp_server_idRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRouteWithChildren
@@ -539,6 +549,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/'
     | '/$workspace/wiki/'
     | '/$workspace/projects/$key/$section'
+    | '/$workspace/projects/$key/overview'
     | '/$workspace/settings/integrations/github'
     | '/$workspace/settings/mcp-servers/$mcp_server_id'
     | '/$workspace/settings/projects/$key'
@@ -590,6 +601,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings'
     | '/$workspace/wiki'
     | '/$workspace/projects/$key/$section'
+    | '/$workspace/projects/$key/overview'
     | '/$workspace/settings/integrations/github'
     | '/$workspace/settings/mcp-servers/$mcp_server_id'
     | '/$workspace/settings/projects/$key'
@@ -643,6 +655,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/'
     | '/$workspace/wiki/'
     | '/$workspace/projects/$key/$section'
+    | '/$workspace/projects/$key/overview'
     | '/$workspace/settings/integrations/github'
     | '/$workspace/settings/mcp-servers/$mcp_server_id'
     | '/$workspace/settings/projects/$key'
@@ -942,6 +955,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceProjectsKeySectionRouteImport
       parentRoute: typeof WorkspaceRouteRoute
     }
+    '/$workspace/projects/$key/overview': {
+      id: '/$workspace/projects/$key/overview'
+      path: '/projects/$key/overview'
+      fullPath: '/$workspace/projects/$key/overview'
+      preLoaderRoute: typeof WorkspaceProjectsKeyOverviewRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
     '/$workspace/settings/integrations/github': {
       id: '/$workspace/settings/integrations/github'
       path: '/github'
@@ -1141,6 +1161,7 @@ interface WorkspaceRouteRouteChildren {
   WorkspaceSessionsIndexRoute: typeof WorkspaceSessionsIndexRoute
   WorkspaceWikiIndexRoute: typeof WorkspaceWikiIndexRoute
   WorkspaceProjectsKeySectionRoute: typeof WorkspaceProjectsKeySectionRoute
+  WorkspaceProjectsKeyOverviewRoute: typeof WorkspaceProjectsKeyOverviewRoute
   WorkspaceProjectsKeyIndexRoute: typeof WorkspaceProjectsKeyIndexRoute
   WorkspaceProjectsKeyEpicsEpic_idRoute: typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   WorkspaceProjectsKeyReleasesRelease_idRoute: typeof WorkspaceProjectsKeyReleasesRelease_idRoute
@@ -1167,6 +1188,7 @@ const WorkspaceRouteRouteChildren: WorkspaceRouteRouteChildren = {
   WorkspaceSessionsIndexRoute: WorkspaceSessionsIndexRoute,
   WorkspaceWikiIndexRoute: WorkspaceWikiIndexRoute,
   WorkspaceProjectsKeySectionRoute: WorkspaceProjectsKeySectionRoute,
+  WorkspaceProjectsKeyOverviewRoute: WorkspaceProjectsKeyOverviewRoute,
   WorkspaceProjectsKeyIndexRoute: WorkspaceProjectsKeyIndexRoute,
   WorkspaceProjectsKeyEpicsEpic_idRoute: WorkspaceProjectsKeyEpicsEpic_idRoute,
   WorkspaceProjectsKeyReleasesRelease_idRoute:

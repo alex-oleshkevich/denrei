@@ -2,7 +2,6 @@ import type { Command, CommandRun, CommandRunContext } from "./registry"
 
 type WorkspaceRoute =
     | "/$workspace/"
-    | "/$workspace/inbox"
     | "/$workspace/sessions"
     | "/$workspace/assistant"
     | "/$workspace/loops"
@@ -12,7 +11,7 @@ type WorkspaceRoute =
     | "/$workspace/settings/members"
     | "/$workspace/settings/mcp-servers"
 
-type ProjectSection = "issues" | "epics" | "releases" | "pages" | "sessions"
+type ProjectSection = "overview" | "issues" | "epics" | "releases" | "pages" | "sessions"
 
 export const hasWorkspace = (ctx: CommandRunContext) => ctx.workspace !== undefined
 const hasProject = (ctx: CommandRunContext) => ctx.projectKey !== undefined
@@ -30,23 +29,13 @@ const goToProject =
 export const navigationCommands: readonly Command[] = [
     {
         id: "go-home",
-        title: "Go to home",
+        title: "Go to Overview",
         section: "Navigation",
         hotkey: ["G", "H"],
-        keywords: ["dashboard"],
+        keywords: ["inbox", "home", "dashboard", "notifications"],
         scope: "global",
         when: hasWorkspace,
         run: goTo("/$workspace/"),
-    },
-    {
-        id: "go-inbox",
-        title: "Go to inbox",
-        section: "Navigation",
-        hotkey: ["G", "I"],
-        keywords: ["notifications"],
-        scope: "global",
-        when: hasWorkspace,
-        run: goTo("/$workspace/inbox"),
     },
     {
         id: "go-sessions",
@@ -136,6 +125,16 @@ export const navigationCommands: readonly Command[] = [
         scope: "global",
         when: hasProject,
         run: goToProject("pages"),
+    },
+    {
+        id: "go-project-overview",
+        title: "Go to project overview",
+        section: "Navigation",
+        hotkey: ["G", "V"],
+        keywords: ["briefing", "summary"],
+        scope: "global",
+        when: hasProject,
+        run: goToProject("overview"),
     },
     {
         id: "go-project-sessions",
