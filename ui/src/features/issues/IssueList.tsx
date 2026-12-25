@@ -1,5 +1,5 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
-import { GroupBand, List, positionStyle } from "@denrei/kit/components/app/list"
+import { GroupBand, List, type ListRowProps, positionStyle } from "@denrei/kit/components/app/list"
 import { type PersonOption, PersonPicker } from "@denrei/kit/components/app/pickers"
 import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
@@ -155,7 +155,8 @@ export function IssueList({
         overscan: OVERSCAN_ROWS,
     })
 
-    const [cursorKey, setCursorKey] = useState<string>()
+    const [cursor, setCursor] = useState<{ rowKey: string | undefined; isByKeyboard: boolean }>()
+    const cursorKey = cursor?.rowKey
     const cursorIndex = rowItems.findIndex((row) => rowKeyOf(row) === cursorKey)
     const focusedRow = cursorIndex < 0 ? undefined : rowItems[cursorIndex]
     const focused = focusedRow?.issue
@@ -174,7 +175,7 @@ export function IssueList({
             rowItems[cursorIndex < 0 ? fallback : Math.max(0, Math.min(rowItems.length - 1, cursorIndex + delta))]
         if (!next) return
         const nextKey = rowKeyOf(next)
-        setCursorKey(nextKey)
+        setCursor({ rowKey: nextKey, isByKeyboard: true })
         onCursorMove?.(next.issue)
         virtualizer.scrollToIndex(
             items.findIndex((item) => item.type === "row" && rowKeyOf(item) === nextKey),
@@ -208,7 +209,7 @@ export function IssueList({
     })
 
     const onRowHover = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
-        setCursorKey(event.currentTarget.dataset.rowKey)
+        setCursor({ rowKey: event.currentTarget.dataset.rowKey, isByKeyboard: false })
     }, [])
     const toggleGroup = useCallback((groupId: string) => {
         setCollapsed((previous) => {
@@ -319,7 +320,7 @@ export function IssueList({
                             release={release && releaseLabel(release)}
                             apps={appNames(issue.app_ids, apps)}
                             hide={hide}
-                            focused={rowKey === cursorKey}
+                            focused={rowKey === cursorKey && (cursor?.isByKeyboard ? "keyboard" : true)}
                             showMenu={isMobile}
                             onChange={onChange}
                             getActions={getActions}
@@ -366,7 +367,7 @@ type ConnectedRowProps = {
     release: string | undefined
     apps: string
     hide: IssueViewSearch["hide"]
-    focused: boolean
+    focused: ListRowProps["focused"]
     showMenu: boolean
     onChange: IssueListProps["onChange"]
     getActions: (issue: IssueData) => readonly RowMenuAction[]
