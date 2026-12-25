@@ -101,7 +101,7 @@ only. A new term goes here before a schema or code uses it.
 
 **Live version**
 : The version of an app that is live now: the version row with the latest release date, then the
-  latest creation time. Each release that is released adds one for each app it covers.
+  latest creation time. An app that goes live in a release, by a report or by releasing, adds one.
   _Avoid_: current version, shipped version
 
 **Version scheme**

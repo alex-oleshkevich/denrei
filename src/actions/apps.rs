@@ -27,6 +27,14 @@ pub struct AppView {
     updated_at: Timestamp,
 }
 
+impl AppView {
+    pub(crate) fn default_live_day(&self) -> Date {
+        let today = today_utc();
+
+        today.max(self.live_released_on.unwrap_or(today))
+    }
+}
+
 #[derive(db::FromRow, Serialize)]
 pub struct AppHistoryRow {
     app_version_id: Uuid,
@@ -203,8 +211,7 @@ pub async fn set_app_version(
         let app = app_view(workspace_id, app_id)
             .await?
             .ok_or_else(|| laravel::abort(404))?;
-        let today = today_utc();
-        let released_on = release_day(input.released_on, today.max(app.live_released_on.unwrap_or(today)))?;
+        let released_on = release_day(input.released_on, app.default_live_day())?;
         if app.live_version.as_deref() == Some(version) {
             return Ok(app);
         }
