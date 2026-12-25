@@ -299,12 +299,14 @@ impl Session {
 
             // Git rewrites every URL that starts with a rule's URL. The longest rule wins, so these keep "api-docs" on
             // GitHub when only "api" belongs to the project. Git's cost grows with the square of the rules, so the rare
-            // ssh:// form has none.
+            // ssh:// form has none. A name that belongs to the project keeps its own rule, or its pushes would skip ours.
             for url in [&web_url, &ssh_url] {
                 config.push_str(&rewrite(&format!("{url}.git"), &format!("{git_url}.git")));
                 for next in NAME_CHARACTERS.chars().map(String::from).chain([".gith".to_owned()]) {
-                    let longer = format!("{url}{next}");
-                    config.push_str(&rewrite(&longer, &longer));
+                    if !names.contains(&format!("{name}{next}")) {
+                        let longer = format!("{url}{next}");
+                        config.push_str(&rewrite(&longer, &longer));
+                    }
                 }
             }
         }

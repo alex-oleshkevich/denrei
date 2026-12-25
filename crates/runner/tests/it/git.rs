@@ -26,7 +26,7 @@ const EMPTY_PACK: &[u8] =
 const PLAIN_SESSION: &str = "0192f0a0-1111-7000-8000-000000000002";
 const CLONED_SESSION: &str = "0192f0a0-1111-7000-8000-000000000003";
 
-// A runner with one live session on "acme/api". A git daemon stands in for GitHub.
+// A runner with one live session on "acme/api" and "acme/apis". A git daemon stands in for GitHub.
 struct Fixture {
     scratch: Scratch,
     socket: HostSocket,
@@ -109,7 +109,7 @@ impl Fixture {
         socket.send(Message::text(answer.to_string())).await.unwrap();
         let prompt = json!({
             "session_id": SESSION_ID, "prompt_id": PROMPT_ID, "text": "hi", "files": [],
-            "repositories": [{ "url": REPOSITORY }],
+            "repositories": [{ "url": REPOSITORY }, { "url": format!("{REPOSITORY}s") }],
         });
         socket
             .send(Message::text(request(10, "session/prompt", &prompt)))
@@ -366,10 +366,10 @@ async fn a_force_push_over_an_unseen_commit_is_refused() {
     stop_runner_of(fixture).await;
 }
 
-// GIVEN a session whose project has only acme/api
+// GIVEN a session whose project has only acme/api and acme/apis
 // WHEN the agent asks the runner for github.com/acme/other
 // THEN git fails and names that repository
-// AND git leaves the URL of github.com/acme/api-docs alone
+// AND git sends acme/apis to the runner and leaves the URL of acme/api-docs alone
 #[tokio::test]
 async fn a_repository_outside_the_project_is_refused_by_name() {
     let fixture = Fixture::start("git-outside", &[], &[]).await;
@@ -383,14 +383,18 @@ async fn a_repository_outside_the_project_is_refused_by_name() {
         stderr.contains("denrei: github.com/acme/other is not a repository of this project"),
         "{stderr}"
     );
-    let sibling = "https://github.com/acme/api-docs.git";
     let run_dir = fixture.workspace().join("git").join(SESSION_ID).join("run");
-    let output = git(&fixture.scratch.root, &["ls-remote", "--get-url", sibling])
-        .env("GIT_CONFIG_PARAMETERS", config_parameters(&run_dir))
-        .output()
-        .await
-        .unwrap();
-    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), sibling);
+    for (url, target) in [
+        ("https://github.com/acme/api-docs", "https://github.com/acme/api-docs"),
+        ("https://github.com/acme/apis", "git://github.com/acme/apis"),
+    ] {
+        let output = git(&fixture.scratch.root, &["ls-remote", "--get-url", url])
+            .env("GIT_CONFIG_PARAMETERS", config_parameters(&run_dir))
+            .output()
+            .await
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), target);
+    }
     stop_runner_of(fixture).await;
 }
 
