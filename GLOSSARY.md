@@ -36,6 +36,11 @@ only. A new term goes here before a schema or code uses it.
   issue key prefix (`DEN`), epics, apps, releases and pages. Every issue is in exactly one project.
   Linear's "team" maps to a project.
 
+**Overview**
+: The first page of a workspace: a briefing on each project, the actions only the user can take,
+  notifications that need nothing, and the progress of each goal.
+  _Avoid_: inbox, home, dashboard
+
 **App**
 : One part of a product, such as `server`, `ios` or `cli`, inside one project. An issue affects
   any number of apps.

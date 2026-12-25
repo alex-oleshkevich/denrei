@@ -1,6 +1,6 @@
 import { cn } from "@denrei/kit/lib/utils"
 import { Link, type LinkProps, useMatchRoute } from "@tanstack/react-router"
-import { BookOpen, Inbox, MessagesSquare, Repeat2 } from "lucide-react"
+import { BookOpen, LayoutGrid, MessagesSquare, Repeat2 } from "lucide-react"
 
 const navBaseClass =
     "flex h-nav w-full items-center gap-2.5 rounded-[7px] px-2.5 font-medium text-fg-tertiary text-ui outline-none transition-colors duration-150 hover:bg-band hover:text-fg-secondary hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus [&_svg]:size-3.5 [&_svg]:shrink-0"
@@ -11,16 +11,16 @@ export const navItemClass = cn(
 export const navActiveClass = "bg-selected font-[560] text-primary hover:bg-selected hover:text-primary"
 
 export const primaryLinks = [
-    { to: "/$workspace/inbox", label: "Inbox", icon: Inbox },
-    { to: "/$workspace/sessions", label: "Sessions", icon: MessagesSquare },
-    { to: "/$workspace/loops", label: "Loops", icon: Repeat2 },
-    { to: "/$workspace/wiki", label: "Wiki", icon: BookOpen },
+    { to: "/$workspace", label: "Overview", icon: LayoutGrid, fuzzy: false },
+    { to: "/$workspace/sessions", label: "Sessions", icon: MessagesSquare, fuzzy: true },
+    { to: "/$workspace/loops", label: "Loops", icon: Repeat2, fuzzy: true },
+    { to: "/$workspace/wiki", label: "Wiki", icon: BookOpen, fuzzy: true },
 ] as const
 
-type NavLinkProps = Pick<LinkProps, "to" | "params" | "children"> & { className?: string }
+type NavLinkProps = Pick<LinkProps, "to" | "params" | "children"> & { className?: string; fuzzy?: boolean }
 
-export function NavLink({ to, params, className, children }: NavLinkProps) {
-    const isActive = Boolean(useMatchRoute()({ to, params, fuzzy: true }))
+export function NavLink({ to, params, className, fuzzy = true, children }: NavLinkProps) {
+    const isActive = Boolean(useMatchRoute()({ to, params, fuzzy }))
 
     return (
         <Link
