@@ -22,6 +22,7 @@ const meta = preview.meta({
         event: added([sampleScopeIssue(31, "Cache the last seven days")], { from: "r2" }),
         people,
         releases: sampleScopeReleases,
+        apps: [{ app_id: "ios", name: "iOS" }],
         linkTo: sampleLink,
     },
     decorators: [
@@ -31,6 +32,22 @@ const meta = preview.meta({
             </div>
         ),
     ],
+})
+
+const delivery = (data = {}) => ({
+    activity_id: "d1",
+    release_id: "r1",
+    actor_id: sampleUser.user_id,
+    kind: "release.delivery_changed",
+    data: {
+        app_id: "ios",
+        version: "3.2",
+        to: "In review",
+        category: "active",
+        url: "https://ci.example.com/42",
+        ...data,
+    },
+    created_at: "2026-02-01T10:00:00Z",
 })
 
 export const Single = meta.story({})
@@ -62,4 +79,7 @@ export const MoreThanAHundredIssues = meta.story({
 export const LongTitles = meta.story({
     args: { event: added([sampleScopeIssue(1, LONG_TEXT), sampleScopeIssue(2, LONG_TEXT)]), defaultOpen: true },
 })
+export const Delivery = meta.story({ args: { event: delivery() } })
+export const DeliveryFailed = meta.story({ args: { event: delivery({ to: "Rejected", category: "failed" }) } })
+export const DeliveryOfADeletedApp = meta.story({ args: { event: delivery({ app_id: "gone", url: null }) } })
 export const Dark = meta.story({ globals: { theme: "dark" }, args: { event: added(five), defaultOpen: true } })

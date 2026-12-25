@@ -57,7 +57,8 @@ function CommentHeader({ person, name, time, timeTitle, actions }: CommentHeader
 
 export type ReactionBarProps = {
     reactions: readonly Reaction[]
-    onToggle: (emoji: string) => void
+    /** Undefined when the viewer may only read the reactions. */
+    onToggle?: (emoji: string) => void
 }
 
 export function ReactionBar({ reactions, onToggle }: ReactionBarProps) {
@@ -72,7 +73,8 @@ export function ReactionBar({ reactions, onToggle }: ReactionBarProps) {
                     aria-pressed={reaction.mine}
                     aria-label={`${reaction.emoji} ${reaction.names}`}
                     title={reaction.names}
-                    onClick={() => onToggle(reaction.emoji)}
+                    disabled={!onToggle}
+                    onClick={() => onToggle?.(reaction.emoji)}
                     className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-focus aria-pressed:[&>span]:border-brand aria-pressed:[&>span]:bg-brand/10"
                 >
                     <Pill tone={reaction.mine ? "brand" : "neutral"}>{reaction.emoji}</Pill>
@@ -109,8 +111,8 @@ export function CommentReply({ body, onDelete, ...header }: CommentReplyProps) {
 export type CommentCardProps = Omit<CommentHeaderProps, "actions"> & {
     body: ReactNode
     reactions: readonly Reaction[]
-    /** Adds the viewer's reaction, or removes it when it is already there. */
-    onReact: (emoji: string) => void
+    /** Adds the viewer's reaction, or removes it when it is already there. Undefined when read-only. */
+    onReact?: (emoji: string) => void
     /** Undefined when the viewer may not delete the comment. */
     onDelete?: () => void
     choices: readonly string[]
@@ -121,35 +123,37 @@ export type CommentCardProps = Omit<CommentHeaderProps, "actions"> & {
 export function CommentCard({ body, reactions, onReact, onDelete, choices, children, ...header }: CommentCardProps) {
     const actions = (
         <div className="-my-1 flex items-center gap-0.5 opacity-0 group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
-            <DropdownMenu orientation="horizontal">
-                <DropdownMenuTrigger
-                    render={
-                        <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label="Add reaction"
-                            title="Add reaction"
-                            className="size-control text-fg-tertiary hover:bg-band hover:text-fg-primary aria-expanded:bg-band aria-expanded:text-fg-primary"
-                        />
-                    }
-                >
-                    <SmilePlus />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-auto min-w-0">
-                    <div className="flex gap-0.5">
-                        {choices.map((emoji) => (
-                            <DropdownMenuItem
-                                key={emoji}
-                                aria-label={`React ${emoji}`}
-                                className="size-control justify-center px-0 text-body"
-                                onClick={() => onReact(emoji)}
-                            >
-                                {emoji}
-                            </DropdownMenuItem>
-                        ))}
-                    </div>
-                </DropdownMenuContent>
-            </DropdownMenu>
+            {onReact && (
+                <DropdownMenu orientation="horizontal">
+                    <DropdownMenuTrigger
+                        render={
+                            <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label="Add reaction"
+                                title="Add reaction"
+                                className="size-control text-fg-tertiary hover:bg-band hover:text-fg-primary aria-expanded:bg-band aria-expanded:text-fg-primary"
+                            />
+                        }
+                    >
+                        <SmilePlus />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-auto min-w-0">
+                        <div className="flex gap-0.5">
+                            {choices.map((emoji) => (
+                                <DropdownMenuItem
+                                    key={emoji}
+                                    aria-label={`React ${emoji}`}
+                                    className="size-control justify-center px-0 text-body"
+                                    onClick={() => onReact(emoji)}
+                                >
+                                    {emoji}
+                                </DropdownMenuItem>
+                            ))}
+                        </div>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            )}
             {onDelete && (
                 <RowMenu
                     label="Comment actions"
