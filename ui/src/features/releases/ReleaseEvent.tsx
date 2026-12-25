@@ -39,14 +39,21 @@ export function ReleaseEvent({ event, people, releases, apps, linkTo, defaultOpe
     )
 
     if (event.kind === "release.delivery_changed") {
-        const { app_id, version, to, category, url } = event.data as DeliveryData
+        const { app_id, version, from, to, category, url } = event.data as DeliveryData
+        // CI can send a new link for the same status.
+        const isNewLink = from === to
         return line(
             <>
-                moved{" "}
+                {isNewLink ? "updated the link of" : "moved"}{" "}
                 <span className="text-fg-secondary">
                     {apps.find((app) => app.app_id === app_id)?.name ?? "a deleted app"} {version}
-                </span>{" "}
-                to <span className="text-fg-secondary">{to}</span>
+                </span>
+                {!isNewLink && (
+                    <>
+                        {" "}
+                        to <span className="text-fg-secondary">{to}</span>
+                    </>
+                )}
                 {url && WEB_URL.test(url) && (
                     <>
                         {" · "}

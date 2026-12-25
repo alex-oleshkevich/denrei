@@ -326,7 +326,8 @@ pub(crate) async fn change_delivery(
     .await?
     .pop()
     .ok_or_else(|| laravel::abort(404))?;
-    let url = url.present().cloned().unwrap_or_else(|| current.url.clone());
+    let sent_url = url.present().cloned();
+    let url = sent_url.clone().unwrap_or_else(|| current.url.clone());
     if status.id == current.status_id && url == current.url {
         return Ok(DeliveryChange {
             changed: false,
@@ -348,7 +349,7 @@ pub(crate) async fn change_delivery(
         "from": current.name,
         "to": status.name,
         "category": status.category,
-        "url": url,
+        "url": sent_url.flatten(),
     });
     let mut changes = vec![
         Change {

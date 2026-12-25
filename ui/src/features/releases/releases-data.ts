@@ -98,6 +98,7 @@ export type ScopeData = {
 export type DeliveryData = {
     app_id: string
     version: string
+    from: string
     to: string
     category: "pending" | "active" | "live" | "failed"
     url: string | null

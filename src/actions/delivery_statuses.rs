@@ -249,7 +249,7 @@ pub async fn delete_delivery_status(
                 tx,
                 "INSERT INTO activity (id, workspace_id, release_id, actor_id, kind, data, created_at)
                  SELECT gen_random_uuid(), {workspace_id}, release_id, {actor_id}, 'release.delivery_changed',
-                        {data}::jsonb || jsonb_build_object('app_id', app_id, 'version', version, 'url', delivery_url),
+                        {data}::jsonb || jsonb_build_object('app_id', app_id, 'version', version, 'url', null),
                         {now}
                  FROM release_apps
                  WHERE project_id = {project_id} AND app_id = {app_id} AND delivery_status_id = {status_id}
