@@ -19,17 +19,12 @@ import { useWorkspaceSettings } from "@/features/settings"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { DocumentTitle } from "@/lib/document-title"
 import { MANAGER_ROLES } from "@/lib/roles"
+import { saveFocusedField } from "@/lib/save-focused-field"
 import { LoopOverview } from "./LoopOverview"
 import type { LoopFieldErrors } from "./LoopProperties"
 import type { LoopViewer } from "./LoopsPage"
 import { isRefusal, type LoopChange, type LoopView, useLoop } from "./loops-data"
-import {
-    type LoopCommands,
-    loopMenuActions,
-    reportFailure,
-    saveFocusedField,
-    useLoopCommands,
-} from "./use-loop-commands"
+import { type LoopCommands, loopMenuActions, reportFailure, useLoopCommands } from "./use-loop-commands"
 
 type LoopTab = "overview" | "runs"
 

@@ -14,6 +14,7 @@ import { CalendarDays, CalendarRange } from "lucide-react"
 import { useRef } from "react"
 import type { EpicData, EpicInput } from "@/features/issues"
 import { type ProjectData, ProjectPicker } from "@/features/projects"
+import { saveFocusedField } from "@/lib/save-focused-field"
 
 const DIALOG_WIDTH_PX = 640
 const MAX_TITLE_LENGTH = 255
@@ -83,7 +84,10 @@ function NewEpicForm({
             title="New epic"
             width={DIALOG_WIDTH_PX}
             initialFocus={titleRef}
-            onSubmit={() => submitApiForm(form)}
+            onSubmit={() => {
+                saveFocusedField()
+                submitApiForm(form)
+            }}
             primary={{ label: isSubmitting ? "Creating…" : "Create epic", disabled: !hasTitle || isSubmitting }}
         >
             <form.AppField name="title">
