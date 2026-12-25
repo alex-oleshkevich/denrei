@@ -300,7 +300,7 @@ async fn pushes_outside_the_own_branches_are_refused() {
 
 // A crafted push cannot take over a branch either.
 // GIVEN upstream branch "main" and the session's own commit
-// WHEN a client pushes main unchanged to claim it and then pushes the commit to it
+// WHEN a client pushes main or theirs unchanged to claim it and then pushes the commit to main
 // AND hides a push to main behind a newline or a colon in a ref name
 // THEN upstream is unchanged
 #[tokio::test]
@@ -313,6 +313,7 @@ async fn crafted_pushes_do_not_reach_main() {
 
     for (old, new, reference) in [
         (NO_COMMIT, main.as_str(), "refs/heads/main".to_owned()),
+        (NO_COMMIT, &main, "refs/heads/theirs".to_owned()),
         (&main, &own, "refs/heads/main".to_owned()),
         (
             NO_COMMIT,
@@ -331,8 +332,8 @@ async fn crafted_pushes_do_not_reach_main() {
 
 // A person's commit on the agent's branch is not overwritten.
 // GIVEN a person pushed a commit to the agent's branch "good"
-// WHEN the agent force-pushes without having seen it
-// THEN the push fails
+// WHEN the agent force-pushes, before and after it fetches only main, and crafts a push from the person's commit
+// THEN all pushes fail
 // AND after pull --rebase a push keeps both commits
 #[tokio::test]
 async fn a_force_push_over_an_unseen_commit_is_refused() {
@@ -345,13 +346,19 @@ async fn a_force_push_over_an_unseen_commit_is_refused() {
     run(&seed, &["push", "--quiet", "origin", "good"]).await;
     commit(&work, "next").await;
 
-    let (is_forced, _) = fixture.try_agent("work", &["push", "--force", "origin", "good"]).await;
+    let force = ["push", "--force", "origin", "good"];
+    let (is_forced, _) = fixture.try_agent("work", &force).await;
+    fixture.agent("work", &["fetch", "--quiet", "origin", "main"]).await;
+    let (is_forced_after_a_fetch, _) = fixture.try_agent("work", &force).await;
+    let person = run(&seed, &["rev-parse", "good"]).await;
+    let agent = run(&work, &["rev-parse", "good~1"]).await;
+    fixture.raw_push(&person, &agent, "refs/heads/good").await;
     fixture
         .agent("work", &["pull", "--quiet", "--rebase", "origin", "good"])
         .await;
     fixture.agent("work", &["push", "--quiet", "origin", "good"]).await;
 
-    assert!(!is_forced);
+    assert!(!is_forced && !is_forced_after_a_fetch);
     assert_eq!(
         fixture.upstream(&["log", "--format=%s", "good"]).await,
         "next\nperson\nagent\nfirst"
@@ -362,6 +369,7 @@ async fn a_force_push_over_an_unseen_commit_is_refused() {
 // GIVEN a session whose project has only acme/api
 // WHEN the agent asks the runner for github.com/acme/other
 // THEN git fails and names that repository
+// AND git leaves the URL of github.com/acme/api-docs alone
 #[tokio::test]
 async fn a_repository_outside_the_project_is_refused_by_name() {
     let fixture = Fixture::start("git-outside", &[], &[]).await;
@@ -375,6 +383,14 @@ async fn a_repository_outside_the_project_is_refused_by_name() {
         stderr.contains("denrei: github.com/acme/other is not a repository of this project"),
         "{stderr}"
     );
+    let sibling = "https://github.com/acme/api-docs.git";
+    let run_dir = fixture.workspace().join("git").join(SESSION_ID).join("run");
+    let output = git(&fixture.scratch.root, &["ls-remote", "--get-url", sibling])
+        .env("GIT_CONFIG_PARAMETERS", config_parameters(&run_dir))
+        .output()
+        .await
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), sibling);
     stop_runner_of(fixture).await;
 }
 
@@ -404,17 +420,19 @@ fn only_plain_https_repository_urls_are_accepted() {
 // A released session leaves no checkout behind.
 // GIVEN an old session with a clone, an old session that never cloned, and a live session with a clone
 // WHEN the host releases both old ones in the hello answer and the live one by session/release
-// THEN the hello listed only the old session with a clone
+// THEN the hello listed both old sessions
 // AND the folders of both sessions with a clone are gone, after the live session's processes ended
-// AND the repository cache and the folder of the session that never cloned stay
+// AND the session that never cloned keeps its own folder and loses its git folder
+// AND the repository cache stays
 #[tokio::test]
 async fn a_released_session_loses_its_checkouts_and_nothing_else() {
     let cloned = format!("sessions/{CLONED_SESSION}");
     let copies = format!("git/{CLONED_SESSION}/copies");
     let plain = format!("sessions/{PLAIN_SESSION}");
+    let plain_git = format!("git/{PLAIN_SESSION}");
     let mut fixture = Fixture::start(
         "git-release",
-        &[&cloned, &copies, &plain],
+        &[&cloned, &copies, &plain, &plain_git],
         &[CLONED_SESSION, PLAIN_SESSION],
     )
     .await;
@@ -435,10 +453,19 @@ async fn a_released_session_loses_its_checkouts_and_nothing_else() {
     until(async || !session_git.exists()).await;
 
     assert_processes_stopped(&pids).await;
-    assert_eq!(fixture.checkouts, json!([CLONED_SESSION]));
+    let mut checkouts: Vec<&str> = fixture
+        .checkouts
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    checkouts.sort_unstable();
+    assert_eq!(checkouts, [PLAIN_SESSION, CLONED_SESSION]);
     assert!(!session.exists());
     assert!(!workspace.join(cloned).exists());
     assert!(workspace.join(plain).is_dir());
+    assert!(!workspace.join(plain_git).exists());
     assert!(workspace.join("repositories/github.com/acme/api.git/HEAD").is_file());
     stop_runner_of(fixture).await;
 }
