@@ -9,10 +9,11 @@ use laravel::{abort, cache, db};
 use serde_json::Value;
 use sha2::Sha256;
 
-use crate::actions::repositories::{follow_rename, unlink_lost_repositories};
+use crate::actions::repositories::{has_other_path, unlink_lost_repositories};
 use crate::config::github::Github;
 use crate::http::github::{repository_path, valid_head_sha};
 use crate::jobs::record_pull_request_activity::RecordPullRequestActivity;
+use crate::jobs::refresh_repository_paths::RefreshRepositoryPaths;
 use crate::jobs::sync_pull_request::SyncPullRequest;
 use crate::models::{CodeHost, CodeHostKind, CodeHostState, Repository};
 
@@ -53,14 +54,24 @@ pub async fn receive(config: Section<Github>, raw_request: RawRequest) -> larave
         return Ok(StatusCode::ACCEPTED);
     };
 
+    let event = event.as_ref().and_then(|value| value.to_str().ok());
     let repository = &payload["repository"];
-    if let (Some(repository_id), Some(path)) = (repository["id"].as_i64(), repository["full_name"].as_str())
-        && repository_path(path).is_some()
-    {
-        follow_rename(&host, repository_id, path).await?;
+    // Deliveries can arrive late or out of order, so a new name here only starts a look at GitHub.
+    let is_renamed = match (repository["id"].as_i64(), repository["full_name"].as_str()) {
+        (Some(repository_id), Some(path)) => has_other_path(&host, repository_id, path).await?,
+        _ => event == Some("installation_target"),
+    };
+    if is_renamed {
+        RefreshRepositoryPaths {
+            workspace_id: host.workspace_id,
+            code_host_id: host.id,
+            installation_id,
+        }
+        .dispatch()
+        .await?;
     }
 
-    match event.as_ref().and_then(|value| value.to_str().ok()) {
+    match event {
         Some("installation") => update_installation(&host, payload["action"].as_str()).await?,
         Some("installation_repositories") => {
             let removed = payload["repositories_removed"].as_array().into_iter().flatten();
