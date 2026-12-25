@@ -62,8 +62,6 @@
       "Bash(npx *)"
     ],
     "ask": [
-      "Bash(git commit *)",
-      "Bash(git push *)",
       "Edit(/Cargo.toml)",
       "Edit(/ui/package.json)"
     ]
