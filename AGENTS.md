@@ -95,6 +95,9 @@ them into `.apm/skills/`, then `just install-skills`.
   protocol has no version field.
 - No secrets in the repo, logs or tests: `.env` stays local; `.env.example` holds local defaults
   and the names of secrets, never a secret value.
+- **Every change a person or agent can make to an issue, comment, epic, release or page writes activity
+  and has a webhook event.** Load the `webhook-events` skill when you add or change one: it has the
+  steps and the few exceptions.
 - No blocking call on an async task.
 - **Every in-house component's props are typed**: a named `<Component>Props` type, no `any`, no
   untyped spread. Components installed from a registry (shadcn and the others on the UI components pages)
