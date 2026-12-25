@@ -25,15 +25,33 @@ export const Default = meta.story()
 
 export const OneProject = meta.story({ parameters: { search: { project: "SHOP" } } })
 
-export const NothingWaits = meta.story(withOverview({ status: "ready", overview: { ...overview, actions: [] } }))
+export const ReleaseDay = meta.story({ parameters: { search: { day: "release" } } })
 
-export const NoBriefing = meta.story(withOverview({ status: "ready", overview: { ...overview, briefing: undefined } }))
+export const ReleaseDayOneProject = meta.story({ parameters: { search: { day: "release", project: "SHOP" } } })
+
+export const QuietDay = meta.story({ parameters: { search: { day: "quiet" } } })
+
+export const NothingWaits = meta.story(
+    withOverview({ status: "ready", overview: { ...overview, facts: { ...overview.facts, actions: [] } } }),
+)
+
+export const NoBriefing = meta.story(
+    withOverview({
+        status: "ready",
+        overview: {
+            ...overview,
+            page: { ...overview.page, title: "", blocks: overview.page.blocks.filter(({ type }) => type !== "text") },
+        },
+    }),
+)
 
 export const Loading = meta.story(withOverview({ status: "loading" }))
 
 export const Failed = meta.story(withOverview({ status: "failed" }))
 
-export const NoProjects = meta.story(withOverview({ status: "ready", overview: { ...overview, projects: [] } }))
+export const NoProjects = meta.story(
+    withOverview({ status: "ready", overview: { ...overview, facts: { ...overview.facts, projects: [] } } }),
+)
 
 export const Dark = meta.story({ globals: { theme: "dark" } })
 

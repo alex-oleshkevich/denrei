@@ -3,7 +3,7 @@ import preview from "../../../.storybook/preview"
 import { ActionList } from "./overview-blocks"
 import { sampleOverview } from "./overview-sample"
 
-const { actions, projects } = sampleOverview()
+const { actions, projects } = sampleOverview().facts
 const [blocker, question] = actions
 
 const meta = preview.meta({
@@ -52,6 +52,6 @@ export const LongText = meta.story({
     },
 })
 
-export const NothingWaits = meta.story({ args: { actions: [] } })
+export const AlsoWaiting = meta.story({ args: { heading: "Also waiting for you", actions: actions.slice(0, 1) } })
 
 export const Dark = meta.story({ globals: { theme: "dark" } })

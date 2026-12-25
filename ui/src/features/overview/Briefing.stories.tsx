@@ -1,16 +1,18 @@
 import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
+import type { TextBlock } from "./arrange-blocks"
 import { Briefing } from "./overview-blocks"
-import { ALL_PROJECTS, sampleOverview } from "./overview-sample"
+import { sampleOverview } from "./overview-sample"
 
-const { briefing } = sampleOverview()
+const { page } = sampleOverview()
+const texts = page.blocks.filter((block): block is TextBlock => block.type === "text")
 
 const meta = preview.meta({
     title: "Blocks/Overview/Briefing",
     component: Briefing,
     args: {
-        briefing,
-        headline: briefing?.headlines[ALL_PROJECTS] ?? "",
+        headline: page.title,
+        texts,
         isWriting: false,
         onWrite: fn(),
         renderLink: (_project_key: string, text: string) => (
@@ -25,6 +27,6 @@ export const Default = meta.story({})
 
 export const Writing = meta.story({ args: { isWriting: true } })
 
-export const NoBriefing = meta.story({ args: { briefing: undefined } })
+export const NoBriefing = meta.story({ args: { headline: "", texts: [] } })
 
 export const Dark = meta.story({ globals: { theme: "dark" } })

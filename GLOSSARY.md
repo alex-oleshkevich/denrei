@@ -37,9 +37,13 @@ only. A new term goes here before a schema or code uses it.
   Linear's "team" maps to a project.
 
 **Overview**
-: The first page of a workspace: a briefing on each project, the actions only the user can take,
-  notifications that need nothing, and the progress of each goal.
+: The first page of a workspace, written by an agent as a title and a list of blocks. Denrei puts
+  the actions only the user can take right after the opening text.
   _Avoid_: inbox, home, dashboard
+
+**Block**
+: One part of the Overview: a text, or a list of real things by id, such as actions, notifications,
+  goals, pull requests, a release, pictures or a chart. Denrei shows their current names and states.
 
 **App**
 : One part of a product, such as `server`, `ios` or `cli`, inside one project. An issue affects
