@@ -6,6 +6,7 @@ export { ProjectChip } from "./SessionChips"
 export { SessionPage } from "./SessionPage"
 export { SessionRow } from "./SessionRow"
 export { SessionsPage } from "./SessionsPage"
+export { StartView } from "./StartView"
 export { SessionStatusIcon } from "./session-status"
 export type {
     AgentChoice,

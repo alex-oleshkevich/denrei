@@ -154,14 +154,7 @@ export const ProjectChip = memo(function ProjectChip({ projects, value, onChange
     const project = projects.find((candidate) => candidate.project_id === value)
 
     return (
-        <ProjectPicker
-            projects={projects}
-            side="top"
-            placeholder="Choose project…"
-            noneLabel="No project"
-            value={value}
-            onChange={onChange}
-        >
+        <ProjectPicker projects={projects} side="top" noneLabel="No project" value={value} onChange={onChange}>
             {chipTrigger({
                 title: "Project",
                 label: project?.name ?? "Project",

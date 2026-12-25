@@ -22,5 +22,5 @@ export function useNewSession(
         await navigate({ to: chatRoute, params: { workspace, session_id } })
     }
 
-    return { agents, agentsState, onRetryAgents, projects, projectId, onStart }
+    return { agents, agentsState, onRetryAgents, projectId, onStart }
 }

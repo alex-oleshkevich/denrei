@@ -124,9 +124,7 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
                     onRelease={onRelease}
                     crumb={area.crumb}
                 />
-                {!area.hasAside ? (
-                    chat
-                ) : (
+                {area.hasAside ? (
                     <SplitView
                         asideLabel="Details"
                         storageKey="session-aside"
@@ -136,6 +134,8 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
                         aside={<SessionAside session={session} workspace={workspace} now={now} />}
                         main={chat}
                     />
+                ) : (
+                    chat
                 )}
             </div>
         )

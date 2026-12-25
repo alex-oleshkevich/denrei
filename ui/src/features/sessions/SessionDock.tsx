@@ -146,7 +146,7 @@ export function SessionDock({
         return (
             <div className="flex items-center justify-between gap-3 rounded-card border border-line-secondary bg-panel p-card text-fg-secondary text-ui">
                 <p>This session is closed.</p>
-                <Button variant="ghost" render={newSession.render}>
+                <Button variant="ghost" nativeButton={false} render={newSession.render}>
                     <Plus />
                     {newSession.label}
                 </Button>

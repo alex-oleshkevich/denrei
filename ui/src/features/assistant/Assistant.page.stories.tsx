@@ -9,7 +9,6 @@ import { sampleAgentChoices } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
 import { AssistantPage } from "./AssistantPage"
 
-const PROJECTS_URL = "/api/workspaces/:slug/projects"
 const MOBILE = { viewport: { value: "mobile1", isRotated: false } }
 
 const [, offlineCodex, builder] = sampleAgentChoices as [AgentChoice, AgentChoice, AgentChoice]
@@ -56,8 +55,9 @@ export const Offline = meta.story({
 })
 
 export const NoProjects = meta.story({
+    args: { workspace: "no-projects" },
     beforeEach({ msw }) {
-        msw.use(http.get(PROJECTS_URL, () => HttpResponse.json([])))
+        msw.use(http.get("/api/workspaces/no-projects/projects", () => HttpResponse.json([])))
     },
 })
 
