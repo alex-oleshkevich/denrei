@@ -200,8 +200,10 @@ export function useProjectReleases(slug: string, project_id: string) {
                 const detail = await api<ReleaseDetail>("GET", `${path}/${release_id}`, undefined, getToken)
                 return withStatus(detail.release, statuses)
             },
-            shipRelease: async (release_id: string, released_on?: string) =>
-                save(await api<ReleaseReply>("POST", `${path}/${release_id}/ship`, { released_on }, getToken)),
+            shipRelease: async (release_id: string, released_on?: string, move_unfinished_to?: string) => {
+                const body = { released_on, move_unfinished_to }
+                return save(await api<ReleaseReply>("POST", `${path}/${release_id}/ship`, body, getToken))
+            },
             deleteRelease: (release_id: string) => releaseCollection.delete(release_id).when("settled"),
             restoreRelease: async (release_id: string) =>
                 save(await api<ReleaseReply>("POST", `${path}/${release_id}/restore`, undefined, getToken)),

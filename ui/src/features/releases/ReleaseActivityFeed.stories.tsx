@@ -47,6 +47,17 @@ const scopeActivity = [
     ...[1, 2, 3, 4, 5].map(addedAlone),
     sampleScopeEvent("s6", sampleUser.user_id, "removed", [sampleScopeIssue(2, "Fix cold start")], { to: "r2" }),
     addedAlone(7),
+    sampleScopeEvent(
+        "s8",
+        sampleUser.user_id,
+        "removed",
+        [sampleScopeIssue(3, "Fix cold start"), sampleScopeIssue(4, "Retry backoff")],
+        { to: "r2", cause: "release" },
+    ),
+    sampleScopeEvent("s9", sampleUser.user_id, "added", [sampleScopeIssue(5, "Cache attachments")], {
+        from: "r4",
+        cause: "release",
+    }),
 ]
 
 const meta = preview.meta({
