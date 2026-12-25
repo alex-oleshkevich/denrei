@@ -15,7 +15,7 @@ export const AddField = memo(function AddField({ label, onAdd, maxLength, classN
     return (
         <label
             className={cn(
-                "flex h-prop cursor-text items-center gap-2 rounded-lg text-fg-tertiary text-ui focus-within:bg-band hover:bg-band",
+                "flex h-prop cursor-text items-center gap-2 rounded-lg text-fg-tertiary text-ui focus-within:bg-band hover:bg-band max-md:h-touch",
                 className,
             )}
         >

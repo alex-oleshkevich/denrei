@@ -19,21 +19,24 @@ export type ReferenceData = {
     kind: ReferenceRowKind
     summary: string
     added_by: string
+    /** It belongs to the project of a plan, so it is not changed from the plan. */
+    is_inherited?: boolean
 }
 
 export type ReferenceItem = ReferenceData & { href: string | undefined }
 
-type ReferencesResponse = { issue_id: string; references: ReferenceData[] }
+type ReferencesResponse = { references: ReferenceData[] }
 
-export function useIssueReferences(workspace: string, projectId: string, issueId: string | undefined) {
+export type ReferenceChange = Partial<Pick<ReferenceData, "name" | "summary">>
+
+/** The files and links of one issue or plan. Without a `target_id` nothing is loaded yet. */
+export function useReferences(workspace: string, path: string, target_id: string | undefined) {
     const { getToken } = useAuthAdapter()
     const queryClient = useQueryClient()
     const { upload, resolveFile } = useFileTransfer(workspace)
-    const path = `/api/workspaces/${encodeURIComponent(workspace)}/projects/${projectId}/issues/${issueId}/references`
-    const { data, isLoading, isError, refetch } = useLiveFetch(workspace, "references", issueId, () =>
+    const { data, isLoading, isError, refetch } = useLiveFetch(workspace, "references", target_id, () =>
         api<ReferencesResponse>("GET", path, undefined, getToken),
     )
-    const [uploadCount, setUploadCount] = useState(0)
     const references = useMemo(() => data?.references ?? [], [data])
 
     const links = useQueries({
@@ -62,64 +65,94 @@ export function useIssueReferences(workspace: string, projectId: string, issueId
     }, [references, links])
 
     const actions = useMemo(() => {
-        const refresh = () =>
-            queryClient.invalidateQueries({ queryKey: workspaceQueryKey(workspace, "references", issueId ?? "") })
-        const attempt = (work: Promise<unknown>) => work.then(refresh, (failure) => reportIssueError(failure))
+        const queryKey = workspaceQueryKey(workspace, "references", target_id ?? "")
+        const refresh = () => queryClient.invalidateQueries({ queryKey })
+        const attempt = (work: Promise<unknown>, putBack?: () => void) =>
+            work.then(refresh, (failure) => {
+                putBack?.()
+                reportIssueError(failure)
+                void refresh()
+            })
+        /** Shows a change before it is saved. The result puts back what was there. */
+        const show = (next: (references: ReferenceData[]) => ReferenceData[]) => {
+            void queryClient.cancelQueries({ queryKey, exact: true })
+            const before = queryClient.getQueryData<ReferencesResponse>(queryKey)
+            queryClient.setQueryData<ReferencesResponse>(
+                queryKey,
+                (shown) => shown && { ...shown, references: next(shown.references) },
+            )
+            return () => void queryClient.setQueryData(queryKey, before)
+        }
         const create = (body: object) => api<ReferenceData>("POST", path, body, getToken)
+        const patch = (reference_id: string, change: ReferenceChange) =>
+            api("PATCH", `${path}/${reference_id}`, change, getToken)
+
+        const restore = async ({ file_id, url, name, summary }: ReferenceData) => {
+            const { reference_id } = await create(file_id ? { file_id, name } : { url, name })
+            if (summary) await patch(reference_id, { summary }).catch((failure) => reportIssueError(failure))
+        }
 
         return {
+            /** Rejects when the upload fails, so the caller can say why. */
+            addFile: async (file: File) => {
+                const { file_id } = await upload(file)
+                await create({ file_id })
+                await refresh()
+            },
+            addLink: (link: { url: string; name: string }) => attempt(create(link)),
+            change: (reference_id: string, change: ReferenceChange) => {
+                const putBack = show((shown) =>
+                    shown.map((item) => (item.reference_id === reference_id ? { ...item, ...change } : item)),
+                )
+                return attempt(patch(reference_id, change), putBack)
+            },
+            remove: async (reference: ReferenceData, onUndo?: () => void) => {
+                const putBack = show((shown) => shown.filter((item) => item.reference_id !== reference.reference_id))
+                try {
+                    await api("DELETE", `${path}/${reference.reference_id}`, undefined, getToken)
+                    toast.add({
+                        title: `Removed ${reference.name}`,
+                        actionProps: {
+                            children: "Undo",
+                            onClick: () => {
+                                onUndo?.()
+                                void attempt(restore(reference))
+                            },
+                        },
+                    })
+                } catch (failure) {
+                    putBack()
+                    reportIssueError(failure)
+                }
+                void refresh()
+            },
+        }
+    }, [queryClient, workspace, target_id, path, getToken, upload])
+
+    return { items, isLoading, hasError: isError && !data, retry: () => void refetch(), ...actions }
+}
+
+export function useIssueReferences(workspace: string, projectId: string, issueId: string | undefined) {
+    const path = `/api/workspaces/${encodeURIComponent(workspace)}/projects/${projectId}/issues/${issueId}/references`
+    const { addFile, change, ...references } = useReferences(workspace, path, issueId)
+    const [uploadCount, setUploadCount] = useState(0)
+
+    const actions = useMemo(
+        () => ({
             addFiles: async (files: readonly File[]) => {
                 setUploadCount((count) => count + files.length)
                 await Promise.all(
                     files.map((file) =>
-                        attempt(upload(file).then(({ file_id }) => create({ file_id }))).finally(() =>
-                            setUploadCount((count) => count - 1),
-                        ),
+                        addFile(file)
+                            .catch((failure) => reportIssueError(failure))
+                            .finally(() => setUploadCount((count) => count - 1)),
                     ),
                 )
             },
-            addLink: (link: { url: string; name: string }) => attempt(create(link)),
-            setSummary: (reference_id: string, summary: string) =>
-                attempt(api("PATCH", `${path}/${reference_id}`, { summary }, getToken)),
-            remove: (reference: ReferenceData) =>
-                api("DELETE", `${path}/${reference.reference_id}`, undefined, getToken).then(
-                    () => {
-                        refresh()
-                        toast.add({
-                            title: `Removed ${reference.name}`,
-                            actionProps: {
-                                children: "Undo",
-                                onClick: () =>
-                                    attempt(
-                                        create(
-                                            reference.file_id
-                                                ? { file_id: reference.file_id }
-                                                : { url: reference.url, name: reference.name },
-                                        ).then((restored) =>
-                                            reference.summary
-                                                ? api(
-                                                      "PATCH",
-                                                      `${path}/${restored.reference_id}`,
-                                                      { summary: reference.summary },
-                                                      getToken,
-                                                  ).catch((failure) => reportIssueError(failure))
-                                                : undefined,
-                                        ),
-                                    ),
-                            },
-                        })
-                    },
-                    (failure) => reportIssueError(failure),
-                ),
-        }
-    }, [queryClient, workspace, issueId, path, getToken, upload])
+            setSummary: (reference_id: string, summary: string) => change(reference_id, { summary }),
+        }),
+        [addFile, change],
+    )
 
-    return {
-        items,
-        isUploading: uploadCount > 0,
-        isLoading,
-        hasError: isError,
-        retry: () => void refetch(),
-        ...actions,
-    }
+    return { ...references, isUploading: uploadCount > 0, ...actions }
 }

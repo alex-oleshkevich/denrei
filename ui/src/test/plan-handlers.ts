@@ -193,9 +193,9 @@ export function mockPlans(initial: readonly PlanView[], { failsToSave, createErr
         http.post(`${PLAN_PATH}/create/undo`, ({ params }) =>
             change(params.plan_id, (plan) => beforeCreate.get(plan.plan_id) ?? plan),
         ),
+        ...mockPlanFacts(),
         ...mockPlanBoard(),
         ...mockPlanDesign(),
-        ...mockPlanFacts(),
         ...mockSession(samplePlanSession),
         ...mockAgentChoices(),
     ]

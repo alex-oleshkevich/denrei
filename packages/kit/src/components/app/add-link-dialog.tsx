@@ -1,4 +1,4 @@
-import { memo, useState } from "react"
+import { memo, useRef, useState } from "react"
 import { Field, FieldDescription, FieldLabel } from "../ui/field"
 import { Input } from "../ui/input"
 import { DialogShell } from "./dialog-shell"
@@ -22,6 +22,7 @@ function hostOf(address: string): string | undefined {
 }
 
 export const AddLinkDialog = memo(function AddLinkDialog({ open, onOpenChange, onAdd }: AddLinkDialogProps) {
+    const addressField = useRef<HTMLInputElement>(null)
     const [url, setUrl] = useState("")
     const [name, setName] = useState("")
     const address = url.trim()
@@ -42,6 +43,7 @@ export const AddLinkDialog = memo(function AddLinkDialog({ open, onOpenChange, o
             title="Add link"
             width={480}
             compact
+            initialFocus={addressField}
             onSubmit={() => {
                 if (!host) return
                 onAdd({ url: address, name: name.trim() || host })
@@ -52,6 +54,7 @@ export const AddLinkDialog = memo(function AddLinkDialog({ open, onOpenChange, o
             <Field data-invalid={address && !host ? true : undefined}>
                 <FieldLabel htmlFor="link-address">Address</FieldLabel>
                 <Input
+                    ref={addressField}
                     id="link-address"
                     placeholder="https://"
                     value={url}
