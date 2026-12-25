@@ -48,6 +48,8 @@ export type StatusData = {
     startedFill?: number
 }
 
+export type LateFix = { reason: string | null }
+
 export type IssueInput = {
     title: string
     type: IssueType
@@ -59,6 +61,7 @@ export type IssueInput = {
     parent_id?: string
     epic_id?: string
     release_id?: string | null
+    late_fix?: LateFix
     app_ids?: string[]
     label_ids?: string[]
 }
@@ -80,7 +83,7 @@ export type IssueChange = Partial<
         | "release_id"
         | "app_ids"
     >
->
+> & { late_fix?: LateFix }
 
 const projectPath = (slug: string, project_id: string) =>
     `/api/workspaces/${encodeURIComponent(slug)}/projects/${project_id}`
@@ -243,7 +246,8 @@ export function useProjectIssues(slug: string, project_id: string, release_id?: 
         const issuePath = (issue_id: string) => `${projectPath(slug, project_id)}/issues/${issue_id}`
         return {
             updateIssue: async (issue_id: string, change: IssueChange) => {
-                if ("title" in change || "description" in change) {
+                // A late fix is part of the request, never of the optimistic row.
+                if ("title" in change || "description" in change || "late_fix" in change) {
                     await writeInOrder(issue_id, () => sendIssueChange(slug, project_id, getToken, issue_id, change))
                     return
                 }

@@ -14,6 +14,7 @@ use crate::actions::releases::{
     ReleaseView, ReleaseWrite, ShipRelease, create_release, find_release, release_activity_views, release_detail,
     release_rows, set_release_deleted_at, ship_release, suggest_release, update_release,
 };
+use crate::http::principal::ByPerson;
 use crate::models::{Activity, User};
 
 const RELEASE_ACTIVITY_LIMIT: u64 = 500;
@@ -99,11 +100,13 @@ pub async fn store(
 pub async fn update(
     Authenticated(user): Authenticated<User>,
     Params(params): Params<ReleaseParams>,
+    ByPerson(by_person): ByPerson,
     Valid(change): Valid<ReleaseChange>,
 ) -> laravel::Result<Json<ReleaseWrite>> {
     let workspace_id = workspace_id(&params.slug, user.id).await?;
+    let (project_id, release_id) = (params.project_id, params.release_id);
     Ok(Json(
-        update_release(workspace_id, params.project_id, params.release_id, user.id, change).await?,
+        update_release(workspace_id, project_id, release_id, user.id, change, by_person).await?,
     ))
 }
 
