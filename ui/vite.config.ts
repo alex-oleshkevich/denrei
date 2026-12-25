@@ -26,7 +26,7 @@ export default defineConfig(({ command }) => ({
     // `changeOrigin: false` keeps the browser's Host, which the server checks against APP_URL.
     server: {
         proxy: {
-            "/api": { target: SERVER_URL, changeOrigin: false },
+            "/api": { target: SERVER_URL, changeOrigin: false, ws: true },
             "/up": { target: SERVER_URL, changeOrigin: false },
         },
     },
