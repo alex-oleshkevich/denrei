@@ -5,7 +5,7 @@ import { cn } from "@denrei/kit/lib/utils"
 import { Link, useLocation, useMatches } from "@tanstack/react-router"
 import { BookOpen, CircleDot, Inbox, Menu, MessagesSquare, PanelLeftOpen, Plus } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useState } from "react"
-import { CommandButton, usePageCommandContext, useRunCommand } from "@/commands"
+import { CommandButton, type PaletteWorkspace, usePageCommandContext, useRunCommand } from "@/commands"
 import { rememberAppHref } from "./app-return"
 import { tabOf } from "./mobile-tabs"
 import { useScrollsInside } from "./PanelLayout"
@@ -47,7 +47,8 @@ export function AppFrame({ sidebar, drawerSidebar, bottomNav, panelClassName, ch
     )
 }
 
-type AppShellProps = Pick<SidebarProps, "workspace" | "workspaces" | "user" | "onSignOut" | "showWorkspaceMenu"> & {
+type AppShellProps = Pick<SidebarProps, "workspace" | "user" | "onSignOut" | "showWorkspaceMenu"> & {
+    workspaces: readonly PaletteWorkspace[]
     /** The phone bottom bar; a route with `hidesBottomNav` drops it. */
     bottomNav?: ReactNode
     sidebarNav?: ReactNode
@@ -102,7 +103,7 @@ export function AppShell({
     )
 }
 
-type ShellCommandsProps = { workspaces: SidebarProps["workspaces"]; toggleCollapsed: () => void }
+type ShellCommandsProps = { workspaces: readonly PaletteWorkspace[]; toggleCollapsed: () => void }
 
 function ShellCommands({ workspaces, toggleCollapsed }: ShellCommandsProps) {
     const { toggle, isDocked } = useShellDrawer()

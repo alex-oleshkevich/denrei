@@ -8,7 +8,7 @@ import { ChevronLeft } from "lucide-react"
 import { memo, type ReactElement, type ReactNode, useDeferredValue, useState } from "react"
 import { appReturnHref } from "./app-return"
 import { MenuList, type MenuListSection } from "./MenuList"
-import { settingsGroups } from "./settings-sections"
+import { settingsGroupsFor } from "./settings-sections"
 import { navItemClass } from "./sidebar-nav"
 
 type ProjectLinks = (query: string) => ReactNode[]
@@ -68,9 +68,9 @@ export function SettingsDialog({ children, ...props }: SettingsDialogProps) {
 
 const groupLabelClass = "flex h-item items-center px-2.5 font-medium text-fg-tertiary text-ui"
 
-type SettingsNavProps = { workspace: string; projectLinks: ProjectLinks }
+type SettingsNavProps = { workspace: string; canManage: boolean; projectLinks: ProjectLinks }
 
-export const SettingsNav = memo(function SettingsNav({ workspace, projectLinks }: SettingsNavProps) {
+export const SettingsNav = memo(function SettingsNav({ workspace, canManage, projectLinks }: SettingsNavProps) {
     const [query, setQuery] = useState("")
     const q = useDeferredValue(query.trim().toLowerCase())
     const navigate = useNavigate()
@@ -96,7 +96,7 @@ export const SettingsNav = memo(function SettingsNav({ workspace, projectLinks }
                 placeholder="Search…"
             />
             <nav aria-label="Settings" className="-mx-2 mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
-                {settingsGroups.map((g) => {
+                {settingsGroupsFor(canManage).map((g) => {
                     const items = q ? g.items.filter((i) => i.label.toLowerCase().includes(q)) : g.items
                     if (!items.length) return null
                     return (
@@ -124,13 +124,14 @@ export const SettingsNav = memo(function SettingsNav({ workspace, projectLinks }
 
 type SettingsMenuProps = {
     workspace: string
+    canManage: boolean
     projects: readonly { project_id: string; key: string; name: string; hue: Hue }[]
 }
 
-export function SettingsMenu({ workspace, projects }: SettingsMenuProps) {
+export function SettingsMenu({ workspace, canManage, projects }: SettingsMenuProps) {
     const [query, setQuery] = useState("")
     const q = useDeferredValue(query.trim().toLowerCase())
-    const sections: MenuListSection[] = settingsGroups.flatMap((group) => {
+    const sections: MenuListSection[] = settingsGroupsFor(canManage).flatMap((group) => {
         const rows = (q ? group.items.filter((item) => item.label.toLowerCase().includes(q)) : group.items).map(
             (item) => ({
                 id: item.to,

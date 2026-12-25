@@ -113,6 +113,7 @@ function WorkspaceShell() {
                 isSettings ? (
                     <SettingsNav
                         workspace={workspace.slug}
+                        canManage={MANAGER_ROLES.includes(workspace.role)}
                         projectLinks={(query) =>
                             projects
                                 .filter((project) => project.name.toLowerCase().includes(query))
