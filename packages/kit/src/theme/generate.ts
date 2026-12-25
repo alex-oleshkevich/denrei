@@ -1,4 +1,22 @@
-import { clampChroma, formatCss, interpolate, type Oklch, oklch, parse, wcagContrast } from "culori"
+import {
+    clampChroma,
+    formatCss,
+    interpolate,
+    modeLrgb,
+    modeOklab,
+    modeOklch,
+    modeRgb,
+    type Oklch,
+    parse,
+    useMode as registerMode,
+    wcagContrast,
+} from "culori/fn"
+
+// The plain "culori" entry registers every color space, twice the code.
+registerMode(modeRgb)
+registerMode(modeLrgb)
+registerMode(modeOklab)
+const oklch = registerMode(modeOklch)
 
 /**
  * Theme generator: (base, accent, mode) -> CSS variables.
