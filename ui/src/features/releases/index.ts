@@ -11,8 +11,10 @@ export {
     type ReadinessReason,
     type ReleaseData,
     type ReleaseStage,
+    type ReleaseStatusData,
     releaseLabel,
 } from "./release-parts"
+export { type AddableStage, releaseStatusData, useReleaseStatuses } from "./release-statuses-data"
 export {
     type IssueRef,
     type OutsideIssue,
