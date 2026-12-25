@@ -4,7 +4,7 @@ import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Switch } from "@denrei/kit/components/ui/switch"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router"
-import { Boxes, GitMerge, Lightbulb, ListChecks, Tag } from "lucide-react"
+import { Boxes, GitMerge, Lightbulb, ListChecks, Tag, Wrench } from "lucide-react"
 import { useMemo, useRef } from "react"
 import { usePageCommandContext } from "@/commands"
 import {
@@ -30,31 +30,41 @@ function ProjectSettingsRoute() {
     const { user } = Route.useRouteContext()
     const navigate = useNavigate()
     const hasAccess = useWorkspaceAccess(workspace)
-    const { projects, isLoading, error, updateProject, setCloseOnMerge, setRequirePassedCriteria, deleteProject } =
-        useWorkspaceProjects(workspace)
+    const {
+        projects,
+        isLoading,
+        error,
+        updateProject,
+        setCloseOnMerge,
+        setRequirePassedCriteria,
+        setWakeOnCiErrors,
+        deleteProject,
+    } = useWorkspaceProjects(workspace)
     const rekeyedProjectId = useRef<string | undefined>(undefined)
     const project =
         projects.find((candidate) => candidate.key === key) ??
         projects.find((candidate) => candidate.project_id === rekeyedProjectId.current)
     const home = <Link to="/" />
 
-    const toggleCloseOnMerge = async () => {
+    const toggle = async (save: (current: ProjectData) => Promise<unknown>) => {
         if (!project) return
         try {
-            await setCloseOnMerge(project.project_id, !project.close_on_merge)
+            await save(project)
         } catch (error) {
             toast.add({ title: error instanceof Error ? error.message : "Something went wrong", type: "error" })
         }
     }
-    const toggleRequirePassedCriteria = async () => {
-        if (!project) return
-        try {
-            await setRequirePassedCriteria(project.project_id, !project.require_passed_criteria)
-        } catch (error) {
-            toast.add({ title: error instanceof Error ? error.message : "Something went wrong", type: "error" })
-        }
-    }
-    usePageCommandContext({ projectSettings: project && { toggleCloseOnMerge, toggleRequirePassedCriteria } })
+    const toggleCloseOnMerge = () =>
+        toggle(({ project_id, close_on_merge }) => setCloseOnMerge(project_id, !close_on_merge))
+    const toggleRequirePassedCriteria = () =>
+        toggle(({ project_id, require_passed_criteria }) =>
+            setRequirePassedCriteria(project_id, !require_passed_criteria),
+        )
+    const toggleWakeOnCiErrors = () =>
+        toggle(({ project_id, wake_on_ci_errors }) => setWakeOnCiErrors(project_id, !wake_on_ci_errors))
+    usePageCommandContext({
+        projectSettings: project && { toggleCloseOnMerge, toggleRequirePassedCriteria, toggleWakeOnCiErrors },
+    })
 
     if (!hasAccess) {
         return (
@@ -114,6 +124,19 @@ function ProjectSettingsRoute() {
                                 aria-label="Close on PR merge"
                                 checked={project.close_on_merge}
                                 onCheckedChange={toggleCloseOnMerge}
+                            />
+                        }
+                    />
+                    <SettingsRow
+                        icon={<Wrench />}
+                        title="Fix CI errors"
+                        description="Wake the issue's agent when checks fail on its pull request."
+                        columns
+                        control={
+                            <Switch
+                                aria-label="Fix CI errors"
+                                checked={project.wake_on_ci_errors}
+                                onCheckedChange={toggleWakeOnCiErrors}
                             />
                         }
                     />

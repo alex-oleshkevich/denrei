@@ -11,6 +11,7 @@ const project: ProjectData = {
     hue: "teal",
     close_on_merge: true,
     require_passed_criteria: true,
+    wake_on_ci_errors: false,
     version_scheme: "none",
     calver_format: "YYYYMMDD.PATCH",
 }

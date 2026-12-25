@@ -27,6 +27,7 @@ const PULL_REQUEST_VERBS: Record<string, string> = {
     "pull_request.closed": "closed",
     "pull_request.merged": "merged",
     "pull_request.approved": "approved",
+    "pull_request.ci_failed": "woke the agent: CI failed on",
 }
 
 export type IssueActivityProps = ActivityLookups & {
