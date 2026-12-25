@@ -5,7 +5,7 @@ use rmcp::{schemars, tool, tool_router};
 use serde::Deserialize;
 use serde_json::json;
 
-use super::{Caller, Denrei, ToolError, ToolResult, invalid, not_found, page_limit, parse_id, reply};
+use super::{Caller, Denrei, ToolError, ToolResult, invalid, not_found, page_limit, parse_enum, parse_id, reply};
 use crate::actions::apps::{AppName, SetVersion, app_history, app_rows, save_app, set_app_version};
 use crate::actions::projects::find_project_by_key;
 use crate::models::{App, Project};
@@ -72,6 +72,8 @@ struct AppCreate {
     /// A project key.
     project: String,
     name: String,
+    /// web (default) or store: the delivery statuses the app starts with.
+    delivery_preset: Option<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -119,7 +121,15 @@ impl Denrei {
     #[tool(description = "Create an app in a project.")]
     async fn app_create(&self, Parameters(params): Parameters<AppCreate>, caller: Caller) -> ToolResult {
         let project = scoped_project(&caller, &params.project).await?;
-        let input = AppName { name: params.name };
+        let delivery_preset = params
+            .delivery_preset
+            .as_deref()
+            .map(|preset| parse_enum(preset, "delivery_preset must be web or store."))
+            .transpose()?;
+        let input = AppName {
+            name: params.name,
+            delivery_preset,
+        };
         input.validate().await?;
         let app = save_app(caller.workspace_id, project.id, None, input).await?;
         reply(json!({ "app": app }))
@@ -128,7 +138,10 @@ impl Denrei {
     #[tool(description = "Rename an app.")]
     async fn app_update(&self, Parameters(params): Parameters<AppUpdate>, caller: Caller) -> ToolResult {
         let app = scoped_app(&caller, &params.app_id).await?;
-        let input = AppName { name: params.name };
+        let input = AppName {
+            name: params.name,
+            delivery_preset: None,
+        };
         input.validate().await?;
         let app = save_app(caller.workspace_id, app.project_id, Some(app.id), input).await?;
         reply(json!({ "app": app }))
