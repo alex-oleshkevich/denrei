@@ -47,6 +47,7 @@ export type CommandScope =
     | "shell"
     | "github"
     | "codeHost"
+    | "overview"
 
 export type SessionPickerKind = "model" | "effort"
 
@@ -96,6 +97,7 @@ export type CommandContext = {
     epics?: { create(): void }
     app?: { title: string; rename(): void; setVersion(): void }
     labels?: { create(): void }
+    overview?: { writeBriefing(): void }
     mcpServers?: { create(): void }
     mcpServer?: {
         allTools: boolean
@@ -584,6 +586,14 @@ export const commands: readonly Command[] = [
         keywords: ["create", "tag"],
         scope: "labels",
         run: ({ labels }) => labels.create(),
+    },
+    {
+        id: "write-briefing",
+        title: "Write a new briefing",
+        section: "General",
+        keywords: ["overview", "summary"],
+        scope: "overview",
+        run: ({ overview }) => overview.writeBriefing(),
     },
     {
         id: "add-mcp-server",

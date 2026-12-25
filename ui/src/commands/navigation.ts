@@ -2,7 +2,6 @@ import type { Command, CommandRun, CommandRunContext } from "./registry"
 
 type WorkspaceRoute =
     | "/$workspace"
-    | "/$workspace/inbox"
     | "/$workspace/sessions"
     | "/$workspace/assistant"
     | "/$workspace/loops"
@@ -30,23 +29,13 @@ const goToProject =
 export const navigationCommands: readonly Command[] = [
     {
         id: "go-home",
-        title: "Go to home",
+        title: "Go to Overview",
         section: "Navigation",
         hotkey: ["G", "H"],
-        keywords: ["dashboard"],
+        keywords: ["inbox", "home", "dashboard", "notifications"],
         scope: "global",
         when: hasWorkspace,
         run: goTo("/$workspace"),
-    },
-    {
-        id: "go-inbox",
-        title: "Go to inbox",
-        section: "Navigation",
-        hotkey: ["G", "I"],
-        keywords: ["notifications"],
-        scope: "global",
-        when: hasWorkspace,
-        run: goTo("/$workspace/inbox"),
     },
     {
         id: "go-sessions",

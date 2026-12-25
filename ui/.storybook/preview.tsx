@@ -6,6 +6,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { HttpResponse, http, ws } from "msw"
 import addonMsw from "msw-storybook-addon"
 import { type FunctionComponent, type ReactNode, useState } from "react"
+import { sb } from "storybook/test"
 import addonPseudoStates from "storybook-addon-pseudo-states"
 import "../src/index.css"
 import { THEME_STORAGE_KEY, type ThemeMode, ThemeProvider } from "@denrei/kit/theme"
@@ -34,6 +35,9 @@ function StoryRouter({ Story }: StoryRouterProps) {
     )
     return <RouterProvider router={router} />
 }
+
+// @ts-expect-error sb.mock resolves the path at build time and needs the file extension.
+sb.mock(import("../src/features/overview/overview-sample.ts"), { spy: true })
 
 const liveSync = ws.link("ws://*/api/workspaces/*/ws")
 

@@ -1,19 +1,28 @@
-import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { createFileRoute } from "@tanstack/react-router"
-import { House } from "lucide-react"
+import { OverviewPage } from "@/features/overview"
 import { ShellHeader } from "@/layouts/PanelLayout"
 
-export const Route = createFileRoute("/$workspace/")({ staticData: { title: "Home" }, component: HomeRoute })
+type OverviewSearch = { project?: string }
 
-function HomeRoute() {
+export const Route = createFileRoute("/$workspace/")({
+    staticData: { title: "Overview" },
+    validateSearch: (search): OverviewSearch => ({
+        project: typeof search.project === "string" && search.project !== "" ? search.project : undefined,
+    }),
+    component: OverviewRoute,
+})
+
+function OverviewRoute() {
     const { workspace } = Route.useRouteContext()
+    const { project } = Route.useSearch()
+    const navigate = Route.useNavigate()
     return (
         <>
-            <ShellHeader crumbs={[{ label: workspace.name }]} />
-            <EmptyState
-                icon={<House />}
-                title="Home has no content yet"
-                description="Open a project in the sidebar to see its issues, epics and pages."
+            <ShellHeader crumbs={[{ label: "Overview" }]} />
+            <OverviewPage
+                workspace={workspace.slug}
+                project={project}
+                onProjectChange={(next) => navigate({ search: { project: next } })}
             />
         </>
     )
