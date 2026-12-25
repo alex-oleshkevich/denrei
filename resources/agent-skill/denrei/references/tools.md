@@ -226,18 +226,18 @@ To put an issue in an epic, use `issue_update {key, epic}`.
 |---|---|
 | `app_list {project, limit?, cursor?}` | `{apps, next_cursor}` with live versions. |
 | `app_versions {app_id, limit?, cursor?}` | `{versions, next_cursor}`, newest release date first. Each row has `app_version_id`, `version`, `released_on`, `release` (label or null), `actor_id`, `on_behalf_of` and `created_at`. |
-| `app_create {project, name}` | `{app}` for the new app. |
+| `app_create {project, name, delivery_preset?}` | `{app}` for the new app. `delivery_preset` is `web` (default) or `store`, the delivery statuses the app starts with. |
 | `app_update {app_id, name}` | `{app}` for the renamed app. |
 | `app_set_version {app_id, version, released_on?}` | `{app}` after recording the version. The date defaults to today in UTC or the live version's date, whichever is later. Repeating the live version changes nothing. |
 | `release_list {project, version?, trashed?, limit?, cursor?}` | `{releases, next_cursor}`. Each row has `status {name, category}`. Use `live` (default), `include` or `only` for `trashed`. A version lookup matches case-insensitively and skips canceled and trashed releases. |
-| `release_get {release_id}` | `{release, readiness, epics, issues}`, including `release_notes`, the release's body. `release` has `status {name, category}`. Readiness is null outside the planning and stabilizing categories and for trashed releases. An empty `readiness.reasons` means ready. |
+| `release_get {release_id}` | `{release, readiness, epics, issues}`, including `release_notes`, the release's body. `release` has `status {name, category}`. Each of its `apps` has `version`, `delivery_status {name, category}`, `delivery_url` and `delivered_at`; the categories are pending, active, live and failed. Readiness is null outside the planning and stabilizing categories and for trashed releases. An empty `readiness.reasons` means ready. |
 | `release_create {project, version?, name?, target_date?, release_notes?, apps?}` | Release detail with `version_hint`. Omitting the version uses the project scheme when configured. |
 | `release_update {release_id, version?, name?, target_date?, release_notes?, apps?, status?}` | Release detail with `version_hint`. Set `status` to a release status name from `project_get`, or to `planning`, `stabilizing` or `canceled` for the first status of that category. Released releases reopen to stabilizing; only a person moves a release back to planning, or changes the version or apps of a stabilizing one. Pass `""` to clear `name` or `"none"` to clear `target_date`. |
 | `release_ship {release_id, released_on?, move_unfinished_to?}` | Release detail after recording that the release and its app versions are live. Date defaults to today in UTC. `move_unfinished_to` takes the `release_id` of a planned release of the same project; the unfinished issues move there. Without it they stay. |
 | `release_delete {release_id}` | Trashed release detail. A previously released version cannot be deleted. |
 | `release_restore {release_id}` | Restored release detail. Restoring a release that occupies a version fails if that version is already in use. |
 
-`project` is the project key. Dates use `YYYY-MM-DD`. Release writes take `apps` as `[{app_id, version?}]`. Passing it replaces the set, and an omitted app version takes the release version. See [Plan and record a release](releases.md) for a workflow and CI example.
+`project` is the project key. Dates use `YYYY-MM-DD`. Release writes take `apps` as `[{app_id, version?}]`. Passing it replaces the set, and an omitted app version takes the release version. An app whose version changes returns to pending. See [Plan and record a release](releases.md) for a workflow and CI example.
 
 ## Environments and deployments
 
