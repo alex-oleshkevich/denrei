@@ -4,6 +4,7 @@ import { homeRedirect, requireUser } from "@/auth/guards"
 import { useSignOut } from "@/auth/mutations"
 import { closeOverlay, openOverlay, usePageCommandContext } from "@/commands"
 import { CreateAppHost } from "@/features/apps"
+import { CreateEnvironmentHost } from "@/features/environments"
 import { CreateEpicHost } from "@/features/epics"
 import { CreateIssueHost } from "@/features/issues"
 import { CreateLoopHost } from "@/features/loops"
@@ -76,7 +77,9 @@ function WorkspaceShell() {
             void goToSettings("mcp-servers").catch(closeOverlay)
         },
     }
-    const members = MANAGER_ROLES.includes(workspace.role)
+    const canManage = MANAGER_ROLES.includes(workspace.role)
+    const environments = canManage ? { create: () => openOverlay("createEnvironment") } : undefined
+    const members = canManage
         ? {
               invite: () => {
                   openOverlay("inviteMembers")
@@ -85,7 +88,7 @@ function WorkspaceShell() {
           }
         : undefined
     usePageCommandContext(
-        { projects: projectsContext, epics, pages, loops, labels, agents, mcpServers, members },
+        { projects: projectsContext, epics, pages, loops, labels, agents, mcpServers, members, environments },
         "shell",
     )
 
@@ -158,12 +161,9 @@ function WorkspaceShell() {
                 issueTab={issueTab}
             />
             <CreateEpicHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
-            <CreateLoopHost
-                workspace={workspace.slug}
-                viewerId={user.user_id}
-                canManage={MANAGER_ROLES.includes(workspace.role)}
-            />
+            <CreateLoopHost workspace={workspace.slug} viewerId={user.user_id} canManage={canManage} />
             <CreateReleaseHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
+            <CreateEnvironmentHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
             <CreateAppHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
             <CreateProjectDialog open={isCreatingProject} onOpenChange={setIsCreatingProject} onCreate={create} />
         </AppShell>

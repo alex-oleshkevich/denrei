@@ -5,7 +5,7 @@ import { cn } from "@denrei/kit/lib/utils"
 import { Link, useLocation, useMatches } from "@tanstack/react-router"
 import { BookOpen, CircleDot, Inbox, Menu, MessagesSquare, PanelLeftOpen, Plus } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useState } from "react"
-import { CommandButton, usePageCommandContext, useRunCommand } from "@/commands"
+import { CommandButton, useIsCommandAvailable, usePageCommandContext, useRunCommand } from "@/commands"
 import { rememberAppHref } from "./app-return"
 import { tabOf } from "./mobile-tabs"
 import { useScrollsInside } from "./PanelLayout"
@@ -121,6 +121,7 @@ export function MobileNav({ workspace, projectKeys, isLoadingProjects, routeProj
     const runCommandById = useRunCommand()
     const tab = useLocation({ select: (l) => tabOf(l.pathname) })
     const createCommand = useMatches({ select: (matches) => matches.at(-1)?.staticData.createCommand })
+    const canCreate = useIsCommandAvailable(createCommand)
     const [lastProjectKey, setLastProjectKey] = useState(routeProjectKey)
     if (routeProjectKey && routeProjectKey !== lastProjectKey) setLastProjectKey(routeProjectKey)
 
@@ -157,6 +158,7 @@ export function MobileNav({ workspace, projectKeys, isLoadingProjects, routeProj
             items={items}
             action={
                 createCommand &&
+                canCreate &&
                 !isProjectMissing && (
                     <CommandButton
                         commandId={createCommand}

@@ -13,7 +13,7 @@ type MoreWorkspace = { name: string; slug: string }
 type MoreProject = { project_id: string; key: string; name: string; hue: Hue }
 
 type MoreProjectSection = {
-    id: "issues" | "epics" | "releases" | "pages" | "sessions"
+    id: "issues" | "epics" | "releases" | "environments" | "pages" | "sessions"
     label: string
     icon: LucideIcon
 }

@@ -8,9 +8,7 @@ import {
     LoaderCircle,
 } from "lucide-react"
 import { memo, type ReactNode } from "react"
-import { Button } from "../ui/button"
-import { Skeleton } from "../ui/skeleton"
-import { PropGroup } from "./properties"
+import { LoadedPropGroup } from "./properties"
 
 export type PullRequestState = "draft" | "open" | "merged" | "closed"
 export type PullRequestChecks = "passing" | "failing" | "running"
@@ -87,26 +85,11 @@ export const PullRequestsGroup = memo(function PullRequestsGroup({
     hasError,
     onRetry,
 }: PullRequestsGroupProps) {
-    if (!isLoading && !hasError && pullRequests.length === 0) return null
     return (
-        <PropGroup title="Pull requests">
-            {hasError ? (
-                <div className="flex items-center gap-2 px-2 text-meta">
-                    <p role="alert" className="min-w-0 truncate text-error">
-                        Could not load pull requests.
-                    </p>
-                    <Button variant="ghost" size="sm" onClick={onRetry}>
-                        Retry
-                    </Button>
-                </div>
-            ) : isLoading ? (
-                <div role="status" aria-label="Loading pull requests" className="flex flex-col gap-1.5 px-2 py-1.5">
-                    <Skeleton className="h-4 w-full" />
-                    <Skeleton className="h-3 w-1/2" />
-                </div>
-            ) : (
-                pullRequests.map((pullRequest) => <PullRequestRow key={pullRequest.id} {...pullRequest} />)
-            )}
-        </PropGroup>
+        <LoadedPropGroup title="Pull requests" isLoading={isLoading} hasError={hasError} onRetry={onRetry}>
+            {pullRequests.map((pullRequest) => (
+                <PullRequestRow key={pullRequest.id} {...pullRequest} />
+            ))}
+        </LoadedPropGroup>
     )
 })

@@ -22,6 +22,7 @@ const SCOPE_RANK: Record<CommandScope, number> = {
     epic: 0,
     loop: 0,
     release: 0,
+    environment: 0,
     session: 0,
     sessionOptions: 0,
     sessionSend: 0,
@@ -38,6 +39,7 @@ const SCOPE_RANK: Record<CommandScope, number> = {
     projects: 1,
     projectSettings: 1,
     epics: 1,
+    environments: 1,
     app: 0,
     labels: 1,
     github: 1,
@@ -126,6 +128,14 @@ export function getCommandContext(env: CommandEnv): CommandRunContext {
 export function isCommandAvailable(command: Command, ctx: CommandRunContext): boolean {
     const isPageMounted = command.scope === "global" || ctx[command.scope] !== undefined
     return isPageMounted && (command.when?.(ctx) ?? true)
+}
+
+export function useIsCommandAvailable(commandId: string | undefined): boolean {
+    const env = useCommandEnv()
+    return useSyncExternalStore(subscribeToPages, () => {
+        const command = commands.find(({ id }) => id === commandId)
+        return command !== undefined && isCommandAvailable(command, getCommandContext(env))
+    })
 }
 
 export function boundCommands(ctx: CommandRunContext): Command[] {

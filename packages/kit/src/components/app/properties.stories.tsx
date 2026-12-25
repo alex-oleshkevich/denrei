@@ -3,7 +3,7 @@ import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { List } from "./list"
 import { Person } from "./people"
-import { ItemRow, PropGroup, PropRow, PropStrip } from "./properties"
+import { ItemRow, LoadedPropGroup, PropGroup, PropRow, PropStrip } from "./properties"
 
 const meta = preview.meta({
     title: "Components/Property rows",
@@ -25,6 +25,22 @@ const meta = preview.meta({
 })
 
 export const Default = meta.story({})
+
+export const LoadedRows = meta.story({
+    render: () => (
+        <div className="flex w-64 flex-col gap-4 p-2">
+            <LoadedPropGroup title="Attachments" isLoading={false} hasError={false} onRetry={fn()}>
+                {[<ItemRow key="notes" indicator={<Circle className="size-4" />} text="Meeting notes" />]}
+            </LoadedPropGroup>
+            <LoadedPropGroup title="Attachments" isLoading hasError={false} onRetry={fn()}>
+                {[]}
+            </LoadedPropGroup>
+            <LoadedPropGroup title="Attachments" isLoading={false} hasError onRetry={fn()}>
+                {[]}
+            </LoadedPropGroup>
+        </div>
+    ),
+})
 
 export const LongValue = meta.story({
     render: () => (

@@ -3,6 +3,8 @@ import { useRender } from "@base-ui/react/use-render"
 import { Ellipsis } from "lucide-react"
 import { type ComponentProps, createContext, type MouseEventHandler, memo, type ReactNode, use } from "react"
 import { cn } from "../../lib/utils"
+import { Button } from "../ui/button"
+import { Skeleton } from "../ui/skeleton"
 import { BottomSheet } from "./bottom-sheet"
 import { usePickerOpen } from "./pickers/PickerList"
 
@@ -63,6 +65,42 @@ export const PropGroup = memo(function PropGroup({ title, action, children }: Pr
         </section>
     )
 })
+
+export type LoadedPropGroupProps = {
+    title: string
+    isLoading: boolean
+    hasError: boolean
+    onRetry: () => void
+    /** Without rows the group is hidden. */
+    children: readonly ReactNode[]
+}
+
+/** A property group whose rows come from the server. */
+export function LoadedPropGroup({ title, isLoading, hasError, onRetry, children }: LoadedPropGroupProps) {
+    if (!isLoading && !hasError && children.length === 0) return null
+    const subject = title.toLowerCase()
+    return (
+        <PropGroup title={title}>
+            {hasError ? (
+                <div className="flex items-center gap-2 px-2 text-meta">
+                    <p role="alert" className="min-w-0 truncate text-error">
+                        Could not load {subject}.
+                    </p>
+                    <Button variant="ghost" size="sm" onClick={onRetry}>
+                        Retry
+                    </Button>
+                </div>
+            ) : isLoading ? (
+                <div role="status" aria-label={`Loading ${subject}`} className="flex flex-col gap-1.5 px-2 py-1.5">
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="h-3 w-1/2" />
+                </div>
+            ) : (
+                children
+            )}
+        </PropGroup>
+    )
+}
 
 export type PropRowProps = useRender.ComponentProps<"button"> & {
     icon: ReactNode
