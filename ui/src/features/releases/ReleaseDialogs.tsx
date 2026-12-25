@@ -2,10 +2,11 @@ import { toast } from "@denrei/kit/components/ui/toast"
 import { useMutation } from "@tanstack/react-query"
 import type { ReleaseDialogKind } from "@/commands"
 import { useProjectApps } from "@/features/apps"
+import { CLOSED_CATEGORIES, useProjectStatuses } from "@/features/issues"
 import { ReleaseDialog } from "./ReleaseDialog"
 import { ChangeAppsDialog, ChangeVersionDialog, RenameReleaseDialog, TargetDateDialog } from "./release-dialogs"
 import { releaseLabel } from "./release-parts"
-import { toReadinessReason } from "./release-refs"
+import { toIssueRef, toReadinessReason } from "./release-refs"
 import { type ReleaseChange, type ReleaseView, useProjectReleases, useRelease } from "./releases-data"
 
 export type ReleaseDialogState = { kind: Exclude<ReleaseDialogKind, "status">; release: ReleaseView }
@@ -62,10 +63,22 @@ export function ReleaseDialogs({ workspace, project_id, dialog, onClose }: Relea
 type ShipDialogProps = Omit<ReleaseDialogsProps, "dialog"> & { release: ReleaseView }
 
 function ShipDialog({ workspace, project_id, release, onClose }: ShipDialogProps) {
-    const { shipRelease } = useProjectReleases(workspace, project_id)
+    const { releases, shipRelease } = useProjectReleases(workspace, project_id)
     const { detail, isLoading, error } = useRelease(workspace, project_id, release.release_id)
+    const issueStatuses = useProjectStatuses(workspace, project_id)
+    const openStatusIds = new Set(
+        issueStatuses.statuses
+            .filter((status) => !CLOSED_CATEGORIES.includes(status.category))
+            .map((status) => status.status_id),
+    )
+    const unfinished = (detail?.issues ?? []).filter((issue) => openStatusIds.has(issue.status_id))
+    // The list is in target date, then creation order, so the first planned one is the next.
+    const next = releases.find(
+        (candidate) => candidate.stage === "planning" && candidate.release_id !== release.release_id,
+    )
     const ship = useMutation({
-        mutationFn: (released_on: string) => shipRelease(release.release_id, released_on),
+        mutationFn: ({ released_on, move_to }: { released_on: string; move_to?: string }) =>
+            shipRelease(release.release_id, released_on, move_to),
         onSuccess: () => {
             toast.add({ title: `Released ${releaseLabel(release)}`, type: "success" })
             onClose()
@@ -76,11 +89,15 @@ function ShipDialog({ workspace, project_id, release, onClose }: ShipDialogProps
         <ReleaseDialog
             release={release}
             reasons={(detail?.readiness?.reasons ?? []).map((reason) => toReadinessReason(workspace, reason))}
-            isChecking={isLoading}
+            unfinished={unfinished.map((issue) => toIssueRef(workspace, issue))}
+            nextReleaseLabel={next ? releaseLabel(next) : null}
+            isChecking={isLoading || issueStatuses.isLoading}
             isPending={ship.isPending}
-            error={ship.error ?? error}
+            error={ship.error ?? error ?? issueStatuses.error}
             onOpenChange={(open) => !open && onClose()}
-            onRelease={(released_on) => ship.mutate(released_on)}
+            onRelease={(released_on, isMoving) =>
+                ship.mutate({ released_on, move_to: isMoving ? next?.release_id : undefined })
+            }
         />
     )
 }
