@@ -2,6 +2,7 @@ import { daysFromToday, sampleReleaseStatuses } from "@/test/sample-data"
 import type { ListedRelease } from "./ReleasesList"
 import type { IssueRefData, ReadinessReason, ReleaseStatusData } from "./release-parts"
 import { releaseStatusData } from "./release-statuses-data"
+import type { ReleaseActivity, ScopeIssue } from "./releases-data"
 
 // biome-ignore lint/a11y/useAnchorContent: the block renders the anchor's text
 export const sampleLink = (id: string) => <a href={`#${id}`} />
@@ -68,3 +69,29 @@ export const sampleReasons: ReadinessReason[] = [
     },
     { kind: "open_epic", epic_id: "e1", title: "Offline sync", issues: outsideIssues },
 ]
+
+export const sampleScopeReleases = sampleReleases.map(({ release_id, version }) => ({ release_id, version }))
+
+export const sampleScopeIssue = (number: number, title: string, is_trashed = false): ScopeIssue => ({
+    issue_id: `i${number}`,
+    key: `MOB-${number}`,
+    title,
+    is_trashed,
+})
+
+export const sampleScopeEvent = (
+    activity_id: string,
+    actor_id: string,
+    change: "added" | "removed",
+    issues: ScopeIssue[],
+    data: Record<string, unknown> = {},
+    created_at = "2026-02-01T10:00:00Z",
+): ReleaseActivity => ({
+    activity_id,
+    release_id: "r1",
+    actor_id,
+    kind: `release.issues_${change}`,
+    data: { issue_ids: issues.map(({ issue_id }) => issue_id), count: issues.length, ...data },
+    issues,
+    created_at,
+})

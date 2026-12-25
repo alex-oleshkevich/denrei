@@ -76,7 +76,19 @@ export type ReleaseInput = {
 
 export type ReleaseChange = ReleaseInput & { status_id?: string }
 
-export type ReleaseActivity = Omit<ActivityData, "issue_id"> & { release_id: string }
+export type ScopeIssue = { issue_id: string; key: string; title: string; is_trashed: boolean }
+
+/** The data of a `release.issues_added` or `release.issues_removed` row; `from` and `to` are release ids. */
+export type ScopeData = {
+    issue_ids: string[]
+    count: number
+    late?: boolean
+    from?: string | null
+    to?: string | null
+    cause?: string | null
+}
+
+export type ReleaseActivity = Omit<ActivityData, "issue_id"> & { release_id: string; issues?: ScopeIssue[] }
 
 export type VersionBump = "patch" | "minor" | "major"
 

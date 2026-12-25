@@ -1,24 +1,30 @@
-import { FeedEvent } from "@denrei/kit/components/app/activity"
 import { BlockState } from "@denrei/kit/components/app/block-state"
-import { Person } from "@denrei/kit/components/app/people"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
-import { compactAgo } from "@/lib/dates"
-import { describeReleaseActivity } from "./release-activity-text"
+import { type ReactElement, useMemo } from "react"
+import { ReleaseEvent } from "./ReleaseEvent"
+import { groupAdditions } from "./release-activity-text"
 import type { ReleaseActivity } from "./releases-data"
-
-const AVATAR_SIZE = 16
 
 export type ReleaseActivityFeedProps = {
     activity: readonly ReleaseActivity[]
     people: readonly PersonOption[]
+    releases: readonly { release_id: string; version: string }[]
+    linkTo: (issue_key: string) => ReactElement
     isLoading?: boolean
     error?: string
     onRetry: () => void
 }
 
-export function ReleaseActivityFeed({ activity, people, isLoading, error, onRetry }: ReleaseActivityFeedProps) {
-    const personOf = (user_id: string) => people.find((person) => person.id === user_id)
-    const nameOf = (user_id: string) => personOf(user_id)?.name ?? "Former member"
+export function ReleaseActivityFeed({
+    activity,
+    people,
+    releases,
+    linkTo,
+    isLoading,
+    error,
+    onRetry,
+}: ReleaseActivityFeedProps) {
+    const rows = useMemo(() => groupAdditions(activity), [activity])
 
     return (
         <section aria-label="Activity" className="mt-6 flex flex-col border-line-secondary border-t pt-5">
@@ -31,16 +37,14 @@ export function ReleaseActivityFeed({ activity, people, isLoading, error, onRetr
                 loadingLabel="Loading activity"
                 empty={activity.length === 0 && <p className="text-fg-tertiary text-ui">No activity yet.</p>}
             >
-                {activity.map((event) => (
-                    <FeedEvent
+                {rows.map((event) => (
+                    <ReleaseEvent
                         key={event.activity_id}
-                        icon={<Person person={personOf(event.actor_id)} size={AVATAR_SIZE} />}
-                        time={compactAgo(event.created_at)}
-                    >
-                        {nameOf(event.actor_id)}
-                        {event.on_behalf_of ? ` (for ${nameOf(event.on_behalf_of)})` : ""}{" "}
-                        {describeReleaseActivity(event)}
-                    </FeedEvent>
+                        event={event}
+                        people={people}
+                        releases={releases}
+                        linkTo={linkTo}
+                    />
                 ))}
             </BlockState>
         </section>
