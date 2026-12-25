@@ -1,6 +1,6 @@
 import { Extension, InputRule } from "@tiptap/core"
 import { TaskItem, TaskList } from "@tiptap/extension-list"
-import { Placeholder } from "@tiptap/extensions"
+import { Focus, Placeholder } from "@tiptap/extensions"
 import { Markdown } from "@tiptap/markdown"
 import { StarterKit } from "@tiptap/starter-kit"
 import type { RefObject } from "react"
@@ -65,6 +65,7 @@ export function documentExtensions(
         TaskList,
         TaskItem.configure({ nested: false }),
         Placeholder.configure({ placeholder }),
+        Focus.configure({ mode: "shallowest" }),
         Markdown,
         MarkdownLink,
         SlashMenu.configure({ files }),
