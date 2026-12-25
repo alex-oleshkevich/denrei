@@ -10,11 +10,12 @@ pub const TRASH_RETENTION_DAYS: i64 = 30;
 const TRASHED_TABLES: [&str; 5] = ["epics", "comments", "epic_comments", "labels", "releases"];
 
 pub async fn purge_trash() -> laravel::Result<()> {
+    let mut result = Ok(());
     for table in TRASHED_TABLES {
-        purge_table(table).await?;
+        result = result.and(purge_table(table).await);
     }
 
-    Ok(())
+    result
 }
 
 async fn purge_table(table: &'static str) -> laravel::Result<()> {
@@ -26,8 +27,9 @@ async fn purge_table(table: &'static str) -> laravel::Result<()> {
     workspace_ids.sort();
     workspace_ids.dedup();
 
+    let mut result = Ok(());
     for workspace_id in workspace_ids {
-        db::transaction(async |tx| {
+        let purged = db::transaction(async |tx| {
             lock_workspace(workspace_id).await?;
             let expired = db::table(table)
                 .filter(col("workspace_id").eq(workspace_id) & col("deleted_at").lt(cutoff))
@@ -50,8 +52,9 @@ async fn purge_table(table: &'static str) -> laravel::Result<()> {
 
             Ok(())
         })
-        .await?;
+        .await;
+        result = result.and(purged);
     }
 
-    Ok(())
+    result
 }

@@ -4,6 +4,10 @@ mod release_status_migration;
 #[path = "../../database/migrations/0001_01_01_000055_merge_release_notes.rs"]
 mod release_notes_migration;
 
+#[path = "../../database/migrations/0001_01_01_000056_create_delivery_statuses.rs"]
+mod delivery_status_migration;
+
+use app::actions::deliveries::{DeliveryPreset, create_delivery_statuses};
 use app::models::{
     Activity, AgentMemory, AgentMemoryKind, App, CodeHost, CodeHostKind, CodeHostState, Connection, Epic, File, Hue,
     Issue, IssueType, Label, OauthClient, OauthCode, Page, Project, Release, ReleaseStage, ReleaseStatus, Repository,
@@ -1003,12 +1007,18 @@ async fn rows_stay_in_their_project(_app: Application) {
     let pay_app = an_app(&pay, "Android").await.expect("an app").id;
     let ops_app = an_app(&ops, "Android").await.expect("an app").id;
     let (pay_id, user_id) = (pay.id, user.id);
+    for (project_id, app_id) in [(pay_id, pay_app), (ops.id, ops_app)] {
+        create_delivery_statuses(project_id, app_id, DeliveryPreset::Web)
+            .await
+            .expect("delivery statuses");
+    }
 
     let issue_release = |release| format!("UPDATE issues SET release_id = '{release}' WHERE id = '{issue_id}'");
     let release_app = |release, app| {
         format!(
-            "INSERT INTO release_apps (project_id, release_id, app_id, version) \
-             VALUES ('{pay_id}', '{release}', '{app}', '1.0')"
+            "INSERT INTO release_apps (project_id, release_id, app_id, version, delivery_status_id) \
+             SELECT '{pay_id}', '{release}', '{app}', '1.0', id FROM delivery_statuses \
+             WHERE app_id = '{app}' AND category = 'pending'"
         )
     };
     let app_version = |app, release| {
@@ -1181,6 +1191,75 @@ async fn the_release_notes_migration_keeps_every_character(_app: Application) {
             ["Plan", true],
             ["Shipped", true],
             [format!("{public}\n\n## Team notes\n\n{team}"), true],
+        ])
+    );
+}
+
+// Existing apps get the web preset, and a release app is live only if its version row says so.
+// GIVEN releases 1 and 2 from before delivery statuses, both with app Web
+// AND version rows for release 1 with its version, and for release 2 with another version
+// WHEN the migration runs
+// THEN Web has the four web statuses, release 1 is Deployed and release 2 is Pending
+// AND no version row is added and no release is touched
+#[laravel::test]
+async fn the_delivery_migration_marks_only_recorded_versions_live(_app: Application) {
+    let user = a_user("ada@example.com").await;
+    let project = a_project(&a_workspace("acme").await, "PAY").await;
+    let web = an_app(&project, "Web").await.expect("an app").id;
+    let (first, second) = (
+        a_release(&project, "1").await.expect("a release").id,
+        a_release(&project, "2").await.expect("a release").id,
+    );
+    for undo in [
+        "ALTER TABLE release_apps DROP COLUMN delivery_status_id, DROP COLUMN delivery_url, DROP COLUMN delivered_at",
+        "DROP TABLE delivery_statuses",
+    ] {
+        assert!(runs(undo.to_owned()).await, "{undo}");
+    }
+    let (project_id, user_id) = (project.id, user.id);
+    for sql in [
+        format!(
+            "INSERT INTO release_apps (project_id, release_id, app_id, version) \
+             VALUES ('{project_id}', '{first}', '{web}', '1.0'), ('{project_id}', '{second}', '{web}', '2.0')"
+        ),
+        format!(
+            "INSERT INTO app_versions (id, project_id, app_id, version, released_on, release_id, actor_id, created_at) \
+             VALUES (gen_random_uuid(), '{project_id}', '{web}', '1.0', current_date, '{first}', '{user_id}', now()), \
+                    (gen_random_uuid(), '{project_id}', '{web}', '1.9', current_date, '{second}', '{user_id}', now())"
+        ),
+        "UPDATE releases SET updated_at = '2025-01-01Z'".to_owned(),
+    ] {
+        assert!(runs(sql.clone()).await, "{sql}");
+    }
+
+    db::transaction(async |tx| delivery_status_migration::migrate(tx).await)
+        .await
+        .expect("the migration");
+
+    let rows = db::query!(
+        "SELECT jsonb_build_array(
+             (SELECT jsonb_agg(jsonb_build_array(name, category) ORDER BY name)
+              FROM delivery_statuses WHERE app_id = {web}),
+             (SELECT jsonb_agg(jsonb_build_array(r.version, s.name, r.updated_at = '2025-01-01Z') ORDER BY r.version)
+              FROM release_apps a JOIN releases r ON r.id = a.release_id
+              JOIN delivery_statuses s ON s.id = a.delivery_status_id),
+             (SELECT count(*) FROM app_versions))"
+    )
+    .scalar::<db::Json<Value>>()
+    .await
+    .expect("a query")
+    .expect("rows");
+    assert_eq!(
+        rows.0,
+        json!([
+            [
+                ["Deployed", "live"],
+                ["Deploying", "active"],
+                ["Failed", "failed"],
+                ["Pending", "pending"]
+            ],
+            [["1", "Deployed", true], ["2", "Pending", true]],
+            2,
         ])
     );
 }
