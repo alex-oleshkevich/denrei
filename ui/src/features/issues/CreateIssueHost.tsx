@@ -70,7 +70,7 @@ function CreateIssueSession({
     const createIssue = useCreateIssue(workspace, projectId)
     const { people, assignable, agents } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
-    const { releases } = useProjectReleases(workspace, projectId)
+    const { releases, reloadRelease } = useProjectReleases(workspace, projectId)
     const { apps } = useProjectApps(workspace, projectId)
     const navigate = useNavigate()
 
@@ -91,6 +91,7 @@ function CreateIssueSession({
             workspace={workspace}
             labels={labels}
             releases={releases}
+            onReloadRelease={reloadRelease}
             apps={apps}
             defaultStatusId={statusId}
             fallbackCategories={fallbackCategories}

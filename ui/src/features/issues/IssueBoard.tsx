@@ -460,10 +460,10 @@ export function IssueBoard({
         const change = groupChange(groupBy, issue, source, target)
         const undo = undoChange(issue, change)
         const previousRelease = issue.release_id ? board.releaseById.get(issue.release_id) : undefined
-        // The server moves open sub-issues along and freezes shipped releases, so neither move has a simple way back.
+        // The server moves open sub-issues along and locks releases past planning, so neither move has a simple way back.
         const canUndo =
             groupBy !== "release" ||
-            (!hasSubIssues(issue.issue_id) && (!previousRelease || isOpenRelease(previousRelease)))
+            (!hasSubIssues(issue.issue_id) && (!previousRelease || previousRelease.stage === "planning"))
         onChange(issue.issue_id, change).then((saved) => {
             if (!saved) return
             toast.add({

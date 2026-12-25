@@ -34,6 +34,7 @@ const meta = preview.meta({
         issueId: issue.issue_id,
         epics: sampleEpics,
         releases: sampleReleaseViews,
+        reloadRelease: fn(),
         apps: sampleApps,
         onClose: fn(),
     },

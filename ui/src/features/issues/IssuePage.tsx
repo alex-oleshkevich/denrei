@@ -24,6 +24,7 @@ import {
 import { type CommandContext, commandActions, commandIdsOf, openOverlay, usePageCommandContext } from "@/commands"
 import { useProjectApps } from "@/features/apps"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
+import { LateFixDialog } from "@/features/releases/LateFixDialog"
 import { useProjectReleases } from "@/features/releases/releases-data"
 import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
@@ -66,6 +67,7 @@ import {
     usePickerSheet,
 } from "./use-issue-properties"
 import { useIssueRemoval } from "./use-issue-removal"
+import { useReleaseChange } from "./use-release-change"
 
 const ISSUE_COMMAND_IDS = commandIdsOf("issue")
 // On phones these have no chip, so their pickers live in the "More" sheet.
@@ -144,7 +146,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     const { issues, allIssues, statuses, isLoading, updateIssue, deleteIssue, restoreIssue, loadIssueByKey } =
         useProjectIssues(workspace, project.project_id)
     const { epics } = useProjectEpics(workspace, project.project_id)
-    const { releases } = useProjectReleases(workspace, project.project_id)
+    const { releases, reloadRelease } = useProjectReleases(workspace, project.project_id)
     const { apps } = useProjectApps(workspace, project.project_id)
     const { people, assignable, agents } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
@@ -178,14 +180,21 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
         () => commandActions(ISSUE_COMMAND_IDS, { navigate, workspace, issue: issueCommandsRef.current }),
         [navigate, workspace],
     )
+    const { save, lateFix } = useReleaseChange({
+        releases,
+        reloadRelease,
+        projectKey: project.key,
+        issues,
+        statuses,
+    })
     const failedToast = useRef<string>(undefined)
     const onChange = useCallback(
         (change: IssueChange) => {
             if (!issueId) return
-            return updateIssue(issueId, change).then(
-                () => {
-                    if (failedToast.current) toast.close(failedToast.current)
-                    return true
+            return save(change, (next) => updateIssue(issueId, next), issueId).then(
+                (isSaved) => {
+                    if (isSaved && failedToast.current) toast.close(failedToast.current)
+                    return isSaved
                 },
                 (failure) => {
                     failedToast.current = toast.add({ title: issueErrorMessage(failure), type: "error" })
@@ -193,7 +202,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                 },
             )
         },
-        [issueId, updateIssue],
+        [issueId, updateIssue, save],
     )
 
     const changeSubIssue = useCallback(
@@ -373,6 +382,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     return (
         <>
             {header}
+            {lateFix && <LateFixDialog {...lateFix} />}
             <SplitView
                 asideLabel="Properties"
                 asideFirstWhenStacked
