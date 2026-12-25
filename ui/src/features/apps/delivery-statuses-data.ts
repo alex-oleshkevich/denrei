@@ -1,7 +1,8 @@
 import { useLiveQuery } from "@tanstack/react-db"
-import { useMemo } from "react"
+import { useCallback, useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { queryErrorOf, withStartedFill } from "@/features/issues/issues-data"
+import type { TokenGetter } from "@/lib/api"
 import { collectionCache } from "@/lib/live"
 import { createStatusList } from "@/lib/live/status-list"
 import type { DeliveryCategory, DeliveryStatus } from "./DeliveryStatusIcon"
@@ -44,9 +45,8 @@ export function deliveryStatusData(views: readonly DeliveryStatusView[]): Delive
 
 const statusLists = collectionCache((list: ReturnType<typeof createStatusList<DeliveryStatusView>>) => list.statuses)
 
-export function useDeliveryStatuses(slug: string, project_id: string, app_id: string) {
-    const { getToken } = useAuthAdapter()
-    const { statuses: collection, ...actions } = statusLists(`${slug}:${app_id}`, () =>
+function deliveryStatusList(slug: string, project_id: string, app_id: string, getToken: TokenGetter) {
+    return statusLists(`${slug}:${app_id}`, () =>
         createStatusList<DeliveryStatusView>({
             slug,
             model: STATUSES_MODEL,
@@ -57,6 +57,25 @@ export function useDeliveryStatuses(slug: string, project_id: string, app_id: st
             getToken,
         }),
     )
+}
+
+/** Waits for the app's statuses. A status never changes its category. */
+export function useDeliveryCategory(slug: string, project_id: string) {
+    const { getToken } = useAuthAdapter()
+    return useCallback(
+        async (app_id: string, delivery_status_id: string) => {
+            const rows = await deliveryStatusList(slug, project_id, app_id, getToken).statuses.toArrayWhenReady()
+            const status = rows.find((row) => row.delivery_status_id === delivery_status_id)
+            if (!status) throw new Error("Could not load the delivery statuses")
+            return status.category
+        },
+        [slug, project_id, getToken],
+    )
+}
+
+export function useDeliveryStatuses(slug: string, project_id: string, app_id: string) {
+    const { getToken } = useAuthAdapter()
+    const { statuses: collection, ...actions } = deliveryStatusList(slug, project_id, app_id, getToken)
     const query = useLiveQuery(collection)
     const statuses = useMemo(() => deliveryStatusData(query.data), [query.data])
     // An app always has statuses, so an empty list means not loaded.

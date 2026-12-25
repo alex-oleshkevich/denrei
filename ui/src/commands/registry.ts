@@ -85,7 +85,7 @@ export type EpicPickerKind = "lead" | "start_date" | "target_date" | "hue" | "is
 export type PagePickerKind = "moveTo"
 
 export type LoopPickerKind = "agent" | "project" | "owner" | "recurrence"
-export type ReleaseDialogKind = "status" | "ship" | "version" | "name" | "target_date" | "apps"
+export type ReleaseDialogKind = "status" | "ship" | "version" | "name" | "target_date" | "apps" | "delivery"
 
 export type CriterionStatus = "open" | "passed" | "failed"
 
@@ -206,6 +206,7 @@ export type CommandContext = {
         /** A release that shipped once is never canceled or deleted. */
         wasReleased: boolean
         isTrashed: boolean
+        hasApps: boolean
         /** The release is the screen's subject, so its hotkeys work. */
         isSubject?: true
         openDialog(kind: ReleaseDialogKind): void
@@ -308,6 +309,13 @@ const releaseDialogRows: readonly (readonly [
     ["release-change-version", "Change version…", "version", isOpenRelease],
     ["release-target-date", "Set target date…", "target_date", isLiveRelease],
     ["release-change-apps", "Change apps…", "apps", isOpenRelease],
+    [
+        "release-delivery",
+        "Change delivery status…",
+        "delivery",
+        (ctx) => isLiveRelease(ctx) && ctx.release?.stage !== "canceled" && ctx.release?.hasApps === true,
+        ["deploy", "app", "live"],
+    ],
 ]
 
 const releaseDialogCommands: readonly Command[] = releaseDialogRows.map(([id, title, kind, when, keywords]) => ({

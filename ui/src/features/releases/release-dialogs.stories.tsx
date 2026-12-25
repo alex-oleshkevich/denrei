@@ -2,8 +2,15 @@ import { fn } from "storybook/test"
 import { ApiError } from "@/lib/api"
 import { sampleApps, sampleReleaseViews } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
-import { ChangeAppsDialog, ChangeVersionDialog, RenameReleaseDialog, TargetDateDialog } from "./release-dialogs"
-import { LONG_TEXT } from "./releases-sample"
+import {
+    ChangeAppsDialog,
+    ChangeVersionDialog,
+    LiveDeliveryDialog,
+    type LiveDeliveryDialogProps,
+    RenameReleaseDialog,
+    TargetDateDialog,
+} from "./release-dialogs"
+import { issueRef, LONG_TEXT, longIssueRef } from "./releases-sample"
 
 const release = sampleReleaseViews[0] as (typeof sampleReleaseViews)[number]
 const longRelease = { ...release, version: "2026.12.20-rc.12", name: LONG_TEXT }
@@ -49,4 +56,31 @@ export const Dark = meta.story({ globals: { theme: "dark" } })
 export const Mobile = meta.story({
     render: () => <ChangeAppsDialog release={release} apps={sampleApps} onSubmit={fn()} onClose={fn()} />,
     globals: { viewport: { value: "mobile1", isRotated: false } },
+})
+
+const liveDelivery = (args: Partial<LiveDeliveryDialogProps>) => (
+    <LiveDeliveryDialog
+        release={release}
+        appName="iOS"
+        unfinished={[
+            issueRef("i14", "MOB-14", "Fix crash on cold start"),
+            issueRef("i21", "MOB-21", "Show the release banner on the landing page"),
+        ]}
+        nextReleaseLabel="3.3 · January"
+        onOpenChange={fn()}
+        onConfirm={fn()}
+        {...args}
+    />
+)
+
+export const LiveDeliveryMoves = meta.story({ render: () => liveDelivery({}) })
+export const LiveDeliveryStays = meta.story({ render: () => liveDelivery({ nextReleaseLabel: null }) })
+export const LiveDeliveryLongContent = meta.story({
+    render: () =>
+        liveDelivery({
+            release: longRelease,
+            appName: LONG_TEXT,
+            unfinished: [longIssueRef],
+            nextReleaseLabel: `3.3 · ${LONG_TEXT}`,
+        }),
 })
