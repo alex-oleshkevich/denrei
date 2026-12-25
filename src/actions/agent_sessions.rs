@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
-use laravel::db::{self, Condition, Transaction};
+use denrei_protocol::is_branch_name;
+use laravel::db::{self, Condition, Json, Transaction};
 use laravel::model::{create, update};
 use laravel::prelude::Enum;
 use laravel::str::Uuid;
@@ -775,10 +776,29 @@ pub(crate) async fn wake_for_ci_failure(
         user_id: session.agent_id,
     };
     let mut changes = append_prompt(workspace_id, session, github_id, &prompt, &[], SendMode::Queue).await?;
+    let queued = changes.iter().find(|change| matches!(change.action, Action::Insert));
+    if let Some(branch) = pushable_branch(pull)
+        && let Some(entry_id) = queued.map(|change| change.id)
+    {
+        let pull_request = Json(json!({ "host_repository_id": pull.base.repo.id, "number": number, "branch": branch }));
+        db::query!(
+            "UPDATE session_entries SET body = body || jsonb_build_object('pull_request', {pull_request}::jsonb)
+             WHERE workspace_id = {workspace_id} AND id = {entry_id}"
+        )
+        .statement()
+        .await?;
+    }
     changes.push(recorded);
     notify_runner(tx, &key).await?;
 
     Ok(changes)
+}
+
+fn pushable_branch(pull: &GithubPullRequest) -> Option<&str> {
+    let branch = pull.head.branch.as_str();
+    let default_branch = pull.base.repo.default_branch.as_deref()?;
+
+    (is_branch_name(branch) && branch != pull.base.branch && branch != default_branch).then_some(branch)
 }
 
 pub async fn set_options(
@@ -1466,6 +1486,7 @@ async fn entry_views(entries: Vec<SessionEntry>) -> laravel::Result<Vec<Value>> 
             match entry.kind {
                 SessionEntryKind::Prompt => {
                     view.remove("usage_recorded");
+                    view.remove("pull_request");
                     view.insert("author".into(), author);
                     view.insert("is_queued".into(), json!(entry.sent_at.is_none()));
                     view.insert("queue_position".into(), json!(entry.queue_position));

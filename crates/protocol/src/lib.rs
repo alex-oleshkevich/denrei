@@ -22,6 +22,7 @@ pub const MAX_RUNNING: u8 = 16;
 pub const MAX_LIVE_SESSIONS: usize = 500;
 pub const MAX_CHECKOUTS: usize = 1_000;
 pub const MAX_REPOSITORIES: usize = 20;
+const MAX_BRANCH_BYTES: usize = 255;
 pub const MAX_ENTRIES: usize = 100;
 pub const MAX_ENTRY_ID_CHARS: usize = 200;
 pub const MAX_BODY_BYTES: usize = 1_100_000;
@@ -119,6 +120,22 @@ pub struct Prompt {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PromptRepository {
     pub url: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub branches: Vec<String>,
+}
+
+// Git's rules for a branch name. The name reaches a git hook, so both sides check it.
+pub fn is_branch_name(name: &str) -> bool {
+    name.len() <= MAX_BRANCH_BYTES
+        && name != "@"
+        && !name.starts_with('-')
+        && !name.ends_with('.')
+        && !name.contains("..")
+        && !name.contains("@{")
+        && !name.contains(|c: char| c.is_whitespace() || c.is_control() || "~^:?*[\\".contains(c))
+        && name
+            .split('/')
+            .all(|part| !part.is_empty() && !part.starts_with('.') && !part.ends_with(".lock"))
 }
 
 #[derive(Serialize, Deserialize)]

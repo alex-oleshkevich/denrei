@@ -2272,6 +2272,8 @@ async fn a_repository(workspace_id: Uuid, project_id: Uuid, state: CodeHostState
 // GIVEN a project with acme/api on an active code host and acme/old on a suspended one
 // WHEN a member starts a session in that project
 // THEN the prompt lists https://github.com/acme/api only
+// AND a prompt for an open pull request of the session's issue carries its branch
+// AND the same prompt carries no branch once the pull request is closed
 #[laravel::test(app = app_with_slow_pings)]
 async fn a_prompt_carries_the_repositories_of_its_project(app: Application) {
     let world = world(app).await;
@@ -2288,13 +2290,56 @@ async fn a_prompt_carries_the_repositories_of_its_project(app: Application) {
     a_repository(world.workspace.id, project.id, CodeHostState::Suspended, 2, "acme/old").await;
     let mut runner = world.online(&token, "laptop").await;
 
-    queued_in(&world, agent.id, "Say hello", Some(project.id)).await;
+    let (session, entry) = queued_in(&world, agent.id, "Say hello", Some(project.id)).await;
 
     let prompt = next_prompt(&mut runner).await;
     assert_eq!(
         prompt["params"]["repositories"],
         json!([{ "url": "https://github.com/acme/api" }])
     );
+
+    let (workspace_id, session_id, entry_id) = (world.workspace.id, session.id, entry.id);
+    let issue_id = an_issue_with(
+        &world,
+        project.id,
+        1,
+        StatusCategory::Started,
+        &[PullRequestState::Open],
+    )
+    .await;
+    db::query!("UPDATE agent_sessions SET issue_id = {issue_id} WHERE id = {session_id}")
+        .statement()
+        .await
+        .expect("the session's issue");
+    let pull_request = db::Json(json!({ "host_repository_id": 1, "number": 11, "branch": "fix" }));
+    db::query!(
+        "UPDATE session_entries SET dispatched_at = NULL,
+         body = body || jsonb_build_object('pull_request', {pull_request}::jsonb) WHERE id = {entry_id}"
+    )
+    .statement()
+    .await
+    .expect("a CI prompt");
+    let registry = laravel::resolve::<RunnerRegistry>().await.expect("a registry");
+    let key = RunnerKey {
+        workspace_id,
+        user_id: agent.id,
+    };
+
+    registry.wake(&key);
+    let open = next_prompt(&mut runner).await;
+    db::query!("UPDATE pull_requests SET state = 'closed'")
+        .statement()
+        .await
+        .expect("a closed pull request");
+    db::query!("UPDATE session_entries SET dispatched_at = NULL")
+        .statement()
+        .await
+        .expect("a waiting prompt");
+    registry.wake(&key);
+    let closed = next_prompt(&mut runner).await;
+
+    assert_eq!(open["params"]["repositories"][0]["branches"], json!(["fix"]));
+    assert_eq!(closed["params"]["repositories"][0].get("branches"), None);
 }
 
 async fn close_session(session_id: Uuid) {
