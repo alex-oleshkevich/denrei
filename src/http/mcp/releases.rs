@@ -102,6 +102,8 @@ struct ReleaseShip {
     release_id: String,
     /// YYYY-MM-DD. Defaults to today in UTC.
     released_on: Option<String>,
+    /// The release_id of a planned release that takes the unfinished issues. Without it they stay.
+    move_unfinished_to: Option<String>,
 }
 
 #[tool_router(router = release_router, vis = "pub(super)")]
@@ -205,12 +207,20 @@ impl Denrei {
             .as_deref()
             .map(|date| parse_date("released_on", date))
             .transpose()?;
+        let move_unfinished_to = params
+            .move_unfinished_to
+            .as_deref()
+            .map(|release_id| parse_id("move_unfinished_to", release_id))
+            .transpose()?;
         let detail = ship_release(
             caller.workspace_id,
             release.project_id,
             release.id,
             caller.user_id,
-            ShipRelease { released_on },
+            ShipRelease {
+                released_on,
+                move_unfinished_to,
+            },
         )
         .await?;
         reply_detail(release.project_id, detail).await
