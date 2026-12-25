@@ -2,8 +2,8 @@
 
 use crate::common::Scratch;
 use crate::connect::{
-    HELLO_ANSWER, HOST_AGENT, HOST_AGENT_MODE, Home, HostSocket, LIMIT, NAME, POLL, PROMPT_ID, SESSION_ID, accept,
-    answer_me, answer_of, assert_processes_stopped, first_text, host, request, stop_runner,
+    HELLO_ANSWER, HOST_AGENT, HOST_AGENT_MODE, Home, HostSocket, LIMIT, NAME, NEXT_PROMPT_ID, POLL, PROMPT_ID,
+    SESSION_ID, accept, answer_me, answer_of, assert_processes_stopped, first_text, host, request, stop_runner,
 };
 
 use std::net::TcpListener;
@@ -373,9 +373,10 @@ async fn a_force_push_over_an_unseen_commit_is_refused() {
 // WHEN the agent asks the runner for github.com/acme/other
 // THEN git fails and names that repository
 // AND git sends acme/apis to the runner and leaves the URL of acme/api-docs alone
+// AND still sends acme/api to the runner, which refuses it, after the next prompt lists only acme/new
 #[tokio::test]
 async fn a_repository_outside_the_project_is_refused_by_name() {
-    let fixture = Fixture::start("git-outside", &[], &[]).await;
+    let mut fixture = Fixture::start("git-outside", &[], &[]).await;
 
     let (is_success, stderr) = fixture
         .try_agent("", &["clone", "git://github.com/acme/other", "other"])
@@ -386,6 +387,11 @@ async fn a_repository_outside_the_project_is_refused_by_name() {
         stderr.contains("denrei: github.com/acme/other is not a repository of this project"),
         "{stderr}"
     );
+    run(
+        &fixture.scratch.root.join("seed"),
+        &["remote", "add", "github", REPOSITORY],
+    )
+    .await;
     let run_dir = fixture.workspace().join("git").join(SESSION_ID).join("run");
     for (url, target) in [
         ("https://github.com/acme/api-docs", "https://github.com/acme/api-docs"),
@@ -398,6 +404,40 @@ async fn a_repository_outside_the_project_is_refused_by_name() {
             .unwrap();
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), target);
     }
+
+    let prompt = json!({
+        "session_id": SESSION_ID, "prompt_id": NEXT_PROMPT_ID, "text": "hi", "files": [],
+        "repositories": [{ "url": "https://github.com/acme/new" }],
+    });
+    fixture
+        .socket
+        .send(Message::text(request(11, "session/prompt", &prompt)))
+        .await
+        .unwrap();
+    until(async || {
+        std::fs::read_to_string(run_dir.join("config"))
+            .unwrap()
+            .contains("acme/new")
+    })
+    .await;
+
+    let push_url = git(
+        &fixture.scratch.root.join("seed"),
+        &["remote", "get-url", "--push", "github"],
+    )
+    .env("GIT_CONFIG_PARAMETERS", config_parameters(&run_dir))
+    .output()
+    .await
+    .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&push_url.stdout).trim(),
+        "git://github.com/acme/api"
+    );
+    let (_, stderr) = fixture.try_agent("", &["ls-remote", "git://github.com/acme/api"]).await;
+    assert!(
+        stderr.contains("denrei: github.com/acme/api is not a repository of this project"),
+        "{stderr}"
+    );
     stop_runner_of(fixture).await;
 }
 
