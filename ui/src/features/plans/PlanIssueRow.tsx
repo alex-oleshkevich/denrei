@@ -1,5 +1,5 @@
-import { RowTitleLink } from "@denrei/kit/components/app/list"
 import { EditableText } from "@denrei/kit/components/app/editable-text"
+import { RowTitleLink } from "@denrei/kit/components/app/list"
 import { cn } from "@denrei/kit/lib/utils"
 import { useDraggable, useDroppable } from "@dnd-kit/core"
 import { Link } from "@tanstack/react-router"
@@ -63,7 +63,7 @@ export const PlanIssueRow = memo(function PlanIssueRow({
         },
         [setDragRef, setDropRef],
     )
-    const text = "flex min-w-0 flex-1 flex-col py-1.5"
+    const text = "flex min-w-0 flex-1 flex-col py-1.5 max-md:py-2.5"
 
     return (
         <div ref={ref} className={cn("relative -mx-2", drag.isDragging && "opacity-50")}>
@@ -81,8 +81,10 @@ export const PlanIssueRow = memo(function PlanIssueRow({
                     data-list-row=""
                     className="relative flex items-start gap-2 rounded-lg px-2 text-ui hover:bg-hover"
                 >
-                    <span className="tabular w-5 shrink-0 py-1.5 text-center text-fg-tertiary">{order}</span>
-                    <span className="flex h-8 shrink-0 items-center gap-2">
+                    <span className="tabular w-5 shrink-0 py-1.5 text-center max-md:py-2.5 text-fg-tertiary">
+                        {order}
+                    </span>
+                    <span className="flex h-8 shrink-0 items-center gap-2 max-md:h-touch">
                         <StatusIcon status={created.status} />
                         <span className="text-fg-tertiary text-meta">{created.key}</span>
                     </span>
@@ -111,7 +113,7 @@ export const PlanIssueRow = memo(function PlanIssueRow({
                         {...drag.attributes}
                         {...drag.listeners}
                         tabIndex={-1}
-                        className="tabular grid h-8 w-5 shrink-0 cursor-grab touch-none place-items-center text-fg-tertiary active:cursor-grabbing"
+                        className="tabular grid h-8 w-5 shrink-0 cursor-grab touch-none place-items-center text-fg-tertiary active:cursor-grabbing max-md:pointer-events-none max-md:h-touch"
                     >
                         <span className="group-hover/head:hidden">{order}</span>
                         <GripVertical className="hidden size-3.5 group-hover/head:block" />
@@ -127,14 +129,14 @@ export const PlanIssueRow = memo(function PlanIssueRow({
                         />
                         {after && <After titles={after} />}
                     </span>
-                    <span className="flex h-8 shrink-0 items-center gap-0.5">
+                    <span className="flex h-8 shrink-0 items-center gap-0.5 max-md:h-touch">
                         <PlanItemMenu plan_item_id={plan_item_id} itemTitle={title} getCommands={getCommands} />
                         <button
                             type="button"
                             aria-expanded={isOpen}
                             aria-label={`Details of ${title}`}
                             onClick={() => onToggle(plan_item_id)}
-                            className="grid size-7 place-items-center rounded-md text-fg-tertiary hover:bg-band hover:text-fg-primary"
+                            className="grid size-7 max-md:size-touch place-items-center rounded-md text-fg-tertiary hover:bg-band hover:text-fg-primary"
                         >
                             <ChevronRight
                                 className={cn("size-3.5 transition-transform duration-150", isOpen && "rotate-90")}

@@ -3,11 +3,13 @@ import { useState } from "react"
 import { fn } from "storybook/test"
 import type { PlanTab } from "@/commands"
 import { Route } from "@/routes/$workspace/plans.$plan_id"
+import { mockPlanBoard } from "@/test/plan-board-handlers"
 import { mockPlans } from "@/test/plan-handlers"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt, ScreenAt, screen } from "@/test/screen-story"
 import { mockSession } from "@/test/session-handlers"
 import preview from "../../../.storybook/preview"
+import { pagedBoard } from "./board/board-sample"
 import { PlanPage, type PlanPageProps } from "./PlanPage"
 import { createdPlan, emptyPlan, largePlan, longPlan, samplePlan, samplePlanSession, samplePlans } from "./plans-sample"
 
@@ -56,7 +58,12 @@ export const InTheApp = meta.story({ render: inTheApp("outline") })
 
 export const Board = meta.story({ render: inTheApp() })
 
-export const Design = meta.story({ render: inTheApp("design") })
+export const BoardWithPages = meta.story({
+    render: inTheApp("board", { page: "page-questions" }),
+    beforeEach({ msw }) {
+        msw.use(...mockPlanBoard({ boards: { [samplePlan.plan_id]: pagedBoard } }))
+    },
+})
 
 export const Facts = meta.story({ render: inTheApp("facts") })
 
@@ -75,6 +82,13 @@ export const ManyIssues = meta.story({ args: { planId: largePlan.plan_id } })
 export const AgentWorking = meta.story({
     beforeEach({ msw }) {
         msw.use(...mockSession({ ...samplePlanSession, status: "running" }))
+    },
+})
+
+export const ChatEnded = meta.story({
+    render: inTheApp("outline"),
+    beforeEach({ msw }) {
+        msw.use(...mockSession({ ...samplePlanSession, status: "closed" }))
     },
 })
 
@@ -105,3 +119,15 @@ export const LoadError = meta.story({
         msw.use(http.get(PLAN_URL, () => HttpResponse.json({ message: "Server error" }, { status: 500 })))
     },
 })
+
+const MOBILE = { viewport: { value: "mobile1", isRotated: false } }
+
+export const Mobile = meta.story({ render: inTheApp("outline"), globals: MOBILE })
+
+export const BoardMobile = meta.story({ render: inTheApp(), globals: MOBILE })
+
+export const FactsMobile = meta.story({ render: inTheApp("facts"), globals: MOBILE })
+
+export const ScratchpadMobile = meta.story({ render: inTheApp("scratchpad"), globals: MOBILE })
+
+export const ZenMobile = meta.story({ render: inTheApp("outline", { zen: "true" }), globals: MOBILE })

@@ -304,6 +304,10 @@ only. A new term goes here before a schema or code uses it.
 : An epic or issue that is only in a plan. It has no key and no status. A draft issue is in Now, which
   creating the plan makes real, or in Later, which stays in the plan.
 
+**Board page**
+: One canvas of a plan's board, with a name, such as "Flow" or "Old ideas". A board has at least one.
+  _Avoid_: page, which is a wiki page
+
 **Plan fact**
 : One sentence a plan rests on: a decision, a constraint, a user need, a metric, a risk or an open
   question. It can name the chat message or web page it came from. It stays in the plan, unlike a

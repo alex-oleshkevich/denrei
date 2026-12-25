@@ -1,0 +1,108 @@
+import { cn } from "@denrei/kit/lib/utils"
+import { type NodeProps, NodeResizer, useViewportStore } from "@xyflow/react"
+import { Lock } from "lucide-react"
+import { memo } from "react"
+import { zoomOf } from "../design/editor/FrameOverlay"
+import { Anchor } from "./Anchor"
+import type { BoardItem, BoardItemKind } from "./board-data"
+import { useBoard, useBoardUi } from "./board-ui"
+import type { ArrowEndNode, IssueNode, ItemNode } from "./flow-nodes"
+import { ImageItem } from "./items/ImageItem"
+import { IssueCard } from "./items/IssueCard"
+import { FrameItem, InkItem, LinkCard } from "./items/OtherItems"
+import { ShapeItem, TextItem } from "./items/ShapeItem"
+import { StickyNote } from "./items/StickyNote"
+import { ScreenNodeView } from "./ScreenNode"
+
+const MIN_FRAME = { minWidth: 160, minHeight: 96 }
+const MIN_ITEM = { minWidth: 64, minHeight: 32 }
+/** On a smaller item the handles would leave no place to drag it by. */
+const MIN_RESIZABLE_PX = 48
+
+const FIXED_KINDS: readonly BoardItemKind[] = ["ink", "image", "frame"]
+
+function Resizer({ item: { plan_item_id, kind, w } }: { item: BoardItem }) {
+    const board = useBoard()
+    const isEditing = useBoardUi((ui) => ui.editingId === plan_item_id)
+    const isAlone = useBoardUi((ui) => ui.selectedIds.length === 1)
+    const hasRoom = useViewportStore((state) => w * zoomOf(state) >= MIN_RESIZABLE_PX)
+    if (isEditing || !isAlone || !hasRoom) return null
+    return (
+        <NodeResizer
+            {...(kind === "frame" ? MIN_FRAME : MIN_ITEM)}
+            keepAspectRatio={kind === "image"}
+            handleClassName="pointer-events-auto! size-2.5! rounded-xs! border! border-focus! bg-panel! after:absolute after:-inset-2 pointer-coarse:size-3.5!"
+            lineClassName="pointer-events-auto! border-transparent!"
+            onResizeStart={() => {
+                // The least height of an item that grows with its text would keep it from getting smaller.
+                if (!FIXED_KINDS.includes(kind)) board.rf.updateNode(plan_item_id, { style: {} })
+            }}
+            onResizeEnd={(_event, { x, y, width: w, height: h }) => board.resize(plan_item_id, { x, y, w, h })}
+        />
+    )
+}
+
+function ItemBody({ item, isSelected }: { item: BoardItem; isSelected: boolean }) {
+    const isDropTarget = useBoardUi((ui) => ui.dropFrameId === item.plan_item_id)
+    const props = { item, isSelected }
+    switch (item.kind) {
+        case "sticky":
+            return <StickyNote {...props} />
+        case "shape":
+            return <ShapeItem {...props} />
+        case "text":
+            return <TextItem {...props} />
+        case "ink":
+            return <InkItem {...props} />
+        case "image":
+            return <ImageItem {...props} />
+        case "card":
+            return <LinkCard {...props} />
+        case "frame":
+            return <FrameItem {...props} isDropTarget={isDropTarget} />
+        default:
+            return null
+    }
+}
+
+const ItemNodeView = memo(function ItemNodeView({ data: { item }, selected }: NodeProps<ItemNode>) {
+    const isLocked = item.body.is_locked === true
+    return (
+        <>
+            <ItemBody item={item} isSelected={selected} />
+            {isLocked && (
+                <span className="absolute -top-2 -right-2 grid size-5 place-items-center rounded-full bg-popover text-fg-tertiary shadow-card">
+                    <Lock aria-label="Locked" className="size-3" />
+                </span>
+            )}
+            {selected && !isLocked && <Resizer item={item} />}
+            <Anchor />
+        </>
+    )
+})
+
+const IssueNodeView = memo(function IssueNodeView({ data, selected }: NodeProps<IssueNode>) {
+    const { issue, epicTitle, hue } = data
+    return (
+        <>
+            <IssueCard issue={issue} epicTitle={epicTitle} hue={hue} isSelected={selected} />
+            <Anchor />
+        </>
+    )
+})
+
+const ArrowEndView = memo(function ArrowEndView({ selected }: NodeProps<ArrowEndNode>) {
+    return (
+        <>
+            <span
+                className={cn(
+                    "size-3 rounded-full after:absolute after:-inset-2",
+                    selected ? "bg-focus" : "bg-transparent hover:bg-focus",
+                )}
+            />
+            <Anchor />
+        </>
+    )
+})
+
+export const nodeTypes = { item: ItemNodeView, issue: IssueNodeView, end: ArrowEndView, screen: ScreenNodeView }

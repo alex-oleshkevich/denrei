@@ -6,17 +6,20 @@ import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@denrei/kit/components/ui/tooltip"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { MessageSquare, Workflow } from "lucide-react"
 import { type ComponentType, lazy, Suspense, useCallback, useMemo, useRef, useState } from "react"
 import { type PlanTab, usePageCommandContext } from "@/commands"
 import { useWorkspaceProjects } from "@/features/projects"
 import type { SessionConversationHandle } from "@/features/sessions"
+import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { DocumentTitle } from "@/lib/document-title"
 import { CreatePlanDialog } from "./CreatePlanDialog"
 import { type OutlineField, OutlinePane } from "./OutlinePane"
 import { PlanChat } from "./PlanChat"
+import { PlanDock } from "./PlanDock"
 import { PlanToolbar } from "./PlanToolbar"
 import { createBlockerOf } from "./plan-order"
 import type { PlanPaneProps, PlanSelection } from "./plan-pane"
@@ -29,6 +32,9 @@ export type PlanPageProps = {
     planId: string
     tab: PlanTab
     onTabChange: (tab: PlanTab) => void
+    /** The open page of the board. Nothing for the first. */
+    page?: string
+    onPageChange?: (page: string | undefined) => void
     /** Only the chat and the open tab, without the sidebar and the header. */
     isZen: boolean
     onZenChange: (isZen: boolean) => void
@@ -43,17 +49,10 @@ export function PlanPage({ workspace, planId, isZen, ...view }: PlanPageProps) {
         return <PlanScreen key={plan.plan_id} workspace={workspace} plan={plan} isZen={isZen} {...view} />
 
     if (isLoading)
-        return (
-            <>
-                {!isZen && (
-                    <ShellHeader crumbs={[plansCrumb, { id: planId, label: <Skeleton className="h-4 w-40" /> }]} />
-                )}
-                <div role="status" aria-label="Loading plan" className="doc-column flex flex-col gap-3 pt-8">
-                    <Skeleton className="h-6 w-1/2" />
-                    <Skeleton className="h-4 w-full" />
-                    <Skeleton className="h-4 w-2/3" />
-                </div>
-            </>
+        return isZen ? (
+            <PaneSkeleton />
+        ) : (
+            <DetailLoading label="Loading plan" parents={[plansCrumb]} phoneTitle="Plans" />
         )
 
     return (
@@ -76,7 +75,6 @@ export function PlanPage({ workspace, planId, isZen, ...view }: PlanPageProps) {
 
 const PANES: Record<Exclude<PlanTab, "outline">, ComponentType<PlanPaneProps>> = {
     board: lazy(() => import("./board/BoardPane")),
-    design: lazy(() => import("./design/DesignPane")),
     facts: lazy(() => import("./facts/FactsPane")),
     scratchpad: lazy(() => import("./scratchpad/ScratchpadPane")),
 }
@@ -93,9 +91,10 @@ function PaneSkeleton() {
 
 type PlanScreenProps = Omit<PlanPageProps, "planId"> & { plan: PlanView }
 
-function PlanScreen({ workspace, plan, tab, onTabChange, isZen, onZenChange }: PlanScreenProps) {
+function PlanScreen({ workspace, plan, tab, onTabChange, page, onPageChange, isZen, onZenChange }: PlanScreenProps) {
     const { plan_id, title, project, session_id } = plan
     const navigate = useNavigate()
+    const isMobile = useIsMobile()
     const actions = usePlanActions(workspace)
     const removePlan = usePlanRemoval(actions)
     const { projects } = useWorkspaceProjects(workspace)
@@ -165,13 +164,19 @@ function PlanScreen({ workspace, plan, tab, onTabChange, isZen, onZenChange }: P
                         { id: "plans", label: "Plans", render: <Link to="/$workspace/plans" params={{ workspace }} /> },
                         { id: plan_id, label: title },
                     ]}
+                    // The outline starts with the title itself.
+                    phoneTitle={tab === "outline" ? "Plans" : title}
                     actions={
                         <>
-                            <Button variant="ghost" onClick={toggleChat} className="@4xl/panel:hidden">
-                                <MessageSquare />
-                                <CollapsibleLabel>Chat</CollapsibleLabel>
-                            </Button>
-                            <CreateButton blocker={createBlocker} onClick={() => setCreating(true)} />
+                            {!isMobile && (
+                                <>
+                                    <Button variant="ghost" onClick={toggleChat} className="@4xl/panel:hidden">
+                                        <MessageSquare />
+                                        <CollapsibleLabel>Chat</CollapsibleLabel>
+                                    </Button>
+                                    <CreateButton blocker={createBlocker} onClick={() => setCreating(true)} />
+                                </>
+                            )}
                             <RowMenu
                                 label="Plan actions"
                                 className="size-8"
@@ -229,6 +234,8 @@ function PlanScreen({ workspace, plan, tab, onTabChange, isZen, onZenChange }: P
                                 plan={plan}
                                 {...edits}
                                 toolbar={toolbar}
+                                page={page}
+                                onPageChange={onPageChange}
                                 onSelect={setSelection}
                                 onAsk={
                                     session_id
@@ -251,6 +258,9 @@ function PlanScreen({ workspace, plan, tab, onTabChange, isZen, onZenChange }: P
                     )}
                 </div>
             </SidePane>
+            {isMobile && !isZen && (
+                <PlanDock blocker={createBlocker} onOpenChat={toggleChat} onCreate={() => setCreating(true)} />
+            )}
             <CreatePlanDialog
                 open={isCreating}
                 onOpenChange={setCreating}

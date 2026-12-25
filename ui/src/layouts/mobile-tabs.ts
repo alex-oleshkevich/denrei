@@ -4,6 +4,6 @@ export function tabOf(pathname: string): string {
     if (first === "projects") return section === "pages" || section === "sessions" ? section : "issues"
     if (first === "issue") return "issues"
     if (first === "wiki" || first === "pages") return "pages"
-    if (["", "settings", "connect", "assistant", "loops"].includes(first)) return "more"
+    if (["", "settings", "connect", "assistant", "loops", "plans", "mockups"].includes(first)) return "more"
     return first
 }

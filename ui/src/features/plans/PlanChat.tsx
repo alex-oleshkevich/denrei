@@ -1,8 +1,9 @@
 import { BlockState } from "@denrei/kit/components/app/block-state"
 import { Button } from "@denrei/kit/components/ui/button"
+import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
 import { Plus, X } from "lucide-react"
 import { type Ref, useImperativeHandle, useRef, useState } from "react"
-import type { PlanTab } from "@/commands"
+import { type PlanTab, usePageCommandContext } from "@/commands"
 import {
     canReleaseQueue,
     NewSessionComposer,
@@ -16,8 +17,7 @@ import {
 import type { PlanSelection } from "./plan-pane"
 
 const PROMPTS: Record<PlanTab, readonly string[]> = {
-    board: ["Draw the flow", "Group the stickies", "What is missing?"],
-    design: ["Draw the main screen", "Show the error state", "Make a phone version"],
+    board: ["Draw the flow", "Draw the main screen", "Show the error state", "What is missing?"],
     outline: ["Draft the epics and issues", "What is missing?", "Split this into smaller issues"],
     facts: ["Find the open questions", "What could go wrong?", "List the decisions"],
     scratchpad: ["Turn my notes into issues", "Sum up my notes"],
@@ -46,14 +46,14 @@ function SelectionChips({ selection, onSelect }: SelectionChipsProps) {
             {selection.map(({ item_id, label }) => (
                 <li
                     key={item_id}
-                    className="flex h-6 max-w-full items-center gap-1 rounded-md bg-band pr-1 pl-2 text-fg-secondary text-meta"
+                    className="flex h-6 max-w-full items-center gap-1 rounded-md bg-band pr-1 pl-2 text-fg-secondary text-meta max-md:h-touch max-md:pr-0"
                 >
                     <span className="truncate">{label}</span>
                     <button
                         type="button"
                         aria-label={`Leave out ${label}`}
                         onClick={() => onSelect(selection.filter((item) => item.item_id !== item_id))}
-                        className="rounded-sm text-fg-tertiary hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus"
+                        className="grid place-items-center rounded-sm text-fg-tertiary hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus max-md:size-touch"
                     >
                         <X className="size-3" />
                     </button>
@@ -101,17 +101,21 @@ function NewChat({ workspace, projectId, onStart }: NewChatProps) {
     const { agents, agentsState, retry } = useAgentChoices(workspace)
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col justify-end gap-2 overflow-y-auto px-4 pb-4">
-            <p className="pb-1 text-fg-tertiary text-ui">Describe the feature. The agent drafts the plan with you.</p>
-            <NewSessionComposer
-                workspace={workspace}
-                agents={agents}
-                agentsState={agentsState}
-                onRetryAgents={retry}
-                projectId={projectId}
-                onStart={onStart}
-            />
-        </div>
+        <KeyboardInset>
+            <div className="flex min-h-0 flex-1 flex-col justify-end gap-2 overflow-y-auto px-4 pb-4 max-md:mb-(--keyboard-inset) max-md:pb-safe-keyboard">
+                <p className="pb-1 text-fg-tertiary text-ui">
+                    Describe the feature. The agent drafts the plan with you.
+                </p>
+                <NewSessionComposer
+                    workspace={workspace}
+                    agents={agents}
+                    agentsState={agentsState}
+                    onRetryAgents={retry}
+                    projectId={projectId}
+                    onStart={onStart}
+                />
+            </div>
+        </KeyboardInset>
     )
 }
 
@@ -126,6 +130,8 @@ function RunningChat({ workspace, tab, selection, onSelect, sessionId, onNewChat
     const sessionState = useSession(workspace, sessionId)
     const { session, isLoading, notFound, error, retry, onStop, onRelease } = sessionState
     const { agents } = useAgentChoices(workspace, sessionId)
+    const hasEnded = notFound || session?.status === "closed"
+    usePageCommandContext({ planChat: hasEnded ? { startNew: onNewChat } : undefined })
 
     if (session)
         return (

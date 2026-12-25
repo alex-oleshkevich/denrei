@@ -21,3 +21,5 @@ const meta = preview.meta({
 export const Default = meta.story({})
 
 export const Zen = meta.story({ args: { isZen: true } })
+
+export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })

@@ -2,7 +2,13 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { HotkeyHint, type HotkeyHintProps } from "@/commands/HotkeyHint"
 import { groupBySection } from "./group-by-section"
 
-export type ShortcutSheetItem = { id: string; title: string; section: string; hotkey: HotkeyHintProps["hotkey"] }
+export type ShortcutSheetItem = {
+    id: string
+    title: string
+    section: string
+    hotkey: HotkeyHintProps["hotkey"]
+    otherHotkey?: HotkeyHintProps["hotkey"]
+}
 
 const WIDGET_KEYS: readonly Omit<ShortcutSheetItem, "section">[] = [
     { id: "up", title: "Move up", hotkey: "ArrowUp" },
@@ -21,7 +27,10 @@ function ShortcutGroup({ section, items }: ShortcutGroupProps) {
             {items.map((shortcut) => (
                 <div key={shortcut.id} className="flex items-center justify-between gap-3 text-ui">
                     {shortcut.title}
-                    <HotkeyHint hotkey={shortcut.hotkey} />
+                    <span className="flex items-center gap-1.5">
+                        <HotkeyHint hotkey={shortcut.hotkey} />
+                        {shortcut.otherHotkey && <HotkeyHint hotkey={shortcut.otherHotkey} />}
+                    </span>
                 </div>
             ))}
         </section>

@@ -14,6 +14,9 @@ export type PlanPaneProps = PlanEdits & {
     plan: PlanView
     /** The place in the tab row where a pane portals its own controls. */
     toolbar: HTMLElement | null
+    /** The open page of the board. Nothing for the first. */
+    page?: string
+    onPageChange?: (page: string | undefined) => void
     onSelect: (selection: readonly PlanSelection[]) => void
     /** Opens the chat and puts the text in the message box. Without a chat there is nobody to ask. */
     onAsk?: (text: string) => void

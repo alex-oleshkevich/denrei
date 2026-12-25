@@ -3,8 +3,7 @@ import { hasWorkspace } from "./navigation"
 import type { Command, PlanTab } from "./registry"
 
 const tabRows: readonly (readonly [tab: PlanTab, name: string, keywords: readonly string[]])[] = [
-    ["board", "Board", ["whiteboard", "canvas", "flow"]],
-    ["design", "Design", ["mockup", "screen"]],
+    ["board", "Board", ["whiteboard", "canvas", "flow", "design", "mockup", "screen"]],
     ["outline", "Outline", ["epics", "issues"]],
     ["facts", "Facts", ["decisions", "questions", "risks"]],
     ["scratchpad", "Scratchpad", ["notes"]],
@@ -21,6 +20,14 @@ export const planCommands: readonly Command[] = [
         scope: "global",
         when: hasWorkspace,
         run: ({ navigate, workspace }) => navigate({ to: "/$workspace/plans/new", params: { workspace } }),
+    },
+    {
+        id: "new-plan-empty",
+        title: "Start plan without an agent",
+        section: "Plan",
+        keywords: ["empty", "blank", "create"],
+        scope: "newPlan",
+        run: ({ newPlan }) => newPlan.startEmpty(),
     },
     {
         id: "plan-list-next",
@@ -76,6 +83,14 @@ export const planCommands: readonly Command[] = [
         movesFocus: true,
         when: ({ plan }) => plan?.toggleChat !== undefined,
         run: ({ plan }) => plan.toggleChat?.(),
+    },
+    {
+        id: "plan-chat-new",
+        title: "New plan chat",
+        section: "Plan",
+        keywords: ["agent", "session", "start"],
+        scope: "planChat",
+        run: ({ planChat }) => planChat.startNew(),
     },
     {
         id: "plan-toggle-zen",

@@ -3,11 +3,16 @@ import type { Hotkey } from "@tanstack/react-hotkeys"
 import type { UseNavigateResult } from "@tanstack/react-router"
 import { hasWorkspace, navigationCommands } from "./navigation"
 import { type CreateIssueEpic, openOverlay, toggleOverlay } from "./overlay-store"
-import { type PlanBoardContext, planBoardCommands } from "./plan-board-commands"
+import { type PlanBoardContext, type PlanPlayContext, planBoardCommands } from "./plan-board-commands"
 import { planCommands } from "./plan-commands"
 import { type PlanDesignContext, planDesignCommands } from "./plan-design-commands"
 import { type PlanFactContext, type PlanReferencesContext, planFactsCommands } from "./plan-facts-commands"
-import { type MockupContext, type MockupsPageContext, planMockupCommands } from "./plan-mockup-commands"
+import {
+    type MockupCommentContext,
+    type MockupContext,
+    type MockupsPageContext,
+    planMockupCommands,
+} from "./plan-mockup-commands"
 
 export type CommandSection =
     | "Navigation"
@@ -23,7 +28,9 @@ export type CommandSection =
     | "MCP server"
     | "Loop"
     | "Plan"
+    | "Board"
     | "Mockup"
+    | "Screen"
     | "App"
 export type CommandScope =
     | "global"
@@ -48,10 +55,14 @@ export type CommandScope =
     | "loopList"
     | "planList"
     | "plan"
+    | "newPlan"
+    | "planChat"
     | "planItem"
     | "planBoard"
+    | "planPlay"
     | "planDesign"
     | "mockup"
+    | "mockupComment"
     | "mockupsPage"
     | "planFact"
     | "planReferences"
@@ -68,7 +79,7 @@ export type SessionPickerKind = "model" | "effort"
 
 export type SendMode = "queue" | "steer"
 
-export type PlanTab = "board" | "design" | "outline" | "facts" | "scratchpad"
+export type PlanTab = "board" | "outline" | "facts" | "scratchpad"
 
 export type IssuePickerKind =
     | "status"
@@ -205,9 +216,14 @@ export type CommandContext = {
         rename?(): void
         remove(): void
     }
+    newPlan?: { startEmpty(): void }
+    /** The chat of the plan has ended, so a new one can take its place. */
+    planChat?: { startNew(): void }
     planBoard?: PlanBoardContext
+    planPlay?: PlanPlayContext
     planDesign?: PlanDesignContext
     mockup?: MockupContext
+    mockupComment?: MockupCommentContext
     mockupsPage?: MockupsPageContext
     planFact?: PlanFactContext
     planReferences?: PlanReferencesContext
@@ -270,13 +286,23 @@ export type CommandEnv = {
 export type CommandRunContext = CommandEnv & CommandContext
 export type CommandRun = Required<CommandRunContext>
 
-export type CreateCommandId = "new-issue" | "new-epic" | "new-page" | "new-session" | "new-loop" | "new-release"
+export type CreateCommandId =
+    | "new-issue"
+    | "new-epic"
+    | "new-page"
+    | "new-session"
+    | "new-loop"
+    | "new-release"
+    | "new-plan"
+    | "new-mockup"
 
 export type Command = {
     id: string
     title: string
     section: CommandSection
     hotkey?: Hotkey
+    /** A second key for the same action, such as Delete beside Backspace. */
+    otherHotkey?: Hotkey
     hotkeyWhen?(ctx: CommandRunContext): boolean
     keywords?: readonly string[]
     scope: CommandScope
@@ -574,7 +600,8 @@ export const commands: readonly Command[] = [
         section: "General",
         keywords: ["create", "task", "bug"],
         hotkey: "C",
-        hotkeyWhen: ({ sessionList, loopsPage, plansPage }) => !sessionList && !loopsPage && !plansPage,
+        hotkeyWhen: ({ sessionList, loopsPage, plansPage, mockupsPage }) =>
+            !sessionList && !loopsPage && !plansPage && !mockupsPage,
         scope: "global",
         run: ({ epic }: CommandRunContext) => openOverlay("createIssue", epic && { epic: epic.issuePreset }),
     },
@@ -836,10 +863,11 @@ export const commands: readonly Command[] = [
         when: canEditLoop,
         run: ({ loop }) => loop.remove(),
     },
-    ...planCommands,
-    ...planBoardCommands,
+    // A selected part of a screen takes its keys before the board does.
     ...planDesignCommands,
     ...planMockupCommands,
+    ...planCommands,
+    ...planBoardCommands,
     ...planFactsCommands,
     {
         id: "session-stop",

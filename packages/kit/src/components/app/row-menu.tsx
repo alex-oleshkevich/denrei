@@ -83,7 +83,11 @@ export type RowMenuProps = {
     getActions: () => readonly RowMenuAction[]
     /** Accessible name of the "···" button. */
     label?: string
+    /** The tooltip, and the title of the sheet on phones. The label when left out. */
+    title?: string
     className?: string
+    /** Shown on the button instead of the three dots. */
+    children?: ReactNode
     onFocus?: FocusEventHandler<HTMLButtonElement>
     onBlur?: FocusEventHandler<HTMLButtonElement>
 }
@@ -92,7 +96,9 @@ export type RowMenuProps = {
 export const RowMenu = memo(function RowMenu({
     getActions,
     label = "More actions",
+    title = label,
     className,
+    children = <MoreHorizontal />,
     onFocus,
     onBlur,
 }: RowMenuProps) {
@@ -122,7 +128,7 @@ export const RowMenu = memo(function RowMenu({
                         variant="ghost"
                         size="icon-sm"
                         aria-label={label}
-                        title={label}
+                        title={title}
                         onFocus={onFocus}
                         onBlur={onBlur}
                         className={cn(
@@ -132,13 +138,13 @@ export const RowMenu = memo(function RowMenu({
                     />
                 }
             >
-                <MoreHorizontal />
+                {children}
             </DropdownMenuTrigger>
             {open && (
                 <DropdownMenuContent
                     align="end"
                     finalFocus={() => !actionMovedFocus.current}
-                    landmarkLabel={label}
+                    landmarkLabel={title}
                     className="w-auto min-w-56 max-w-80"
                 >
                     <RowMenuItems actions={getActions()} onChoose={handle.choose} />

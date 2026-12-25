@@ -8,6 +8,7 @@ import { CreateEpicHost } from "@/features/epics"
 import { CreateIssueHost } from "@/features/issues"
 import { CreateLoopHost } from "@/features/loops"
 import { FavoritePages, useFavoritePages, useNewPage } from "@/features/pages"
+import { CreateMockupHost } from "@/features/plans/design/mockups/CreateMockupHost"
 import {
     CreateProjectDialog,
     ProjectNavLink,
@@ -169,6 +170,7 @@ function WorkspaceShell() {
                 viewerId={user.user_id}
                 canManage={MANAGER_ROLES.includes(workspace.role)}
             />
+            <CreateMockupHost workspace={workspace.slug} projects={projects} />
             <CreateReleaseHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
             <CreateAppHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
             <CreateProjectDialog open={isCreatingProject} onOpenChange={setIsCreatingProject} onCreate={create} />
