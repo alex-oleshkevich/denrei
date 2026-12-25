@@ -11,7 +11,7 @@ type WorkspaceRoute =
     | "/$workspace/settings/members"
     | "/$workspace/settings/mcp-servers"
 
-type ProjectSection = "issues" | "epics" | "releases" | "pages" | "sessions"
+type ProjectSection = "overview" | "issues" | "epics" | "releases" | "pages" | "sessions"
 
 export const hasWorkspace = (ctx: CommandRunContext) => ctx.workspace !== undefined
 const hasProject = (ctx: CommandRunContext) => ctx.projectKey !== undefined
@@ -125,6 +125,16 @@ export const navigationCommands: readonly Command[] = [
         scope: "global",
         when: hasProject,
         run: goToProject("pages"),
+    },
+    {
+        id: "go-project-overview",
+        title: "Go to project overview",
+        section: "Navigation",
+        hotkey: ["G", "V"],
+        keywords: ["briefing", "summary"],
+        scope: "global",
+        when: hasProject,
+        run: goToProject("overview"),
     },
     {
         id: "go-project-sessions",

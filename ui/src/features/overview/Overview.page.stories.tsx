@@ -23,11 +23,7 @@ const withOverview = (result: OverviewResult) => ({
 
 export const Default = meta.story()
 
-export const OneProject = meta.story({ parameters: { search: { project: "SHOP" } } })
-
 export const ReleaseDay = meta.story({ parameters: { search: { day: "release" } } })
-
-export const ReleaseDayOneProject = meta.story({ parameters: { search: { day: "release", project: "SHOP" } } })
 
 export const QuietDay = meta.story({ parameters: { search: { day: "quiet" } } })
 

@@ -12,6 +12,7 @@ const meta = preview.meta({
     component: Briefing,
     args: {
         headline: page.title,
+        writtenAt: page.written_at,
         texts,
         isWriting: false,
         onWrite: fn(),

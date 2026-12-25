@@ -4,7 +4,7 @@ import { Input } from "@denrei/kit/components/ui/input"
 import { cn } from "@denrei/kit/lib/utils"
 import { Check } from "lucide-react"
 import { type ReactNode, useEffect, useRef } from "react"
-import { compactAgo } from "@/lib/dates"
+import { ago, compactAgo } from "@/lib/dates"
 import type { TextBlock } from "./arrange-blocks"
 import {
     type OverviewAction,
@@ -48,13 +48,14 @@ export function BlockText({ block, renderLink }: BlockTextProps) {
 
 export type BriefingProps = {
     headline: string
+    writtenAt: string
     texts: TextBlock[]
     isWriting: boolean
     onWrite: () => void
     renderLink: RenderLink
 }
 
-export function Briefing({ headline, texts, isWriting, onWrite, renderLink }: BriefingProps) {
+export function Briefing({ headline, writtenAt, texts, isWriting, onWrite, renderLink }: BriefingProps) {
     return (
         <section className="flex max-w-[62ch] flex-col gap-2">
             {headline ? (
@@ -67,10 +68,11 @@ export function Briefing({ headline, texts, isWriting, onWrite, renderLink }: Br
             ) : (
                 <h2 className="text-body text-fg-tertiary">No briefing yet.</h2>
             )}
-            <div>
+            <div className="flex items-center gap-3">
                 <Button variant="outline" size="sm" aria-live="polite" onClick={() => isWriting || onWrite()}>
                     {isWriting ? "Writing…" : "Write a new one"}
                 </Button>
+                {headline && <p className="text-fg-tertiary text-meta">Written {ago(writtenAt)}</p>}
             </div>
         </section>
     )

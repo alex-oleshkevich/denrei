@@ -73,7 +73,6 @@ export type OverviewBlock =
 
 export type OverviewPageData = {
     title: string
-    project_titles: Record<string, string>
     written_at: string
     blocks: OverviewBlock[]
 }
@@ -83,8 +82,6 @@ export type Overview = { facts: OverviewFacts; page: OverviewPageData }
 export type OverviewResult = { status: "loading" } | { status: "failed" } | { status: "ready"; overview: Overview }
 
 export type Day = "normal" | "release" | "quiet"
-
-export const ALL_PROJECTS = ""
 
 export const WAITING = "Waiting for you"
 
@@ -308,11 +305,6 @@ const FACTS: Record<Day, OverviewFacts> = {
 const PAGES: Record<Day, OverviewPageData> = {
     normal: {
         title: "Two parts of Denrei are ready for you, and Apple approved Shop 3.2.",
-        project_titles: {
-            DEN: "Two parts of Denrei are ready for you, but a failed payment stops all testing.",
-            SHOP: "Apple approved version 3.2. One question holds up guest checkout.",
-            WEB: "Website 2.0 is live, and nothing waits for you.",
-        },
         written_at: hoursAgo(2),
         blocks: [
             {
@@ -356,11 +348,6 @@ const PAGES: Record<Day, OverviewPageData> = {
     },
     release: {
         title: "Shop 3.2 goes out today. One question decides who gets it first.",
-        project_titles: {
-            DEN: "A failed payment still stops all testing in Denrei.",
-            SHOP: "Shop 3.2 goes out today. One question decides who gets it first.",
-            WEB: "Nothing changed on the website today.",
-        },
         written_at: hoursAgo(1),
         blocks: [
             {
@@ -383,11 +370,6 @@ const PAGES: Record<Day, OverviewPageData> = {
     },
     quiet: {
         title: "A calm day. Everything runs as planned.",
-        project_titles: {
-            DEN: "A calm week in Denrei. The releases screens are almost done.",
-            SHOP: "Shop 3.2 ships on January 8 as planned.",
-            WEB: "Nothing changed on the website.",
-        },
         written_at: hoursAgo(3),
         blocks: [
             {
@@ -395,16 +377,73 @@ const PAGES: Record<Day, OverviewPageData> = {
                 project_key: "DEN",
                 text: "Agents finished most of the [releases](goal:releases) screens early in the week. Nothing new started since.",
             },
-            { type: "notifications", ids: ["n2", "n4"] },
+            {
+                type: "text",
+                project_key: "SHOP",
+                text: "[Version 3.2](goal:shop-3-2) is ready and waits for its date.",
+            },
+            { type: "notifications", ids: ["n2", "n4", "n6"] },
             { type: "chart", id: "week", heading: "This week" },
         ],
     },
 }
 
-export function sampleOverview(day: Day = "normal"): Overview {
-    return { facts: FACTS[day], page: PAGES[day] }
+const PROJECT_TITLES: Record<Day, Record<string, string>> = {
+    normal: {
+        DEN: "Two parts of Denrei are ready for you, but a failed payment stops all testing.",
+        SHOP: "Apple approved version 3.2. One question holds up guest checkout.",
+        WEB: "Website 2.0 is live, and nothing waits for you.",
+    },
+    release: {
+        DEN: "A failed payment still stops all testing in Denrei.",
+        SHOP: "Shop 3.2 goes out today. One question decides who gets it first.",
+        WEB: "Nothing changed on the website today.",
+    },
+    quiet: {
+        DEN: "A calm week in Denrei. The releases screens are almost done.",
+        SHOP: "Shop 3.2 ships on January 8 as planned.",
+        WEB: "Nothing changed on the website.",
+    },
 }
 
-export function useOverview(day: Day): OverviewResult {
-    return { status: "ready", overview: sampleOverview(day) }
+const SAMPLE_PROJECT_KEYS = ["DEN", "SHOP", "WEB"]
+
+export function sampleOverview(day: Day = "normal", project_key?: string): Overview {
+    const facts = FACTS[day]
+    const page = PAGES[day]
+    if (!project_key) return { facts, page }
+
+    const key = SAMPLE_PROJECT_KEYS.includes(project_key) ? project_key : "SHOP"
+    const isOwn = (item: { project_key: string }) => item.project_key === key
+    const own: OverviewFacts = {
+        projects: facts.projects.filter((project) => project.key === key),
+        actions: facts.actions.filter(isOwn),
+        notifications: facts.notifications.filter(isOwn),
+        goals: facts.goals.filter(isOwn),
+        pull_requests: facts.pull_requests.filter(isOwn),
+        releases: facts.releases.filter(isOwn),
+        pictures: facts.pictures.filter(isOwn),
+        charts: facts.charts.filter(isOwn),
+    }
+    const ownIds = new Set([
+        ...own.actions.map((item) => item.action_id),
+        ...own.notifications.map((item) => item.notification_id),
+        ...own.goals.map((item) => item.goal_id),
+        ...own.pull_requests.map((item) => item.pull_request_id),
+        ...own.releases.map((item) => item.release_id),
+        ...own.pictures.map((item) => item.picture_id),
+        ...own.charts.map((item) => item.chart_id),
+    ])
+    const blocks = page.blocks.flatMap((block): OverviewBlock[] => {
+        if (block.type === "text") return isOwn(block) ? [block] : []
+        if ("id" in block) return ownIds.has(block.id) ? [block] : []
+        const ids = block.ids.filter((id) => ownIds.has(id))
+        return ids.length > 0 ? [{ ...block, ids }] : []
+    })
+
+    return { facts: own, page: { ...page, title: PROJECT_TITLES[day][key] ?? page.title, blocks } }
+}
+
+export function useOverview(day: Day, project_key?: string): OverviewResult {
+    return { status: "ready", overview: sampleOverview(day, project_key) }
 }
