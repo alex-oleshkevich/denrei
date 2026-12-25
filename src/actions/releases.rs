@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use crate::actions::apps::{VERSION_LENGTH, app_rows, release_day, today_utc};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
+use crate::actions::release_statuses::{ReleaseStatusView, first_status, release_status_rows};
 use crate::actions::release_versions::{CalverFormat, Semver, VersionBump};
 use crate::models::{Activity, App, AppVersion, Issue, NewAppVersion, Project, Release, ReleaseStage, VersionScheme};
 use crate::rules::NoHiddenCharacters;
@@ -35,13 +36,35 @@ pub enum ReleaseTrash {
     Only,
 }
 
+// The stage words the current interface still reads and sends.
+#[derive(Clone, Copy, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum LegacyStage {
+    Planned,
+    InProgress,
+    Released,
+    Canceled,
+}
+
+impl From<LegacyStage> for ReleaseStage {
+    fn from(stage: LegacyStage) -> Self {
+        match stage {
+            LegacyStage::Planned => Self::Planning,
+            LegacyStage::InProgress => Self::Stabilizing,
+            LegacyStage::Released => Self::Released,
+            LegacyStage::Canceled => Self::Canceled,
+        }
+    }
+}
+
 #[derive(db::FromRow, Serialize)]
 pub struct ReleaseView {
     release_id: Uuid,
     project_id: Uuid,
     version: String,
     name: Option<String>,
-    stage: ReleaseStage,
+    status_id: Uuid,
+    stage: LegacyStage,
     target_date: Option<Date>,
     released_on: Option<Date>,
     apps: db::Json<Vec<ReleaseApp>>,
@@ -128,7 +151,8 @@ pub struct ReleaseChange {
     #[validate(max_length(100000))]
     pub release_notes: Sometimes<Option<String>>,
     pub apps: Sometimes<Vec<ReleaseAppInput>>,
-    pub stage: Sometimes<ReleaseStage>,
+    pub status_id: Sometimes<Uuid>,
+    pub stage: Sometimes<LegacyStage>,
 }
 
 #[laravel::input]
@@ -150,8 +174,10 @@ pub async fn release_rows(
     let is_live = trash != ReleaseTrash::Only;
     let is_trashed = trash != ReleaseTrash::Live;
     db::query!(
-        "SELECT r.id AS release_id, r.project_id, r.version, r.name, r.stage, r.target_date, r.released_on,
-                r.created_at, r.updated_at, r.deleted_at,
+        "SELECT r.id AS release_id, r.project_id, r.version, r.name, r.status_id,
+                CASE r.stage WHEN 'planning' THEN 'planned' WHEN 'stabilizing' THEN 'in_progress' ELSE r.stage END
+                    AS stage,
+                r.target_date, r.released_on, r.created_at, r.updated_at, r.deleted_at,
                 COALESCE((SELECT jsonb_agg(jsonb_build_object('app_id', app_id, 'version', version) ORDER BY app_id)
                           FROM release_apps WHERE release_id = r.id), '[]'::jsonb) AS apps
          FROM releases r
@@ -214,7 +240,7 @@ pub async fn release_detail(release: Release) -> laravel::Result<ReleaseDetail> 
     if view.deleted_at.is_none() {
         issues = release_issues(&release).await?;
         epics = release_epics(&release).await?;
-        if matches!(view.stage, ReleaseStage::Planned | ReleaseStage::InProgress) {
+        if matches!(release.stage, ReleaseStage::Planning | ReleaseStage::Stabilizing) {
             readiness = Some(Readiness::load(&release, issues.is_empty(), &epics).await?);
         }
     }
@@ -488,12 +514,14 @@ pub async fn create_release(
         };
         ensure_version_is_free(project_id, None, &version).await?;
         let apps = checked_apps(project_id, input.apps.as_deref().unwrap_or_default(), &version).await?;
+        let statuses = release_status_rows(project_id).await?;
         let release = create!(Release {
             workspace_id,
             project_id,
             version: version.as_str(),
             name: optional_name(input.name.as_deref()),
-            stage: ReleaseStage::Planned,
+            status_id: first_status(&statuses, ReleaseStage::Planning)?.status_id,
+            stage: ReleaseStage::Planning,
             target_date: input.target_date,
             released_on: None,
             notes: input.notes.unwrap_or_default(),
@@ -541,10 +569,8 @@ pub async fn update_release(
         }
 
         let old_apps = live_release_apps(&release).await?;
-        let stage = change.stage.present().copied().unwrap_or(release.stage);
-        if change.stage.present().is_some() {
-            check_stage_change(&release, stage)?;
-        }
+        let statuses = release_status_rows(project_id).await?;
+        let (status_id, stage) = changed_status(&release, &statuses, &change)?;
         let version = release_version(change.version.present().unwrap_or(&release.version), "version")?;
         let apps = match change.apps.present() {
             Some(apps) => checked_apps(project_id, apps, &version).await?,
@@ -567,12 +593,16 @@ pub async fn update_release(
             || release.release_notes.clone(),
             |notes| notes.clone().unwrap_or_default(),
         );
+        let status_label = |status_id| {
+            let status = statuses.iter().find(|status| status.status_id == status_id);
+            json!(status.map(ReleaseStatusView::label))
+        };
         let fields = [
             ("version", json!(release.version), json!(version)),
             ("name", json!(release.name), json!(name)),
             ("target_date", json!(release.target_date), json!(target_date)),
             ("apps", json!(old_apps), json!(apps)),
-            ("stage", json!(release.stage), json!(stage)),
+            ("status", status_label(release.status_id), status_label(status_id)),
         ];
         let mut changes = vec![Change {
             model: "releases",
@@ -612,6 +642,7 @@ pub async fn update_release(
             target_date,
             notes,
             release_notes,
+            status_id,
             stage
         })
         .await?;
@@ -640,19 +671,46 @@ fn check_frozen_changes(stage: ReleaseStage, version_changed: bool, apps_changed
     }
 }
 
-fn check_stage_change(release: &Release, stage: ReleaseStage) -> laravel::Result<()> {
-    use ReleaseStage::{Canceled, InProgress, Planned, Released};
+fn changed_status(
+    release: &Release,
+    statuses: &[ReleaseStatusView],
+    change: &ReleaseChange,
+) -> laravel::Result<(Uuid, ReleaseStage)> {
+    if let Some(&status_id) = change.status_id.present() {
+        let status = statuses
+            .iter()
+            .find(|status| status.status_id == status_id)
+            .ok_or_else(|| InvalidInput::new().with("status_id", "Choose a release status of this project."))?;
+        check_stage_change(release, status.category, "status_id")?;
+        return Ok((status_id, status.category));
+    }
+
+    let Some(&stage) = change.stage.present() else {
+        return Ok((release.status_id, release.stage));
+    };
+    let stage = ReleaseStage::from(stage);
+    check_stage_change(release, stage, "stage")?;
+    // An old word for the current category keeps the exact status, such as Staging.
+    if stage == release.stage {
+        return Ok((release.status_id, stage));
+    }
+
+    Ok((first_status(statuses, stage)?.status_id, stage))
+}
+
+fn check_stage_change(release: &Release, stage: ReleaseStage, field: &str) -> laravel::Result<()> {
+    use ReleaseStage::{Canceled, Planning, Released, Stabilizing};
 
     let message = match (release.stage, stage) {
         (_, Released) => "Use the Release action to release a version.",
         (_, Canceled) if release.released_on.is_some() => "A previously released version cannot be canceled.",
         (before, after) if before == after => return Ok(()),
-        (Planned | InProgress, Planned | InProgress | Canceled) | (Released, InProgress) | (Canceled, Planned) => {
-            return Ok(());
-        }
+        (Planning | Stabilizing, Planning | Stabilizing | Canceled)
+        | (Released, Planning | Stabilizing)
+        | (Canceled, Planning) => return Ok(()),
         _ => "The release cannot move directly to this stage.",
     };
-    Err(InvalidInput::new().with("stage", message).into())
+    Err(InvalidInput::new().with(field, message).into())
 }
 
 pub async fn ship_release(
@@ -671,14 +729,20 @@ pub async fn ship_release(
         match release.stage {
             ReleaseStage::Released => return release_detail(release).await,
             ReleaseStage::Canceled => return Err(laravel::abort_with(409, "A canceled release cannot be released.")),
-            ReleaseStage::Planned | ReleaseStage::InProgress => {}
+            ReleaseStage::Planning | ReleaseStage::Stabilizing => {}
         }
 
         let day = release_day(input.released_on, today_utc())?;
         let apps = live_release_apps(&release).await?;
         let stage = ReleaseStage::Released;
+        let status_id = first_status(&release_status_rows(project_id).await?, stage)?.status_id;
         let released_on = Some(day);
-        update!(release { stage, released_on }).await?;
+        update!(release {
+            status_id,
+            stage,
+            released_on
+        })
+        .await?;
         let mut changes = vec![
             Change {
                 model: "releases",

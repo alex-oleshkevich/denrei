@@ -4,7 +4,7 @@ use crate::common::http;
 
 use crate::common::mcp;
 
-use app::models::{App, Release, ReleaseStage};
+use app::models::{App, Release, ReleaseStage, ReleaseStatus};
 use http::{a_project, a_workspace_with_member, an_api_key, an_issue, issue_url, issues_url};
 use laravel::model::{create, update};
 use laravel::str::Uuid;
@@ -19,10 +19,16 @@ fn project_id(project: &Value) -> Uuid {
 }
 
 async fn release(workspace_id: Uuid, project_id: Uuid, version: &str, stage: ReleaseStage) -> Release {
+    let status =
+        ReleaseStatus::first_where(ReleaseStatus::project_id.eq(project_id) & ReleaseStatus::category.eq(stage))
+            .await
+            .expect("a query")
+            .expect("a seeded release status");
     create!(Release {
         workspace_id,
         project_id,
         version,
+        status_id: status.id,
         stage
     })
     .await
@@ -39,9 +45,9 @@ async fn release_writes_enforce_stage_and_project(app: Application) {
     let workspace = a_workspace(&owner, "acme").await;
     let project = a_project(&app, "acme", &owner, "DEN").await;
     let foreign = a_project(&app, "acme", &owner, "WEB").await;
-    let mut planned = release(workspace.id, project_id(&project), "3.2", ReleaseStage::Planned).await;
+    let mut planned = release(workspace.id, project_id(&project), "3.2", ReleaseStage::Planning).await;
     let foreign_project_id = project_id(&foreign);
-    let foreign_release = release(workspace.id, foreign_project_id, "1.0", ReleaseStage::Planned).await;
+    let foreign_release = release(workspace.id, foreign_project_id, "1.0", ReleaseStage::Planning).await;
     let foreign_app = create!(App {
         workspace_id: workspace.id,
         project_id: foreign_project_id,
@@ -59,7 +65,14 @@ async fn release_writes_enforce_stage_and_project(app: Application) {
     let url = issue_url("acme", &project, &issue);
     assert_eq!(issue["release_id"], json!(planned.id));
 
+    let shipped = ReleaseStatus::first_where(
+        ReleaseStatus::project_id.eq(planned.project_id) & ReleaseStatus::category.eq(ReleaseStage::Released),
+    )
+    .await
+    .expect("a query")
+    .expect("a seeded release status");
     update!(planned {
+        status_id: shipped.id,
         stage: ReleaseStage::Released
     })
     .await
@@ -136,7 +149,7 @@ async fn mcp_filters_release_and_apps_and_hides_trashed_releases(app: Applicatio
     let workspace = a_workspace(&owner, "acme").await;
     let project = a_project(&app, "acme", &owner, "DEN").await;
     let project_id = project_id(&project);
-    let mut planned = release(workspace.id, project_id, "3.2", ReleaseStage::Planned).await;
+    let mut planned = release(workspace.id, project_id, "3.2", ReleaseStage::Planning).await;
     let _web = create!(App {
         workspace_id: workspace.id,
         project_id,
@@ -194,9 +207,9 @@ async fn moving_a_parent_carries_open_sub_issues_at_every_depth(app: Application
     let (workspace, member) = a_workspace_with_member().await;
     let project = a_project(&app, "acme", &member, "DEN").await;
     let project_id = project_id(&project);
-    let old = release(workspace.id, project_id, "3.1", ReleaseStage::Planned).await;
-    let new = release(workspace.id, project_id, "3.2", ReleaseStage::InProgress).await;
-    let separate = release(workspace.id, project_id, "3.3", ReleaseStage::Planned).await;
+    let old = release(workspace.id, project_id, "3.1", ReleaseStage::Planning).await;
+    let new = release(workspace.id, project_id, "3.2", ReleaseStage::Stabilizing).await;
+    let separate = release(workspace.id, project_id, "3.3", ReleaseStage::Planning).await;
     let create = async |body: Value| -> Value {
         app.post(issues_url("acme", &project))
             .json(body)

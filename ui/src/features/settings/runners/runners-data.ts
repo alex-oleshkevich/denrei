@@ -54,8 +54,9 @@ export function useRunners(slug: string) {
     return {
         runners: query.data,
         isLoading: query.isLoading,
-        error: query.isSyncError ? "Could not load runners. Try again." : undefined,
-        onRetry: () => void collection.utils.refetch(),
+        error: query.isLoadingError || query.isSyncError ? "Could not load runners. Try again." : undefined,
+        onRetry: () =>
+            void (query.isLoadingError ? collection.reload() : collection.utils.refetch()).catch(() => undefined),
         onDelete: (runner_id: string) => void collection.delete(runner_id),
     }
 }

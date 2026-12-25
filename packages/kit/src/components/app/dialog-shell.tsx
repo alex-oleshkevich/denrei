@@ -65,7 +65,7 @@ const formClass = "flex min-h-0 flex-col max-md:mb-(--keyboard-inset)"
 const fullScreenFormClass = "max-md:flex-1"
 
 const solidDangerClass = (primary: NonNullable<DialogShellProps["primary"]>) =>
-    primary.tone === "danger" && !primary.disabled && "bg-error text-on-solid shadow-none hover:bg-error"
+    primary.tone === "danger" && !primary.disabled && "bg-error text-background shadow-none hover:bg-error"
 
 export const DialogShell = memo(function DialogShell({
     open,

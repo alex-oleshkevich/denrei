@@ -335,7 +335,7 @@ pub async fn connect(key: &RunnerKey, connection: &Connection, hello: &Hello) ->
 pub async fn register(key: &RunnerKey, hello: &Hello, close: mpsc::Sender<Close>) -> laravel::Result<Option<u64>> {
     let registry = laravel::resolve::<RunnerRegistry>().await?;
 
-    db::transaction(async |tx| {
+    let generation = db::transaction(async |tx| {
         lock_workspace(key.workspace_id).await?;
         let Some(mut runner) = find_runner(key).await? else {
             return Ok(None);
@@ -361,7 +361,12 @@ pub async fn register(key: &RunnerKey, hello: &Hello, close: mpsc::Sender<Close>
 
         Ok(Some(registry.register(key.clone(), close.clone())))
     })
-    .await
+    .await?;
+    if let Some(generation) = generation {
+        refresh_state(key, generation).await?;
+    }
+
+    Ok(generation)
 }
 
 pub async fn release_dispatched(key: &RunnerKey) -> laravel::Result<()> {

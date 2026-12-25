@@ -12,7 +12,7 @@ use crate::actions::projects::{
 };
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::http::principal::Principal;
-use crate::models::{Hue, MemberPolicy, Project, Status, StatusCategory, User};
+use crate::models::{Hue, MemberPolicy, Project, ReleaseStage, ReleaseStatus, Status, StatusCategory, User};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
@@ -25,6 +25,14 @@ const SEEDED_STATUSES: [(&str, StatusCategory, f64); 8] = [
     ("Done", StatusCategory::Completed, 1.0),
     ("Canceled", StatusCategory::Canceled, 1.0),
     ("Duplicate", StatusCategory::Duplicate, 1.0),
+];
+
+const SEEDED_RELEASE_STATUSES: [(&str, ReleaseStage, f64); 5] = [
+    ("Planned", ReleaseStage::Planning, 1.0),
+    ("Code freeze", ReleaseStage::Stabilizing, 1.0),
+    ("Staging", ReleaseStage::Stabilizing, 2.0),
+    ("Released", ReleaseStage::Released, 1.0),
+    ("Canceled", ReleaseStage::Canceled, 1.0),
 ];
 
 #[laravel::input]
@@ -78,6 +86,15 @@ pub async fn store(
         .await?;
         for (name, category, sort_order) in SEEDED_STATUSES {
             create!(Status {
+                project_id: project.id,
+                name,
+                category,
+                sort_order,
+            })
+            .await?;
+        }
+        for (name, category, sort_order) in SEEDED_RELEASE_STATUSES {
+            create!(ReleaseStatus {
                 project_id: project.id,
                 name,
                 category,
