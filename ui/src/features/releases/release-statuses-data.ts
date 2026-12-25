@@ -1,7 +1,7 @@
 import { useLiveQuery } from "@tanstack/react-db"
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
-import { withStartedFill } from "@/features/issues/issues-data"
+import { queryErrorOf, withStartedFill } from "@/features/issues/issues-data"
 import { api, type TokenGetter } from "@/lib/api"
 import { collectionCache, createWorkspaceCollection } from "@/lib/live"
 import { RELEASE_STAGE, type ReleaseStage, type ReleaseStatusData } from "./release-parts"
@@ -51,23 +51,29 @@ export function releaseStatusData(views: readonly ReleaseStatusView[]): ReleaseS
 
 export function useReleaseStatuses(slug: string, project_id: string) {
     const { getToken } = useAuthAdapter()
-    const query = useLiveQuery(
-        statusCollections(`${slug}:${project_id}`, () => createStatusCollection(slug, project_id, getToken)),
+    const collection = statusCollections(`${slug}:${project_id}`, () =>
+        createStatusCollection(slug, project_id, getToken),
     )
+    const query = useLiveQuery(collection)
     const statuses = useMemo(() => releaseStatusData(query.data), [query.data])
+    // A project always has statuses, so an empty list means not loaded.
+    const error =
+        statuses.length === 0
+            ? queryErrorOf(slug, project_id, STATUSES_MODEL, query.isSyncError || query.isLoadingError)
+            : undefined
 
-    return { statuses, isLoading: query.isLoading }
+    return {
+        statuses,
+        isLoading: statuses.length === 0 && !error,
+        error,
+        retry: () => void collection.utils.refetch(),
+    }
 }
 
 export function withStatus<Release extends { status_id: string; stage: ReleaseStage }>(
     release: Release,
     statuses: readonly ReleaseStatusData[],
-): Release & { status: ReleaseStatusData } {
-    const status = statuses.find((candidate) => candidate.id === release.status_id) ?? {
-        ...RELEASE_STAGE[release.stage],
-        id: release.status_id,
-        stage: release.stage,
-        sort_order: 0,
-    }
-    return { ...release, status }
+): (Release & { status: ReleaseStatusData }) | undefined {
+    const status = statuses.find((candidate) => candidate.id === release.status_id)
+    return status && { ...release, status }
 }

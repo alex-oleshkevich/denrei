@@ -8,6 +8,7 @@ import preview from "../../../.storybook/preview"
 import { LONG_TEXT } from "./releases-sample"
 
 const RELEASES_URL = "/api/workspaces/:slug/projects/:project_id/releases"
+const STATUSES_URL = "/api/workspaces/:slug/projects/:project_id/release-statuses"
 
 let workspaceNumber = 0
 
@@ -76,6 +77,13 @@ export const LongContent = meta.story({
                 ...sampleReleaseViews,
             ]),
         )
+    },
+})
+
+export const StatusesLoadError = meta.story({
+    render: releasesPage(),
+    beforeEach({ msw }) {
+        msw.use(http.get(STATUSES_URL, () => HttpResponse.json({ message: "Server error" }, { status: 500 })))
     },
 })
 

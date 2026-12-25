@@ -176,7 +176,7 @@ type OrderedStatus = Pick<StatusData, "status_id" | "category" | "sort_order">
 export const byCategoryThenOrder = (a: OrderedStatus, b: OrderedStatus) =>
     CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category) || a.sort_order - b.sort_order
 
-const queryErrorOf = (slug: string, project_id: string, model: string, failed: boolean) =>
+export const queryErrorOf = (slug: string, project_id: string, model: string, failed: boolean) =>
     failed ? queryClient.getQueryState(workspaceQueryKey(slug, model, project_id))?.error : undefined
 
 export function withStartedFill<Status extends OrderedStatus>(

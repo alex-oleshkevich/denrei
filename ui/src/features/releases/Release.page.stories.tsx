@@ -17,6 +17,7 @@ import { LONG_TEXT } from "./releases-sample"
 
 const RELEASES_URL = "/api/workspaces/:slug/projects/:project_id/releases"
 const ISSUES_URL = "/api/workspaces/:slug/projects/:project_id/issues"
+const STATUSES_URL = "/api/workspaces/:slug/projects/:project_id/release-statuses"
 
 let workspaceNumber = 0
 
@@ -115,6 +116,13 @@ export const LoadError = meta.story({
                 HttpResponse.json({ message: "Server error" }, { status: 500 }),
             ),
         )
+    },
+})
+
+export const StatusesLoadError = meta.story({
+    render: releasePage(),
+    beforeEach({ msw }) {
+        msw.use(http.get(STATUSES_URL, () => HttpResponse.json({ message: "Server error" }, { status: 500 })))
     },
 })
 
