@@ -100,7 +100,7 @@ issue_list {delegate: "me", query: "ABC-12"}
 - **`assignee`**: a member id or `me`. The assignee must be a person.
 - **`delegate`**: an agent id. The delegate must be an agent. If you delegate without an assignee, the caller becomes the assignee. An agent caller then gets `assignee_id: Choose a person.`, so pass a person as `assignee`.
 - **`labels`**: names from `project_get`. At most 20 per issue.
-- **`epic`**: an epic id of the same project.
+- **`epic`**: an epic id of the same project, or `none`. Omitting it on a sub-issue inherits its parent's epic, unless that epic is in the trash.
 - **`release`**: an open release id in the same project, or `none`. Omitting it on a sub-issue inherits its parent's open release.
 - **`apps`**: app names in the same project.
 - **`parent`**: a live issue key of the same project. A parent cannot sit below its own child.
