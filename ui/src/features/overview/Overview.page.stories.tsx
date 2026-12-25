@@ -1,53 +1,98 @@
-import { mocked } from "storybook/test"
+import { delay, HttpResponse, http } from "msw"
 import { Route } from "@/routes/$workspace/index"
-import { sampleUser } from "@/test/sample-data"
+import { mockWriterDialog, overviewLoop, sampleOverview, unwrittenOverview } from "@/test/overview-samples"
+import { sampleMembers, sampleUser, sampleWorkspaces } from "@/test/sample-data"
 import { AppAt, screen } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
-import { type OverviewResult, sampleOverview, useOverview } from "./overview-sample"
+import type { OverviewView } from "./overview-data"
 
-const overview = sampleOverview()
+const OVERVIEW_URL = "/api/workspaces/:slug/overview"
+
+const [, grace] = sampleMembers
+const member = {
+    ...sampleUser,
+    workspaces: sampleWorkspaces.map((workspace) => ({ ...workspace, role: "member" as const })),
+}
+
+const overviewOf = (overview: OverviewView) => ({ parameters: { overview } })
 
 const meta = preview.meta({
     title: "Pages/Overview/Overview",
     parameters: screen,
-    render: (_args, { parameters }) => (
-        <AppAt to={Route.to} params={{ workspace: "acme" }} search={parameters.search} user={sampleUser} />
+    render: (_, { parameters }) => (
+        <AppAt to={Route.to} params={{ workspace: "acme" }} user={parameters.user ?? sampleUser} />
     ),
-})
-
-const withOverview = (result: OverviewResult) => ({
-    beforeEach() {
-        mocked(useOverview).mockReturnValue(result)
+    beforeEach({ msw, parameters }) {
+        msw.use(...mockWriterDialog())
+        if (parameters.overview) msw.use(http.get(OVERVIEW_URL, () => HttpResponse.json(parameters.overview)))
     },
 })
 
 export const Default = meta.story()
 
-export const ReleaseDay = meta.story({ parameters: { search: { day: "release" } } })
+export const NoAgent = meta.story(overviewOf(unwrittenOverview))
 
-export const QuietDay = meta.story({ parameters: { search: { day: "quiet" } } })
-
-export const NothingWaits = meta.story(
-    withOverview({ status: "ready", overview: { ...overview, facts: { ...overview.facts, actions: [] } } }),
-)
-
-export const NoBriefing = meta.story(
-    withOverview({
-        status: "ready",
+export const NoAgentReadOnly = meta.story({
+    parameters: {
+        user: member,
         overview: {
-            ...overview,
-            page: { ...overview.page, title: "", blocks: overview.page.blocks.filter(({ type }) => type !== "text") },
+            ...unwrittenOverview,
+            loop: { ...overviewLoop, agent: null, owner: { user_id: grace?.user_id ?? "", name: grace?.name ?? "" } },
         },
-    }),
+    },
+})
+
+export const AgentGone = meta.story(overviewOf(sampleOverview({ loop: { ...overviewLoop, agent: null } })))
+
+export const Writing = meta.story(
+    overviewOf(
+        sampleOverview({
+            loop: {
+                ...overviewLoop,
+                is_in_flight: true,
+                last_run: {
+                    session_id: "session-9",
+                    status: "running",
+                    started_at: new Date().toISOString(),
+                    is_runner_offline: false,
+                },
+            },
+        }),
+    ),
 )
 
-export const Loading = meta.story(withOverview({ status: "loading" }))
-
-export const Failed = meta.story(withOverview({ status: "failed" }))
-
-export const NoProjects = meta.story(
-    withOverview({ status: "ready", overview: { ...overview, facts: { ...overview.facts, projects: [] } } }),
+export const AgentOffline = meta.story(
+    overviewOf(
+        sampleOverview({
+            loop: {
+                ...overviewLoop,
+                last_run: overviewLoop.last_run && { ...overviewLoop.last_run, is_runner_offline: true },
+            },
+        }),
+    ),
 )
+
+export const LastRunFailed = meta.story(
+    overviewOf(
+        sampleOverview({
+            loop: { ...overviewLoop, last_run: overviewLoop.last_run && { ...overviewLoop.last_run, status: "error" } },
+        }),
+    ),
+)
+
+export const NothingWaits = meta.story(overviewOf(sampleOverview({ waiting: [] })))
+
+export const Loading = meta.story({
+    beforeEach({ msw }) {
+        msw.use(http.get(OVERVIEW_URL, () => delay("infinite")))
+    },
+})
+
+export const Failed = meta.story({
+    beforeEach({ msw }) {
+        msw.use(http.get(OVERVIEW_URL, () => HttpResponse.json({ message: "Server error" }, { status: 500 })))
+    },
+})
 
 export const Dark = meta.story({ globals: { theme: "dark" } })
 

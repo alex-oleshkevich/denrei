@@ -97,7 +97,7 @@ export type CommandContext = {
     epics?: { create(): void }
     app?: { title: string; rename(): void; setVersion(): void; openDeliveryStatuses(): void }
     labels?: { create(): void }
-    overview?: { writeBriefing(): void }
+    overview?: { canEdit: boolean; canWrite: boolean; write(): void; chooseWriter(): void }
     releaseStatuses?: { create(category: "planning" | "stabilizing"): void }
     deliveryStatuses?: { create(category: "pending" | "active" | "live" | "failed"): void }
     mcpServers?: { create(): void }
@@ -619,12 +619,22 @@ export const commands: readonly Command[] = [
         run: ({ labels }) => labels.create(),
     },
     {
-        id: "write-briefing",
-        title: "Write a new briefing",
+        id: "write-overview",
+        title: "Write a new page",
         section: "General",
-        keywords: ["overview", "summary"],
+        keywords: ["overview", "summary", "briefing"],
         scope: "overview",
-        run: ({ overview }) => overview.writeBriefing(),
+        when: ({ overview }) => overview?.canWrite === true,
+        run: ({ overview }) => overview.write(),
+    },
+    {
+        id: "choose-overview-writer",
+        title: "Choose who writes this page",
+        section: "General",
+        keywords: ["overview", "agent", "schedule", "instructions"],
+        scope: "overview",
+        when: ({ overview }) => overview?.canEdit === true,
+        run: ({ overview }) => overview.chooseWriter(),
     },
     {
         id: "new-planning-status",

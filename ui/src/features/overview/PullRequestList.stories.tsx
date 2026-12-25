@@ -1,9 +1,8 @@
-import { fn } from "storybook/test"
+import { sampleOverview, sampleProjectNames } from "@/test/overview-samples"
 import preview from "../../../.storybook/preview"
-import { sampleOverview } from "./overview-sample"
 import { PullRequestList } from "./work-blocks"
 
-const { pull_requests, projects } = sampleOverview().facts
+const { pull_requests } = sampleOverview()
 
 const meta = preview.meta({
     title: "Blocks/Overview/Pull requests",
@@ -11,8 +10,7 @@ const meta = preview.meta({
     args: {
         heading: "What goes in",
         pullRequests: pull_requests,
-        projectNames: Object.fromEntries(projects.map(({ key, name }) => [key, name])),
-        onOpenPullRequest: fn(),
+        projectNames: sampleProjectNames,
     },
 })
 
@@ -25,10 +23,12 @@ export const LongText = meta.story({
         pullRequests: [
             {
                 pull_request_id: "pr-long",
-                project_key: "SHOP",
-                name: "Let guests who check out without an account save their card, keep it for a year, and remove it from the receipt email",
+                project_key: "MOB",
+                title: "Let guests who check out without an account save their card, keep it for a year, and remove it from the receipt email",
                 number: 1207,
-                state: "Being tested",
+                url: "https://github.com/acme/mobile/pull/1207",
+                state: "closed",
+                updated_at: "2026-12-24T10:00:00Z",
             },
         ],
     },

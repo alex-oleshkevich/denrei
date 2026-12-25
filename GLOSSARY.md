@@ -38,13 +38,13 @@ only. A new term goes here before a schema or code uses it.
 
 **Overview**
 : A page an agent writes as a title and a list of blocks: one for the workspace, the first page,
-  and one for each project. Denrei puts the actions only the user can take right after the
-  opening text.
+  and one for each project. A loop chooses the agent, how often it writes and what about. Denrei
+  puts what waits for the reader, work to review and agents that ask, right after the opening text.
   _Avoid_: inbox, home, dashboard
 
 **Block**
-: One part of the Overview: a text, or a list of real things by id, such as actions, notifications,
-  goals, pull requests, a release, pictures or a chart. Denrei shows their current names and states.
+: One part of the Overview: a text, news, or a list of goals, pull requests or releases by id.
+  Denrei shows their current names and states.
 
 **App**
 : One part of a product, such as `server`, `ios` or `cli`, inside one project. An issue affects

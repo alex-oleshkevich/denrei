@@ -1,3 +1,4 @@
+import { sampleRenderLink } from "@/test/overview-samples"
 import preview from "../../../.storybook/preview"
 import { BlockText } from "./overview-blocks"
 
@@ -7,29 +8,21 @@ const meta = preview.meta({
     args: {
         block: {
             type: "text",
-            project_key: "DEN",
-            text: "The [installable app](goal:installable-app) is finished and tested, so it waits only for you.",
+            text: "The [installable app](epic:01900000-0000-7000-8000-00000000e001) is finished and tested, so it waits only for [your review](issue:MOB-44).",
         },
-        renderLink: (_project_key: string, text: string) => (
-            <button key={text} type="button" className="underline">
-                {text}
-            </button>
-        ),
+        renderLink: sampleRenderLink,
     },
 })
 
 export const Default = meta.story({})
 
-export const NoLinks = meta.story({
-    args: { block: { type: "text", project_key: "DEN", text: "Nothing else is planned yet." } },
-})
+export const NoLinks = meta.story({ args: { block: { type: "text", text: "Nothing else is planned yet." } } })
 
 export const LongText = meta.story({
     args: {
         block: {
             type: "text",
-            project_key: "SHOP",
-            text: "Apple approved [version 3.2](goal:shop-3-2), so Shop can ship on January 8 as planned. Guest checkout has stopped until you answer one question about saved cards, and the [new order screen](goal:order-screen) waits for the last round of tests, which should finish tonight if nothing else breaks before then.",
+            text: "Apple approved [version 3.2](release:01900000-0000-7000-8000-00000000d001), so the app can ship on January 8 as planned. Guest checkout has stopped until you answer one question about saved cards, and the [new order screen](epic:01900000-0000-7000-8000-00000000e002) waits for the last round of tests, which should finish tonight if nothing else breaks before then.\n\nA second paragraph keeps its own line.",
         },
     },
 })

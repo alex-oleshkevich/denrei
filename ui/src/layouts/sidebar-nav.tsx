@@ -11,7 +11,7 @@ export const navItemClass = cn(
 export const navActiveClass = "bg-selected font-[560] text-primary hover:bg-selected hover:text-primary"
 
 export const primaryLinks = [
-    { to: "/$workspace", label: "Overview", icon: LayoutGrid, fuzzy: false },
+    { to: "/$workspace/", label: "Overview", icon: LayoutGrid, fuzzy: false },
     { to: "/$workspace/sessions", label: "Sessions", icon: MessagesSquare, fuzzy: true },
     { to: "/$workspace/assistant", label: "Assistant", icon: Sparkles, fuzzy: true },
     { to: "/$workspace/loops", label: "Loops", icon: Repeat2, fuzzy: true },

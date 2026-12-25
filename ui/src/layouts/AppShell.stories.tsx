@@ -1,5 +1,5 @@
 import { EmptyState, Toolbar } from "@denrei/kit/components/app/chrome"
-import { Inbox } from "lucide-react"
+import { LayoutGrid } from "lucide-react"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt } from "@/test/screen-story"
 import preview from "../../.storybook/preview"
@@ -9,9 +9,9 @@ import { WorkspaceNav } from "./Sidebar"
 
 const body = (
     <PanelLayout>
-        <ShellHeader crumbs={[{ label: "Inbox" }]} />
+        <ShellHeader crumbs={[{ label: "Overview" }]} />
         <EmptyState
-            icon={<Inbox />}
+            icon={<LayoutGrid />}
             title="Nothing here yet"
             description="Page content renders inside the inset panel."
         />
@@ -45,7 +45,7 @@ export const WithToolbar = meta.story({
             <PanelLayout>
                 <ShellHeader crumbs={[{ label: "Issues" }]} toolbar={<Toolbar left="Tabs" right="Filters" />} />
                 <EmptyState
-                    icon={<Inbox />}
+                    icon={<LayoutGrid />}
                     title="Nothing here yet"
                     description="Page content renders inside the inset panel."
                 />
@@ -74,7 +74,7 @@ export const Frame = meta.story({
 const mobile = { viewport: { value: "mobile1", isRotated: false } }
 
 export const Mobile = meta.story({
-    render: () => <AppAt to="/$workspace/inbox" params={{ workspace: "acme" }} user={sampleUser} />,
+    render: () => <AppAt to="/$workspace/" params={{ workspace: "acme" }} user={sampleUser} />,
     globals: mobile,
 })
 
@@ -104,5 +104,5 @@ export const SettingsDrawerHasNoWorkspaceSwitcher = meta.story({
 })
 
 export const SettingsHasNoWorkspaceSwitcher = meta.story({
-    render: () => <AppAt to="/$workspace" params={{ workspace: "acme" }} user={sampleUser} />,
+    render: () => <AppAt to="/$workspace/" params={{ workspace: "acme" }} user={sampleUser} />,
 })

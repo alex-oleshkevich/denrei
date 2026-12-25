@@ -1,25 +1,22 @@
 import { ProgressBar } from "@denrei/kit/components/app/progress-bar"
 import { Button, buttonVariants } from "@denrei/kit/components/ui/button"
-import { Input } from "@denrei/kit/components/ui/input"
 import { cn } from "@denrei/kit/lib/utils"
-import { Check } from "lucide-react"
-import { type ReactNode, useEffect, useRef } from "react"
+import { Link } from "@tanstack/react-router"
+import { Fragment, type ReactNode, useState } from "react"
 import { ago, compactAgo } from "@/lib/dates"
-import type { TextBlock } from "./arrange-blocks"
-import {
-    type OverviewAction,
-    type OverviewGoal,
-    type OverviewNotification,
-    type OverviewProject,
-    WAITING,
-} from "./overview-sample"
+import type { OverviewEpic, TextBlock, Waiting } from "./overview-data"
 
-const FIRST_ACTIONS = 5
+const FIRST_WAITING = 5
 const PERCENT = 100
+const ALMOST_DONE = 0.8
 
-const LINK_PATTERN = /\[([^\]]+)\]\(goal:[^)]+\)/
+const WAITING = "Waiting for you"
+
+const LINK_PATTERN = /\[([^\]]+)\]\(((?:issue|epic|release|pull_request):[^)\s]+)\)/
 export const linkClass =
     "rounded-sm underline decoration-fg-quaternary underline-offset-3 outline-none hover:decoration-current focus-visible:ring-2 focus-visible:ring-focus"
+
+export type RenderLink = (label: string, target: string) => ReactNode
 
 export type BlockSectionProps = { heading: string; children: ReactNode }
 
@@ -32,86 +29,174 @@ export function BlockSection({ heading, children }: BlockSectionProps) {
     )
 }
 
-export type RenderLink = (project_key: string, text: string) => ReactNode
+type LinkedTextProps = { text: string; renderLink: RenderLink }
+
+// split with two capture groups yields text, label, target, text, label, target, …
+function LinkedText({ text, renderLink }: LinkedTextProps) {
+    const parts = text.split(LINK_PATTERN)
+    return parts.map((part, index) => {
+        if (index % 3 === 2) return null
+        // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one text never move
+        return <Fragment key={index}>{index % 3 === 0 ? part : renderLink(part, parts[index + 1] ?? "")}</Fragment>
+    })
+}
 
 export type BlockTextProps = { block: TextBlock; renderLink: RenderLink }
 
 export function BlockText({ block, renderLink }: BlockTextProps) {
     return (
-        <p className="max-w-[62ch] text-body text-fg-secondary">
-            {block.text
-                .split(LINK_PATTERN)
-                .map((part, index) => (index % 2 === 1 ? renderLink(block.project_key, part) : part))}
+        <p className="wrap-anywhere max-w-[62ch] whitespace-pre-line text-body text-fg-secondary">
+            <LinkedText text={block.text} renderLink={renderLink} />
         </p>
     )
 }
 
 export type BriefingProps = {
-    headline: string
-    writtenAt: string
+    title: string | null
     texts: TextBlock[]
-    isWriting: boolean
-    onWrite: () => void
     renderLink: RenderLink
+    children: ReactNode
 }
 
-export function Briefing({ headline, writtenAt, texts, isWriting, onWrite, renderLink }: BriefingProps) {
+export function Briefing({ title, texts, renderLink, children }: BriefingProps) {
     return (
         <section className="flex max-w-[62ch] flex-col gap-2">
-            {headline ? (
+            {title ? (
                 <>
-                    <h2 className="text-balance font-semibold text-fg-primary text-title">{headline}</h2>
+                    <h2 className="wrap-anywhere text-balance font-semibold text-fg-primary text-title">{title}</h2>
                     {texts.map((block) => (
                         <BlockText key={block.text} block={block} renderLink={renderLink} />
                     ))}
                 </>
             ) : (
-                <h2 className="text-body text-fg-tertiary">No briefing yet.</h2>
+                <h2 className="text-body text-fg-tertiary">No page yet.</h2>
             )}
-            <div className="flex items-center gap-3">
-                <Button variant="outline" size="sm" aria-live="polite" onClick={() => isWriting || onWrite()}>
-                    {isWriting ? "Writing…" : "Write a new one"}
-                </Button>
-                {headline && <p className="text-fg-tertiary text-meta">Written {ago(writtenAt)}</p>}
-            </div>
+            {children}
         </section>
     )
 }
 
-export type ActionListProps = {
-    heading?: string
-    actions: OverviewAction[]
-    results: Record<string, string>
-    writingFor?: string
-    projectNames?: Record<string, string>
-    isExpanded: boolean
-    onToggleExpanded: () => void
-    onResult: (action_id: string, result?: string) => void
-    onWriteAnswer: (action_id?: string) => void
-    onOpenPullRequest: () => void
+export type WriterLineProps = {
+    workspace: string
+    authorName?: string
+    writtenAt: string | null
+    agent?: { name: string; schedule: string }
+    canEdit: boolean
+    isStarting?: boolean
+    writingSessionId?: string
+    problem?: { text: string; session_id: string }
+    onWrite: () => void
+    onChoose: () => void
 }
 
-export function ActionList({
-    heading = "Actions",
-    actions,
-    results,
-    isExpanded,
-    onToggleExpanded,
-    ...row
-}: ActionListProps) {
-    const shown = isExpanded ? actions : actions.slice(0, FIRST_ACTIONS)
+export function WriterLine({
+    workspace,
+    authorName,
+    writtenAt,
+    agent,
+    canEdit,
+    isStarting,
+    writingSessionId,
+    problem,
+    onWrite,
+    onChoose,
+}: WriterLineProps) {
+    const about = [authorName ?? agent?.name, writtenAt && ago(writtenAt), agent?.schedule.toLowerCase()]
+        .filter(Boolean)
+        .join(" · ")
+    const sessionLink = (session_id: string, label: string) => (
+        <Link
+            to="/$workspace/sessions/$session_id"
+            params={{ workspace, session_id }}
+            className={cn(linkClass, "text-fg-secondary")}
+        >
+            {label}
+        </Link>
+    )
 
     return (
-        <BlockSection heading={heading}>
+        <div className="flex flex-col gap-1 text-fg-tertiary text-meta" aria-live="polite">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                {!agent
+                    ? canEdit && (
+                          <Button variant="outline" size="sm" onClick={onChoose}>
+                              Choose an agent
+                          </Button>
+                      )
+                    : writingSessionId
+                      ? sessionLink(writingSessionId, `${agent.name} is writing…`)
+                      : canEdit && (
+                            <Button variant="outline" size="sm" disabled={isStarting} onClick={onWrite}>
+                                Write a new one
+                            </Button>
+                        )}
+                {canEdit && agent ? (
+                    <button
+                        type="button"
+                        className="rounded-sm text-left outline-none hover:text-fg-secondary focus-visible:ring-2 focus-visible:ring-focus"
+                        onClick={onChoose}
+                    >
+                        {about}
+                    </button>
+                ) : (
+                    <span>{about}</span>
+                )}
+            </div>
+            {problem && (
+                <p>
+                    {problem.text} {sessionLink(problem.session_id, "Open the session")}
+                </p>
+            )}
+        </div>
+    )
+}
+
+export type NoWriterProps = { canEdit: boolean; onChoose: () => void }
+
+export function NoWriter({ canEdit, onChoose }: NoWriterProps) {
+    return (
+        <section className="flex max-w-[62ch] flex-col items-start gap-2">
+            <h2 className="text-balance font-semibold text-fg-primary text-title">
+                {canEdit ? "Choose an agent to write this page" : "No page yet"}
+            </h2>
+            <p className="text-body text-fg-secondary">
+                {canEdit
+                    ? "An agent reads what changed and tells you here what matters, in plain words."
+                    : "Nobody chose an agent to write this page."}
+            </p>
+            {canEdit && <Button onClick={onChoose}>Choose an agent</Button>}
+        </section>
+    )
+}
+
+export type WaitingListProps = {
+    workspace: string
+    waiting: Waiting[]
+    projectNames?: Record<string, string>
+}
+
+export function WaitingList({ workspace, waiting, projectNames }: WaitingListProps) {
+    const [isExpanded, setIsExpanded] = useState(false)
+    const shown = isExpanded ? waiting : waiting.slice(0, FIRST_WAITING)
+
+    if (waiting.length === 0) return <p className="text-fg-tertiary text-meta">Nothing waits for you.</p>
+
+    return (
+        <BlockSection heading={WAITING}>
             <ul className="divide-y divide-line-secondary rounded-lg border border-line-primary bg-card">
-                {shown.map((action) => (
-                    <ActionRow key={action.action_id} action={action} result={results[action.action_id]} {...row} />
+                {shown.map((item) => (
+                    <WaitingRow
+                        key={item.kind === "review" ? item.issue_key : item.session_id}
+                        workspace={workspace}
+                        item={item}
+                        projectName={item.project_key ? projectNames?.[item.project_key] : undefined}
+                    />
                 ))}
             </ul>
-            {actions.length > FIRST_ACTIONS && (
+            {waiting.length > FIRST_WAITING && (
                 <button
                     type="button"
-                    onClick={onToggleExpanded}
+                    onClick={() => setIsExpanded(!isExpanded)}
                     className="mt-1 rounded-md px-0.5 py-1.5 text-fg-tertiary text-meta outline-none hover:text-fg-secondary focus-visible:ring-2 focus-visible:ring-focus"
                 >
                     {isExpanded ? "Show less" : "Show more"}
@@ -121,146 +206,62 @@ export function ActionList({
     )
 }
 
-type ActionRowProps = Omit<ActionListProps, "heading" | "actions" | "results" | "isExpanded" | "onToggleExpanded"> & {
-    action: OverviewAction
-    result?: string
-}
+type WaitingRowProps = { workspace: string; item: Waiting; projectName?: string }
 
-function ActionRow({
-    action,
-    result,
-    writingFor,
-    projectNames,
-    onResult,
-    onWriteAnswer,
-    onOpenPullRequest,
-}: ActionRowProps) {
-    const { action_id } = action
-    const isWriting = writingFor === action_id
-    const isOpenQuestion = action.kind === "question" && !result
-    const controls = useRef<HTMLDivElement>(null)
-    const state = result ?? String(isWriting)
-    const lastState = useRef(state)
-
-    useEffect(() => {
-        if (lastState.current === state) return
-        lastState.current = state
-        // The control that had focus is gone once the row changes, so focus moves to the row's new first control.
-        if (document.activeElement === document.body)
-            controls.current?.querySelector<HTMLElement>("input, button, a")?.focus()
-    }, [state])
+function WaitingRow({ workspace, item, projectName }: WaitingRowProps) {
+    const button = cn(buttonVariants({ variant: "outline", size: "sm" }))
 
     return (
-        <li
-            className={cn("flex gap-x-3 gap-y-2 px-3.5 py-2.5", isOpenQuestion ? "flex-col" : "flex-wrap items-center")}
-        >
-            <div className={cn("min-w-0 flex-1", !isOpenQuestion && "basis-40")}>
-                <p className="wrap-anywhere font-medium text-fg-primary text-ui">{action.title}</p>
+        <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5">
+            <div className="min-w-0 flex-1 basis-40">
+                <p className="wrap-anywhere font-medium text-fg-primary text-ui">{item.title}</p>
                 <p className="text-fg-tertiary text-meta">
-                    {projectNames && `${projectNames[action.project_key]} · `}
-                    {action.note}
-                    {action.kind === "approval" && action.pull_request && (
-                        <>
-                            {" · "}
-                            <button type="button" className={linkClass} onClick={onOpenPullRequest}>
-                                Pull request #{action.pull_request}
-                            </button>
-                        </>
-                    )}
+                    {projectName && `${projectName} · `}
+                    {item.kind === "review" ? "Finished" : `${item.agent_name} asks`}
+                    {item.kind === "review" &&
+                        item.pull_requests.map(({ number, url }) => (
+                            <span key={number}>
+                                {" · "}
+                                <a href={url} target="_blank" rel="noreferrer" className={linkClass}>
+                                    Pull request #{number}
+                                </a>
+                            </span>
+                        ))}
                 </p>
             </div>
-            <div ref={controls} className="contents">
-                {result ? (
-                    <div className="flex items-center gap-2">
-                        <span className="flex items-center gap-1 font-medium text-fg-secondary text-meta">
-                            <Check aria-hidden className="size-3.5 text-hue-green-solid" />
-                            {result}
-                        </span>
-                        {/* Undo appears where Approve was, so the second click of a double click must not count. */}
-                        <Button variant="ghost" size="sm" onClick={(event) => event.detail > 1 || onResult(action_id)}>
-                            Undo
-                        </Button>
-                    </div>
-                ) : action.kind === "blocker" ? (
-                    <a
-                        href={action.href}
-                        target="_blank"
-                        rel="noreferrer"
-                        className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-                        onClick={() => onResult(action_id, "Opened")}
-                    >
-                        {action.button}
-                    </a>
-                ) : action.kind === "approval" ? (
-                    <Button variant="outline" size="sm" onClick={() => onResult(action_id, "Approved")}>
-                        Approve
-                    </Button>
-                ) : isWriting ? (
-                    <Input
-                        autoFocus
-                        aria-label="Your answer"
-                        placeholder="Your answer"
-                        onKeyDown={(event) => {
-                            const text = event.currentTarget.value.trim()
-                            if (event.key === "Enter" && text) {
-                                // Without this the same Enter press also clicks Undo, which takes the focus next.
-                                event.preventDefault()
-                                onResult(action_id, `You answered: ${text}`)
-                            }
-                            if (event.key === "Escape") onWriteAnswer()
-                        }}
-                    />
-                ) : (
-                    <div className="flex flex-wrap gap-1.5">
-                        {action.choices.map((choice) => (
-                            <Button
-                                key={choice}
-                                variant="outline"
-                                size="sm"
-                                onClick={() => onResult(action_id, `You answered: ${choice}`)}
-                            >
-                                {choice}
-                            </Button>
-                        ))}
-                        <Button variant="ghost" size="sm" onClick={() => onWriteAnswer(action_id)}>
-                            Write an answer
-                        </Button>
-                    </div>
-                )}
-            </div>
+            {item.kind === "review" ? (
+                <Link to="/$workspace/issue/$key" params={{ workspace, key: item.issue_key }} className={button}>
+                    Review
+                </Link>
+            ) : (
+                <Link
+                    to="/$workspace/sessions/$session_id"
+                    params={{ workspace, session_id: item.session_id }}
+                    className={button}
+                >
+                    Answer
+                </Link>
+            )}
         </li>
     )
 }
 
-export type NotificationListProps = {
-    heading?: string
-    notifications: OverviewNotification[]
-    projectNames?: Record<string, string>
-}
+export type NewsListProps = { heading?: string; items: { text: string; at?: string }[]; renderLink: RenderLink }
 
-export function NotificationList({ heading = "Notifications", notifications, projectNames }: NotificationListProps) {
+export function NewsList({ heading = "News", items, renderLink }: NewsListProps) {
     return (
         <BlockSection heading={heading}>
             <ul className="divide-y divide-line-secondary">
-                {notifications.map(({ notification_id, project_key, text, at, is_new }) => (
-                    <li key={notification_id} className="flex items-baseline gap-2.5 py-1.5">
-                        <span
-                            aria-hidden
-                            className={cn("relative -top-0.5 size-1.5 shrink-0 rounded-full", is_new && "bg-primary")}
-                        />
-                        <span className={cn("min-w-0 flex-1 text-fg-primary text-ui", is_new && "font-medium")}>
-                            {is_new && <span className="sr-only">New: </span>}
-                            {text}
-                            {projectNames && (
-                                <span className="font-normal text-fg-tertiary text-meta">
-                                    {" "}
-                                    {projectNames[project_key]}
-                                </span>
-                            )}
+                {items.map(({ text, at }) => (
+                    <li key={text} className="flex items-baseline gap-2.5 py-1.5">
+                        <span className="wrap-anywhere min-w-0 flex-1 text-fg-primary text-ui">
+                            <LinkedText text={text} renderLink={renderLink} />
                         </span>
-                        <time dateTime={at} className="whitespace-nowrap text-fg-tertiary text-meta">
-                            {compactAgo(at)}
-                        </time>
+                        {at && (
+                            <time dateTime={at} className="whitespace-nowrap text-fg-tertiary text-meta">
+                                {compactAgo(at)}
+                            </time>
+                        )}
                     </li>
                 ))}
             </ul>
@@ -268,27 +269,43 @@ export function NotificationList({ heading = "Notifications", notifications, pro
     )
 }
 
-export type GoalListProps = {
-    heading?: string
-    goals: OverviewGoal[]
-    groupBy?: OverviewProject[]
+function goalState({ state, done_count, total_count }: OverviewEpic, isWaiting: boolean) {
+    if (isWaiting) return WAITING
+    if (state === "planned") return "Not started"
+    if (state === "done") return "Done"
+    return done_count / total_count >= ALMOST_DONE ? "Almost done" : "Being built"
 }
 
-export function GoalList({ heading = "Goals", goals, groupBy }: GoalListProps) {
-    const groups = groupBy
-        ? groupBy.map((project) => ({ name: project.name, goals: goals.filter((g) => g.project_key === project.key) }))
-        : [{ name: "", goals }]
+export type GoalListProps = {
+    workspace: string
+    heading?: string
+    epics: OverviewEpic[]
+    waitingEpicIds: ReadonlySet<string>
+    projectNames?: Record<string, string>
+}
+
+export function GoalList({ workspace, heading = "Goals", epics, waitingEpicIds, projectNames }: GoalListProps) {
+    const keys = projectNames ? [...new Set(epics.map(({ project_key }) => project_key))] : [""]
 
     return (
         <BlockSection heading={heading}>
             <div className="flex flex-col gap-4">
-                {groups.map((group) => (
-                    <div key={group.name}>
-                        {group.name && <h3 className="mb-1 font-semibold text-fg-primary text-meta">{group.name}</h3>}
+                {keys.map((key) => (
+                    <div key={key}>
+                        {projectNames?.[key] && (
+                            <h3 className="mb-1 font-semibold text-fg-primary text-meta">{projectNames[key]}</h3>
+                        )}
                         <ul className="divide-y divide-line-secondary">
-                            {group.goals.map((goal) => (
-                                <GoalRow key={goal.goal_id} goal={goal} />
-                            ))}
+                            {epics
+                                .filter((epic) => !key || epic.project_key === key)
+                                .map((epic) => (
+                                    <GoalRow
+                                        key={epic.epic_id}
+                                        workspace={workspace}
+                                        epic={epic}
+                                        state={goalState(epic, waitingEpicIds.has(epic.epic_id))}
+                                    />
+                                ))}
                         </ul>
                     </div>
                 ))}
@@ -297,29 +314,24 @@ export function GoalList({ heading = "Goals", goals, groupBy }: GoalListProps) {
     )
 }
 
-export type GoalRowProps = { goal: OverviewGoal }
+type GoalRowProps = { workspace: string; epic: OverviewEpic; state: string }
 
-export function GoalRow({ goal: { name, progress, state } }: GoalRowProps) {
+function GoalRow({ workspace, epic, state }: GoalRowProps) {
+    const percent = epic.total_count > 0 ? Math.round((epic.done_count / epic.total_count) * PERCENT) : 0
+
     return (
         <li className="flex flex-col gap-1.5 py-2">
-            <span className="font-medium text-fg-primary text-ui">{name}</span>
-            <ProgressBar
-                value={Math.round(progress * PERCENT)}
-                max={PERCENT}
-                label={name}
-                valueText={`${Math.round(progress * PERCENT)}% done`}
-            />
-            <StateText state={state} />
+            <Link
+                to="/$workspace/projects/$key/epics/$epic_id"
+                params={{ workspace, key: epic.project_key, epic_id: epic.epic_id }}
+                className="wrap-anywhere self-start rounded-sm font-medium text-fg-primary text-ui outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus"
+            >
+                {epic.title}
+            </Link>
+            <ProgressBar value={percent} max={PERCENT} label={epic.title} valueText={`${percent}% done`} />
+            <span className={cn("text-meta", state === WAITING ? "font-medium text-primary" : "text-fg-tertiary")}>
+                {state}
+            </span>
         </li>
-    )
-}
-
-export type StateTextProps = { state: string }
-
-export function StateText({ state }: StateTextProps) {
-    return (
-        <span className={cn("text-meta", state === WAITING ? "font-medium text-primary" : "text-fg-tertiary")}>
-            {state}
-        </span>
     )
 }

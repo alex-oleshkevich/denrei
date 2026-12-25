@@ -1,25 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { OverviewPage, parseOverviewSearch } from "@/features/overview"
+import { OverviewPage } from "@/features/overview"
 import { ShellHeader } from "@/layouts/PanelLayout"
 
 export const Route = createFileRoute("/$workspace/")({
     staticData: { title: "Overview" },
-    validateSearch: parseOverviewSearch,
     component: OverviewRoute,
 })
 
 function OverviewRoute() {
-    const { workspace } = Route.useRouteContext()
-    const { day = "normal" } = Route.useSearch()
-    const navigate = Route.useNavigate()
+    const { user, workspace } = Route.useRouteContext()
     return (
         <>
             <ShellHeader crumbs={[{ label: "Overview" }]} />
-            <OverviewPage
-                workspace={workspace.slug}
-                day={day}
-                onDayChange={(next) => navigate({ search: { day: next === "normal" ? undefined : next } })}
-            />
+            <OverviewPage workspace={workspace.slug} viewer={{ user_id: user.user_id, role: workspace.role }} />
         </>
     )
 }
