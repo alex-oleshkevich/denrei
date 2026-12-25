@@ -1,14 +1,16 @@
+use laravel::db;
 use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
-use laravel::{Error, db};
 use serde_json::{Value, json};
 
 use crate::actions::activity::record_activity;
 use crate::actions::members::lock_workspace;
-use crate::actions::pull_requests::{active_installation, close_merged_issue, matching_issue_ids, pull_request_title};
+use crate::actions::pull_requests::{
+    active_installation, close_merged_issue, github_user_id, matching_issue_ids, pull_request_title,
+};
 use crate::http::github::repository_path;
-use crate::models::{CodeHost, User, UserKind};
+use crate::models::CodeHost;
 use crate::rules::strip_hidden_characters;
 use crate::sync::record_change;
 
@@ -116,11 +118,7 @@ impl RecordPullRequestActivity {
             if issue_ids.is_empty() {
                 return Ok(());
             }
-            let actor_id: Uuid = User::query()
-                .filter(User::email.eq("github@service.invalid") & User::kind.eq(UserKind::Service))
-                .value(User::id)
-                .await?
-                .ok_or_else(|| Error::msg("The GitHub service account is missing."))?;
+            let actor_id = github_user_id().await?;
             let data = json!({
                 "login": self.login, "path": self.path, "number": self.number,
                 "title": title, "event_key": self.event_key,
