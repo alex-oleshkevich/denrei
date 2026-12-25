@@ -27,6 +27,7 @@ export function NavLink({ to, params, className, fuzzy = true, children }: NavLi
         <Link
             to={to}
             params={params}
+            activeOptions={{ exact: !fuzzy }}
             aria-current={isActive ? "page" : undefined}
             className={cn(navBaseClass, isActive && navActiveClass, className)}
         >
