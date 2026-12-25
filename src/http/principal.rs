@@ -34,6 +34,17 @@ impl<S: Send + Sync> FromRequestParts<S> for ProjectScope {
     }
 }
 
+// A token is never a person, whoever owns it: only a person may open a locked release scope.
+pub struct ByPerson(pub bool);
+
+impl<S: Send + Sync> FromRequestParts<S> for ByPerson {
+    type Rejection = Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        Ok(Self(parts.extensions.get::<Principal>().is_none()))
+    }
+}
+
 impl Principal {
     pub fn can_write(&self) -> bool {
         self.connection.scope == "write"

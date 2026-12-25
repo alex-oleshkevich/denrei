@@ -28,6 +28,7 @@ export type GroupBandProps = Omit<ComponentProps<"div">, "children"> & {
     icon?: ReactNode
     label: ReactNode
     actions?: ReactNode
+    actionsVisible?: boolean
     onToggle?: () => void
     onToggleAll?: (collapse: boolean) => void
     collapsed?: boolean
@@ -37,6 +38,7 @@ export const GroupBand = memo(function GroupBand({
     icon,
     label,
     actions,
+    actionsVisible,
     onToggle,
     onToggleAll,
     collapsed,
@@ -83,7 +85,13 @@ export const GroupBand = memo(function GroupBand({
                 heading
             )}
             {actions && (
-                <span className="ml-auto flex opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 group-hover:duration-0 group-has-data-popup-open:opacity-100">
+                <span
+                    className={cn(
+                        "ml-auto flex",
+                        !actionsVisible &&
+                            "opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 group-hover:duration-0 group-has-data-popup-open:opacity-100",
+                    )}
+                >
                     {actions}
                 </span>
             )}

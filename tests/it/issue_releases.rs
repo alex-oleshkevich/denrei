@@ -4,7 +4,7 @@ use crate::common::http;
 
 use crate::common::mcp;
 
-use app::models::{App, Release, ReleaseStage, ReleaseStatus, User};
+use app::models::{App, Release, ReleaseStage, ReleaseStatus, Status, StatusCategory, User};
 use http::{a_project, a_workspace_with_member, an_api_key, an_issue, issue_url, issues_url};
 use laravel::model::{create, update};
 use laravel::str::Uuid;
@@ -236,7 +236,7 @@ async fn moving_a_parent_carries_open_sub_issues_at_every_depth(app: Application
     assert_eq!(grandchild["release_id"], Value::Null);
 
     app.patch(issue_url("acme", &project, &parent))
-        .json(json!({"release_id": new.id}))
+        .json(json!({"release_id": new.id, "late_fix": {}}))
         .acting_as(&member)
         .await
         .assert_ok();
@@ -371,4 +371,352 @@ async fn a_refused_change_leaves_no_release_row(app: Application) {
 
     assert_eq!(release_rows_of(&app, &member, &project, &old).await.len(), 1);
     assert!(release_rows_of(&app, &member, &project, &new).await.is_empty());
+}
+
+async fn a_frozen_release(app: &Application) -> (User, Value, Release) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let project = a_project(app, "acme", &member, "DEN").await;
+    let mut frozen = release(workspace.id, project_id(&project), "3.2", ReleaseStage::Stabilizing).await;
+    let status = ReleaseStatus::first_where(
+        ReleaseStatus::project_id.eq(frozen.project_id) & ReleaseStatus::name.eq("Code freeze"),
+    )
+    .await
+    .expect("a query")
+    .expect("a seeded release status");
+    let status_id = status.id;
+    update!(frozen { status_id }).await.expect("a frozen release");
+    (member, project, frozen)
+}
+
+async fn logged_rows_of(app: &Application, user: &User, project: &Value, release: &Release) -> Vec<Value> {
+    release_rows_of(app, user, project, release)
+        .await
+        .iter()
+        .map(|row| {
+            json!([
+                row["kind"],
+                row["data"]["late"],
+                row["data"]["reason"],
+                row["data"]["cause"]
+            ])
+        })
+        .collect()
+}
+
+// Only a person can put an issue into a locked release.
+// GIVEN release 3.2 in Code freeze
+// WHEN a session, an API key and MCP each create an issue in it and move an issue into it
+// THEN only the session with late_fix succeeds, and the release logs a late fix with its reason
+// AND the key and MCP are told that only a person can add one
+#[laravel::test]
+async fn only_a_person_adds_a_late_fix(app: Application) {
+    let (member, project, frozen) = a_frozen_release(&app).await;
+    let token = an_api_key(&app, &member, "write").await;
+    let refusal = "Release 3.2 is in Code freeze. Only a person can add a late fix.";
+    let open = an_issue(&app, "acme", &project, &member, "Open issue").await;
+    let open_url = issue_url("acme", &project, &open);
+
+    for late_fix in [Value::Null, json!({ "reason": "Please" })] {
+        let create = json!({ "title": "Sneaky", "type": "task", "release_id": frozen.id, "late_fix": late_fix });
+        let change = json!({ "release_id": frozen.id, "late_fix": late_fix });
+        for refused in [
+            app.post(issues_url("acme", &project)).json(create).token(&token).await,
+            app.patch(&open_url).json(change).token(&token).await,
+        ] {
+            refused
+                .assert_unprocessable()
+                .assert_json_path("errors.release_id.0", refusal);
+        }
+    }
+    let create = json!({ "project": "DEN", "title": "Sneaky", "type": "task", "release": frozen.id, "late_fix": {} });
+    let change = json!({ "key": "DEN-1", "release": frozen.id, "late_fix": {} });
+    for (name, arguments) in [("issue_create", create), ("issue_update", change)] {
+        let refused = tool(&app, &token, name, arguments).await;
+        assert!(mcp::failure_text(&refused).contains(refusal), "{refused}");
+    }
+    app.patch(&open_url)
+        .json(json!({ "release_id": frozen.id }))
+        .acting_as(&member)
+        .await
+        .assert_unprocessable();
+    assert!(release_rows_of(&app, &member, &project, &frozen).await.is_empty());
+
+    app.patch(&open_url)
+        .json(json!({ "release_id": frozen.id, "late_fix": { "reason": "Crash\non start" } }))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+    app.post(issues_url("acme", &project))
+        .json(json!({ "title": "Second", "type": "task", "release_id": frozen.id, "late_fix": {} }))
+        .acting_as(&member)
+        .await
+        .assert_created();
+
+    assert_eq!(
+        logged_rows_of(&app, &member, &project, &frozen).await,
+        [
+            json!(["release.issues_added", true, "Crash on start", null]),
+            json!(["release.issues_added", true, null, null]),
+        ]
+    );
+}
+
+// A locked release keeps its finished work.
+// GIVEN a finished issue in release 3.2 in Code freeze
+// WHEN an API key adds a sub-issue to it, moves it out, trashes it, restores it, reopens it and moves it out
+// THEN the sub-issue has no release, and the finished issue cannot leave
+// AND trash and restore keep it in the release and are logged with their cause
+// AND once open it can leave
+#[laravel::test]
+async fn a_locked_release_keeps_finished_work(app: Application) {
+    let (member, project, frozen) = a_frozen_release(&app).await;
+    let token = an_api_key(&app, &member, "write").await;
+    let statuses = Status::query()
+        .filter(Status::project_id.eq(frozen.project_id))
+        .get()
+        .await
+        .expect("the statuses");
+    let status_in = |category| {
+        let status = statuses.iter().find(|status| status.category == category);
+        status.expect("a seeded status").id
+    };
+    let issue: Value = app
+        .post(issues_url("acme", &project))
+        .json(json!({
+            "title": "Finished", "type": "task", "release_id": frozen.id, "late_fix": {},
+            "status_id": status_in(StatusCategory::Completed)
+        }))
+        .acting_as(&member)
+        .await
+        .assert_created()
+        .json();
+    let url = issue_url("acme", &project, &issue);
+
+    app.post(issues_url("acme", &project))
+        .json(json!({ "title": "Child", "type": "task", "parent_id": issue["issue_id"] }))
+        .token(&token)
+        .await
+        .assert_created()
+        .assert_json_path("release_id", Value::Null);
+    app.patch(&url)
+        .json(json!({ "release_id": null }))
+        .token(&token)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["release_id"]);
+    app.delete(&url).token(&token).await.assert_ok();
+    app.post(format!("{url}/restore"))
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_path("release_id", frozen.id);
+    app.patch(&url)
+        .json(json!({ "status_id": status_in(StatusCategory::Unstarted) }))
+        .token(&token)
+        .await
+        .assert_ok();
+    app.patch(&url)
+        .json(json!({ "release_id": null }))
+        .token(&token)
+        .await
+        .assert_ok();
+
+    assert_eq!(
+        logged_rows_of(&app, &member, &project, &frozen).await[1..],
+        [
+            json!(["release.issues_removed", null, null, "trash"]),
+            json!(["release.issues_added", false, null, "restore"]),
+            json!(["release.issues_removed", null, null, null]),
+        ]
+    );
+}
+
+// Trash is no way into a locked release for a token.
+// GIVEN an issue in a planned release that is trashed before the release is frozen
+// WHEN an API key restores it, also after trashing the release and after releasing it
+// THEN the key gets 422 each time
+// AND a person restores it
+// AND the key can undo its own trash in the released version
+#[laravel::test]
+async fn a_key_cannot_restore_an_issue_trashed_before_the_lock(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "DEN").await;
+    let mut planned = release(workspace.id, project_id(&project), "3.2", ReleaseStage::Planning).await;
+    let token = an_api_key(&app, &member, "write").await;
+    let issue: Value = app
+        .post(issues_url("acme", &project))
+        .json(json!({ "title": "Parked", "type": "task", "release_id": planned.id }))
+        .token(&token)
+        .await
+        .assert_created()
+        .json();
+    let url = issue_url("acme", &project, &issue);
+    app.delete(&url).token(&token).await.assert_ok();
+    let status_id = ReleaseStatus::first_where(
+        ReleaseStatus::project_id.eq(planned.project_id) & ReleaseStatus::category.eq(ReleaseStage::Stabilizing),
+    )
+    .await
+    .expect("a query")
+    .expect("a seeded release status")
+    .id;
+    update!(planned {
+        status_id,
+        stage: ReleaseStage::Stabilizing
+    })
+    .await
+    .expect("a frozen release");
+
+    let restore_url = format!("{url}/restore");
+    let assert_key_is_refused = async || {
+        app.post(&restore_url)
+            .token(&token)
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["release_id"]);
+    };
+    assert_key_is_refused().await;
+    let release_url = format!(
+        "/api/workspaces/acme/projects/{}/releases/{}",
+        planned.project_id, planned.id
+    );
+    app.delete(&release_url).token(&token).await.assert_successful();
+    assert_key_is_refused().await;
+    app.post(format!("{release_url}/restore"))
+        .token(&token)
+        .await
+        .assert_ok();
+    app.post(format!("{release_url}/ship"))
+        .json(json!({}))
+        .token(&token)
+        .await
+        .assert_ok();
+    assert_key_is_refused().await;
+
+    app.post(&restore_url)
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .assert_json_path("release_id", planned.id);
+    app.delete(&url).token(&token).await.assert_ok();
+    app.post(&restore_url).token(&token).await.assert_ok();
+}
+
+// Releasing can move the unfinished issues to a planned release.
+// GIVEN release 3.2 with an open issue and a finished one, and planned release 3.3
+// WHEN MCP ships 3.2 with move_unfinished_to 3.3
+// THEN the open issue is in 3.3 and the finished one stays in 3.2
+// AND both releases and the moved issue log the move
+#[laravel::test]
+async fn shipping_moves_only_unfinished_issues(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "DEN").await;
+    let old = release(workspace.id, project_id(&project), "3.2", ReleaseStage::Planning).await;
+    let new = release(workspace.id, project_id(&project), "3.3", ReleaseStage::Planning).await;
+    let done =
+        Status::first_where(Status::project_id.eq(old.project_id) & Status::category.eq(StatusCategory::Completed))
+            .await
+            .expect("a query")
+            .expect("a seeded status");
+    let create = async |body: Value| -> Value {
+        app.post(issues_url("acme", &project))
+            .json(body)
+            .acting_as(&member)
+            .await
+            .assert_created()
+            .json()
+    };
+    let open = create(json!({ "title": "Open", "type": "task", "release_id": old.id })).await;
+    let finished =
+        create(json!({ "title": "Finished", "type": "task", "release_id": old.id, "status_id": done.id })).await;
+
+    let token = an_api_key(&app, &member, "write").await;
+    let arguments = json!({ "release_id": old.id, "move_unfinished_to": new.id });
+    let shipped = tool(&app, &token, "release_ship", arguments).await;
+
+    let kept = &shipped["structuredContent"]["issues"];
+    assert_eq!(kept.as_array().expect("issues").len(), 1);
+    assert_eq!(kept[0]["issue_id"], finished["issue_id"]);
+    let target = format!(
+        "/api/workspaces/acme/projects/{}/releases/{}",
+        project_id(&project),
+        new.id
+    );
+    let target: Value = app.get(target).acting_as(&member).await.assert_ok().json();
+    assert_eq!(target["issues"][0]["issue_id"], open["issue_id"]);
+    for (release, expected) in [
+        (&old, json!({ "to": new.id, "cause": "release" })),
+        (
+            &new,
+            json!({ "late": false, "reason": null, "from": old.id, "cause": "release" }),
+        ),
+    ] {
+        let rows = release_rows_of(&app, &member, &project, release).await;
+        let row = rows.last().expect("a scope row");
+        let mut data = expected;
+        data["issue_ids"] = json!([open["issue_id"]]);
+        data["count"] = json!(1);
+        assert_eq!(row["data"], data);
+    }
+    let activity: Value = app
+        .get(format!("{}/activity", issue_url("acme", &project, &open)))
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .json();
+    let moved = activity.as_array().expect("activity").last().expect("a row");
+    assert_eq!(
+        moved["data"],
+        json!({ "field": "release_id", "from": old.id, "to": new.id })
+    );
+}
+
+// A refused target releases nothing.
+// GIVEN planned release 3.2 with an open issue
+// WHEN it ships to itself, to a release in Code freeze, to a trashed one or to one of another project
+// THEN each reply is 422 on move_unfinished_to and 3.2 is still planned
+// AND a ship without a target releases 3.2 and leaves the issue in it
+#[laravel::test]
+async fn a_refused_target_releases_nothing(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "DEN").await;
+    let foreign = a_project(&app, "acme", &member, "WEB").await;
+    let old = release(workspace.id, project_id(&project), "3.2", ReleaseStage::Planning).await;
+    let frozen = release(workspace.id, project_id(&project), "3.3", ReleaseStage::Stabilizing).await;
+    let mut trashed = release(workspace.id, project_id(&project), "3.4", ReleaseStage::Planning).await;
+    let deleted_at: Option<Timestamp> = Some(laravel::now().into());
+    update!(trashed { deleted_at }).await.expect("a trashed release");
+    let elsewhere = release(workspace.id, project_id(&foreign), "1.0", ReleaseStage::Planning).await;
+    let issue: Value = app
+        .post(issues_url("acme", &project))
+        .json(json!({ "title": "Open", "type": "task", "release_id": old.id }))
+        .acting_as(&member)
+        .await
+        .assert_created()
+        .json();
+    let path = format!(
+        "/api/workspaces/acme/projects/{}/releases/{}",
+        project_id(&project),
+        old.id
+    );
+
+    for target_id in [old.id, frozen.id, trashed.id, elsewhere.id] {
+        app.post(format!("{path}/ship"))
+            .json(json!({ "move_unfinished_to": target_id }))
+            .acting_as(&member)
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["move_unfinished_to"]);
+    }
+    let refused: Value = app.get(&path).acting_as(&member).await.assert_ok().json();
+    assert_eq!(refused["release"]["stage"], "planning");
+
+    let shipped: Value = app
+        .post(format!("{path}/ship"))
+        .json(json!({}))
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(shipped["release"]["stage"], "released");
+    assert_eq!(shipped["issues"][0]["issue_id"], issue["issue_id"]);
 }

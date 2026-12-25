@@ -13,7 +13,15 @@ export { issueKey } from "./issue-format"
 export { StatusIcon, type StatusIconData } from "./issue-icons"
 export { useWorkspacePeople } from "./issue-people"
 export { useReferenceChips, useReferenceSources } from "./issue-references"
-export { type IssueData, type IssueType, type StatusData, useProjectIssues, withStartedFill } from "./issues-data"
+export {
+    CLOSED_CATEGORIES,
+    type IssueData,
+    type IssueType,
+    type StatusData,
+    useProjectIssues,
+    useProjectStatuses,
+    withStartedFill,
+} from "./issues-data"
 export {
     type LabelChange,
     type LabelInput,

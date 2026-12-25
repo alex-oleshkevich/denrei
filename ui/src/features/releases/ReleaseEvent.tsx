@@ -2,7 +2,7 @@ import { FeedEvent } from "@denrei/kit/components/app/activity"
 import { Person } from "@denrei/kit/components/app/people"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { cn } from "@denrei/kit/lib/utils"
-import { ChevronRight } from "lucide-react"
+import { ChevronRight, Wrench } from "lucide-react"
 import { type ReactElement, type ReactNode, useState } from "react"
 import { compactAgo } from "@/lib/dates"
 import { describeReleaseActivity, isScopeChange } from "./release-activity-text"
@@ -26,9 +26,10 @@ export function ReleaseEvent({ event, people, releases, linkTo, defaultOpen = fa
     const nameOf = (user_id: string) => personOf(user_id)?.name ?? "Former member"
     const versionOf = (release_id: string) =>
         releases.find((release) => release.release_id === release_id)?.version ?? "another release"
-    const line = (text: ReactNode) => (
+    const avatar = <Person person={personOf(actor_id)} size={AVATAR_SIZE} />
+    const line = (text: ReactNode, icon: ReactNode = avatar) => (
         <div className="*:py-1">
-            <FeedEvent icon={<Person person={personOf(actor_id)} size={AVATAR_SIZE} />} time={compactAgo(created_at)}>
+            <FeedEvent icon={icon} time={compactAgo(created_at)}>
                 {nameOf(actor_id)}
                 {on_behalf_of ? ` (for ${nameOf(on_behalf_of)})` : ""} {text}
             </FeedEvent>
@@ -37,7 +38,7 @@ export function ReleaseEvent({ event, people, releases, linkTo, defaultOpen = fa
 
     if (!isScopeChange(event)) return line(describeReleaseActivity(event))
 
-    const { issue_ids, count, from, to } = event.data as ScopeData
+    const { issue_ids, count, late, reason, from, to, cause } = event.data as ScopeData
     const issues = issue_ids.map((issue_id) => ({
         issue_id,
         issue: event.issues?.find((issue) => issue.issue_id === issue_id),
@@ -66,10 +67,19 @@ export function ReleaseEvent({ event, people, releases, linkTo, defaultOpen = fa
             {line(
                 <>
                     {event.kind === "release.issues_added" ? "added" : to ? "moved" : "removed"} {subject}
+                    {late && (
+                        <>
+                            {" as a "}
+                            <span className="text-fg-secondary">late fix</span>
+                        </>
+                    )}
                     {from && ` from ${versionOf(from)}`}
                     {to && ` to ${versionOf(to)}`}
+                    {cause === "release" && (from ? " when it was released" : " when this release was released")}
                 </>,
+                late ? <Wrench aria-hidden className="text-hue-amber-solid" /> : avatar,
             )}
+            {reason && <p className="wrap-anywhere mb-1.5 pl-9 text-fg-secondary text-ui">{reason}</p>}
             {isExpanded && (
                 <ul className="wrap-anywhere mb-1.5 pl-9 text-fg-tertiary text-ui">
                     {issues.map(({ issue_id, issue }) => (

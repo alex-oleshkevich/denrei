@@ -15,6 +15,8 @@ import {
 
 const APPS_PATH = "/api/workspaces/:slug/projects/:project_id/apps"
 const RELEASES_PATH = "/api/workspaces/:slug/projects/:project_id/releases"
+const STATUSES_PATH = "/api/workspaces/:slug/projects/:project_id/release-statuses"
+const MAX_STATUS_NAME = 32
 const CREATED = 201
 const NO_CONTENT = 204
 const NOT_FOUND = 404
@@ -97,6 +99,14 @@ export function mockReleases(
     sample: ReleaseDetail = sampleReleaseDetail,
 ) {
     let releases = [...initial]
+    let statuses = [...sampleReleaseStatuses]
+    const nameProblem = (name: string, status_id?: string) => {
+        if (name.length > MAX_STATUS_NAME) return "The name may not be greater than 32 characters."
+        const isUsed = statuses.some(
+            (status) => status.status_id !== status_id && status.name.toLowerCase() === name.toLowerCase(),
+        )
+        return isUsed ? "A release status with this name already exists." : undefined
+    }
     const save = (saved: ReleaseView) => {
         releases = [...releases.filter((release) => release.release_id !== saved.release_id), saved]
         return saved
@@ -118,9 +128,55 @@ export function mockReleases(
     }
 
     return [
-        http.get("/api/workspaces/:slug/projects/:project_id/release-statuses", ({ params }) =>
-            HttpResponse.json(sampleReleaseStatuses.filter((status) => status.project_id === params.project_id)),
+        http.get(STATUSES_PATH, ({ params }) =>
+            HttpResponse.json(statuses.filter((status) => status.project_id === params.project_id)),
         ),
+        http.post(STATUSES_PATH, async ({ request, params }) => {
+            const input = (await request.json()) as { name: string; category: "planning" | "stabilizing" }
+            const problem = nameProblem(input.name)
+            if (problem) return invalid("name", problem)
+            const status = {
+                ...input,
+                status_id: crypto.randomUUID(),
+                project_id: String(params.project_id),
+                sort_order: statuses.filter((other) => other.category === input.category).length + 1,
+            }
+            statuses = [...statuses, status]
+            return HttpResponse.json(status, { status: CREATED })
+        }),
+        http.patch(`${STATUSES_PATH}/:status_id`, async ({ request, params }) => {
+            const { name, position } = (await request.json()) as { name?: string; position?: number }
+            const status = statuses.find((candidate) => candidate.status_id === params.status_id)
+            if (!status) return new HttpResponse(null, { status: NOT_FOUND })
+            if (name !== undefined) {
+                const problem = nameProblem(name, status.status_id)
+                if (problem) return invalid("name", problem)
+                statuses = statuses.map((other) => (other === status ? { ...other, name } : other))
+            }
+            if (position !== undefined) {
+                const group = statuses
+                    .filter((other) => other.category === status.category && other !== status)
+                    .sort((a, b) => a.sort_order - b.sort_order)
+                group.splice(position, 0, status)
+                const order = new Map(group.map((other, index) => [other.status_id, index + 1]))
+                statuses = statuses.map((other) => ({
+                    ...other,
+                    sort_order: order.get(other.status_id) ?? other.sort_order,
+                }))
+            }
+            return HttpResponse.json(statuses.find((other) => other.status_id === status.status_id))
+        }),
+        http.delete(`${STATUSES_PATH}/:status_id`, async ({ request, params }) => {
+            const { move_to } = (await request.json()) as { move_to?: string }
+            const status_id = String(params.status_id)
+            if (!move_to && releases.some((release) => release.status_id === status_id))
+                return invalid("move_to", "Releases use this status. Choose a status to move them to.")
+            releases = releases.map((release) =>
+                release.status_id === status_id && move_to ? { ...release, status_id: move_to } : release,
+            )
+            statuses = statuses.filter((status) => status.status_id !== status_id)
+            return new HttpResponse(null, { status: NO_CONTENT })
+        }),
         http.get(RELEASES_PATH, ({ request, params }) => {
             const isTrash = new URL(request.url).searchParams.get("trashed") === "only"
             return HttpResponse.json(
@@ -163,7 +219,7 @@ export function mockReleases(
         http.patch(`${RELEASES_PATH}/:release_id`, async ({ request, params }) => {
             const { apps, ...input } = (await request.json()) as ReleaseChange
             const version = input.version ?? find(params.release_id)?.version ?? ""
-            const status = sampleReleaseStatuses.find((candidate) => candidate.status_id === input.status_id)
+            const status = statuses.find((candidate) => candidate.status_id === input.status_id)
             return change(params.release_id, {
                 ...input,
                 ...(status && { stage: status.category }),

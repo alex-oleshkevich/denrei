@@ -33,7 +33,7 @@ pub use acceptance_criterion::{AcceptanceCriterion, CriterionStatus};
 pub use activity::Activity;
 pub use agent_memory::{AgentMemory, AgentMemoryKind};
 pub use agent_session::{AgentSession, SessionErrorReason, SessionStatus};
-pub use app::{App, AppVersion, NewAppVersion};
+pub use app::{App, AppVersion, DeliveryCategory, DeliveryStatus, NewAppVersion};
 pub use code_host::{CodeHost, CodeHostKind, CodeHostState};
 pub use comment::{Comment, CommentReaction};
 pub use epic::Epic;

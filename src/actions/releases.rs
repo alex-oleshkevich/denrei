@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use laravel::db;
+use laravel::db::{self, Transaction};
 use laravel::model::{create, update};
 use laravel::prelude::Enum;
 use laravel::str::Uuid;
@@ -48,16 +48,26 @@ pub struct ReleaseView {
     stage: ReleaseStage,
     target_date: Option<Date>,
     released_on: Option<Date>,
-    apps: db::Json<Vec<ReleaseApp>>,
+    apps: db::Json<Vec<ReleaseAppView>>,
     created_at: Timestamp,
     updated_at: Timestamp,
     deleted_at: Option<Timestamp>,
 }
 
-#[derive(Clone, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Deserialize, Serialize, PartialEq, db::FromRow)]
 pub struct ReleaseApp {
     pub app_id: Uuid,
     pub version: String,
+}
+
+// Apart from ReleaseApp: an edit compares that one, and its activity must not list delivery changes.
+#[derive(Deserialize, Serialize)]
+struct ReleaseAppView {
+    #[serde(flatten)]
+    app: ReleaseApp,
+    delivery_status_id: Uuid,
+    delivery_url: Option<String>,
+    delivered_at: Option<Timestamp>,
 }
 
 #[derive(Serialize)]
@@ -136,6 +146,7 @@ pub struct ReleaseChange {
 #[validate(authenticated)]
 pub struct ShipRelease {
     pub released_on: Option<Date>,
+    pub move_unfinished_to: Option<Uuid>,
 }
 
 pub async fn release_rows(
@@ -153,7 +164,9 @@ pub async fn release_rows(
     db::query!(
         "SELECT r.id AS release_id, r.project_id, r.version, r.name, r.status_id, r.stage,
                 r.target_date, r.released_on, r.created_at, r.updated_at, r.deleted_at,
-                COALESCE((SELECT jsonb_agg(jsonb_build_object('app_id', app_id, 'version', version) ORDER BY app_id)
+                COALESCE((SELECT jsonb_agg(jsonb_build_object('app_id', app_id, 'version', version,
+                              'delivery_status_id', delivery_status_id, 'delivery_url', delivery_url,
+                              'delivered_at', delivered_at AT TIME ZONE 'UTC') ORDER BY app_id)
                           FROM release_apps WHERE release_id = r.id), '[]'::jsonb) AS apps
          FROM releases r
          WHERE r.workspace_id = {workspace_id}
@@ -193,7 +206,10 @@ async fn live_release_apps(release: &Release) -> laravel::Result<Vec<ReleaseApp>
         .await?
         .ok_or_else(|| laravel::abort(404))?
         .apps
-        .0)
+        .0
+        .into_iter()
+        .map(|row| row.app)
+        .collect())
 }
 
 pub async fn release_detail(release: Release) -> laravel::Result<ReleaseDetail> {
@@ -292,14 +308,24 @@ async fn checked_apps(project_id: Uuid, input: &[ReleaseAppInput], version: &str
 }
 
 async fn replace_apps(release: &Release, apps: &[ReleaseApp]) -> laravel::Result<()> {
-    db::query!("DELETE FROM release_apps WHERE project_id = {release.project_id} AND release_id = {release.id}")
-        .statement()
-        .await?;
+    let kept = db::Json(apps);
+    db::query!(
+        "DELETE FROM release_apps WHERE project_id = {release.project_id} AND release_id = {release.id}
+         AND app_id NOT IN (SELECT app_id FROM jsonb_to_recordset({kept}::jsonb) AS app(app_id uuid))"
+    )
+    .statement()
+    .await?;
     let apps = db::Json(apps);
     db::query!(
-        "INSERT INTO release_apps (project_id, release_id, app_id, version)
-         SELECT {release.project_id}, {release.id}, app_id, version
-         FROM jsonb_to_recordset({apps}::jsonb) AS app(app_id uuid, version text)"
+        "INSERT INTO release_apps (project_id, release_id, app_id, version, delivery_status_id)
+         SELECT {release.project_id}, {release.id}, app_id, version,
+                (SELECT id FROM delivery_statuses s WHERE s.app_id = app.app_id AND s.category = 'pending'
+                 ORDER BY s.sort_order, s.id LIMIT 1)
+         FROM jsonb_to_recordset({apps}::jsonb) AS app(app_id uuid, version text)
+         ON CONFLICT (release_id, app_id) DO UPDATE
+         SET version = EXCLUDED.version, delivery_status_id = EXCLUDED.delivery_status_id,
+             delivery_url = NULL, delivered_at = NULL
+         WHERE release_apps.version <> EXCLUDED.version"
     )
     .statement()
     .await?;
@@ -592,6 +618,7 @@ pub async fn update_release(
     release_id: Uuid,
     actor_id: Uuid,
     change: ReleaseChange,
+    by_person: bool,
 ) -> laravel::Result<ReleaseWrite> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
@@ -612,6 +639,9 @@ pub async fn update_release(
             None => old_apps.clone(),
         };
         check_frozen_changes(release.stage, version != release.version, apps != old_apps)?;
+        if !by_person {
+            check_locked_scope(&release, &statuses, stage, version != release.version, apps != old_apps)?;
+        }
         if stage != ReleaseStage::Canceled && (version != release.version || release.stage == ReleaseStage::Canceled) {
             ensure_version_is_free(project_id, Some(release_id), &version).await?;
         }
@@ -696,6 +726,33 @@ fn check_frozen_changes(stage: ReleaseStage, version_changed: bool, apps_changed
     }
 }
 
+// A token that could reopen the scope, or change what a locked release deploys, would undo the lock.
+fn check_locked_scope(
+    release: &Release,
+    statuses: &[ReleaseStatusView],
+    stage: ReleaseStage,
+    version_changed: bool,
+    apps_changed: bool,
+) -> laravel::Result<()> {
+    let version = &release.version;
+    if release.stage != ReleaseStage::Planning && stage == ReleaseStage::Planning {
+        let message = format!("Only a person can move release {version} back to planning.");
+        return Err(InvalidInput::new().with("status_id", message).into());
+    }
+    if release.stage != ReleaseStage::Stabilizing || !(version_changed || apps_changed) {
+        return Ok(());
+    }
+
+    let status = statuses.iter().find(|status| status.status_id == release.status_id);
+    let status = status.ok_or_else(|| laravel::Error::msg("the release has no status"))?;
+    let field = if version_changed { "version" } else { "apps" };
+    let message = format!(
+        "Release {version} is in {}. Only a person can change its version and apps.",
+        status.name
+    );
+    Err(InvalidInput::new().with(field, message).into())
+}
+
 fn changed_status(
     release: &Release,
     statuses: &[ReleaseStatusView],
@@ -748,55 +805,178 @@ pub async fn ship_release(
         }
 
         let day = release_day(input.released_on, today_utc())?;
-        let apps = live_release_apps(&release).await?;
-        let stage = ReleaseStage::Released;
-        let status_id = first_status(&release_status_rows(project_id).await?, stage)?.status_id;
-        let released_on = Some(day);
-        update!(release {
-            status_id,
-            stage,
-            released_on
-        })
-        .await?;
-        let mut changes = vec![
-            Change {
-                model: "releases",
-                id: release_id,
-                action: Action::Update,
-            },
-            release_activity(
-                workspace_id,
-                release.id,
-                actor_id,
-                "release.released",
-                json!({ "released_on": day }),
-            )
-            .await?,
-        ];
-        for app in apps {
-            AppVersion::record(
-                tx,
-                NewAppVersion {
-                    project_id,
-                    app_id: app.app_id,
-                    version: &app.version,
-                    released_on: day,
-                    release_id: Some(release_id),
-                    actor_id,
-                    on_behalf_of: None,
-                },
-            )
-            .await?;
-            changes.push(Change {
-                model: "apps",
-                id: app.app_id,
-                action: Action::Update,
-            });
-        }
-        record_change(tx, workspace_id, &changes).await?;
+        release_in(tx, &mut release, actor_id, day, input.move_unfinished_to).await?;
         release_detail(release).await
     })
     .await
+}
+
+// The caller holds the workspace lock and has checked that the release is open.
+async fn release_in(
+    tx: &mut Transaction<'_>,
+    release: &mut Release,
+    actor_id: Uuid,
+    day: Date,
+    move_to: Option<Uuid>,
+) -> laravel::Result<()> {
+    let (workspace_id, project_id, release_id) = (release.workspace_id, release.project_id, release.id);
+    if let Some(target_id) = move_to {
+        ensure_move_target(release, target_id).await?;
+    }
+    let now: Timestamp = laravel::now().into();
+    // An app that is already live has its version row.
+    let apps = db::query!(
+        tx,
+        "UPDATE release_apps SET delivered_at = {now}, delivery_status_id =
+             (SELECT id FROM delivery_statuses s WHERE s.app_id = release_apps.app_id AND s.category = 'live'
+              ORDER BY s.sort_order, s.id LIMIT 1)
+         WHERE project_id = {project_id} AND release_id = {release_id} AND delivery_status_id NOT IN
+             (SELECT id FROM delivery_statuses WHERE project_id = {project_id} AND category = 'live')
+         RETURNING app_id, version"
+    )
+    .insert_returning_all_as::<ReleaseApp>()
+    .await?;
+    let stage = ReleaseStage::Released;
+    let status_id = first_status(&release_status_rows(project_id).await?, stage)?.status_id;
+    let released_on = Some(day);
+    update!(release {
+        status_id,
+        stage,
+        released_on
+    })
+    .await?;
+    let mut changes = vec![
+        Change {
+            model: "releases",
+            id: release_id,
+            action: Action::Update,
+        },
+        release_activity(
+            workspace_id,
+            release_id,
+            actor_id,
+            "release.released",
+            json!({ "released_on": day }),
+        )
+        .await?,
+    ];
+    for app in apps {
+        AppVersion::record(
+            tx,
+            NewAppVersion {
+                project_id,
+                app_id: app.app_id,
+                version: &app.version,
+                released_on: day,
+                release_id: Some(release_id),
+                actor_id,
+                on_behalf_of: None,
+            },
+        )
+        .await?;
+        changes.push(Change {
+            model: "apps",
+            id: app.app_id,
+            action: Action::Update,
+        });
+    }
+    if let Some(target_id) = move_to {
+        changes.extend(move_unfinished_issues(tx, release, target_id, actor_id).await?);
+    }
+    record_change(tx, workspace_id, &changes).await?;
+
+    Ok(())
+}
+
+async fn ensure_move_target(release: &Release, target_id: Uuid) -> laravel::Result<()> {
+    let is_target = target_id != release.id
+        && Release::query()
+            .filter(
+                Release::id.eq(target_id)
+                    & Release::workspace_id.eq(release.workspace_id)
+                    & Release::project_id.eq(release.project_id)
+                    & Release::deleted_at.is_null()
+                    & Release::stage.eq(ReleaseStage::Planning),
+            )
+            .value(Release::id)
+            .await?
+            .is_some();
+    if !is_target {
+        return Err(InvalidInput::new()
+            .with("move_unfinished_to", "Choose another planned release of this project.")
+            .into());
+    }
+
+    Ok(())
+}
+
+#[derive(db::FromRow)]
+struct MovedIssue {
+    issue_id: Uuid,
+    activity_id: Uuid,
+}
+
+async fn move_unfinished_issues(
+    tx: &mut Transaction<'_>,
+    release: &Release,
+    target_id: Uuid,
+    actor_id: Uuid,
+) -> laravel::Result<Vec<Change>> {
+    let workspace_id = release.workspace_id;
+    let data = db::Json(json!({ "field": "release_id", "from": release.id, "to": target_id }));
+    let now: Timestamp = laravel::now().into();
+    let moved = db::query!(
+        tx,
+        "WITH moved AS (
+            UPDATE issues SET release_id = {target_id}, updated_at = {now}
+            FROM statuses
+            WHERE statuses.id = issues.status_id AND statuses.category IN ('backlog', 'unstarted', 'started')
+              AND issues.workspace_id = {workspace_id} AND issues.project_id = {release.project_id}
+              AND issues.release_id = {release.id} AND issues.deleted_at IS NULL
+            RETURNING issues.id
+         )
+         INSERT INTO activity (id, workspace_id, issue_id, actor_id, kind, data, created_at)
+         SELECT gen_random_uuid(), {workspace_id}, id, {actor_id}, 'issue.changed', {data}::jsonb, {now}
+         FROM moved
+         RETURNING issue_id, id AS activity_id"
+    )
+    .insert_returning_all_as::<MovedIssue>()
+    .await?;
+    if moved.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut changes: Vec<Change> = moved
+        .iter()
+        .flat_map(|issue| {
+            [
+                Change {
+                    model: "issues",
+                    id: issue.issue_id,
+                    action: Action::Update,
+                },
+                Change {
+                    model: "activity",
+                    id: issue.activity_id,
+                    action: Action::Insert,
+                },
+            ]
+        })
+        .collect();
+    changes.push(Change {
+        model: "releases",
+        id: target_id,
+        action: Action::Update,
+    });
+    let issue_ids: Vec<Uuid> = moved.iter().map(|issue| issue.issue_id).collect();
+    let data = json!({ "to": target_id, "cause": "release" });
+    let kind = "release.issues_removed";
+    changes.push(release_scope_activity(workspace_id, release.id, actor_id, kind, &issue_ids, data).await?);
+    let data = json!({ "late": false, "reason": null, "from": release.id, "cause": "release" });
+    let kind = "release.issues_added";
+    changes.push(release_scope_activity(workspace_id, target_id, actor_id, kind, &issue_ids, data).await?);
+
+    Ok(changes)
 }
 
 pub async fn set_release_deleted_at(

@@ -59,6 +59,7 @@ import { Route as WorkspaceProjectsKeySessionsIndexRouteImport } from './routes/
 import { Route as WorkspaceSettingsProjectsKeyAppsRouteImport } from './routes/$workspace/settings/projects.$key.apps'
 import { Route as WorkspaceSettingsProjectsKeyLabelsRouteImport } from './routes/$workspace/settings/projects.$key.labels'
 import { Route as WorkspaceSettingsProjectsKeyMemoriesRouteImport } from './routes/$workspace/settings/projects.$key.memories'
+import { Route as WorkspaceSettingsProjectsKeyStatusesRouteImport } from './routes/$workspace/settings/projects.$key.statuses'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -334,6 +335,12 @@ const WorkspaceSettingsProjectsKeyMemoriesRoute =
     path: '/memories',
     getParentRoute: () => WorkspaceSettingsProjectsKeyRoute,
   } as any)
+const WorkspaceSettingsProjectsKeyStatusesRoute =
+  WorkspaceSettingsProjectsKeyStatusesRouteImport.update({
+    id: '/statuses',
+    path: '/statuses',
+    getParentRoute: () => WorkspaceSettingsProjectsKeyRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -382,6 +389,7 @@ export interface FileRoutesByFullPath {
   '/$workspace/settings/projects/$key/apps': typeof WorkspaceSettingsProjectsKeyAppsRoute
   '/$workspace/settings/projects/$key/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
   '/$workspace/settings/projects/$key/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
+  '/$workspace/settings/projects/$key/statuses': typeof WorkspaceSettingsProjectsKeyStatusesRoute
   '/$workspace/projects/$key/epics/': typeof WorkspaceProjectsKeyEpicsIndexRoute
   '/$workspace/projects/$key/pages/': typeof WorkspaceProjectsKeyPagesIndexRoute
   '/$workspace/projects/$key/releases/': typeof WorkspaceProjectsKeyReleasesIndexRoute
@@ -432,6 +440,7 @@ export interface FileRoutesByTo {
   '/$workspace/settings/projects/$key/apps': typeof WorkspaceSettingsProjectsKeyAppsRoute
   '/$workspace/settings/projects/$key/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
   '/$workspace/settings/projects/$key/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
+  '/$workspace/settings/projects/$key/statuses': typeof WorkspaceSettingsProjectsKeyStatusesRoute
   '/$workspace/projects/$key/epics': typeof WorkspaceProjectsKeyEpicsIndexRoute
   '/$workspace/projects/$key/pages': typeof WorkspaceProjectsKeyPagesIndexRoute
   '/$workspace/projects/$key/releases': typeof WorkspaceProjectsKeyReleasesIndexRoute
@@ -485,6 +494,7 @@ export interface FileRoutesById {
   '/$workspace/settings/projects/$key/apps': typeof WorkspaceSettingsProjectsKeyAppsRoute
   '/$workspace/settings/projects/$key/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
   '/$workspace/settings/projects/$key/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
+  '/$workspace/settings/projects/$key/statuses': typeof WorkspaceSettingsProjectsKeyStatusesRoute
   '/$workspace/projects/$key/epics/': typeof WorkspaceProjectsKeyEpicsIndexRoute
   '/$workspace/projects/$key/pages/': typeof WorkspaceProjectsKeyPagesIndexRoute
   '/$workspace/projects/$key/releases/': typeof WorkspaceProjectsKeyReleasesIndexRoute
@@ -539,6 +549,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/projects/$key/apps'
     | '/$workspace/settings/projects/$key/labels'
     | '/$workspace/settings/projects/$key/memories'
+    | '/$workspace/settings/projects/$key/statuses'
     | '/$workspace/projects/$key/epics/'
     | '/$workspace/projects/$key/pages/'
     | '/$workspace/projects/$key/releases/'
@@ -589,6 +600,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/projects/$key/apps'
     | '/$workspace/settings/projects/$key/labels'
     | '/$workspace/settings/projects/$key/memories'
+    | '/$workspace/settings/projects/$key/statuses'
     | '/$workspace/projects/$key/epics'
     | '/$workspace/projects/$key/pages'
     | '/$workspace/projects/$key/releases'
@@ -641,6 +653,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/projects/$key/apps'
     | '/$workspace/settings/projects/$key/labels'
     | '/$workspace/settings/projects/$key/memories'
+    | '/$workspace/settings/projects/$key/statuses'
     | '/$workspace/projects/$key/epics/'
     | '/$workspace/projects/$key/pages/'
     | '/$workspace/projects/$key/releases/'
@@ -1014,6 +1027,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceSettingsProjectsKeyMemoriesRouteImport
       parentRoute: typeof WorkspaceSettingsProjectsKeyRoute
     }
+    '/$workspace/settings/projects/$key/statuses': {
+      id: '/$workspace/settings/projects/$key/statuses'
+      path: '/statuses'
+      fullPath: '/$workspace/settings/projects/$key/statuses'
+      preLoaderRoute: typeof WorkspaceSettingsProjectsKeyStatusesRouteImport
+      parentRoute: typeof WorkspaceSettingsProjectsKeyRoute
+    }
   }
 }
 
@@ -1051,6 +1071,7 @@ interface WorkspaceSettingsProjectsKeyRouteChildren {
   WorkspaceSettingsProjectsKeyAppsRoute: typeof WorkspaceSettingsProjectsKeyAppsRoute
   WorkspaceSettingsProjectsKeyLabelsRoute: typeof WorkspaceSettingsProjectsKeyLabelsRoute
   WorkspaceSettingsProjectsKeyMemoriesRoute: typeof WorkspaceSettingsProjectsKeyMemoriesRoute
+  WorkspaceSettingsProjectsKeyStatusesRoute: typeof WorkspaceSettingsProjectsKeyStatusesRoute
 }
 
 const WorkspaceSettingsProjectsKeyRouteChildren: WorkspaceSettingsProjectsKeyRouteChildren =
@@ -1061,6 +1082,8 @@ const WorkspaceSettingsProjectsKeyRouteChildren: WorkspaceSettingsProjectsKeyRou
       WorkspaceSettingsProjectsKeyLabelsRoute,
     WorkspaceSettingsProjectsKeyMemoriesRoute:
       WorkspaceSettingsProjectsKeyMemoriesRoute,
+    WorkspaceSettingsProjectsKeyStatusesRoute:
+      WorkspaceSettingsProjectsKeyStatusesRoute,
   }
 
 const WorkspaceSettingsProjectsKeyRouteWithChildren =

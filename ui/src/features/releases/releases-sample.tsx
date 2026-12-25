@@ -45,7 +45,7 @@ export const sampleReleases = [
     canceledRelease,
 ]
 
-const issueRef = (issue_id: string, issue_key: string, title: string, release?: string): IssueRefData => ({
+export const issueRef = (issue_id: string, issue_key: string, title: string, release?: string): IssueRefData => ({
     issue_id,
     issue_key,
     title,

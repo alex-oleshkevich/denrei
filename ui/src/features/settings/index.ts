@@ -13,5 +13,6 @@ export { MemoriesPanel, type MemorySearch, parseMemorySearch, useProjectMemories
 export { AppearanceSection } from "./profile/AppearanceSection"
 export { RunnersSection } from "./runners/RunnersSection"
 export { type RunnerData, useAgentPresence, useRunners } from "./runners/runners-data"
+export { ReleaseStatusesSettings } from "./statuses/ReleaseStatusesSettings"
 export { WorkspaceSection } from "./workspace/WorkspaceSection"
 export { useWorkspaceSettings } from "./workspace/workspace-data"

@@ -6,6 +6,7 @@ use laravel::time::civil::Date;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
 
+use crate::actions::deliveries::{DeliveryPreset, create_delivery_statuses};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
 use crate::models::{App, AppVersion, NewAppVersion};
@@ -42,6 +43,7 @@ pub struct AppHistoryRow {
 pub struct AppName {
     #[validate(required, max_length(64), NoHiddenCharacters)]
     pub name: String,
+    pub delivery_preset: Option<DeliveryPreset>,
 }
 
 #[laravel::input]
@@ -165,6 +167,7 @@ pub async fn save_app(
                 name: name
             })
             .await?;
+            create_delivery_statuses(project_id, app.id, input.delivery_preset.unwrap_or_default()).await?;
             (app, Action::Insert)
         };
         record_change(

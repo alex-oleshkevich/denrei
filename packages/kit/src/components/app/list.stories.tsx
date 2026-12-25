@@ -62,6 +62,20 @@ export const Grouped = meta.story({
     ),
 })
 
+export const VisibleActions = meta.story({
+    render: () => (
+        <GroupBand
+            label="In Progress"
+            actionsVisible
+            actions={
+                <Button variant="ghost" size="icon-sm" aria-label="Add to In Progress">
+                    <Plus />
+                </Button>
+            }
+        />
+    ),
+})
+
 const headerRow = (
     <ListHeader>
         <span className="min-w-0 flex-1">Name</span>
