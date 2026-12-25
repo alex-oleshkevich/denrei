@@ -1,6 +1,9 @@
 #[path = "../../database/migrations/0001_01_01_000053_create_release_statuses.rs"]
 mod release_status_migration;
 
+#[path = "../../database/migrations/0001_01_01_000055_merge_release_notes.rs"]
+mod release_notes_migration;
+
 use app::models::{
     Activity, AgentMemory, AgentMemoryKind, App, CodeHost, CodeHostKind, CodeHostState, Connection, Epic, File, Hue,
     Issue, IssueType, Label, OauthClient, OauthCode, Page, Project, Release, ReleaseStage, ReleaseStatus, Repository,
@@ -1081,7 +1084,7 @@ async fn the_release_status_migration_keeps_every_release(_app: Application) {
     }
     let (workspace_id, project_id) = (project.workspace_id, project.id);
     db::query!(
-        "INSERT INTO releases (id, workspace_id, project_id, version, stage, target_date, released_on, notes,
+        "INSERT INTO releases (id, workspace_id, project_id, version, stage, target_date, released_on, release_notes,
                                created_at, updated_at, deleted_at)
          SELECT gen_random_uuid(), {workspace_id}, {project_id}, version, stage, day::date, shipped::date, version,
                 '2025-01-01Z', '2025-01-01Z', trashed::timestamptz
@@ -1098,7 +1101,7 @@ async fn the_release_status_migration_keeps_every_release(_app: Application) {
         .expect("the migration");
 
     let rows = db::query!(
-        "SELECT jsonb_agg(jsonb_build_array(r.version, r.stage, s.name, r.notes, r.target_date, r.released_on,
+        "SELECT jsonb_agg(jsonb_build_array(r.version, r.stage, s.name, r.release_notes, r.target_date, r.released_on,
                                             r.deleted_at IS NOT NULL, r.updated_at = '2025-01-01Z') ORDER BY r.version)
          FROM releases r JOIN release_statuses s ON s.id = r.status_id"
     )
@@ -1113,6 +1116,71 @@ async fn the_release_status_migration_keeps_every_release(_app: Application) {
             ["2", "planning", "Planned", "2", "2025-02-01", null, false, true],
             ["3", "released", "Released", "3", null, "2025-03-01", false, true],
             ["4", "canceled", "Canceled", "4", null, null, true, true],
+        ])
+    );
+}
+
+// Team notes move into the release notes and no character is lost.
+// GIVEN releases from before the merge with both texts, one of the two, and both at 100000 characters
+// WHEN the migration runs
+// THEN the body is the release notes, a "Team notes" heading and the team notes
+// AND a single text stays as it is
+// AND updated_at is as before
+#[laravel::test]
+async fn the_release_notes_migration_keeps_every_character(_app: Application) {
+    let project = a_project(&a_workspace("acme").await, "PAY").await;
+    for undo in [
+        "ALTER TABLE releases ADD COLUMN notes text NOT NULL DEFAULT ''",
+        "ALTER TABLE releases ADD CONSTRAINT releases_notes_check CHECK (char_length(notes) <= 100000)",
+        "ALTER TABLE releases DROP CONSTRAINT releases_release_notes_check",
+        "ALTER TABLE releases ADD CONSTRAINT releases_release_notes_check \
+         CHECK (char_length(release_notes) <= 100000)",
+    ] {
+        assert!(runs(undo.to_owned()).await, "{undo}");
+    }
+    let (public, team) = ("p".repeat(100_000), "t".repeat(100_000));
+    let cases = [
+        ("1", "Plan", "Shipped"),
+        ("2", "Plan", ""),
+        ("3", "", "Shipped"),
+        ("4", team.as_str(), public.as_str()),
+    ];
+    let status_id = a_release_status(&project, ReleaseStage::Planning)
+        .await
+        .expect("a status")
+        .id;
+    let (workspace_id, project_id) = (project.workspace_id, project.id);
+    for (version, notes, release_notes) in cases {
+        db::query!(
+            "INSERT INTO releases (id, workspace_id, project_id, version, status_id, stage, notes, release_notes,
+                                   created_at, updated_at)
+             VALUES (gen_random_uuid(), {workspace_id}, {project_id}, {version}, {status_id}, 'planning', {notes},
+                     {release_notes}, '2025-01-01Z', '2025-01-01Z')"
+        )
+        .statement()
+        .await
+        .expect("an old release");
+    }
+
+    db::transaction(async |tx| release_notes_migration::migrate(tx).await)
+        .await
+        .expect("the migration");
+
+    let rows = db::query!(
+        "SELECT jsonb_agg(jsonb_build_array(release_notes, updated_at = '2025-01-01Z') ORDER BY version)
+         FROM releases"
+    )
+    .scalar::<db::Json<Value>>()
+    .await
+    .expect("a query")
+    .expect("rows");
+    assert_eq!(
+        rows.0,
+        json!([
+            ["Shipped\n\n## Team notes\n\nPlan", true],
+            ["Plan", true],
+            ["Shipped", true],
+            [format!("{public}\n\n## Team notes\n\n{team}"), true],
         ])
     );
 }

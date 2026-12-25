@@ -19,16 +19,18 @@ import { useIssueRemoval } from "./use-issue-removal"
 import { filterIssues, ISSUE_TAB_EMPTY_TITLES, type IssueViewSearch } from "./view-search"
 
 const IssueBoard = lazyPart(() => import("./IssueBoard"), "IssueBoard")
+const RELEASE_LIST_VIEW: IssueViewSearch = { hide: ["release"] }
 
 export type ProjectIssuesProps = {
     workspace: string
     project: ProjectData
     search?: IssueViewSearch
     epicId?: string
+    releaseId?: string
     empty?: ReactNode
 }
 
-export function ProjectIssues({ workspace, project, search, epicId, empty }: ProjectIssuesProps) {
+export function ProjectIssues({ workspace, project, search, epicId, releaseId, empty }: ProjectIssuesProps) {
     const navigate = useNavigate()
     const {
         issues: projectIssues,
@@ -39,11 +41,12 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
         updateIssue,
         deleteIssue,
         restoreIssue,
-    } = useProjectIssues(workspace, project.project_id)
-    const scopedIssues = useMemo(
-        () => (epicId ? projectIssues.filter((issue) => issue.epic_id === epicId) : projectIssues),
-        [projectIssues, epicId],
-    )
+    } = useProjectIssues(workspace, project.project_id, releaseId)
+    const scopedIssues = useMemo(() => {
+        if (epicId) return projectIssues.filter((issue) => issue.epic_id === epicId)
+        if (releaseId) return projectIssues.filter((issue) => issue.release_id === releaseId)
+        return projectIssues
+    }, [projectIssues, epicId, releaseId])
     const issues = useMemo(
         () => (search ? filterIssues(scopedIssues, statuses, search) : scopedIssues),
         [scopedIssues, statuses, search],
@@ -123,7 +126,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                         onPeek={peekIssue}
                         onDelete={deleteFromView}
                         empty={shownEmpty}
-                        onCreate={epicId ? undefined : () => openOverlay("createIssue", {})}
+                        onCreate={epicId || releaseId ? undefined : () => openOverlay("createIssue", {})}
                     />
                 </Suspense>
             ) : (
@@ -139,7 +142,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     epics={epics}
                     releases={releases}
                     apps={apps}
-                    search={search}
+                    search={releaseId ? RELEASE_LIST_VIEW : search}
                     isLoading={isLoading || isLoadingGroups || (search?.groupBy === "assignee" && isLoadingPeople)}
                     error={error?.message}
                     onRetry={retry}
@@ -149,12 +152,13 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     onCursorMove={followCursor}
                     onDelete={deleteFromView}
                     empty={shownEmpty}
-                    onCreate={epicId ? undefined : (statusId) => openOverlay("createIssue", { statusId })}
+                    onCreate={epicId || releaseId ? undefined : (statusId) => openOverlay("createIssue", { statusId })}
                 />
             )}
             <IssuePeek
                 workspace={workspace}
                 project={project}
+                releaseId={releaseId}
                 issueId={peekedId}
                 epics={epics}
                 releases={releases}

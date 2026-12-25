@@ -90,7 +90,6 @@ struct PastVersion {
 pub struct ReleaseWithNotes {
     #[serde(flatten)]
     view: ReleaseView,
-    notes: String,
     release_notes: String,
 }
 
@@ -105,6 +104,7 @@ pub struct ReleaseAppInput {
 
 #[laravel::input]
 #[validate(authenticated)]
+#[serde(deny_unknown_fields)]
 pub struct NewRelease {
     #[validate(max_length(64), NoHiddenCharacters)]
     pub version: Option<String>,
@@ -112,22 +112,19 @@ pub struct NewRelease {
     pub name: Option<String>,
     pub target_date: Option<Date>,
     #[validate(max_length(100000))]
-    pub notes: Option<String>,
-    #[validate(max_length(100000))]
     pub release_notes: Option<String>,
     pub apps: Option<Vec<ReleaseAppInput>>,
 }
 
 #[laravel::input]
 #[validate(authenticated)]
+#[serde(deny_unknown_fields)]
 pub struct ReleaseChange {
     #[validate(max_length(64), NoHiddenCharacters)]
     pub version: Sometimes<String>,
     #[validate(max_length(255), NoHiddenCharacters)]
     pub name: Sometimes<Option<String>>,
     pub target_date: Sometimes<Option<Date>>,
-    #[validate(max_length(100000))]
-    pub notes: Sometimes<Option<String>>,
     #[validate(max_length(100000))]
     pub release_notes: Sometimes<Option<String>>,
     pub apps: Sometimes<Vec<ReleaseAppInput>>,
@@ -214,7 +211,6 @@ pub async fn release_with_notes(release: &Release) -> laravel::Result<ReleaseWit
 
     Ok(ReleaseWithNotes {
         view,
-        notes: release.notes.clone(),
         release_notes: release.release_notes.clone(),
     })
 }
@@ -495,7 +491,6 @@ pub async fn create_release(
             stage: ReleaseStage::Planning,
             target_date: input.target_date,
             released_on: None,
-            notes: input.notes.unwrap_or_default(),
             release_notes: input.release_notes.unwrap_or_default(),
             deleted_at: None
         })
@@ -556,10 +551,6 @@ pub async fn update_release(
             .present()
             .map_or_else(|| release.name.clone(), |name| optional_name(name.as_deref()));
         let target_date = change.target_date.present().copied().unwrap_or(release.target_date);
-        let notes = change
-            .notes
-            .present()
-            .map_or_else(|| release.notes.clone(), |notes| notes.clone().unwrap_or_default());
         let release_notes = change.release_notes.present().map_or_else(
             || release.release_notes.clone(),
             |notes| notes.clone().unwrap_or_default(),
@@ -583,15 +574,9 @@ pub async fn update_release(
         for data in edits {
             changes.push(release_activity(&release, actor_id, "release.changed", data).await?);
         }
-        for (field, changed) in [
-            ("notes", notes != release.notes),
-            ("release_notes", release_notes != release.release_notes),
-        ] {
-            if changed {
-                changes.push(
-                    release_activity(&release, actor_id, "release.notes_updated", json!({ "field": field })).await?,
-                );
-            }
+        if release_notes != release.release_notes {
+            let data = json!({ "field": "release_notes" });
+            changes.push(release_activity(&release, actor_id, "release.notes_updated", data).await?);
         }
         if changes.len() == 1 {
             return Ok(version_write(&project, release_detail(release).await?));
@@ -603,7 +588,6 @@ pub async fn update_release(
             version,
             name,
             target_date,
-            notes,
             release_notes,
             status_id,
             stage

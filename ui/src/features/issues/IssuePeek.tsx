@@ -22,6 +22,7 @@ const IssuePeekBody = lazyPart(() => import("./IssuePeekBody"), "IssuePeekBody")
 export type IssuePeekProps = {
     workspace: string
     project: ProjectData
+    releaseId?: string
     issueId: string | undefined
     epics: readonly EpicData[]
     releases: readonly ReleaseView[]
@@ -29,15 +30,17 @@ export type IssuePeekProps = {
     onClose: () => void
 }
 
-export function IssuePeek({ workspace, project, issueId, epics, releases, apps, onClose }: IssuePeekProps) {
+export function IssuePeek({ workspace, project, releaseId, issueId, epics, releases, apps, onClose }: IssuePeekProps) {
     const navigate = useNavigate()
     const { issues, statuses, isLoading, updateIssue, deleteIssue, restoreIssue } = useProjectIssues(
         workspace,
         project.project_id,
+        releaseId,
     )
+    const { issues: referableIssues } = useProjectIssues(workspace, project.project_id)
     const { people, assignable, agents } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
-    const { renderLinkedReference } = useReferenceChips(workspace, project, issues, statuses, people)
+    const { renderLinkedReference } = useReferenceChips(workspace, project, referableIssues, statuses, people)
     const [shownIssueId, setShownIssueId] = useState(issueId)
     if (issueId && issueId !== shownIssueId) setShownIssueId(issueId)
     const { remove } = useIssueRemoval({ deleteIssue, restoreIssue })
