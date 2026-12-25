@@ -25,11 +25,15 @@ const PULL_REQUEST_VERBS: Record<string, string> = {
     "pull_request.closed": "closed",
     "pull_request.merged": "merged",
     "pull_request.approved": "approved",
+    "pull_request.ci_failed": "woke the agent: CI failed on",
 }
+
+const focusElement = (element: HTMLElement | null) => element?.focus()
 
 export type IssueActivityProps = ActivityLookups & {
     comments: readonly CommentData[]
     activity: readonly ActivityData[]
+    status?: React.ReactNode
     currentUserId: string
     canManage: boolean
     references?: readonly ReferenceSource[]
@@ -46,11 +50,13 @@ const byTime = (a: { created_at: string }, b: { created_at: string }) => a.creat
 export const IssueActivity = memo(function IssueActivity({
     comments,
     activity,
+    status,
     people,
     statuses,
     labels,
     releases,
     apps,
+    epics,
     currentUserId,
     canManage,
     references,
@@ -61,8 +67,9 @@ export const IssueActivity = memo(function IssueActivity({
     onDelete,
     onReact,
 }: IssueActivityProps) {
+    const [closedReplyId, setClosedReplyId] = useState<string>()
     const [deletingId, setDeletingId] = useState<string>()
-    const [replyingToId, setReplyingToId] = useState<string>()
+    const [openReplyIds, setOpenReplyIds] = useState<readonly string[]>([])
     const entries = useMemo(() => {
         const topLevel = comments.filter((comment) => !comment.parent_id)
         return [
@@ -76,6 +83,7 @@ export const IssueActivity = memo(function IssueActivity({
         ].sort((a, b) => a.at.localeCompare(b.at))
     }, [comments, activity])
 
+    const closeReply = (comment_id: string) => setOpenReplyIds((ids) => ids.filter((id) => id !== comment_id))
     const personOf = (user_id: string) => people.find((person) => person.id === user_id)
     const nameOf = (user_id: string) => personOf(user_id)?.name ?? "Former member"
     const body = ({ body: markdown, files }: CommentData) => (
@@ -101,6 +109,7 @@ export const IssueActivity = memo(function IssueActivity({
     return (
         <section aria-label="Activity" className="mt-6 flex flex-col border-line-secondary border-t pt-5">
             <h2 className="mb-2 font-medium text-body text-fg-primary">Activity</h2>
+            {status}
             {entries.map((entry) => {
                 if ("activity" in entry) {
                     const { activity: event } = entry
@@ -137,7 +146,7 @@ export const IssueActivity = memo(function IssueActivity({
                         >
                             {event.actor_name ?? nameOf(event.actor_id)}
                             {event.on_behalf_of ? ` (for ${nameOf(event.on_behalf_of)})` : ""}{" "}
-                            {describeActivity(event, { people, statuses, labels, releases, apps })}
+                            {describeActivity(event, { people, statuses, labels, releases, apps, epics })}
                         </FeedEvent>
                     )
                 }
@@ -169,21 +178,29 @@ export const IssueActivity = memo(function IssueActivity({
                                 onDelete={canDelete(reply) ? () => setDeletingId(reply.comment_id) : undefined}
                             />
                         ))}
-                        {replyingToId === comment.comment_id ? (
+                        {openReplyIds.includes(comment.comment_id) ? (
                             <CommentBox
                                 autoFocus
+                                onCancel={() => {
+                                    closeReply(comment.comment_id)
+                                    setClosedReplyId(comment.comment_id)
+                                }}
                                 onSubmit={(text) =>
-                                    onPost(text, [], comment.comment_id).then(() => setReplyingToId(undefined))
+                                    onPost(text, [], comment.comment_id).then(() => closeReply(comment.comment_id))
                                 }
                                 references={references}
                                 renderReference={renderReference}
                             />
                         ) : (
                             <Button
+                                ref={comment.comment_id === closedReplyId ? focusElement : undefined}
                                 variant="ghost"
                                 size="sm"
                                 className="mt-3 self-start text-fg-tertiary"
-                                onClick={() => setReplyingToId(comment.comment_id)}
+                                onClick={() => {
+                                    setOpenReplyIds((ids) => [...ids, comment.comment_id])
+                                    setClosedReplyId(undefined)
+                                }}
                             >
                                 Reply
                             </Button>

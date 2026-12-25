@@ -120,7 +120,7 @@ export const IssueMain = memo(function IssueMain({
                 <DocumentEditor
                     key={issue.issue_id}
                     value={issue.description}
-                    onCommit={(description) => description !== issue.description && save({ description })}
+                    onCommit={(description) => save({ description })}
                     references={references}
                     renderReference={renderReference}
                     upload={upload}

@@ -99,9 +99,10 @@ export function useIssueFeed(slug: string, project_id: string, issue_id: string)
             commentQuery.isSyncError ||
             activityQuery.isLoadingError ||
             activityQuery.isSyncError,
+        // A failed first load keeps the collection in error until reload(), so refetch() is not enough.
         retry: () => {
-            void comments.utils.refetch()
-            void activity.utils.refetch()
+            void (commentQuery.isLoadingError ? comments.reload() : comments.utils.refetch()).catch(() => undefined)
+            void (activityQuery.isLoadingError ? activity.reload() : activity.utils.refetch()).catch(() => undefined)
         },
         ...actions,
     }

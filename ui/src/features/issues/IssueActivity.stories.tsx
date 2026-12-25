@@ -5,6 +5,7 @@ import {
     sampleActivity,
     sampleApps,
     sampleComments,
+    sampleEpics,
     sampleLabels,
     sampleMembers,
     sampleReleaseViews,
@@ -37,6 +38,7 @@ const pullRequestLines = [
     pullRequestLine("pull_request.opened", "octocat", "Retry webhooks", "2026-02-04T09:00:00Z"),
     pullRequestLine("pull_request.approved", "hubot", "Retry webhooks", "2026-02-04T11:00:00Z"),
     pullRequestLine("pull_request.merged", "octocat", "Retry webhooks", "2026-02-04T12:00:00Z"),
+    pullRequestLine("pull_request.ci_failed", "GitHub", "Retry webhooks", "2026-02-04T10:00:00Z"),
     {
         activity_id: "closed-on-merge",
         issue_id: sampleActivity[0]?.issue_id ?? "",
@@ -67,6 +69,7 @@ const meta = preview.meta({
         labels: sampleLabels,
         releases: sampleReleaseViews,
         apps: sampleApps,
+        epics: sampleEpics,
         currentUserId: sampleUser.user_id,
         renderReference: ({ id }) => (
             <ReferenceChip label={people.find((person) => person.id === id)?.name ?? "Unknown"} person />

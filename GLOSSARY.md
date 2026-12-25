@@ -43,13 +43,17 @@ only. A new term goes here before a schema or code uses it.
 
 **Release**
 : A plan of the issues and app versions that ship together, inside one project. It has a
-  version, an optional name and target date, and a stage. Denrei records that it was released;
+  version, an optional name and target date, and a release status. Denrei records that it was released;
   it does not run the release.
   _Avoid_: milestone
 
+**Release status**
+: Where a release stands, with a name each project owns. A new project has Planned, Code freeze,
+  Staging, Released and Canceled.
+
 **Release stage**
-: Where a release stands: Planned, In progress, Released or Canceled. A released or canceled
-  release is frozen: no issue joins it, and its apps and versions do not change.
+: The category of a release status: Planning, Stabilizing, Released or Canceled. A released or
+  canceled release is frozen: no issue joins it, and its apps and versions do not change.
 
 **Live version**
 : The version of an app that is live now: the version row with the latest release date, then the
@@ -263,6 +267,11 @@ only. A new term goes here before a schema or code uses it.
 : A question the agent asks before it runs a tool, with the choices it offers. Any member answers
   it in the session.
   _Avoid_: permission request
+
+**Assistant**
+: The chat page at `/assistant`. Each chat starts an ordinary session with the chosen agent and
+  shows in Sessions.
+  _Avoid_: bot, copilot
 
 **Quota**
 : A usage limit of the agent account a runner signs in with, over a time window such as 5 hours

@@ -119,10 +119,14 @@ fn content_routes(route: &mut Router) {
 }
 
 fn release_routes(route: &mut Router) {
-    use crate::http::handlers::releases;
+    use crate::http::handlers::{release_statuses, releases};
 
     let releases_path = "/workspaces/{slug}/projects/{project_id}/releases";
     let release_path = "/workspaces/{slug}/projects/{project_id}/releases/{release_id}";
+    route.get(
+        "/workspaces/{slug}/projects/{project_id}/release-statuses",
+        release_statuses::index,
+    );
     route.get(releases_path, releases::index);
     route.post(releases_path, releases::store);
     route.get(

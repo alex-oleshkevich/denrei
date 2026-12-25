@@ -1,5 +1,6 @@
 import { HttpResponse, http } from "msw"
 import {
+    type AgentChoice,
     type MemberRef,
     type SendInput,
     type SessionDetail,
@@ -160,8 +161,8 @@ export const mockSession = (initial: SessionDetail, record?: RecordRequest) => {
     ]
 }
 
-export const mockAgentChoices = () => [
-    http.get("/api/workspaces/:slug/agent-choices", () => HttpResponse.json(sampleAgentChoices)),
+export const mockAgentChoices = (agents: readonly AgentChoice[] = sampleAgentChoices) => [
+    http.get("/api/workspaces/:slug/agent-choices", () => HttpResponse.json(agents)),
 ]
 
 export const mockUploads = (record?: RecordRequest, failName?: string) => [

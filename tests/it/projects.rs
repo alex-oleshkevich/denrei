@@ -367,6 +367,7 @@ async fn a_member_gets_403_and_nothing_is_deleted(app: Application) {
 // GIVEN a write API key of an agent, and a write API key of the owner
 // WHEN each sends DELETE for PAY
 // THEN both replies are 403 and PAY is still listed
+// AND a PATCH of "wake_on_ci_errors" with each key is 403 too
 #[laravel::test]
 async fn a_token_gets_403_even_for_an_owner(app: Application) {
     let (owner, admin, _) = acme_with_roles().await;
@@ -393,6 +394,11 @@ async fn a_token_gets_403_even_for_an_owner(app: Application) {
         an_api_key(&app, &admin, "write").await,
     ] {
         app.delete(project_url("acme", &project["project_id"]))
+            .token(&key)
+            .await
+            .assert_forbidden();
+        app.patch(project_url("acme", &project["project_id"]))
+            .json(json!({ "wake_on_ci_errors": true }))
             .token(&key)
             .await
             .assert_forbidden();

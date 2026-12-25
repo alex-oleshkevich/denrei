@@ -26,8 +26,8 @@ use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::tool::{IntoCallToolResult, ToolCallContext};
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, GetSkillRequestParams, GetSkillResult,
-    ListSkillsResult, ListToolsResult, PaginatedRequestParams, ReadResourceRequestParams, ReadResourceResponse,
-    ServerCapabilities, ServerConfig,
+    JsonObject, ListSkillsResult, ListToolsResult, PaginatedRequestParams, ReadResourceRequestParams,
+    ReadResourceResponse, ServerCapabilities, ServerConfig, Tool,
 };
 use rmcp::service::RequestContext;
 use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
@@ -47,6 +47,8 @@ use crate::models::{Issue, IssueType, Label, MemberPolicy, Project, Status, User
 
 const DEFAULT_PAGE_LIMIT: u64 = 50;
 const MAX_PAGE_LIMIT: u64 = 100;
+const ECHOED_ARGUMENTS: usize = 5;
+const ECHOED_ARGUMENT_CHARS: usize = 64;
 const CLEAR: &str = "none";
 const CALLER: &str = "me";
 const READ_ONLY_MESSAGE: &str = "This key is read-only.";
@@ -412,12 +414,13 @@ impl ServerHandler for Denrei {
         request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
-        let is_write = self
-            .tool_router
-            .get(&request.name)
-            .is_some_and(|tool| !is_read_only(tool));
-        if is_write && !principal(&context)?.can_write() {
-            return Ok(CallToolResult::error(vec![ContentBlock::text(READ_ONLY_MESSAGE)]).into());
+        if let Some(tool) = self.tool_router.get(&request.name) {
+            if !is_read_only(tool) && !principal(&context)?.can_write() {
+                return Ok(CallToolResult::error(vec![ContentBlock::text(READ_ONLY_MESSAGE)]).into());
+            }
+            if let Some(message) = unknown_arguments(tool, request.arguments.as_ref()) {
+                return ToolError(message).into_call_tool_result();
+            }
         }
 
         let call = self.tool_router.call(ToolCallContext::new(self, request, context));
@@ -426,7 +429,30 @@ impl ServerHandler for Denrei {
     }
 }
 
-fn is_read_only(tool: &rmcp::model::Tool) -> bool {
+fn unknown_arguments(tool: &Tool, arguments: Option<&JsonObject>) -> Option<String> {
+    let valid: Vec<&str> = tool
+        .input_schema
+        .get("properties")
+        .and_then(Value::as_object)
+        .map(|properties| properties.keys().map(String::as_str).collect())
+        .unwrap_or_default();
+    let unknown: Vec<String> = arguments?
+        .keys()
+        .filter(|name| !valid.contains(&name.as_str()))
+        .take(ECHOED_ARGUMENTS)
+        .map(|name| name.chars().take(ECHOED_ARGUMENT_CHARS).collect())
+        .collect();
+
+    (!unknown.is_empty()).then(|| {
+        format!(
+            "Unknown argument '{}'. Valid: {}.",
+            unknown.join("', '"),
+            valid.join(", ")
+        )
+    })
+}
+
+fn is_read_only(tool: &Tool) -> bool {
     tool.annotations
         .as_ref()
         .is_some_and(|annotations| annotations.read_only_hint == Some(true))

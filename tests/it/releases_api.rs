@@ -30,6 +30,111 @@ async fn create(app: &Application, owner: &User, project: &str, input: Value) ->
     format!("{project}/releases/{release_id}")
 }
 
+async fn status_id(app: &Application, owner: &User, project: &str, name: &str) -> Value {
+    let statuses = app
+        .get(format!("{project}/release-statuses"))
+        .acting_as(owner)
+        .await
+        .assert_ok()
+        .json();
+    let status = statuses
+        .as_array()
+        .expect("release statuses")
+        .iter()
+        .find(|status| status["name"] == name)
+        .expect("a release status");
+    status["status_id"].clone()
+}
+
+// Release statuses stay inside their project.
+// GIVEN a release in project WEB and project OPS in the same workspace
+// WHEN a member moves the release to a status of OPS, or an outsider asks for WEB's statuses in their own workspace
+// THEN the replies are 422 and 404
+#[laravel::test]
+async fn release_statuses_are_scoped_to_their_project(app: Application) {
+    let (owner, project) = project(&app).await;
+    let path = create(&app, &owner, &project, json!({ "version": "2.0" })).await;
+    let other = a_project(&app, "acme", &owner, "OPS").await;
+    let other = format!(
+        "/api/workspaces/acme/projects/{}",
+        other["project_id"].as_str().expect("project id")
+    );
+    let foreign = status_id(&app, &owner, &other, "Staging").await;
+    app.patch(&path)
+        .json(json!({ "status_id": foreign }))
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["status_id"]);
+
+    let outsider = a_user("outsider@example.com").await;
+    a_workspace(&outsider, "globex").await;
+    app.get(format!("{}/release-statuses", project.replace("/acme/", "/globex/")))
+        .acting_as(&outsider)
+        .await
+        .assert_not_found();
+}
+
+// An agent names a status, and the old stage words keep it.
+// GIVEN a planned release
+// WHEN an agent sets "staging", then the interface sends in_progress, then the agent sets "planning"
+// THEN the release is in Staging, stays in Staging, and is then in Planned
+// AND the timeline holds both moves with the status names
+#[laravel::test]
+async fn release_status_is_set_by_name_or_category(app: Application) {
+    let (owner, project) = project(&app).await;
+    let path = create(&app, &owner, &project, json!({ "version": "2.0" })).await;
+    let release_id = path.rsplit('/').next().unwrap();
+    let token = an_api_key(&app, &owner, "write").await;
+    let update = async |status: &str| {
+        mcp::tool(
+            &app,
+            &token,
+            "release_update",
+            json!({"release_id": release_id, "status": status}),
+        )
+        .await
+    };
+    let updated = update("staging").await;
+    assert_eq!(
+        updated["structuredContent"]["release"]["status"],
+        json!({"name": "Staging", "category": "stabilizing"})
+    );
+    let kept = app
+        .patch(&path)
+        .json(json!({ "stage": "in_progress" }))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(kept["release"]["stage"], "in_progress");
+    assert_eq!(
+        kept["release"]["status_id"],
+        status_id(&app, &owner, &project, "Staging").await
+    );
+    update("planning").await;
+
+    let listed = mcp::tool(&app, &token, "release_list", json!({"project": "WEB"})).await;
+    assert_eq!(
+        listed["structuredContent"]["releases"][0]["status"],
+        json!({"name": "Planned", "category": "planning"})
+    );
+    let activity = app
+        .get(format!("{path}/activity"))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(
+        activity[2]["data"],
+        json!({
+            "field": "status",
+            "from": {"name": "Staging", "category": "stabilizing"},
+            "to": {"name": "Planned", "category": "planning"}
+        })
+    );
+}
+
 // GIVEN release v3.2
 // WHEN V3.2 is created or the first release is restored after the version has been reused
 // THEN both conflicting operations give 409 and the list finds the current release by version
@@ -167,6 +272,23 @@ async fn shipping_is_idempotent_and_reopen_retains_the_shipped_date(app: Applica
         assert_eq!(detail["release"]["stage"], "released");
         assert_eq!(detail["release"]["released_on"], "2025-01-02");
     }
+    let repeated = app
+        .post(format!("{path}/ship"))
+        .json(json!({}))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(repeated["release"]["released_on"], "2025-01-02");
+    let canceled = status_id(&app, &owner, &project, "Canceled").await;
+    app.patch(&path)
+        .json(json!({ "status_id": canceled }))
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["status_id"]);
+    let unchanged = app.get(&path).acting_as(&owner).await.assert_ok().json();
+    assert_eq!(unchanged["release"], repeated["release"]);
 
     let history = app
         .get(format!("{project}/apps/{app_id}/versions"))
@@ -285,7 +407,11 @@ async fn empty_release_becomes_ready_when_all_live_issues_are_finished(app: Appl
         .collect();
     assert_eq!(titles, ["duplicate", "canceled", "completed"]);
     let token = an_api_key(&app, &owner, "write").await;
-    let via_mcp = mcp::tool(&app, &token, "release_get", json!({"release_id": release_id})).await;
+    let mut via_mcp = mcp::tool(&app, &token, "release_get", json!({"release_id": release_id})).await;
+    let status = via_mcp["structuredContent"]["release"]
+        .as_object_mut()
+        .and_then(|release| release.remove("status"));
+    assert_eq!(status, Some(json!({"name": "Planned", "category": "planning"})));
     assert_eq!(via_mcp["structuredContent"], ready);
 
     let released: Value = app
@@ -363,7 +489,7 @@ async fn readiness_reports_open_epic_work_and_deep_sub_issues_outside_the_releas
         detail["epics"],
         json!([{
             "epic_id": epic_id, "title": "Launch", "hue": "blue", "completed_issues": 1,
-            "counted_issues": 1, "outside_open_issues": outside
+            "counted_issues": 2, "outside_open_issues": outside
         }])
     );
     let reasons = detail["readiness"]["reasons"].as_array().unwrap();

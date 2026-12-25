@@ -43,6 +43,17 @@ export const RequirePassedCriteriaOff = meta.story({
     },
 })
 
+export const FixCiErrorsOn = meta.story({
+    render: projectAt("MOB", "fixes-ci"),
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/fixes-ci/projects", () =>
+                HttpResponse.json(sampleProjects.map((project) => ({ ...project, wake_on_ci_errors: true }))),
+            ),
+        )
+    },
+})
+
 export const CalVer = meta.story({
     render: projectAt("MOB", "calver"),
     beforeEach({ msw }) {
