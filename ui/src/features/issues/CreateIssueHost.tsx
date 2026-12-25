@@ -19,7 +19,6 @@ export type CreateIssueHostProps = {
 
 export function CreateIssueHost({ workspace, projects, routeProjectKey, issueTab }: CreateIssueHostProps) {
     const { name, seq, defaults } = useOverlayRequest()
-    useEffect(() => closeOverlay, [])
     const { parent, epic } = defaults ?? {}
     const presetProjectId = (parent ?? epic)?.project_id
     const defaultProject =

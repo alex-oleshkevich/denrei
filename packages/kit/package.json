@@ -2,6 +2,7 @@
   "name": "@denrei/kit",
   "private": true,
   "type": "module",
+  "sideEffects": ["**/*.css"],
   "exports": {
     "./index.css": "./src/index.css",
     "./theme": "./src/theme/index.ts",

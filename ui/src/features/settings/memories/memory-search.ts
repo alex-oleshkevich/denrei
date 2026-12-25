@@ -1,4 +1,6 @@
-import { MEMORY_KINDS, type MemoryKind } from "./memories-data"
+export const MEMORY_KINDS = ["decision", "constraint", "user", "metric", "risk", "question"] as const
+
+export type MemoryKind = (typeof MEMORY_KINDS)[number]
 
 export type MemorySearch = {
     kind?: MemoryKind

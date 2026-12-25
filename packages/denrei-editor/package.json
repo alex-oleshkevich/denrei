@@ -2,6 +2,7 @@
   "name": "@denrei/editor",
   "private": true,
   "type": "module",
+  "sideEffects": ["**/*.css"],
   "exports": {
     ".": "./src/index.ts",
     "./editor.css": "./src/editor.css"
