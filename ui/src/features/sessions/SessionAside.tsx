@@ -40,7 +40,7 @@ type AsOfProps = { reportedAt: string | undefined; runnerOnline: boolean }
 
 function AsOf({ reportedAt, runnerOnline }: AsOfProps) {
     if (runnerOnline || !reportedAt) return null
-    return <span className="text-fg-tertiary text-meta">{asOfText(reportedAt)}</span>
+    return <span className="pr-2 text-fg-tertiary text-meta">{asOfText(reportedAt)}</span>
 }
 
 type NoteProps = { children: ReactNode }
