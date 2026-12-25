@@ -30,7 +30,7 @@ export function OutlinePane({ plan, onRename, focusField, onFieldFocused, ...out
 
     return (
         <>
-            <div className="doc-column flex items-baseline gap-3 pt-8">
+            <div className="doc-column flex items-baseline gap-3 pt-8 max-md:pt-4">
                 <EditableText
                     ref={title}
                     aria-label="Plan title"

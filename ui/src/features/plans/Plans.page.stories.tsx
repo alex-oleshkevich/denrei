@@ -47,3 +47,8 @@ export const LoadError = meta.story({
         msw.use(http.get(PLANS_URL, () => HttpResponse.json({ message: "Server error" }, { status: 500 })))
     },
 })
+
+export const Mobile = meta.story({
+    render: InTheApp.input.render,
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})

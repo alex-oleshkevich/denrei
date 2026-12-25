@@ -33,3 +33,8 @@ export const NoAgents = meta.story({
         msw.use(...mockAgentChoices([]))
     },
 })
+
+export const Mobile = meta.story({
+    render: InTheApp.input.render,
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})

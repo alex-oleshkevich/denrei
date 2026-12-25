@@ -93,7 +93,7 @@ export function PlanList({
         return (
             <div className="flex flex-col" role="status" aria-label="Loading plans">
                 {LOADING_ROW_KEYS.map((rowKey) => (
-                    <div key={rowKey} className="flex h-row items-center gap-3 px-4">
+                    <div key={rowKey} className="flex h-row items-center gap-3 px-4 max-md:h-14">
                         <Skeleton className="h-3 flex-1" />
                         <Skeleton className="h-3 w-20" />
                         <Skeleton className="h-3 w-10" />
@@ -109,7 +109,7 @@ export function PlanList({
                 title="No plans yet"
                 description="Plan a feature with an agent, then create its epics and issues."
                 action={
-                    <Button render={<Link to="/$workspace/plans/new" params={{ workspace }} />}>
+                    <Button nativeButton={false} render={<Link to="/$workspace/plans/new" params={{ workspace }} />}>
                         <Plus /> New plan
                     </Button>
                 }

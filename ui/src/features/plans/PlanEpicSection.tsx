@@ -52,14 +52,14 @@ export const PlanEpicSection = memo(function PlanEpicSection({
                         maxLength={PLAN_TITLE_MAX_LENGTH}
                         onSave={(next) => onChange(plan_item_id, { title: next })}
                         onDone={focusHead}
-                        className="-mx-1.5 px-1.5 py-1.5"
+                        className="-mx-1.5 px-1.5 py-1.5 max-md:py-2.5"
                     />
                 </h3>
                 <PlanItemMenu
                     plan_item_id={plan_item_id}
                     itemTitle={title}
                     getCommands={getCommands}
-                    className="mt-1"
+                    className="md:mt-1"
                 />
             </PlanItemHead>
             <DocumentEditor

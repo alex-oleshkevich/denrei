@@ -311,6 +311,7 @@ export function PlanOutline({ workspace, plan, onAdd, onChange, onRemove, ref }:
                 }
                 open={moving !== undefined}
                 onOpenChange={(isOpen) => !isOpen && setMovingId(undefined)}
+                title="Move to epic"
             >
                 <PickerList
                     options={plan.epics.map((epic) => ({ value: epic.plan_item_id, label: epic.title }))}

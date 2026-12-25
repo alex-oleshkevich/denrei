@@ -1,8 +1,9 @@
 import { Button } from "@denrei/kit/components/ui/button"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { useState } from "react"
+import { usePageCommandContext } from "@/commands"
 import { useWorkspaceProjects } from "@/features/projects"
-import { NewSessionComposer, ProjectChip, useAgentChoices } from "@/features/sessions"
+import { NewSessionComposer, ProjectChip, StartView, useAgentChoices } from "@/features/sessions"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { type NewPlanInput, usePlanActions } from "./plans-data"
 import { reportFailure } from "./use-plan-commands"
@@ -28,6 +29,7 @@ export function NewPlanPage({ workspace }: NewPlanPageProps) {
             .catch(reportFailure)
             .finally(() => setCreating(false))
     }
+    usePageCommandContext({ newPlan: isCreating ? undefined : { startEmpty } })
 
     return (
         <>
@@ -37,13 +39,11 @@ export function NewPlanPage({ workspace }: NewPlanPageProps) {
                     { label: "New plan" },
                 ]}
             />
-            <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 px-4 pb-16">
-                <div className="flex flex-col gap-1.5">
-                    <h2 className="font-medium text-fg-primary text-heading">What do you want to build?</h2>
-                    <p className="text-fg-tertiary text-ui">
-                        Describe the feature. The agent drafts epics and issues, and you decide what to create.
-                    </p>
-                </div>
+            <StartView
+                title="What do you want to build?"
+                description="Describe the feature. The agent drafts epics and issues, and you decide what to create."
+                isDockedOnPhone
+            >
                 <NewSessionComposer
                     workspace={workspace}
                     agents={agents}
@@ -62,7 +62,7 @@ export function NewPlanPage({ workspace }: NewPlanPageProps) {
                 >
                     Start without an agent
                 </Button>
-            </div>
+            </StartView>
         </>
     )
 }

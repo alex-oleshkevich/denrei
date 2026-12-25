@@ -1,9 +1,10 @@
 import { EditableText } from "@denrei/kit/components/app/editable-text"
 import { hueFor, InitialMark } from "@denrei/kit/components/app/initial-mark"
-import { ListHeader, ListRow, RowTitleLink } from "@denrei/kit/components/app/list"
+import { ListHeader, ListRow, RowTitleLink, TwoLineRow } from "@denrei/kit/components/app/list"
 import { Person } from "@denrei/kit/components/app/people"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { cn } from "@denrei/kit/lib/utils"
 import { Link } from "@tanstack/react-router"
 import { type ComponentProps, memo, useEffect, useRef } from "react"
@@ -63,6 +64,7 @@ const PlanRowView = memo(function PlanRowView({
     const field = useRef<HTMLTextAreaElement>(null)
     const titleText = useRef<HTMLSpanElement>(null)
     const restoresFocus = useRef(false)
+    const isMobile = useIsMobile()
 
     useEffect(() => {
         if (isRenaming) {
@@ -72,26 +74,46 @@ const PlanRowView = memo(function PlanRowView({
         restoresFocus.current = false
     }, [isRenaming])
 
+    const link = <Link to="/$workspace/plans/$plan_id" params={{ workspace, plan_id }} />
+    const titleField = isRenaming && (
+        <EditableText
+            ref={field}
+            aria-label="Plan title"
+            value={title}
+            maxLength={PLAN_TITLE_MAX_LENGTH}
+            onSave={(next) => onRename(plan_id, next)}
+            onBlur={onRenameEnd}
+            onDone={() => {
+                restoresFocus.current = true
+            }}
+            className="-mx-1.5 h-7 flex-1 whitespace-nowrap px-1.5 py-1 font-medium max-md:h-control max-md:py-2.5"
+        />
+    )
+    const getActions = () => planMenuActions(workspace, getCommands(plan))
+
+    if (isMobile && !isRenaming)
+        return (
+            <TwoLineRow
+                focused={focused}
+                {...props}
+                title={<span ref={titleText}>{title}</span>}
+                render={link}
+                meta={
+                    <span className="flex items-center gap-1">
+                        <PlanStatus isCreated={is_created} />
+                        <span className="truncate">
+                            · {project?.name ?? "No project"} · {compactAgo(updated_at)}
+                        </span>
+                    </span>
+                }
+                trailing={<RowMenu getActions={getActions} label={`Actions for ${title}`} />}
+            />
+        )
+
     return (
-        <ListRow focused={focused} {...props}>
-            {isRenaming ? (
-                <EditableText
-                    ref={field}
-                    aria-label="Plan title"
-                    value={title}
-                    maxLength={PLAN_TITLE_MAX_LENGTH}
-                    onSave={(next) => onRename(plan_id, next)}
-                    onBlur={onRenameEnd}
-                    onDone={() => {
-                        restoresFocus.current = true
-                    }}
-                    className="-mx-1.5 h-7 flex-1 whitespace-nowrap px-1.5 py-1 font-medium"
-                />
-            ) : (
-                <RowTitleLink
-                    link={<Link to="/$workspace/plans/$plan_id" params={{ workspace, plan_id }} />}
-                    className="flex-1 truncate"
-                >
+        <ListRow focused={focused} {...props} className="max-md:h-14">
+            {titleField || (
+                <RowTitleLink link={link} className="flex-1 truncate">
                     <span ref={titleText} title={title}>
                         {title}
                     </span>
@@ -130,7 +152,7 @@ const PlanRowView = memo(function PlanRowView({
             <span className={cn("relative z-[1] flex shrink-0 justify-end", planColumn.actions)}>
                 <RowMenu
                     className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 group-data-focused:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100"
-                    getActions={() => planMenuActions(workspace, getCommands(plan))}
+                    getActions={getActions}
                     label={`Actions for ${title}`}
                 />
             </span>

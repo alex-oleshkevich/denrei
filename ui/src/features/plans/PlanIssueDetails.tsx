@@ -33,13 +33,13 @@ function Criteria({ criteria, onChange }: CriteriaProps) {
                     key={index}
                     className="group/criterion flex items-start gap-2 text-ui"
                 >
-                    <Circle aria-hidden className="mt-2 size-3.5 shrink-0 text-fg-quaternary" />
+                    <Circle aria-hidden className="mt-2 size-3.5 shrink-0 text-fg-quaternary max-md:mt-3.5" />
                     <EditableText
                         aria-label="Criterion"
                         value={text}
                         maxLength={CRITERION_MAX_LENGTH}
                         onSave={(next) => onChange(criteria.map((other, at) => (at === index ? next : other)))}
-                        className="-mx-1.5 px-1.5 py-1"
+                        className="-mx-1.5 px-1.5 py-1 max-md:py-2.5"
                     />
                     <Button
                         variant="ghost"
@@ -90,6 +90,7 @@ function Blockers({ issue, plan, onChange }: BlockersProps) {
                 trigger={<Chip icon={<ListOrdered />} label="Choose issues" />}
                 open={isOpen}
                 onOpenChange={setOpen}
+                title="Do this after"
             >
                 <PickerList
                     options={options}

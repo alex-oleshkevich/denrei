@@ -11,7 +11,8 @@ import {
 } from "react"
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
-import { Sheet, SheetContent, SheetTitle } from "../ui/sheet"
+import { SheetHandle } from "../ui/mobile-sheet"
+import { Sheet, SheetClose, SheetContent, SheetTitle } from "../ui/sheet"
 import { useStoredFlag } from "./responsive"
 
 const MIN_WIDTH_PX = 300
@@ -201,6 +202,7 @@ export function SidePane({
                     <SheetContent
                         side={placement}
                         keepMounted
+                        showCloseButton={placement === "left"}
                         className={cn(
                             "gap-0",
                             placement === "bottom"
@@ -208,7 +210,15 @@ export function SidePane({
                                 : "data-[side=left]:w-[min(25rem,90vw)] data-[side=left]:sm:max-w-none",
                         )}
                     >
-                        <SheetTitle className="flex h-header shrink-0 items-center px-4 text-ui">{label}</SheetTitle>
+                        {placement === "bottom" && (
+                            <div className="flex shrink-0 pt-2">
+                                <SheetHandle />
+                                <SheetClose className="sr-only">Close</SheetClose>
+                            </div>
+                        )}
+                        <SheetTitle className="flex h-header shrink-0 items-center px-4 text-ui max-md:h-9">
+                            {label}
+                        </SheetTitle>
                         <div className="@container/panel flex min-h-0 flex-1 flex-col">{pane}</div>
                     </SheetContent>
                 </Sheet>

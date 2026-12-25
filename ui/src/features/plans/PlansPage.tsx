@@ -31,8 +31,12 @@ export function PlansPage({ workspace }: PlansPageProps) {
         <>
             <ShellHeader
                 crumbs={[{ label: "Plans" }]}
-                actions={
-                    <Button variant="ghost" render={<Link to="/$workspace/plans/new" params={{ workspace }} />}>
+                create={
+                    <Button
+                        variant="ghost"
+                        nativeButton={false}
+                        render={<Link to="/$workspace/plans/new" params={{ workspace }} />}
+                    >
                         <Plus />
                         <CollapsibleLabel>New plan</CollapsibleLabel>
                     </Button>
@@ -46,7 +50,7 @@ export function PlansPage({ workspace }: PlansPageProps) {
                                     placeholder="Search plans"
                                     value={query}
                                     onValueChange={setQuery}
-                                    className="w-48"
+                                    className="w-48 max-md:w-full"
                                 />
                             }
                         />
