@@ -1,14 +1,14 @@
-use app::models::{CodeHost, CodeHostKind, CodeHostState, User, UserKind};
+use app::models::{CodeHost, CodeHostKind, CodeHostState, Repository, User, UserKind};
 use laravel::http::client::{self, HttpFake, reqwest::Url};
 use laravel::model::{create, update};
-use laravel::str::uuid;
+use laravel::str::{Uuid, uuid};
 use laravel::testing::{TestResponse, prelude::*};
 use serde_json::{Value, json};
 
 use crate::common::http;
 use crate::common::roster;
 
-use http::{a_workspace_with_member, an_api_key};
+use http::{a_project, a_workspace_with_member, an_api_key};
 use roster::{a_user, a_workspace, join, last_sync_id};
 
 const START: &str = "/api/workspaces/acme/github/start";
@@ -128,6 +128,49 @@ async fn member_connects_disconnects_and_reconnects(app: Application) {
         .await
         .assert_bad_request();
     assert_host_state(&app, &member, "active").await;
+}
+
+// A new installation starts without the links of the one it replaces.
+// GIVEN the project PAY has a repository linked through installation 100 of an account
+// WHEN a member installs the app on that account again, as installation 101
+// THEN the project lists no repository
+#[laravel::test(app = configured_app)]
+async fn a_new_installation_drops_the_old_links(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "PAY").await;
+    let host = create!(CodeHost {
+        workspace_id: workspace.id,
+        kind: CodeHostKind::Github,
+        state: CodeHostState::Disconnected,
+        account_id: "11",
+        account_name: "octocat",
+        installation_id: "100",
+    })
+    .await
+    .unwrap();
+    create!(Repository {
+        workspace_id: workspace.id,
+        code_host_id: host.id,
+        host_repository_id: 201,
+        path: "octocat/api",
+        project_id: project["project_id"].as_str().unwrap().parse::<Uuid>().unwrap(),
+    })
+    .await
+    .unwrap();
+    let _github = github().with(
+        "api.github.com/user/installations?*",
+        json!({"installations": [installation(101, 11, "octocat", "User")]}),
+    );
+
+    let (state, browser) = start(&app, &member, "install").await;
+    let callback = json!({ "state": state, "code": "install-code", "installation_id": "101" });
+    finish(&app, &browser, &member, callback).await.assert_ok();
+
+    app.get("/api/workspaces/acme/projects")
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .assert_json_path("0.repositories", json!([]));
 }
 
 async fn assert_host_state(app: &Application, member: &User, state: &str) {

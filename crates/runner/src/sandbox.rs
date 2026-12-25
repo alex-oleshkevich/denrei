@@ -5,6 +5,7 @@ use std::fs::Metadata;
 use std::future::{Future, pending};
 use std::io;
 use std::os::unix::fs::MetadataExt;
+use std::os::unix::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
@@ -406,6 +407,9 @@ async fn prepare_workspace(workspace: &Path) -> io::Result<PathBuf> {
 
     let workspace = fs::canonicalize(workspace).await?;
     check_mount_path(&workspace)?;
+    SocketAddr::from_pathname(git::socket_path(&workspace, &"0".repeat(UUID_LENGTH))).map_err(|_| {
+        io::Error::other("this path is too long. Use a shorter one for --workspace, such as ~/denrei-work")
+    })?;
     if let Err(error) = check_outside_checkout(&workspace).await {
         if error.kind() == io::ErrorKind::PermissionDenied {
             check_managed_dir(&workspace, OTHER_WRITE, None).await?;

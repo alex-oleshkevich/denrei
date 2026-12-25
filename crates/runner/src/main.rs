@@ -69,24 +69,21 @@ async fn main() -> ExitCode {
     install_crypto_provider();
     let cli = Cli::parse();
 
-    let credentials = match credentials_path("runners.json") {
-        Ok(path) => path,
-        Err(error) => {
-            error!(%error, "cannot find the credentials file");
-            return ExitCode::from(2);
-        }
-    };
-
-    let code = match cli.command {
-        Command::Login(options) => runner::login(&options, &credentials).await,
-        Command::GitConnect { socket } => match git::connect(&socket) {
+    // Git can start git-connect without HOME, so a missing credentials path stops only the other commands.
+    let code = match (cli.command, credentials_path("runners.json")) {
+        (Command::GitConnect { socket }, _) => match git::connect(&socket) {
             Ok(()) => 0,
             Err(error) => {
                 error!(%error, "cannot reach the runner");
                 1
             }
         },
-        Command::Run(options) => {
+        (_, Err(error)) => {
+            error!(%error, "cannot find the credentials file");
+            2
+        }
+        (Command::Login(options), Ok(credentials)) => runner::login(&options, &credentials).await,
+        (Command::Run(options), Ok(credentials)) => {
             let code = start(options, &credentials).await;
             info!(exit_code = code, "runner exited");
             code

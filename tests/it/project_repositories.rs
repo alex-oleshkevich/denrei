@@ -135,7 +135,7 @@ async fn only_an_owner_or_admin_in_person_manages_repositories(app: Application)
 
 // GIVEN acme/api linked to the project OCTO
 // WHEN the owner links an id GitHub does not list, or links acme/api to another project
-// THEN both replies are 422 on host_repository_id, the second naming OCTO
+// THEN both replies are 422 on host_repository_id, the second naming that project
 #[laravel::test(app = configured_app)]
 async fn an_unlisted_or_taken_repository_is_refused(app: Application) {
     let (_, owner, host) = owned_workspace().await;
@@ -150,7 +150,7 @@ async fn an_unlisted_or_taken_repository_is_refused(app: Application) {
 
     for (host_repository_id, message) in [
         (999, "GitHub does not give Denrei access to this repository."),
-        (201, "This repository already belongs to the project OCTO."),
+        (201, "This repository already belongs to the project Payments."),
     ] {
         app.post(repositories_url(&other))
             .acting_as(&owner)

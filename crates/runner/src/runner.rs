@@ -198,20 +198,15 @@ impl Launch {
         mut released: oneshot::Receiver<()>,
     ) {
         let _folder = self.lock_folder(&session_id).await;
-        let Some(spec) = self.backend.until_shutdown(self.spec(&session_id)).await else {
+        let Some(prepared) = self
+            .backend
+            .until_shutdown(self.prepare(&session_id, repositories))
+            .await
+        else {
             return;
         };
-        match spec {
-            Ok(mut spec) => {
-                let git = git::serve(
-                    &self.workspace,
-                    &session_id,
-                    &self.backend,
-                    &self.executable,
-                    repositories,
-                )
-                .await;
-                spec.git_run_dir = git.as_ref().map(|git| git.run_dir.clone());
+        match prepared {
+            Ok((spec, _git)) => {
                 acp::run_session(spec, turns, steers, stops, self.outbound, self.forwarder).await;
             }
             Err(error) => {
@@ -235,6 +230,27 @@ impl Launch {
         };
 
         folder.lock_owned().await
+    }
+
+    // Without git no push rule applies, and a host agent would push with the owner's login. So it does not start.
+    async fn prepare(
+        &self,
+        session_id: &str,
+        repositories: watch::Receiver<Vec<String>>,
+    ) -> Result<(SandboxSpec, git::Service), String> {
+        let mut spec = self.spec(session_id).await?;
+        let git = git::serve(
+            &self.workspace,
+            session_id,
+            &self.backend,
+            &self.executable,
+            repositories,
+        )
+        .await
+        .map_err(|error| format!("cannot start git: {error}"))?;
+        spec.git_run_dir = Some(git.run_dir.clone());
+
+        Ok((spec, git))
     }
 
     async fn spec(&self, session_id: &str) -> Result<SandboxSpec, String> {
@@ -436,7 +452,7 @@ impl Agents {
         }
     }
 
-    // Dropping the channels ends the session, and its task deletes the folders after the agent process.
+    // The stop ends a running turn, and dropping the channels ends the session. Its task then deletes the folders.
     fn release(&mut self, session_id: &str) {
         if sandbox::check_session_id(session_id).is_err() {
             return;
@@ -444,10 +460,10 @@ impl Agents {
         info!(session_id, "session released");
         self.live.remove(session_id);
         self.last_states.remove(session_id);
-        let is_deferred = self
-            .sessions
-            .remove(session_id)
-            .is_some_and(|channels| channels.release.send(()).is_ok());
+        let is_deferred = self.sessions.remove(session_id).is_some_and(|channels| {
+            let _ = channels.stops.send(());
+            channels.release.send(()).is_ok()
+        });
         if !is_deferred {
             let launch = self.launch.clone();
             let session_id = session_id.to_owned();
@@ -461,13 +477,12 @@ impl Agents {
 
 async fn delete_checkouts(workspace: &Path, session_id: &str) {
     let git = workspace.join("git").join(session_id);
-    // Without a copy the runner served no repository, so the folder may hold the only work there is.
-    if !fs::try_exists(git.join("copies")).await.unwrap_or(false) {
-        return;
-    }
+    // Without a copy the runner served no repository, so the session's folder may hold the only work there is.
+    let has_copies = fs::try_exists(git.join("copies")).await.unwrap_or(false);
+    let session = has_copies.then(|| workspace.join("sessions").join(session_id));
 
     // `git` goes last: hello lists it, so an interrupted delete is asked for again.
-    for folder in [workspace.join("sessions").join(session_id), git] {
+    for folder in session.into_iter().chain([git]) {
         match fs::remove_dir_all(folder).await {
             Err(error) if error.kind() != io::ErrorKind::NotFound => {
                 warn!(session_id, %error, "cannot delete the checkouts");
@@ -488,7 +503,6 @@ async fn checkouts(workspace: &Path) -> Vec<String> {
     {
         if let Ok(name) = entry.file_name().into_string()
             && sandbox::check_session_id(&name).is_ok()
-            && fs::try_exists(entry.path().join("copies")).await.unwrap_or(false)
         {
             session_ids.push(name);
         }

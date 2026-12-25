@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use denrei_protocol::{MAX_REPOSITORIES, PromptRepository};
+use rustix::process::{Pid, Signal, kill_process_group};
 use tokio::fs;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, copy};
 use tokio::net::{UnixListener, UnixStream};
@@ -33,9 +34,11 @@ const GIT_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const LOCK_POLL: Duration = Duration::from_millis(200);
 const EXECUTABLE_MODE: u32 = 0o700;
 const CONNECT_BUFFER_BYTES: usize = 64 * 1024;
+const NAME_CHARACTERS: &str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-";
 // The owner's global core.hooksPath would skip our hook, so each copy names its own.
-const COPY_CONFIG: [&str; 4] = [
+const COPY_CONFIG: [&str; 5] = [
     "core.hooksPath=hooks",
+    "receive.maxInputSize=2g",
     "receive.fsckObjects=true",
     "gc.auto=0",
     "receive.autogc=false",
@@ -68,6 +71,8 @@ waitpid $child, 0;
 
 // Git checks ref names only after this hook, and it takes a push that changes nothing as a success. So the hook
 // refuses odd names, and a branch becomes the session's own only when the push created it upstream.
+// `denrei-branches` keeps "<commit> <ref>" for each push. A fetch moves the copy's branches, so only this file tells
+// the session's own commits from a person's.
 const PRE_RECEIVE: &str = r#"#!/bin/sh
 export LC_ALL=C
 zero=0000000000000000000000000000000000000000
@@ -77,12 +82,22 @@ refuse() {
   echo "denrei: $1" >&2
   exit 1
 }
+find_pushed() {
+  pushed=
+  while read -r commit name; do
+    [ "$name" = "$1" ] && pushed=$commit
+  done < "$own"
+}
 printf '%s\n' "$updates" | grep -Evq '^[0-9a-f]{40} [0-9a-f]{40} refs/heads/[^[:space:]:]+$' &&
   refuse "only branches can be pushed"
 printf '%s\n' "$updates" | while read -r old new ref; do
   [ "$new" = $zero ] && refuse "branches cannot be deleted"
-  [ "$old" = $zero ] || grep -qxF -- "$ref" "$own" ||
-    refuse "$ref was not created by this session. Push a new branch."
+  [ "$ref" = refs/heads/main ] && refuse "main cannot be pushed. Push a new branch."
+  [ "$old" = $zero ] && continue
+  find_pushed "$ref"
+  [ -n "$pushed" ] || refuse "$ref was not created by this session. Push a new branch."
+  [ "$old" = "$pushed" ] || git merge-base --is-ancestor "$old" "$new" ||
+    refuse "$ref has commits from someone else. Pull them, then push without rewriting them."
 done || exit 1
 printf '%s\n' "$updates" | while read -r old new ref; do
   lease=$old
@@ -91,9 +106,11 @@ printf '%s\n' "$updates" | while read -r old new ref; do
   status=$?
   printf '%s\n' "$result" | sed 's#//[^/]*@#//#g' >&2
   [ $status = 0 ] || exit 1
-  grep -qxF -- "$ref" "$own" && continue
-  printf '%s\n' "$result" | grep -q '^\*' || refuse "$ref already exists upstream. Fetch, then push a new branch."
-  printf '%s\n' "$ref" >> "$own"
+  find_pushed "$ref"
+  [ -n "$pushed" ] ||
+    printf '%s\n' "$result" | grep -qxF -- "$(printf '*\t%s\t[new branch]' "$new:$ref")" ||
+    refuse "$ref already exists upstream. Fetch, then push a new branch."
+  printf '%s\n' "$new $ref" >> "$own"
 done
 "#;
 
@@ -109,8 +126,17 @@ struct Session {
     copies: PathBuf,
     caches: PathBuf,
     repositories: watch::Receiver<Vec<String>>,
-    preparing: Mutex<()>,
-    pushing: Mutex<()>,
+    busy: Mutex<()>,
+}
+
+struct Group(Option<Pid>);
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        if let Some(group_id) = self.0 {
+            let _ = kill_process_group(group_id, Signal::KILL);
+        }
+    }
 }
 
 struct Request {
@@ -161,27 +187,11 @@ pub fn config_parameters(run_dir: &Path) -> String {
     single_quoted(&format!("include.path={}", run_dir.join("config").display()))
 }
 
-pub async fn serve(
-    workspace: &Path,
-    session_id: &str,
-    backend: &Backend,
-    runner: &Path,
-    repositories: watch::Receiver<Vec<String>>,
-) -> Option<Service> {
-    match try_serve(workspace, session_id, backend, runner, repositories).await {
-        Ok(service) => Some(service),
-        Err(error) if error.kind() == ErrorKind::InvalidInput => {
-            warn!(session_id, %error, "--workspace is too long for git");
-            None
-        }
-        Err(error) => {
-            warn!(session_id, %error, "cannot start git for the session");
-            None
-        }
-    }
+pub fn socket_path(workspace: &Path, session_id: &str) -> PathBuf {
+    workspace.join("git").join(session_id).join("run/sock")
 }
 
-async fn try_serve(
+pub async fn serve(
     workspace: &Path,
     session_id: &str,
     backend: &Backend,
@@ -192,7 +202,7 @@ async fn try_serve(
     let run_dir = folder.join("run");
     create_private_dir(&run_dir, true).await?;
 
-    let socket = run_dir.join("sock");
+    let socket = socket_path(workspace, session_id);
     let (agent_run_dir, connect) = match backend {
         Backend::Docker(_) => (PathBuf::from(DOCKER_RUN_DIR), DOCKER_CONNECT.to_owned()),
         Backend::Host(_) => {
@@ -219,8 +229,7 @@ async fn try_serve(
         copies: folder.join("copies"),
         caches: workspace.join("repositories"),
         repositories,
-        preparing: Mutex::new(()),
-        pushing: Mutex::new(()),
+        busy: Mutex::new(()),
     });
     session.write_config(&names).await?;
 
@@ -281,14 +290,22 @@ impl Session {
             let Some((host, path)) = name.split_once('/') else {
                 continue;
             };
-            config.push_str(&format!("[url \"git://{name}\"]\n"));
-            for url in [
-                format!("https://{name}"),
-                format!("git@{host}:{path}"),
-                format!("ssh://git@{name}"),
-            ] {
-                // An owner's own pushInsteadOf would win over insteadOf and send pushes past the runner.
-                config.push_str(&format!("\tinsteadOf = \"{url}\"\n\tpushInsteadOf = \"{url}\"\n"));
+            let git_url = format!("git://{name}");
+            let web_url = format!("https://{name}");
+            let ssh_url = format!("git@{host}:{path}");
+            for url in [&web_url, &ssh_url, &format!("ssh://git@{name}")] {
+                config.push_str(&rewrite(url, &git_url));
+            }
+
+            // Git rewrites every URL that starts with a rule's URL. The longest rule wins, so these keep "api-docs" on
+            // GitHub when only "api" belongs to the project. Git's cost grows with the square of the rules, so the rare
+            // ssh:// form has none.
+            for url in [&web_url, &ssh_url] {
+                config.push_str(&rewrite(&format!("{url}.git"), &format!("{git_url}.git")));
+                for next in NAME_CHARACTERS.chars().map(String::from).chain([".gith".to_owned()]) {
+                    let longer = format!("{url}{next}");
+                    config.push_str(&rewrite(&longer, &longer));
+                }
             }
         }
 
@@ -307,15 +324,16 @@ impl Session {
             )
             .await;
         }
-        // One push at a time: a crafted push can make git use much memory outside the container's limit.
-        let _pushing = match request.is_push {
-            true => Some(self.pushing.lock().await),
-            false => None,
-        };
+        // A push keeps the lock to its end: a fetch would move its branch, and a crafted push can make git use much
+        // memory outside the container's limit.
+        let busy = self.busy.lock().await;
 
         let url = format!("https://{name}");
         match self.prepare(name, &url, request.is_push).await {
-            Ok(copy) => transfer(stream, &copy, &url, &request).await,
+            Ok(copy) => {
+                let _pushing = request.is_push.then_some(busy);
+                timeout(GIT_TIMEOUT, transfer(stream, &copy, &url, &request)).await?
+            }
             Err(error) => {
                 warn!(repository = %name, ?error, "cannot get the repository");
                 refuse(&mut stream, &format!("denrei: cannot get {name}: {error}")).await
@@ -325,7 +343,6 @@ impl Session {
 
     // A push must not fetch first: that would move the branch under the agent and break the lease.
     async fn prepare(&self, name: &str, url: &str, is_push: bool) -> Result<PathBuf, String> {
-        let _guard = self.preparing.lock().await;
         let copy = self.copies.join(format!("{name}.git"));
 
         if !fs::try_exists(&copy).await.map_err(text)? {
@@ -339,10 +356,8 @@ impl Session {
 
     async fn create_copy(&self, name: &str, url: &str, copy: &Path) -> Result<(), String> {
         let cache = self.caches.join(format!("{name}.git"));
-        for repository in [&cache, copy] {
-            if let Some(parent) = repository.parent() {
-                create_private_dir(parent, true).await.map_err(text)?;
-            }
+        if let Some(parent) = cache.parent() {
+            create_private_dir(parent, true).await.map_err(text)?;
         }
 
         // Several runner processes can share one cache.
@@ -354,6 +369,10 @@ impl Session {
             fs::rename(partial, &cache).await.map_err(text)?;
         }
 
+        // Not earlier: a release deletes the session's folder once `copies` exists.
+        if let Some(parent) = copy.parent() {
+            create_private_dir(parent, true).await.map_err(text)?;
+        }
         let partial = clone_bare(cache.as_os_str(), copy, &COPY_CONFIG).await?;
         let hooks = partial.join("hooks");
         create_private_dir(&hooks, false).await.map_err(text)?;
@@ -423,7 +442,9 @@ async fn transfer(stream: UnixStream, repository: &Path, url: &str, request: &Re
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
+        .process_group(0)
         .spawn()?;
+    let mut group = Group(child.id().and_then(|id| Pid::from_raw(id.cast_signed())));
     let (Some(mut stdin), Some(mut stdout)) = (child.stdin.take(), child.stdout.take()) else {
         return Err(io::Error::other("git did not open its pipes"));
     };
@@ -439,7 +460,10 @@ async fn transfer(stream: UnixStream, repository: &Path, url: &str, request: &Re
         () = feed => {}
     }
     write.shutdown().await?;
-    child.wait().await.map(drop)
+    child.wait().await?;
+    group.0 = None;
+
+    Ok(())
 }
 
 // It runs with the owner's environment, so the owner's git login applies.
@@ -518,6 +542,11 @@ async fn lock_file(path: PathBuf) -> io::Result<File> {
 async fn write_executable(path: &Path, content: &str) -> io::Result<()> {
     fs::write(path, content).await?;
     fs::set_permissions(path, Permissions::from_mode(EXECUTABLE_MODE)).await
+}
+
+// An owner's own pushInsteadOf would win over insteadOf and send pushes past the runner.
+fn rewrite(from: &str, to: &str) -> String {
+    format!("[url \"{to}\"]\n\tinsteadOf = \"{from}\"\n\tpushInsteadOf = \"{from}\"\n")
 }
 
 fn single_quoted(value: &str) -> String {

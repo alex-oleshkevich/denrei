@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use laravel::db;
+use laravel::db::{self, Condition};
 use laravel::model::{row, update};
 use laravel::str::Uuid;
 use laravel::validation::InvalidInput;
@@ -8,7 +8,8 @@ use serde::Serialize;
 
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::{ProjectView, find_project};
-use crate::http::github::installation_repositories;
+use crate::actions::pull_requests::active_installation;
+use crate::http::github::{GithubRepository, installation_repositories};
 use crate::models::{CodeHost, CodeHostState, Project, Repository};
 use crate::sync::{Action, Change, record_change};
 
@@ -86,6 +87,9 @@ pub async fn link_repository(
         let mut project = find_project(workspace_id, project_id)
             .await?
             .ok_or_else(|| laravel::abort(404))?;
+        if !active_installation(workspace_id, code_host_id, &host.installation_id).await? {
+            return Err(refusal(NO_ACCESS).into());
+        }
         let holder_id = Repository::first_where(
             Repository::code_host_id.eq(code_host_id) & Repository::host_repository_id.eq(host_repository_id),
         )
@@ -95,7 +99,7 @@ pub async fn link_repository(
             if let Some(holder_id) = holder_id
                 && let Some(holder) = find_project(workspace_id, holder_id).await?
             {
-                let message = format!("This repository already belongs to the project {}.", holder.key);
+                let message = format!("This repository already belongs to the project {}.", holder.name);
                 return Err(refusal(message).into());
             }
             let count = Repository::query()
@@ -147,15 +151,11 @@ pub async fn unlink_repository(workspace_id: Uuid, project_id: Uuid, repository_
     .await
 }
 
-pub async fn unlink_removed_repositories(host: &CodeHost, host_repository_ids: Vec<i64>) -> laravel::Result<()> {
+pub async fn unlink_lost_repositories(host: &CodeHost, lost: Condition) -> laravel::Result<()> {
     db::transaction(async |tx| {
         lock_workspace(host.workspace_id).await?;
         let removed = Repository::query()
-            .filter(
-                Repository::code_host_id.eq(host.id)
-                    & Repository::host_repository_id.is_in(host_repository_ids)
-                    & Repository::project_id.is_not_null(),
-            )
+            .filter(Repository::code_host_id.eq(host.id) & Repository::project_id.is_not_null() & lost)
             .get()
             .await?;
         if removed.is_empty() {
@@ -171,6 +171,51 @@ pub async fn unlink_removed_repositories(host: &CodeHost, host_repository_ids: V
         let project_ids: HashSet<Uuid> = removed.iter().filter_map(|repository| repository.project_id).collect();
         let changes: Vec<Change> = project_ids.into_iter().map(project_change).collect();
         record_change(tx, host.workspace_id, &changes).await?;
+
+        Ok(())
+    })
+    .await
+}
+
+pub async fn has_other_path(host: &CodeHost, host_repository_id: i64, path: &str) -> laravel::Result<bool> {
+    Repository::query()
+        .filter(
+            Repository::code_host_id.eq(host.id)
+                & Repository::host_repository_id.eq(host_repository_id)
+                & Repository::path.ne(path),
+        )
+        .exists()
+        .await
+}
+
+pub(crate) async fn follow_renames(
+    workspace_id: Uuid,
+    code_host_id: Uuid,
+    current: Vec<GithubRepository>,
+) -> laravel::Result<()> {
+    let paths: HashMap<i64, String> = current.into_iter().map(|row| (row.id, row.full_name)).collect();
+
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let stored = Repository::query()
+            .filter(Repository::code_host_id.eq(code_host_id))
+            .get()
+            .await?;
+        let mut project_ids = HashSet::new();
+        for mut repository in stored {
+            let Some(path) = paths.get(&repository.host_repository_id) else {
+                continue;
+            };
+            if *path == repository.path {
+                continue;
+            }
+            project_ids.extend(repository.project_id);
+            update!(repository { path: path.as_str() }).await?;
+        }
+        let changes: Vec<Change> = project_ids.into_iter().map(project_change).collect();
+        if !changes.is_empty() {
+            record_change(tx, workspace_id, &changes).await?;
+        }
 
         Ok(())
     })
