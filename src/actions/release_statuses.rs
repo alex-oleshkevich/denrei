@@ -12,7 +12,7 @@ use crate::models::{Release, ReleaseStage, ReleaseStatus};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
-const STATUSES_PER_PROJECT: usize = 30;
+pub const STATUS_LIMIT: usize = 30;
 
 #[derive(Serialize)]
 pub struct ReleaseStatusView {
@@ -167,7 +167,7 @@ pub async fn create_release_status(
                 .with("category", "Add a status to planning or stabilizing.")
                 .into());
         }
-        if statuses.len() >= STATUSES_PER_PROJECT {
+        if statuses.len() >= STATUS_LIMIT {
             return Err(InvalidInput::new()
                 .with("name", "A project can have at most 30 release statuses.")
                 .into());

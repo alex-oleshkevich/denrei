@@ -53,7 +53,7 @@ export type StatusCategoryData = {
 }
 
 export type StatusListEditorProps = {
-    title: string
+    title?: string
     /** What holds a status, such as "releases". */
     itemsName: string
     categories: readonly StatusCategoryData[]

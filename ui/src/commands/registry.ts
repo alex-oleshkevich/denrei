@@ -47,6 +47,7 @@ export type CommandScope =
     | "app"
     | "labels"
     | "releaseStatuses"
+    | "deliveryStatuses"
     | "mcpServers"
     | "mcpServer"
     | "webhook"
@@ -100,10 +101,11 @@ export type CommandContext = {
         toggleWakeOnCiErrors(): void
     }
     epics?: { create(): void }
-    app?: { title: string; rename(): void; setVersion(): void }
+    app?: { title: string; rename(): void; setVersion(): void; openDeliveryStatuses(): void }
     labels?: { create(): void }
     overview?: { canEdit: boolean; canWrite: boolean; write(): void; chooseWriter(): void }
     releaseStatuses?: { create(category: "planning" | "stabilizing"): void }
+    deliveryStatuses?: { create(category: "pending" | "active" | "live" | "failed"): void }
     mcpServers?: { create(): void }
     mcpServer?: {
         allTools: boolean
@@ -687,6 +689,14 @@ export const commands: readonly Command[] = [
         run: ({ app }) => app.setVersion(),
     },
     {
+        id: "app-delivery-statuses",
+        title: "Delivery statuses",
+        section: "App",
+        keywords: ["rollout", "pipeline", "ci"],
+        scope: "app",
+        run: ({ app }) => app.openDeliveryStatuses(),
+    },
+    {
         id: "new-agent",
         title: "New agent",
         section: "General",
@@ -753,6 +763,16 @@ export const commands: readonly Command[] = [
         scope: "releaseStatuses",
         run: ({ releaseStatuses }) => releaseStatuses.create("stabilizing"),
     },
+    ...(["pending", "active", "live", "failed"] as const).map(
+        (category): Command => ({
+            id: `new-${category}-status`,
+            title: `New ${category} status`,
+            section: "General",
+            keywords: ["create", "delivery"],
+            scope: "deliveryStatuses",
+            run: ({ deliveryStatuses }) => deliveryStatuses.create(category),
+        }),
+    ),
     {
         id: "add-mcp-server",
         title: "Add MCP server",
