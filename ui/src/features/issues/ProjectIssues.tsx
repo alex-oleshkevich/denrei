@@ -5,6 +5,7 @@ import { type ReactNode, useCallback, useMemo, useState } from "react"
 import { openOverlay } from "@/commands"
 import { useProjectApps } from "@/features/apps"
 import type { ProjectData } from "@/features/projects"
+import { LateFixDialog } from "@/features/releases/LateFixDialog"
 import { useProjectReleases } from "@/features/releases/releases-data"
 import { useProjectEpics } from "./epics-data"
 import { IssueBoard } from "./IssueBoard"
@@ -15,6 +16,7 @@ import { useWorkspacePeople } from "./issue-people"
 import { type IssueChange, type IssueData, useProjectIssues } from "./issues-data"
 import { projectLabels, useWorkspaceLabels } from "./labels-data"
 import { useIssueRemoval } from "./use-issue-removal"
+import { useReleaseChange } from "./use-release-change"
 import { filterIssues, ISSUE_TAB_EMPTY_TITLES, type IssueViewSearch } from "./view-search"
 
 const RELEASE_LIST_VIEW: IssueViewSearch = { hide: ["release"] }
@@ -49,7 +51,7 @@ export function ProjectIssues({ workspace, project, search, epicId, releaseId, e
         [scopedIssues, statuses, search],
     )
     const { epics } = useProjectEpics(workspace, project.project_id)
-    const { releases, isLoading: isLoadingReleases } = useProjectReleases(workspace, project.project_id)
+    const { releases, reloadRelease, isLoading: isLoadingReleases } = useProjectReleases(workspace, project.project_id)
     const { apps, isLoading: isLoadingApps } = useProjectApps(workspace, project.project_id)
     const { people, assignable, agents, isLoading: isLoadingPeople } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
@@ -58,16 +60,20 @@ export function ProjectIssues({ workspace, project, search, epicId, releaseId, e
     const isLoadingGroups =
         (search?.groupBy === "release" && isLoadingReleases) || (search?.groupBy === "app" && isLoadingApps)
 
+    const { save, lateFix } = useReleaseChange({
+        releases,
+        reloadRelease,
+        projectKey: project.key,
+        issues: projectIssues,
+        statuses,
+    })
     const onChange = useCallback(
         (issueId: string, change: IssueChange) =>
-            updateIssue(issueId, change).then(
-                () => true,
-                (caught) => {
-                    reportIssueError(caught)
-                    return false
-                },
-            ),
-        [updateIssue],
+            save(change, (next) => updateIssue(issueId, next), issueId).catch((caught) => {
+                reportIssueError(caught)
+                return false
+            }),
+        [updateIssue, save],
     )
 
     const { remove } = useIssueRemoval({ deleteIssue, restoreIssue })
@@ -153,8 +159,10 @@ export function ProjectIssues({ workspace, project, search, epicId, releaseId, e
                 epics={epics}
                 releases={releases}
                 apps={apps}
+                reloadRelease={reloadRelease}
                 onClose={() => setPeekedId(undefined)}
             />
+            {lateFix && <LateFixDialog {...lateFix} />}
         </>
     )
 }

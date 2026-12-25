@@ -7,6 +7,7 @@ import { SearchX, X } from "lucide-react"
 import { useCallback, useState } from "react"
 import type { AppView } from "@/features/apps"
 import type { ProjectData } from "@/features/projects"
+import { LateFixDialog } from "@/features/releases/LateFixDialog"
 import type { ReleaseView } from "@/features/releases/releases-data"
 import type { EpicData } from "./epics-data"
 import { IssuePeekBody } from "./IssuePeekBody"
@@ -16,6 +17,7 @@ import { useReferenceChips } from "./issue-references"
 import { type IssueChange, useProjectIssues } from "./issues-data"
 import { useWorkspaceLabels } from "./labels-data"
 import { useIssueRemoval } from "./use-issue-removal"
+import { useReleaseChange } from "./use-release-change"
 
 export type IssuePeekProps = {
     workspace: string
@@ -25,10 +27,21 @@ export type IssuePeekProps = {
     epics: readonly EpicData[]
     releases: readonly ReleaseView[]
     apps: readonly AppView[]
+    reloadRelease: (release_id: string) => Promise<ReleaseView | undefined>
     onClose: () => void
 }
 
-export function IssuePeek({ workspace, project, releaseId, issueId, epics, releases, apps, onClose }: IssuePeekProps) {
+export function IssuePeek({
+    workspace,
+    project,
+    releaseId,
+    issueId,
+    epics,
+    releases,
+    apps,
+    reloadRelease,
+    onClose,
+}: IssuePeekProps) {
     const navigate = useNavigate()
     const { issues, statuses, isLoading, updateIssue, deleteIssue, restoreIssue } = useProjectIssues(
         workspace,
@@ -43,12 +56,19 @@ export function IssuePeek({ workspace, project, releaseId, issueId, epics, relea
     if (issueId && issueId !== shownIssueId) setShownIssueId(issueId)
     const { remove } = useIssueRemoval({ deleteIssue, restoreIssue })
     const issue = issues.find((candidate) => candidate.issue_id === shownIssueId)
+    const { save, lateFix } = useReleaseChange({
+        releases,
+        reloadRelease,
+        projectKey: project.key,
+        issues,
+        statuses,
+    })
     const onChange = useCallback(
         (change: IssueChange) => {
             if (!issueId) return
-            updateIssue(issueId, change).catch((error) => reportIssueError(error))
+            save(change, (next) => updateIssue(issueId, next), issueId).catch((error) => reportIssueError(error))
         },
-        [issueId, updateIssue],
+        [issueId, updateIssue, save],
     )
 
     return (
@@ -102,6 +122,7 @@ export function IssuePeek({ workspace, project, releaseId, issueId, epics, relea
                         )}
                     </>
                 )}
+                {lateFix && <LateFixDialog {...lateFix} />}
             </SheetContent>
         </Sheet>
     )

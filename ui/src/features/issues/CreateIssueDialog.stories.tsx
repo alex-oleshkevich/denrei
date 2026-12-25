@@ -40,6 +40,7 @@ const meta = preview.meta({
         agents,
         labels: sampleLabels,
         releases: sampleReleaseViews,
+        onReloadRelease: fn(),
         apps: sampleApps,
         onCreate: fn(async () => created ?? sampleIssues[0] ?? Promise.reject(new Error("no sample issue"))),
         onOpenIssue: fn(),

@@ -12,6 +12,7 @@ use crate::actions::pull_requests::{IssuePullRequests, pull_requests_view};
 use crate::actions::relations::{LightIssue, search_issues};
 use crate::http::handlers::projects::ProjectParams;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
+use crate::http::principal::ByPerson;
 use crate::models::{Issue, User};
 
 const ISSUES_PER_PROJECT: u64 = 1000;
@@ -143,12 +144,16 @@ pub async fn store(
         project_id,
     }): Params<ProjectParams>,
     scope: ProjectScope,
-    Valid(input): Valid<NewIssue>,
+    ByPerson(by_person): ByPerson,
+    Valid(mut input): Valid<NewIssue>,
 ) -> laravel::Result<Created<IssueView>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
+    if !by_person {
+        input.late_fix = None;
+    }
     let issue = create_issue(workspace.id, user.id, project_id, input, &scope).await?;
 
     Ok(Created(issue))
@@ -162,12 +167,16 @@ pub async fn update(
         issue_id,
     }): Params<IssueParams>,
     scope: ProjectScope,
-    Valid(change): Valid<IssueChange>,
+    ByPerson(by_person): ByPerson,
+    Valid(mut change): Valid<IssueChange>,
 ) -> laravel::Result<Json<IssueView>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
+    if !by_person {
+        change.late_fix = None;
+    }
     let issue = update_issue(workspace.id, user.id, project_id, issue_id, change, &scope).await?;
 
     Ok(Json(issue))
@@ -180,12 +189,21 @@ pub async fn destroy(
         project_id,
         issue_id,
     }): Params<IssueParams>,
+    ByPerson(by_person): ByPerson,
 ) -> laravel::Result<Json<IssueView>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
     Ok(Json(
-        set_deleted_at(workspace.id, user.id, project_id, issue_id, Some(laravel::now().into())).await?,
+        set_deleted_at(
+            workspace.id,
+            user.id,
+            project_id,
+            issue_id,
+            Some(laravel::now().into()),
+            by_person,
+        )
+        .await?,
     ))
 }

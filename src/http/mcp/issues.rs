@@ -579,6 +579,7 @@ impl Denrei {
             parent_id: parse_parent(&caller, params.parent.as_deref()).await?.flatten(),
             epic_id: parse_epic(params.epic.as_deref())?.flatten(),
             release_id: present(clearable(params.release.as_deref(), |text| parse_id("release", text))?),
+            late_fix: None,
             app_ids: apps,
         };
         input.validate().await?;
@@ -643,6 +644,7 @@ impl Denrei {
             parent_id: present(parse_parent(&caller, params.parent.as_deref()).await?),
             epic_id: present(parse_epic(params.epic.as_deref())?),
             release_id: present(clearable(params.release.as_deref(), |text| parse_id("release", text))?),
+            late_fix: None,
             app_ids: present(apps),
         };
         change.validate().await?;
@@ -680,6 +682,7 @@ impl Denrei {
             issue.project_id,
             issue.id,
             Some(laravel::now().into()),
+            false,
         )
         .await?;
 
@@ -689,7 +692,15 @@ impl Denrei {
     #[tool(description = "Restore an issue from the trash.")]
     async fn issue_restore(&self, Parameters(params): Parameters<IssueKeyParams>, caller: Caller) -> ToolResult {
         let issue = issue_keyed_or_trashed(&caller, &params.key).await?;
-        set_deleted_at(caller.workspace_id, caller.user_id, issue.project_id, issue.id, None).await?;
+        set_deleted_at(
+            caller.workspace_id,
+            caller.user_id,
+            issue.project_id,
+            issue.id,
+            None,
+            false,
+        )
+        .await?;
 
         issue_reply(issue.id, &caller).await
     }

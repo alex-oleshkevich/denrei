@@ -101,7 +101,7 @@ issue_list {delegate: "me", query: "ABC-12"}
 - **`delegate`**: an agent id. The delegate must be an agent. If you delegate without an assignee, the caller becomes the assignee. An agent caller then gets `assignee_id: Choose a person.`, so pass a person as `assignee`.
 - **`labels`**: names from `project_get`. At most 20 per issue.
 - **`epic`**: an epic id of the same project.
-- **`release`**: an open release id in the same project, or `none`. Omitting it on a sub-issue inherits its parent's open release.
+- **`release`**: an id of a release in a planning status in the same project, or `none`. A locked release is refused (see [Locked scope](releases.md#locked-scope)). Omitting it on a sub-issue inherits its parent's release only while that release is in planning.
 - **`apps`**: app names in the same project.
 - **`parent`**: a live issue key of the same project. A parent cannot sit below its own child.
 
@@ -228,7 +228,7 @@ To put an issue in an epic, use `issue_update {key, epic}`.
 | `release_list {project, version?, trashed?, limit?, cursor?}` | `{releases, next_cursor}`. Each row has `status {name, category}`. Use `live` (default), `include` or `only` for `trashed`. A version lookup matches case-insensitively and skips canceled and trashed releases. |
 | `release_get {release_id}` | `{release, readiness, epics, issues}`, including `release_notes`, the release's body. `release` has `status {name, category}`. Readiness is null outside the planning and stabilizing categories and for trashed releases. An empty `readiness.reasons` means ready. |
 | `release_create {project, version?, name?, target_date?, release_notes?, apps?}` | Release detail with `version_hint`. Omitting the version uses the project scheme when configured. |
-| `release_update {release_id, version?, name?, target_date?, release_notes?, apps?, status?}` | Release detail with `version_hint`. Set `status` to a release status name from `project_get`, or to `planning`, `stabilizing` or `canceled` for the first status of that category. Released releases reopen to planning or stabilizing; canceled ones only to planning. Pass `""` to clear `name` or `"none"` to clear `target_date`. |
+| `release_update {release_id, version?, name?, target_date?, release_notes?, apps?, status?}` | Release detail with `version_hint`. Set `status` to a release status name from `project_get`, or to `planning`, `stabilizing` or `canceled` for the first status of that category. Released releases reopen to stabilizing; only a person moves a release back to planning, or changes the version or apps of a stabilizing one. Pass `""` to clear `name` or `"none"` to clear `target_date`. |
 | `release_ship {release_id, released_on?}` | Release detail after recording that the release and its app versions are live. Date defaults to today in UTC. |
 | `release_delete {release_id}` | Trashed release detail. A previously released version cannot be deleted. |
 | `release_restore {release_id}` | Restored release detail. Restoring a release that occupies a version fails if that version is already in use. |

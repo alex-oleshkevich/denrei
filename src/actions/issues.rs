@@ -7,7 +7,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::{InvalidInput, Sometimes};
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::actions::activity::record_activity;
 use crate::actions::agent_sessions::start_delegated_session;
@@ -21,11 +21,24 @@ use crate::actions::relations::related_issue_changes;
 use crate::actions::releases::release_scope_activity;
 use crate::actions::trash::TRASH_RETENTION_DAYS;
 use crate::models::{
-    App, Epic, Issue, IssueApp, IssueLabel, IssueRelation, IssueType, Label, Project, Release, ReleaseStage, Status,
-    StatusCategory, User, UserKind, WorkspaceMember,
+    App, Epic, Issue, IssueApp, IssueLabel, IssueRelation, IssueType, Label, Project, Release, ReleaseStage,
+    ReleaseStatus, Status, StatusCategory, User, UserKind, WorkspaceMember,
 };
-use crate::rules::NoHiddenCharacters;
+use crate::rules::{NoHiddenCharacters, strip_hidden_characters};
 use crate::sync::{Action, Change, record_change};
+
+#[laravel::input]
+pub struct LateFix {
+    #[validate(max_length(500))]
+    pub reason: Option<String>,
+}
+
+impl LateFix {
+    fn plain_reason(&self) -> Option<String> {
+        let words: Vec<&str> = self.reason.as_deref()?.split_whitespace().collect();
+        Some(strip_hidden_characters(&words.join(" "))).filter(|reason| !reason.is_empty())
+    }
+}
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -44,6 +57,7 @@ pub struct NewIssue {
     pub parent_id: Option<Uuid>,
     pub epic_id: Option<Uuid>,
     pub release_id: Sometimes<Option<Uuid>>,
+    pub late_fix: Option<LateFix>,
     pub app_ids: Option<Vec<Uuid>>,
 }
 
@@ -65,6 +79,7 @@ pub struct IssueChange {
     pub parent_id: Sometimes<Option<Uuid>>,
     pub epic_id: Sometimes<Option<Uuid>>,
     pub release_id: Sometimes<Option<Uuid>>,
+    pub late_fix: Option<LateFix>,
     pub app_ids: Sometimes<Vec<Uuid>>,
 }
 
@@ -577,6 +592,7 @@ pub async fn set_deleted_at(
     project_id: Uuid,
     issue_id: Uuid,
     deleted_at: Option<Timestamp>,
+    by_person: bool,
 ) -> laravel::Result<IssueView> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
@@ -589,6 +605,9 @@ pub async fn set_deleted_at(
         if issue.deleted_at.is_some() == deleted_at.is_some() {
             return issue_view(&issue).await;
         }
+        if deleted_at.is_none() && !by_person {
+            ensure_token_can_restore(&issue).await?;
+        }
         update!(issue { deleted_at }).await?;
         let mut changes = vec![Change {
             model: "issues",
@@ -596,6 +615,7 @@ pub async fn set_deleted_at(
             action: Action::Update,
         }];
         changes.extend(record_activity(workspace_id, issue.id, actor_id, None, kind, json!({}), None).await?);
+        changes.extend(locked_scope_activity(&issue, actor_id).await?);
         changes.extend(related_issue_changes(issue.id).await?);
         changes.extend(epic_changes(issue.epic_id, None));
         record_change(tx, workspace_id, &changes).await?;
@@ -603,6 +623,55 @@ pub async fn set_deleted_at(
         issue_view(&issue).await
     })
     .await
+}
+
+// Trashed and closed releases count too: a token can restore or reopen the release afterwards.
+async fn ensure_token_can_restore(issue: &Issue) -> laravel::Result<()> {
+    let version = db::query!(
+        "SELECT r.version FROM releases r
+         WHERE r.id = {issue.release_id} AND r.workspace_id = {issue.workspace_id}
+           AND r.stage <> 'planning'
+           AND NOT EXISTS (SELECT 1 FROM activity a
+                           WHERE a.release_id = r.id AND a.kind = 'release.issues_removed'
+                             AND a.created_at >= {issue.deleted_at} AND a.data->'issue_ids' @> to_jsonb({issue.id}::uuid))"
+    )
+    .scalar::<String>()
+    .await?;
+    if let Some(version) = version {
+        let message = format!("Release {version} is past planning. Only a person can restore this issue into it.");
+        return Err(InvalidInput::new().with("release_id", message).into());
+    }
+
+    Ok(())
+}
+
+async fn locked_scope_activity(issue: &Issue, actor_id: Uuid) -> laravel::Result<Option<Change>> {
+    let Some(release_id) = issue.release_id else {
+        return Ok(None);
+    };
+    let is_locked = Release::query()
+        .filter(
+            Release::id.eq(release_id)
+                & Release::workspace_id.eq(issue.workspace_id)
+                & Release::project_id.eq(issue.project_id)
+                & Release::stage.ne(ReleaseStage::Planning),
+        )
+        .value(Release::id)
+        .await?
+        .is_some();
+    if !is_locked {
+        return Ok(None);
+    }
+    let (kind, data) = if issue.deleted_at.is_some() {
+        ("release.issues_removed", json!({ "to": null, "cause": "trash" }))
+    } else {
+        let data = json!({ "late": false, "reason": null, "from": null, "cause": "restore" });
+        ("release.issues_added", data)
+    };
+
+    release_scope_activity(issue.workspace_id, release_id, actor_id, kind, &[issue.id], data)
+        .await
+        .map(Some)
 }
 
 pub async fn purge_deleted_issues() -> laravel::Result<()> {
@@ -676,7 +745,13 @@ pub async fn purge_deleted_issues() -> laravel::Result<()> {
     Ok(())
 }
 
-async fn ensure_open_release(workspace_id: Uuid, project_id: Uuid, release_id: Uuid) -> laravel::Result<()> {
+/// Returns the late fix that lets the issue into a locked release, or `None` for an open one.
+async fn ensure_open_release(
+    workspace_id: Uuid,
+    project_id: Uuid,
+    release_id: Uuid,
+    late_fix: Option<&LateFix>,
+) -> laravel::Result<Option<&LateFix>> {
     let release = Release::first_where(
         Release::id.eq(release_id)
             & Release::workspace_id.eq(workspace_id)
@@ -685,15 +760,29 @@ async fn ensure_open_release(workspace_id: Uuid, project_id: Uuid, release_id: U
     )
     .await?
     .ok_or_else(|| InvalidInput::new().with("release_id", "Choose a live release of this project."))?;
-    let stage = match release.stage {
-        ReleaseStage::Released => "released",
-        ReleaseStage::Canceled => "canceled",
-        ReleaseStage::Planning | ReleaseStage::Stabilizing => return Ok(()),
+    let version = &release.version;
+    let message = match release.stage {
+        ReleaseStage::Planning => return Ok(None),
+        ReleaseStage::Stabilizing if late_fix.is_some() => return Ok(late_fix),
+        ReleaseStage::Stabilizing => {
+            let status = ReleaseStatus::first_where(ReleaseStatus::id.eq(release.status_id))
+                .await?
+                .ok_or_else(|| laravel::Error::msg("the release has no status"))?;
+            format!(
+                "Release {version} is in {}. Only a person can add a late fix.",
+                status.name
+            )
+        }
+        ReleaseStage::Released => format!("Release {version} is released."),
+        ReleaseStage::Canceled => format!("Release {version} is canceled."),
     };
 
-    Err(InvalidInput::new()
-        .with("release_id", format!("Release {} is {stage}.", release.version))
-        .into())
+    Err(InvalidInput::new().with("release_id", message).into())
+}
+
+fn addition_data(late_fix: Option<&LateFix>, from: Option<Uuid>) -> Value {
+    let reason = late_fix.and_then(LateFix::plain_reason);
+    json!({ "late": late_fix.is_some(), "reason": reason, "from": from, "cause": null })
 }
 
 async fn ensure_can_leave_release(issue: &Issue, release_id: Uuid) -> laravel::Result<()> {
@@ -702,7 +791,11 @@ async fn ensure_can_leave_release(issue: &Issue, release_id: Uuid) -> laravel::R
             & Release::workspace_id.eq(issue.workspace_id)
             & Release::project_id.eq(issue.project_id)
             & Release::deleted_at.is_null()
-            & Release::stage.is_in([ReleaseStage::Released, ReleaseStage::Canceled]),
+            & Release::stage.is_in([
+                ReleaseStage::Stabilizing,
+                ReleaseStage::Released,
+                ReleaseStage::Canceled,
+            ]),
     )
     .await?;
     if let Some(release) = release {
@@ -720,10 +813,10 @@ async fn ensure_can_leave_release(issue: &Issue, release_id: Uuid) -> laravel::R
             .await?
             .is_some();
         if is_finished {
-            let stage = if release.stage == ReleaseStage::Released {
-                "released"
-            } else {
-                "canceled"
+            let stage = match release.stage {
+                ReleaseStage::Released => "released",
+                ReleaseStage::Canceled => "canceled",
+                ReleaseStage::Planning | ReleaseStage::Stabilizing => "locked",
             };
             return Err(InvalidInput::new()
                 .with(
@@ -831,29 +924,32 @@ async fn new_issue_release(
     workspace_id: Uuid,
     project_id: Uuid,
     release_id: Sometimes<Option<Uuid>>,
+    late_fix: Option<&LateFix>,
     parent: Option<Issue>,
-) -> laravel::Result<Option<Uuid>> {
+) -> laravel::Result<(Option<Uuid>, Option<&LateFix>)> {
     match release_id {
         Sometimes::Present(release_id) => {
-            if let Some(release_id) = release_id {
-                ensure_open_release(workspace_id, project_id, release_id).await?;
-            }
-            Ok(release_id)
+            let late_fix = match release_id {
+                Some(release_id) => ensure_open_release(workspace_id, project_id, release_id, late_fix).await?,
+                None => None,
+            };
+            Ok((release_id, late_fix))
         }
         Sometimes::Missing => match parent.and_then(|parent| parent.release_id) {
             Some(release_id) => {
-                Release::query()
+                let inherited = Release::query()
                     .filter(
                         Release::id.eq(release_id)
                             & Release::project_id.eq(project_id)
                             & Release::workspace_id.eq(workspace_id)
                             & Release::deleted_at.is_null()
-                            & Release::stage.is_in([ReleaseStage::Planning, ReleaseStage::Stabilizing]),
+                            & Release::stage.eq(ReleaseStage::Planning),
                     )
                     .value(Release::id)
-                    .await
+                    .await?;
+                Ok((inherited, None))
             }
-            None => Ok(None),
+            None => Ok((None, None)),
         },
     }
 }
@@ -863,7 +959,7 @@ async fn change_issue_release_and_apps(
     issue: &Issue,
     user_id: Uuid,
     release_id: Option<Uuid>,
-    app_ids: Sometimes<Vec<Uuid>>,
+    change: IssueChange,
 ) -> laravel::Result<Vec<Change>> {
     let workspace_id = issue.workspace_id;
     let mut changes = Vec::new();
@@ -874,7 +970,8 @@ async fn change_issue_release_and_apps(
         let mut joined_ids = vec![issue.id];
         let mut left_ids = vec![issue.id];
         if let Some(release_id) = release_id {
-            ensure_open_release(workspace_id, issue.project_id, release_id).await?;
+            let late_fix =
+                ensure_open_release(workspace_id, issue.project_id, release_id, change.late_fix.as_ref()).await?;
             for sub_issue in move_sub_issues(tx, issue, release_id, user_id).await? {
                 joined_ids.push(sub_issue.issue_id);
                 if sub_issue.previous_release_id == issue.release_id {
@@ -891,7 +988,7 @@ async fn change_issue_release_and_apps(
                     action: Action::Insert,
                 });
             }
-            let data = json!({ "late": false, "reason": null, "from": issue.release_id, "cause": null });
+            let data = addition_data(late_fix, issue.release_id);
             let kind = "release.issues_added";
             changes.push(release_scope_activity(workspace_id, release_id, user_id, kind, &joined_ids, data).await?);
         }
@@ -903,7 +1000,7 @@ async fn change_issue_release_and_apps(
         let data = json!({ "field": "release_id", "from": issue.release_id, "to": release_id });
         changes.extend(record_activity(workspace_id, issue.id, user_id, None, "issue.changed", data, None).await?);
     }
-    if let Sometimes::Present(app_ids) = app_ids {
+    if let Sometimes::Present(app_ids) = change.app_ids {
         let (previous, app_ids) = replace_issue_apps(tx, issue, app_ids).await?;
         if previous != app_ids {
             let data = json!({ "field": "app_ids", "from": previous, "to": app_ids });
@@ -964,7 +1061,14 @@ pub async fn create_issue(
             None => None,
         };
         let epic_updates = epic_write_changes(project.id, None, input.epic_id, false).await?;
-        let release_id = new_issue_release(workspace_id, project.id, input.release_id, parent).await?;
+        let (release_id, late_fix) = new_issue_release(
+            workspace_id,
+            project.id,
+            input.release_id,
+            input.late_fix.as_ref(),
+            parent,
+        )
+        .await?;
 
         let number = take_issue_number(tx, project.id).await?;
         let description = link_page_titles(
@@ -1002,7 +1106,7 @@ pub async fn create_issue(
         }];
         changes.extend(record_activity(workspace_id, issue.id, user_id, None, "issue.created", json!({}), None).await?);
         if let Some(release_id) = release_id {
-            let data = json!({ "late": false, "reason": null, "from": null, "cause": null });
+            let data = addition_data(late_fix, None);
             let kind = "release.issues_added";
             changes.push(release_scope_activity(workspace_id, release_id, user_id, kind, &[issue.id], data).await?);
         }
@@ -1072,7 +1176,7 @@ pub async fn update_issue(
         let epic_updates =
             epic_write_changes(issue.project_id, issue.epic_id, epic_id, status_id != issue.status_id).await?;
         let release_id = change.release_id.present().copied().unwrap_or(issue.release_id);
-        let mut changes = change_issue_release_and_apps(tx, &issue, user_id, release_id, change.app_ids).await?;
+        let mut changes = change_issue_release_and_apps(tx, &issue, user_id, release_id, change).await?;
         let is_description_changed = description != issue.description;
         let is_shown_in_relations_changed = title != issue.title || status_id != issue.status_id;
         let fields = [

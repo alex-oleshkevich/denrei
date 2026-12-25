@@ -39,6 +39,13 @@ export const GroupOpen = meta.story({ args: { event: added(five), defaultOpen: t
 export const Removed = meta.story({
     args: { event: sampleScopeEvent("a2", sampleUser.user_id, "removed", five, { to: "r2" }), defaultOpen: true },
 })
+export const LateFix = meta.story({
+    args: { event: added(five.slice(1, 2), { late: true, reason: "Crash on start in production." }) },
+})
+export const LateFixWithSubIssues = meta.story({
+    args: { event: added(five, { late: true, reason: LONG_TEXT }), defaultOpen: true },
+})
+export const LateFixWithoutReason = meta.story({ args: { event: added(five.slice(1, 2), { late: true }) } })
 export const TrashedIssue = meta.story({ args: { event: added(five.slice(4)) } })
 export const DeletedIssue = meta.story({
     args: { event: { ...added(five.slice(0, 2)), issues: five.slice(0, 1) }, defaultOpen: true },
