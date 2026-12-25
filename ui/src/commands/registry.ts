@@ -46,6 +46,7 @@ export type CommandScope =
     | "environment"
     | "app"
     | "labels"
+    | "releaseStatuses"
     | "mcpServers"
     | "mcpServer"
     | "secretEntry"
@@ -104,6 +105,7 @@ export type CommandContext = {
     app?: { title: string; rename(): void; setVersion(): void }
     labels?: { create(): void }
     overview?: { canEdit: boolean; canWrite: boolean; write(): void; chooseWriter(): void }
+    releaseStatuses?: { create(category: "planning" | "stabilizing"): void }
     mcpServers?: { create(): void }
     secretEntry?: { edit(): void; check(): void; remove(): void }
     secretAccess?: { refresh(): void }
@@ -809,6 +811,22 @@ export const commands: readonly Command[] = [
         keywords: ["reload", "secrets", "audit"],
         scope: "secretAccess",
         run: ({ secretAccess }) => secretAccess.refresh(),
+    },
+    {
+        id: "new-planning-status",
+        title: "New planning status",
+        section: "General",
+        keywords: ["create", "release"],
+        scope: "releaseStatuses",
+        run: ({ releaseStatuses }) => releaseStatuses.create("planning"),
+    },
+    {
+        id: "new-stabilizing-status",
+        title: "New stabilizing status",
+        section: "General",
+        keywords: ["create", "release", "freeze"],
+        scope: "releaseStatuses",
+        run: ({ releaseStatuses }) => releaseStatuses.create("stabilizing"),
     },
     {
         id: "add-mcp-server",
