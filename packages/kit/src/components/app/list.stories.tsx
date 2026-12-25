@@ -30,7 +30,7 @@ export const Inset = meta.story({ args: { variant: "inset", children: "Inside a 
 
 export const Focused = meta.story({
     render: () => (
-        <ListRow focused>
+        <ListRow focused="keyboard">
             <span className="min-w-0 flex-1 truncate">Keyboard cursor</span>
         </ListRow>
     ),
