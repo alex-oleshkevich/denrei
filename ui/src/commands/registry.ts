@@ -88,7 +88,11 @@ export type CommandContext = {
     members?: { invite(): void }
     agents?: { create(): void }
     projects?: { create(): void; list: readonly PaletteProject[] }
-    projectSettings?: { toggleCloseOnMerge(): void; toggleRequirePassedCriteria(): void }
+    projectSettings?: {
+        toggleCloseOnMerge(): void
+        toggleRequirePassedCriteria(): void
+        toggleWakeOnCiErrors(): void
+    }
     epics?: { create(): void }
     app?: { title: string; rename(): void; setVersion(): void }
     labels?: { create(): void }
@@ -1236,6 +1240,14 @@ export const commands: readonly Command[] = [
         keywords: ["acceptance", "review", "done", "agent"],
         scope: "projectSettings",
         run: ({ projectSettings }) => projectSettings.toggleRequirePassedCriteria(),
+    },
+    {
+        id: "toggle-wake-on-ci-errors",
+        title: "Toggle fix CI errors",
+        section: "General",
+        keywords: ["github", "pull request", "checks", "agent"],
+        scope: "projectSettings",
+        run: ({ projectSettings }) => projectSettings.toggleWakeOnCiErrors(),
     },
 ]
 
