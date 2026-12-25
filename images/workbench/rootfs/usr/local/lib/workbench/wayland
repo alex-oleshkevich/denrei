@@ -1,0 +1,9 @@
+#!/bin/sh
+# wayland-mcp for an agent. Some agents start MCP servers with an empty environment.
+export PATH HOME=/home/agent XDG_RUNTIME_DIR=/tmp/runtime LIBGL_ALWAYS_SOFTWARE=1 WLR_RENDERER=pixman
+
+if [ -S "$XDG_RUNTIME_DIR/wayland-2" ]; then
+  export WAYLAND_DISPLAY=wayland-2 WAYLAND_MCP_SANDBOX_WINDOW=true
+fi
+
+exec wayland-mcp --sandbox-compositor sway

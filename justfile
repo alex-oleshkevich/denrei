@@ -74,6 +74,11 @@ runner *args:
 agent-image agent version:
     docker build --build-arg ADAPTER_VERSION="$2" --tag "denrei-agent-$1:$2" "images/$1"
 
+[group("server")]
+[doc("Build the runner workbench image: just workbench-image --build-arg AGENTS='claude grok'")]
+workbench-image *args:
+    docker build --tag denrei-workbench "$@" images/workbench
+
 # ---------------------------------------------------------------------------- #
 #                                    VERIFY                                    #
 # ---------------------------------------------------------------------------- #
