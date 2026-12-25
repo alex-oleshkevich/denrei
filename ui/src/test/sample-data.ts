@@ -474,7 +474,16 @@ export const sampleRunners: RunnerData[] = [
 ]
 
 const appVersions = (version: string, ...names: string[]) =>
-    sampleApps.filter((app) => names.includes(app.name)).map((app) => ({ app_id: app.app_id, version }))
+    sampleApps
+        .filter((app) => names.includes(app.name))
+        .map((app) => ({
+            app_id: app.app_id,
+            version,
+            // The first of `sampleDeliveryStatuses`: Pending.
+            delivery_status_id: `${app.app_id}-0`,
+            delivery_url: null,
+            delivered_at: null,
+        }))
 
 const releaseStatus = (status_id: string, name: string, category: ReleaseView["stage"], sort_order: number) => ({
     status_id,

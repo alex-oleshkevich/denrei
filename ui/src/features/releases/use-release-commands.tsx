@@ -54,6 +54,7 @@ export function useReleaseCommands(workspace: string, project: ProjectData, onDe
                 stage,
                 wasReleased: release.released_on !== null,
                 isTrashed: release.deleted_at !== null,
+                hasApps: release.apps.length > 0,
                 openDialog: (kind) => setDialog({ kind, release }),
                 cancel: () => move(release, firstOf("canceled"), `Canceled ${label}`),
                 reopen: () =>

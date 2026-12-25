@@ -1,20 +1,22 @@
 import { DatePicker } from "@denrei/kit/components/app/pickers"
 import { PropGroup, PropRow } from "@denrei/kit/components/app/properties"
 import { Button } from "@denrei/kit/components/ui/button"
+import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { formatShortDay } from "@denrei/kit/lib/dates"
-import { Boxes, CalendarCheck, CalendarDays, Lock, Pencil } from "lucide-react"
+import { CalendarCheck, CalendarDays, CircleAlert, ExternalLink, Lock, Pencil } from "lucide-react"
 import type { ReactElement, ReactNode } from "react"
+import { type DeliveryStatus, DeliveryStatusIcon } from "@/features/apps"
 import { StatusIcon } from "@/features/issues"
+import { DeliveryStatusPicker } from "./DeliveryStatusPicker"
 import { isOpenRelease } from "./release-parts"
 import type { ReleaseView } from "./releases-data"
 
 const PLAIN_ROW = "hover:bg-transparent hover:text-fg-secondary"
 
-export type ReleaseAppData = { app_id: string; name: string; version: string; live_version: string | null }
-
 export type ReleasePropertiesProps = {
     release: Pick<ReleaseView, "status" | "stage" | "target_date" | "released_on" | "deleted_at">
-    apps: readonly ReleaseAppData[]
+    /** One `ReleaseAppProperty` for each app of the release. */
+    children?: ReactNode
     wrapStatus?: (trigger: ReactElement) => ReactNode
     onTargetDateChange: (target_date: string | null) => void
     onChangeApps: () => void
@@ -22,7 +24,7 @@ export type ReleasePropertiesProps = {
 
 export function ReleaseProperties({
     release,
-    apps,
+    children,
     wrapStatus,
     onTargetDateChange,
     onChangeApps,
@@ -80,16 +82,79 @@ export function ReleaseProperties({
                     )
                 }
             >
-                {apps.length === 0 && <p className="px-2 text-fg-tertiary text-ui">No apps</p>}
-                {apps.map((app) => (
-                    <PropRow key={app.app_id} render={<div />} icon={<Boxes />} className={PLAIN_ROW}>
-                        {app.name} <span className="tabular">{app.version}</span>
-                        {app.live_version && app.live_version !== app.version && (
-                            <span className="tabular text-fg-tertiary"> · live {app.live_version}</span>
-                        )}
-                    </PropRow>
-                ))}
+                {children || <p className="px-2 text-fg-tertiary text-ui">No apps</p>}
             </PropGroup>
         </>
+    )
+}
+
+export type ReleaseAppPropertyProps = {
+    name: string
+    version: string
+    liveVersion: string | null
+    /** Already checked: only http or https. */
+    url?: string
+    /** Missing while the app's statuses load. */
+    status?: DeliveryStatus
+    statuses: readonly DeliveryStatus[]
+    /** Set when the statuses did not load. */
+    onRetry?: () => void
+    disabled: boolean
+    onChange: (delivery_status_id: string) => void
+}
+
+export function ReleaseAppProperty({
+    name,
+    version,
+    liveVersion,
+    url,
+    status,
+    statuses,
+    onRetry,
+    disabled,
+    onChange,
+}: ReleaseAppPropertyProps) {
+    const label = (state: ReactNode) => (
+        <span className="flex gap-3">
+            <span className="min-w-0 flex-1 truncate">{name}</span>
+            <span className="max-w-1/2 shrink-0 truncate">{state}</span>
+        </span>
+    )
+
+    return (
+        <div className="pb-1.5">
+            {onRetry ? (
+                <PropRow icon={<CircleAlert className="text-error" />} onClick={onRetry}>
+                    {label("Retry")}
+                </PropRow>
+            ) : status ? (
+                <DeliveryStatusPicker value={status.delivery_status_id} statuses={statuses} onChange={onChange}>
+                    <PropRow disabled={disabled} icon={<DeliveryStatusIcon status={status} />}>
+                        {label(status.name)}
+                    </PropRow>
+                </DeliveryStatusPicker>
+            ) : (
+                <PropRow disabled icon={<Skeleton className="size-3.5 rounded-full" />}>
+                    {label(null)}
+                </PropRow>
+            )}
+            <div className="flex gap-3 pr-2 pl-8.5 text-fg-tertiary text-meta max-md:items-center">
+                <span className="tabular min-w-0 flex-1 truncate">
+                    {version}
+                    {liveVersion && liveVersion !== version && ` · live ${liveVersion}`}
+                </span>
+                {url && (
+                    <a
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex shrink-0 items-center gap-1 rounded-sm outline-none hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus max-md:min-h-touch"
+                    >
+                        CI run
+                        <ExternalLink aria-hidden className="size-3" />
+                    </a>
+                )}
+            </div>
+        </div>
     )
 }

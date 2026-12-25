@@ -26,6 +26,14 @@ const UNPROCESSABLE = 422
 const invalid = (field: string, message: string) =>
     HttpResponse.json({ message, errors: { [field]: [message] } }, { status: UNPROCESSABLE })
 
+const pendingApp = (app_id: string, version: string) => ({
+    app_id,
+    version,
+    delivery_status_id: `${app_id}-0`,
+    delivery_url: null,
+    delivered_at: null,
+})
+
 const isTaken = (apps: readonly AppView[], name: string) =>
     apps.some((app) => app.name.toLowerCase() === name.toLowerCase())
 
@@ -216,7 +224,7 @@ export function mockReleases(
                 status: sampleReleaseViews[1]?.status as ReleaseView["status"],
                 target_date: input.target_date ?? null,
                 released_on: null,
-                apps: apps.map((app) => ({ app_id: app.app_id, version: app.version ?? version })),
+                apps: apps.map((app) => pendingApp(app.app_id, app.version ?? version)),
                 created_at: now,
                 updated_at: now,
                 deleted_at: null,
@@ -230,8 +238,15 @@ export function mockReleases(
             return change(params.release_id, {
                 ...input,
                 ...(status && { stage: status.category }),
-                ...(apps && { apps: apps.map((app) => ({ app_id: app.app_id, version: app.version ?? version })) }),
+                ...(apps && { apps: apps.map((app) => pendingApp(app.app_id, app.version ?? version)) }),
             })
+        }),
+        http.patch(`${RELEASES_PATH}/:release_id/apps/:app_id/delivery`, async ({ request, params }) => {
+            const { status_id } = (await request.json()) as { status_id: string }
+            const apps = find(params.release_id)?.apps.map((app) =>
+                app.app_id === params.app_id ? { ...app, delivery_status_id: status_id } : app,
+            )
+            return change(params.release_id, apps ? { apps } : {})
         }),
         http.post(`${RELEASES_PATH}/:release_id/ship`, async ({ request, params }) => {
             const { released_on = localToday() } = (await request.json()) as { released_on?: string }
