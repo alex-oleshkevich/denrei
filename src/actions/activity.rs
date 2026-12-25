@@ -1,13 +1,24 @@
-use laravel::db::{self, Json};
-use laravel::model::create;
+use laravel::db::{self, Condition, Json};
+use laravel::model::{create, update};
+use laravel::prelude::*;
 use laravel::str::{Uuid, uuid};
 use laravel::time::Timestamp;
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::actions::projects::ProjectScope;
+use crate::actions::webhooks::{EVENTS, event_name};
 use crate::models::{Activity, Issue, User, UserKind};
 use crate::sync::{Action, Change};
+
+pub const TEXT_EDIT_WINDOW_MINUTES: i64 = 10;
+
+#[derive(Clone, Copy)]
+pub enum Subject {
+    Epic(Uuid),
+    Release(Uuid),
+    Page(Uuid),
+}
 
 #[derive(Serialize)]
 pub struct ActivityView {
@@ -15,6 +26,7 @@ pub struct ActivityView {
     issue_id: Option<Uuid>,
     epic_id: Option<Uuid>,
     release_id: Option<Uuid>,
+    page_id: Option<Uuid>,
     actor_id: Uuid,
     actor_name: Option<String>,
     on_behalf_of: Option<Uuid>,
@@ -30,6 +42,7 @@ impl From<&Activity> for ActivityView {
             issue_id: activity.issue_id,
             epic_id: activity.epic_id,
             release_id: activity.release_id,
+            page_id: activity.page_id,
             actor_id: activity.actor_id,
             actor_name: None,
             on_behalf_of: activity.on_behalf_of,
@@ -68,6 +81,62 @@ pub async fn activity_view(workspace_id: Uuid, activity_id: Uuid) -> laravel::Re
     Ok(issue_activity_views(&activity).await?.pop())
 }
 
+/// The editor saves after every short pause, so edits of one text by one person become one row.
+pub const TEXT_EDITS: [&str; 7] = [
+    "issue.title_changed",
+    "issue.description_changed",
+    "epic.title_changed",
+    "epic.description_changed",
+    "release.notes_updated",
+    "page.title_changed",
+    "page.body_changed",
+];
+
+pub fn field_changes(fields: impl IntoIterator<Item = (&'static str, Value, Value)>) -> Vec<Value> {
+    fields
+        .into_iter()
+        .filter(|(_, from, to)| from != to)
+        .map(|(field, from, to)| json!({ "field": field, "from": from, "to": to }))
+        .collect()
+}
+
+async fn merge_text_edit(
+    subject: Condition,
+    actor_id: Uuid,
+    kind: &str,
+    data: &Value,
+) -> laravel::Result<Option<Change>> {
+    let event = event_name(kind, data);
+    debug_assert!(EVENTS.contains(&event.as_str()), "add {event} to EVENTS");
+    if !TEXT_EDITS.contains(&event.as_str()) {
+        return Ok(None);
+    }
+
+    let window_start = laravel::now().minus(TEXT_EDIT_WINDOW_MINUTES.minutes()).timestamp();
+    let recent = Activity::query()
+        .filter(
+            subject & Activity::actor_id.eq(actor_id) & Activity::kind.eq(kind) & Activity::created_at.gt(window_start),
+        )
+        .order_by(Activity::created_at.desc())
+        .get()
+        .await?;
+    let Some(mut activity) = recent.into_iter().find(|row| row.data["field"] == data["field"]) else {
+        return Ok(None);
+    };
+
+    if let Some(to) = data.get("to") {
+        let mut data = activity.data.clone();
+        data["to"] = to.clone();
+        update!(activity { data }).await?;
+    }
+
+    Ok(Some(Change {
+        model: "activity",
+        id: activity.id,
+        action: Action::Update,
+    }))
+}
+
 pub async fn record_activity(
     workspace_id: Uuid,
     issue_id: Uuid,
@@ -77,6 +146,10 @@ pub async fn record_activity(
     data: Value,
     created_at: Option<Timestamp>,
 ) -> laravel::Result<Option<Change>> {
+    if let Some(change) = merge_text_edit(Activity::issue_id.eq(issue_id), actor_id, kind, &data).await? {
+        return Ok(Some(change));
+    }
+
     let activity_id = uuid();
     let data = Json(data);
     let created_at = created_at.unwrap_or_else(|| laravel::now().into());
@@ -105,16 +178,27 @@ pub async fn record_activity(
     }))
 }
 
-pub async fn record_epic_activity(
+pub async fn record_subject_activity(
     workspace_id: Uuid,
-    epic_id: Uuid,
+    subject: Subject,
     actor_id: Uuid,
     kind: &str,
     data: Value,
 ) -> laravel::Result<Change> {
+    let (is_subject, epic_id, release_id, page_id) = match subject {
+        Subject::Epic(id) => (Activity::epic_id.eq(id), Some(id), None, None),
+        Subject::Release(id) => (Activity::release_id.eq(id), None, Some(id), None),
+        Subject::Page(id) => (Activity::page_id.eq(id), None, None, Some(id)),
+    };
+    if let Some(change) = merge_text_edit(is_subject, actor_id, kind, &data).await? {
+        return Ok(change);
+    }
+
     let activity = create!(Activity {
         workspace_id,
         epic_id,
+        release_id,
+        page_id,
         actor_id,
         kind,
         data

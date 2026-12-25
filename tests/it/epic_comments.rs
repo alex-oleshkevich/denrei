@@ -5,7 +5,7 @@ use crate::common::http;
 use app::models::User;
 use http::{a_project, a_workspace_with_member};
 use laravel::testing::prelude::*;
-use roster::{a_user, a_workspace, join, join_disabled};
+use roster::{a_user, a_workspace, join, join_disabled, logged};
 use serde_json::{Value, json};
 
 const MAX_BODY_CHARS: usize = 100_000;
@@ -157,6 +157,7 @@ async fn only_the_author_or_a_manager_can_delete(app: Application) {
 // GIVEN Ana's epic comment trashed by an admin
 // WHEN Ana tries to restore it, and then the admin does
 // THEN Ana is 403 and the comment stays trashed, and the admin's restore clears deleted_by
+// AND the log names the person who took each step
 #[laravel::test]
 async fn only_an_admin_restores_what_an_admin_trashed(app: Application) {
     let (workspace, ana) = a_workspace_with_member().await;
@@ -186,6 +187,17 @@ async fn only_an_admin_restores_what_an_admin_trashed(app: Application) {
     assert_eq!(list(&app, &url, &ana).await.len(), 1);
     app.assert_database_missing("epic_comments", json!({ "deleted_by": admin.id }))
         .await;
+
+    let rows = logged(&workspace, "comment.").await;
+    let steps: Vec<_> = rows.iter().map(|row| (row.kind.as_str(), row.actor_id)).collect();
+    assert_eq!(
+        steps,
+        [
+            ("comment.created", ana.id),
+            ("comment.deleted", admin.id),
+            ("comment.restored", admin.id),
+        ]
+    );
 }
 
 // AC-4

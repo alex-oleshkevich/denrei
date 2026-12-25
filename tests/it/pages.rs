@@ -9,8 +9,8 @@ use std::time::Duration;
 use app::actions::files::sweep_files;
 use app::actions::pages::{
     NewPage, PageChange, PageWrite, create_page, discard_blank_pages, discard_page, duplicate_page, favorite_pages,
-    find_page, page_detail, page_summaries, place_page_after, purge_trashed_pages, search_pages, set_favorite,
-    trash_page, update_page,
+    find_page, page_detail, page_summaries, place_page_after, purge_trashed_pages, restore_page, search_pages,
+    set_favorite, trash_page, update_page,
 };
 use app::actions::projects::ProjectScope;
 use app::models::{Epic, File, Hue, Page, Project, User, Workspace};
@@ -22,7 +22,7 @@ use laravel::str::{Uuid, uuid};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use laravel::validation::{InvalidInput, Sometimes};
-use roster::{a_user, a_workspace, join, last_sync_id};
+use roster::{a_user, a_workspace, join, last_sync_id, logged, logged_kinds};
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
@@ -419,9 +419,13 @@ async fn a_trashed_page_leaves_the_lists_and_the_favorites(_app: Application) {
         .expect("a star");
     let before = last_sync_id(&site.workspace).await;
 
-    trash_page(site.workspace.id, page.id).await.expect("a trash");
+    trash_page(site.workspace.id, site.member.id, page.id)
+        .await
+        .expect("a trash");
     let first_trashed_at = site.trashed_at(&page).await;
-    trash_page(site.workspace.id, page.id).await.expect("a second trash");
+    trash_page(site.workspace.id, site.member.id, page.id)
+        .await
+        .expect("a second trash");
 
     assert!(first_trashed_at.is_some());
     assert_eq!(site.trashed_at(&page).await, first_trashed_at);
@@ -833,8 +837,12 @@ async fn trashing_a_page_takes_its_subtree(_app: Application) {
         .expect("a star");
     let before = last_sync_id(&site.workspace).await;
 
-    trash_page(site.workspace.id, a.id).await.expect("a trash");
-    trash_page(site.workspace.id, a.id).await.expect("a second trash");
+    trash_page(site.workspace.id, site.member.id, a.id)
+        .await
+        .expect("a trash");
+    trash_page(site.workspace.id, site.member.id, a.id)
+        .await
+        .expect("a second trash");
 
     assert_eq!(site.home_titles(false).await, ["B"]);
     assert_eq!(trashed_titles(&site).await, ["A"]);
@@ -846,4 +854,57 @@ async fn trashing_a_page_takes_its_subtree(_app: Application) {
             .is_empty()
     );
     assert_eq!(last_sync_id(&site.workspace).await, before + 1);
+}
+
+// GIVEN a blank page that a member opened
+// WHEN it gets a full width, a title, a body and a new home, and goes to the trash and back
+// THEN the log starts at the title and names each step but the width
+// AND a page left blank logs nothing
+#[laravel::test]
+async fn a_page_is_logged_from_its_first_words(_app: Application) {
+    let site = Site::new().await;
+    site.page("Untitled").await;
+    let page = site.page("Untitled").await;
+    let steps = [
+        PageChange {
+            full_width: Sometimes::Present(true),
+            ..no_change()
+        },
+        PageChange {
+            title: Sometimes::Present("Plan".to_owned()),
+            ..no_change()
+        },
+        body_change("Text", 1),
+        PageChange {
+            project_id: Sometimes::Present(None),
+            ..no_change()
+        },
+    ];
+
+    for step in steps {
+        site.update(&page, step).await.expect("a save");
+    }
+    trash_page(site.workspace.id, site.member.id, page.id)
+        .await
+        .expect("a trash");
+    restore_page(site.workspace.id, site.member.id, page.id)
+        .await
+        .expect("a restore");
+
+    assert_eq!(
+        logged_kinds(&site.workspace, "page.").await,
+        [
+            "page.created",
+            "page.changed",
+            "page.moved",
+            "page.deleted",
+            "page.restored"
+        ]
+    );
+    let rows = logged(&site.workspace, "page.").await;
+    assert_eq!(rows[1].data, json!({ "field": "body" }));
+    assert!(
+        rows.iter()
+            .all(|row| row.page_id == Some(page.id) && row.actor_id == site.member.id)
+    );
 }

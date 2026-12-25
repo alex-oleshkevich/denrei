@@ -14,6 +14,7 @@ Parameters, enums, limits, return shapes and errors for the Denrei tools. A `?` 
 - Labels
 - Pages
 - Memory
+- Webhooks
 - Errors
 
 ## Conventions
@@ -291,6 +292,24 @@ Links in `body` and `description` fields: `[[page:Page title]]` and `[[page:<pag
 - **`memory_list {project, kind?, pinned_only?, query?, include_superseded?, limit?, cursor?}`** returns `{memories, next_cursor}`, pinned first, then newest first. Replaced memories stay hidden unless `include_superseded` is true. A memory has `memory_id`, `kind`, `text`, `is_pinned`, `author`, `source` and `superseded_by`.
 - **`memory_forget {memory_id}`** deletes a memory for good. Forget only a memory you recorded in this session. A memory it replaced becomes current again.
 
+## Webhooks
+
+A webhook posts the events of a workspace to an address as signed JSON. Every webhook tool needs an owner or admin and an API key for the whole workspace: a scoped key and the `/mcp/{KEY}` address are refused. Create, change or delete a webhook only if your user asks for it, because it sends the workspace's content to another server.
+
+| Call | Reply |
+| --- | --- |
+| `webhook_list {}` | `{webhooks, events}`. `events` holds every event name. A webhook has `webhook_id`, `name`, `url`, `events`, `project_ids` (null means every project and the wiki), `is_enabled`, `failing_since` and `disabled_reason`. |
+| `webhook_create {name, url, events, projects?}` | `{webhook}` with its `secret`. `projects` is a list of project keys. Omit it for every project. |
+| `webhook_update {webhook_id, name?, url?, events?, projects?, all_projects?, is_enabled?}` | `{webhook}`. `events` and `projects` replace the set. `all_projects: true` covers every project. |
+| `webhook_delete {webhook_id}` | `{deleted}`. It cannot be restored, and its delivery log goes with it. |
+| `webhook_replace_secret {webhook_id}` | `{secret}`. The old secret stops working at once. |
+| `webhook_test {webhook_id}` | `{queued: true}`. Sends a `webhook.test` event. |
+| `webhook_deliveries {webhook_id, cursor?}` | `{deliveries, next_cursor}`, 50 at a time, newest first, for the last 7 days. A delivery has `delivery_id`, `event`, `state` (`queued`, `delivered` or `failed`), `attempts`, `http_status` and `error`. |
+| `webhook_delivery_get {webhook_id, delivery_id}` | `{delivery}` with the sent `body`. |
+| `webhook_resend {webhook_id, delivery_id}` | `{queued: true}`. Sends the same body and idempotency key again. |
+
+The address must be public and use https. A workspace holds at most 20 webhooks. `webhook_test` and `webhook_resend` share a limit of 10 calls a minute. No later reply holds the secret, so give it to the receiver at once, and never write it in an issue, comment or page.
+
 ## Errors
 
 A failed call returns `isError` and one line of text. If a field is at fault, the line starts with the field name, such as `assignee_id: Choose a person.` Read the line and fix the input. Two exceptions exist: a `page_update` conflict returns structured data (see Pages), and `page_get` can read a trashed page while `page_update` fails with `page: This page is in the trash.`
@@ -306,5 +325,5 @@ A failed call returns `isError` and one line of text. If a field is at fault, th
 - **"This person is not an active member."**: the id belongs to a disabled member. Pick a member with `status: active`.
 - **"Choose a person."** on `assignee_id`: the id you passed is not a person. If you passed `me` or delegated without an assignee, your user is an agent. Name a person as assignee, such as the person who gave you the issue.
 - **Enum errors** (`hue`, `kind`, `type`, `priority`, `filter`): the message lists the valid values.
-- **"Too many requests. Try again later."**: you reached the upload limit. Wait a minute. If it repeats, tell the user.
+- **"Too many requests. Try again later."**: you reached the limit for uploads or webhook sends. Wait a minute. If it repeats, tell the user.
 - **"Something went wrong."**: the server failed. Retry once, then tell the user.

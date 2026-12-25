@@ -104,6 +104,25 @@ services:
       - denrei
       - postgres
 
+  webhook-worker:
+    <<: *hardened
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: denrei:{{gitsha 7}}
+    command: ["queue:work", "--queue=webhooks", "--concurrency=8"]
+    x-machines:
+      - machine-ckni
+    mem_limit: 256m
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    environment: *app-environment
+    volumes:
+      - denrei-storage:/home/nonroot/storage/app/private
+    depends_on:
+      - denrei
+      - postgres
+
   postgres:
     <<: *hardened
     image: postgres:18-alpine

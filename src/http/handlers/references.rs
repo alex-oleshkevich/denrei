@@ -10,8 +10,8 @@ use crate::actions::issues::{find_issue_in_project, find_live_issue_in_project};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::ProjectScope;
 use crate::actions::references::{
-    NewReference, ReferenceChange, ReferenceView, ReferencesView, attach_reference, find_reference, issue_change,
-    references_view, remove_reference, targets_within,
+    NewReference, ReferenceChange, ReferenceView, ReferencesView, attach_reference, attachment_activity,
+    find_reference, issue_change, references_view, remove_reference, targets_within,
 };
 use crate::http::handlers::issues::IssueParams;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
@@ -90,13 +90,19 @@ pub async fn update(
             Sometimes::Present(summary) => summary.clone().unwrap_or_default(),
             Sometimes::Missing => reference.summary.clone(),
         };
+        let is_changed = name != reference.name || summary != reference.summary;
         update!(reference { name, summary }).await?;
 
         let issue_ids = db::table("reference_targets")
             .filter(col("reference_id").eq(reference.id) & col("issue_id").is_not_null())
             .pluck::<Uuid>("issue_id")
             .await?;
-        let changes: Vec<Change> = issue_ids.into_iter().map(issue_change).collect();
+        let mut changes: Vec<Change> = issue_ids.iter().copied().map(issue_change).collect();
+        if is_changed {
+            for issue_id in issue_ids {
+                changes.extend(attachment_activity(&reference, issue_id, user.id, "attachment.changed").await?);
+            }
+        }
         record_change(tx, workspace.id, &changes).await?;
 
         Ok(reference)
@@ -120,7 +126,7 @@ pub async fn destroy(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    remove_reference(workspace.id, project_id, issue_id, reference_id, &scope).await?;
+    remove_reference(workspace.id, user.id, project_id, issue_id, reference_id, &scope).await?;
 
     Ok(NoContent)
 }

@@ -3,6 +3,8 @@ use laravel::str::Uuid;
 use serde::Serialize;
 use serde_json::json;
 
+use crate::actions::webhook_deliveries::queue_deliveries;
+
 // A change is at most about 100 bytes, so 64 of them stay under the 8000-byte NOTIFY limit.
 const CHANGES_PER_NOTIFICATION: usize = 64;
 
@@ -44,6 +46,15 @@ pub async fn record_change(tx: &mut Transaction<'_>, workspace_id: Uuid, changes
     .scalar::<i64>()
     .await?
     .ok_or_else(|| laravel::Error::msg("the workspace does not exist"))?;
+
+    let new_activity_ids: Vec<Uuid> = changes
+        .iter()
+        .filter(|change| change.model == "activity" && matches!(change.action, Action::Insert))
+        .map(|change| change.id)
+        .collect();
+    if !new_activity_ids.is_empty() {
+        queue_deliveries(workspace_id, new_activity_ids).await?;
+    }
 
     for chunk in changes.chunks(CHANGES_PER_NOTIFICATION) {
         let payload = json!({ "workspace_id": workspace_id, "sync_id": sync_id, "changes": chunk }).to_string();

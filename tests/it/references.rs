@@ -9,7 +9,7 @@ use laravel::db;
 use laravel::str::Uuid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use roster::{a_user, a_workspace, join_disabled};
+use roster::{a_user, a_workspace, join_disabled, logged};
 use serde_json::{Value, json};
 
 const NAME_LIMIT: usize = 255;
@@ -492,4 +492,39 @@ async fn a_limited_key_cannot_reuse_a_reference_from_another_project(app: Applic
         );
 
     assert_eq!(target_rows().await, 1);
+}
+
+// GIVEN an issue
+// WHEN a member attaches a link, renames it, saves the same name again and removes it
+// THEN the log has one row for each change with the name at that time
+#[laravel::test]
+async fn attachment_steps_are_logged(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
+    let reference: Value = refer_to_link(&app, &issue, &member, "https://example.com/spec", "Spec")
+        .await
+        .assert_created()
+        .json();
+    let url = reference_url("acme", &issue, &reference);
+
+    for _ in 0..2 {
+        app.patch(url.clone())
+            .json(json!({ "name": "Plan" }))
+            .acting_as(&member)
+            .await
+            .assert_ok();
+    }
+    app.delete(url).acting_as(&member).await.assert_no_content();
+
+    let rows = logged(&workspace, "attachment.").await;
+    let steps: Vec<_> = rows.iter().map(|row| (row.kind.as_str(), &row.data["name"])).collect();
+    assert_eq!(
+        steps,
+        [
+            ("attachment.added", &json!("Spec")),
+            ("attachment.changed", &json!("Plan")),
+            ("attachment.removed", &json!("Plan")),
+        ]
+    );
 }

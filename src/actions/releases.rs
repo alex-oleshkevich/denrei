@@ -11,12 +11,13 @@ use laravel::validation::{InvalidInput, Sometimes};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::actions::activity::{Subject, field_changes, record_subject_activity};
 use crate::actions::apps::{VERSION_LENGTH, app_rows, release_day, today_utc};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
 use crate::actions::release_statuses::{ReleaseStatusView, first_status, release_status_rows};
 use crate::actions::release_versions::{CalverFormat, Semver, VersionBump};
-use crate::models::{Activity, App, AppVersion, Issue, NewAppVersion, Project, Release, ReleaseStage, VersionScheme};
+use crate::models::{App, AppVersion, Issue, NewAppVersion, Project, Release, ReleaseStage, VersionScheme};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change, trash_action};
 
@@ -107,7 +108,7 @@ struct PastVersion {
 }
 
 #[derive(Serialize)]
-struct ReleaseWithNotes {
+pub struct ReleaseWithNotes {
     #[serde(flatten)]
     view: ReleaseView,
     notes: String,
@@ -221,7 +222,7 @@ async fn live_release_apps(release: &Release) -> laravel::Result<Vec<ReleaseApp>
         .0)
 }
 
-pub async fn release_detail(release: Release) -> laravel::Result<ReleaseDetail> {
+pub async fn release_with_notes(release: &Release) -> laravel::Result<ReleaseWithNotes> {
     let view = release_rows(
         release.workspace_id,
         Some(release.project_id),
@@ -234,10 +235,20 @@ pub async fn release_detail(release: Release) -> laravel::Result<ReleaseDetail> 
     .await?
     .pop()
     .ok_or_else(|| laravel::abort(404))?;
+
+    Ok(ReleaseWithNotes {
+        view,
+        notes: release.notes.clone(),
+        release_notes: release.release_notes.clone(),
+    })
+}
+
+pub async fn release_detail(release: Release) -> laravel::Result<ReleaseDetail> {
+    let with_notes = release_with_notes(&release).await?;
     let mut readiness = None;
     let mut issues = Vec::new();
     let mut epics = Vec::new();
-    if view.deleted_at.is_none() {
+    if with_notes.view.deleted_at.is_none() {
         issues = release_issues(&release).await?;
         epics = release_epics(&release).await?;
         if matches!(release.stage, ReleaseStage::Planning | ReleaseStage::Stabilizing) {
@@ -246,11 +257,7 @@ pub async fn release_detail(release: Release) -> laravel::Result<ReleaseDetail> 
     }
 
     Ok(ReleaseDetail {
-        release: ReleaseWithNotes {
-            view,
-            notes: release.notes,
-            release_notes: release.release_notes,
-        },
+        release: with_notes,
         readiness,
         epics,
         issues,
@@ -333,19 +340,7 @@ async fn replace_apps(release: &Release, apps: &[ReleaseApp]) -> laravel::Result
 }
 
 async fn release_activity(release: &Release, actor_id: Uuid, kind: &str, data: Value) -> laravel::Result<Change> {
-    let activity = create!(Activity {
-        workspace_id: release.workspace_id,
-        release_id: release.id,
-        actor_id,
-        kind,
-        data
-    })
-    .await?;
-    Ok(Change {
-        model: "activity",
-        id: activity.id,
-        action: Action::Insert,
-    })
+    record_subject_activity(release.workspace_id, Subject::Release(release.id), actor_id, kind, data).await
 }
 
 fn optional_name(name: Option<&str>) -> Option<String> {
@@ -597,28 +592,20 @@ pub async fn update_release(
             let status = statuses.iter().find(|status| status.status_id == status_id);
             json!(status.map(ReleaseStatusView::label))
         };
-        let fields = [
+        let edits = field_changes([
             ("version", json!(release.version), json!(version)),
             ("name", json!(release.name), json!(name)),
             ("target_date", json!(release.target_date), json!(target_date)),
             ("apps", json!(old_apps), json!(apps)),
             ("status", status_label(release.status_id), status_label(status_id)),
-        ];
+        ]);
         let mut changes = vec![Change {
             model: "releases",
             id: release_id,
             action: Action::Update,
         }];
-        for (field, from, to) in fields.into_iter().filter(|(_, from, to)| from != to) {
-            changes.push(
-                release_activity(
-                    &release,
-                    actor_id,
-                    "release.changed",
-                    json!({ "field": field, "from": from, "to": to }),
-                )
-                .await?,
-            );
+        for data in edits {
+            changes.push(release_activity(&release, actor_id, "release.changed", data).await?);
         }
         for (field, changed) in [
             ("notes", notes != release.notes),

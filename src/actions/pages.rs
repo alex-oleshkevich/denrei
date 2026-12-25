@@ -5,8 +5,10 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::{InvalidInput, Sometimes};
 use serde::Serialize;
+use serde_json::{Value, json};
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::actions::activity::{Subject, record_subject_activity};
 use crate::actions::epics::find_epic_in_project;
 use crate::actions::files::claim_page_files;
 use crate::actions::links::{LinkSource, link_page_titles, write_links};
@@ -14,7 +16,7 @@ use crate::actions::members::lock_workspace;
 use crate::actions::projects::{ProjectScope, find_project};
 use crate::actions::relations::SEARCH_QUERY_CHARS;
 use crate::actions::trash::TRASH_RETENTION_DAYS;
-use crate::models::{Hue, Page};
+use crate::models::{Activity, Hue, Page};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
@@ -26,6 +28,7 @@ const SEARCH_MIN_WORD_CHARS: usize = 2;
 const SEARCH_RANK_WINDOW: i64 = 200;
 const ICON_MAX_CHARS: usize = 16;
 const TITLE_MAX_CHARS: usize = 255;
+const UNTITLED: &str = "Untitled";
 const COPY_SUFFIX: &str = " (copy)";
 const COMBINING_KEYCAP: char = '\u{20E3}';
 
@@ -152,21 +155,51 @@ async fn require_page(workspace_id: Uuid, page_id: Uuid) -> laravel::Result<Page
         .ok_or_else(|| laravel::abort(404))
 }
 
-async fn record_page_changes(
-    tx: &mut Transaction<'_>,
-    workspace_id: Uuid,
-    page_ids: &[Uuid],
-    action: Action,
-) -> laravel::Result<()> {
-    let changes: Vec<Change> = page_ids
+fn is_blank(page: &Page) -> bool {
+    page.title == UNTITLED && page.body.is_empty() && page.icon.is_none()
+}
+
+/// A page enters the activity log when it first gets a title, icon or body.
+async fn is_unannounced(page: &Page) -> laravel::Result<bool> {
+    Ok(is_blank(page) && !Activity::query().filter(Activity::page_id.eq(page.id)).exists().await?)
+}
+
+fn page_edits(before: &Page, after: &Page) -> Vec<(&'static str, Value)> {
+    let title = json!({ "field": "title", "from": before.title, "to": after.title });
+    let icon = json!({ "field": "icon", "from": before.icon, "to": after.icon });
+    let place = |page: &Page| json!({ "project_id": page.project_id, "parent_id": page.parent_id });
+    let (from, to) = (place(before), place(after));
+
+    [
+        (before.title != after.title, "page.changed", title),
+        (before.icon != after.icon, "page.changed", icon),
+        (before.body != after.body, "page.changed", json!({ "field": "body" })),
+        (from != to, "page.moved", json!({ "from": from, "to": to })),
+    ]
+    .into_iter()
+    .filter(|(is_changed, ..)| *is_changed)
+    .map(|(_, kind, data)| (kind, data))
+    .collect()
+}
+
+fn page_changes(page_ids: &[Uuid], action: Action) -> Vec<Change> {
+    page_ids
         .iter()
         .map(|&id| Change {
             model: "pages",
             id,
             action,
         })
-        .collect();
-    record_change(tx, workspace_id, &changes).await?;
+        .collect()
+}
+
+async fn record_page_changes(
+    tx: &mut Transaction<'_>,
+    workspace_id: Uuid,
+    page_ids: &[Uuid],
+    action: Action,
+) -> laravel::Result<()> {
+    record_change(tx, workspace_id, &page_changes(page_ids, action)).await?;
 
     Ok(())
 }
@@ -556,7 +589,7 @@ pub async fn create_page(
     discardable: bool,
     scope: &ProjectScope,
 ) -> laravel::Result<Page> {
-    let title = input.title.as_deref().unwrap_or("Untitled");
+    let title = input.title.as_deref().unwrap_or(UNTITLED);
     if title.is_empty() {
         return Err(InvalidInput::new().with("title", "Give the page a title.").into());
     }
@@ -598,7 +631,12 @@ pub async fn create_page(
         if let Some(parent_id) = input.parent_id {
             keep_parent(tx, workspace_id, parent_id).await?;
         }
-        record_page_changes(tx, workspace_id, &[page.id], Action::Insert).await?;
+        let mut changes = page_changes(&[page.id], Action::Insert);
+        if !is_blank(&page) {
+            let subject = Subject::Page(page.id);
+            changes.push(record_subject_activity(workspace_id, subject, user_id, "page.created", json!({})).await?);
+        }
+        record_change(tx, workspace_id, &changes).await?;
 
         Ok(page)
     })
@@ -698,6 +736,9 @@ pub async fn update_page(
             && change.project_id.is_missing()
             && change.parent_id.is_missing();
 
+        let was_unannounced = is_unannounced(&page).await?;
+        let before = page.clone();
+
         let mut sort_order = page.sort_order;
         if is_home_changed || is_parent_changed {
             sort_order = end_of_siblings(workspace_id, project_id, parent_id, Some(page.id)).await?;
@@ -734,14 +775,26 @@ pub async fn update_page(
                 write_links(workspace_id, LinkSource::Page(page.id), &page.body).await?;
             }
         }
-        record_page_changes(tx, workspace_id, &[page.id], Action::Update).await?;
+        let activity = if was_unannounced {
+            (!is_blank(&page))
+                .then(|| ("page.created", json!({})))
+                .into_iter()
+                .collect()
+        } else {
+            page_edits(&before, &page)
+        };
+        let mut changes = page_changes(&[page.id], Action::Update);
+        for (kind, data) in activity {
+            changes.push(record_subject_activity(workspace_id, Subject::Page(page.id), user_id, kind, data).await?);
+        }
+        record_change(tx, workspace_id, &changes).await?;
 
         Ok(PageWrite::Saved(page))
     })
     .await
 }
 
-pub async fn trash_page(workspace_id: Uuid, page_id: Uuid) -> laravel::Result<()> {
+pub async fn trash_page(workspace_id: Uuid, actor_id: Uuid, page_id: Uuid) -> laravel::Result<()> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let page = require_page(workspace_id, page_id).await?;
@@ -762,12 +815,19 @@ pub async fn trash_page(workspace_id: Uuid, page_id: Uuid) -> laravel::Result<()
         .select_as::<Uuid>()
         .await?;
 
-        record_page_changes(tx, workspace_id, &page_ids, Action::Update).await
+        let mut changes = page_changes(&page_ids, Action::Update);
+        if !is_unannounced(&page).await? {
+            let subject = Subject::Page(page.id);
+            changes.push(record_subject_activity(workspace_id, subject, actor_id, "page.deleted", json!({})).await?);
+        }
+        record_change(tx, workspace_id, &changes).await?;
+
+        Ok(())
     })
     .await
 }
 
-pub async fn restore_page(workspace_id: Uuid, page_id: Uuid) -> laravel::Result<Page> {
+pub async fn restore_page(workspace_id: Uuid, actor_id: Uuid, page_id: Uuid) -> laravel::Result<Page> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let page = require_page(workspace_id, page_id).await?;
@@ -792,7 +852,12 @@ pub async fn restore_page(workspace_id: Uuid, page_id: Uuid) -> laravel::Result<
         )
         .select_as::<Uuid>()
         .await?;
-        record_page_changes(tx, workspace_id, &page_ids, Action::Update).await?;
+        let mut changes = page_changes(&page_ids, Action::Update);
+        if !is_unannounced(&page).await? {
+            let subject = Subject::Page(page.id);
+            changes.push(record_subject_activity(workspace_id, subject, actor_id, "page.restored", json!({})).await?);
+        }
+        record_change(tx, workspace_id, &changes).await?;
 
         require_page(workspace_id, page_id).await
     })
@@ -829,12 +894,7 @@ pub async fn discard_page(workspace_id: Uuid, user_id: Uuid, page_id: Uuid) -> l
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let page = require_page(workspace_id, page_id).await?;
-        let is_blank = page.discardable
-            && page.author_id == user_id
-            && page.title == "Untitled"
-            && page.body.is_empty()
-            && page.icon.is_none();
-        if !is_blank {
+        if !page.discardable || page.author_id != user_id || !is_blank(&page) {
             return Ok(());
         }
 
@@ -1075,6 +1135,7 @@ pub async fn epic_pages(workspace_id: Uuid, epic_id: Uuid, scope: &ProjectScope)
 
 pub async fn attach_epic_page(
     workspace_id: Uuid,
+    actor_id: Uuid,
     project_id: Uuid,
     epic_id: Uuid,
     page_id: Uuid,
@@ -1085,19 +1146,27 @@ pub async fn attach_epic_page(
         find_epic_in_project(workspace_id, project_id, epic_id).await?;
         require_page_in_scope(workspace_id, page_id, scope).await?;
         let now = laravel::now().timestamp();
-        db::query!(
+        let attached = db::query!(
             "INSERT INTO epic_pages (epic_id, page_id, workspace_id, created_at) \
-             VALUES ({epic_id}, {page_id}, {workspace_id}, {now}) ON CONFLICT DO NOTHING"
+             VALUES ({epic_id}, {page_id}, {workspace_id}, {now}) ON CONFLICT DO NOTHING RETURNING page_id"
         )
-        .statement()
+        .insert_returning_as::<Uuid>()
         .await?;
-        record_epic_pages_change(tx, workspace_id, epic_id, Action::Insert).await
+        let activity = match attached {
+            Some(_) => {
+                let (subject, data) = (Subject::Epic(epic_id), json!({ "page_id": page_id }));
+                Some(record_subject_activity(workspace_id, subject, actor_id, "epic.page_added", data).await?)
+            }
+            None => None,
+        };
+        record_epic_pages_change(tx, workspace_id, epic_id, Action::Insert, activity).await
     })
     .await
 }
 
 pub async fn detach_epic_page(
     workspace_id: Uuid,
+    actor_id: Uuid,
     project_id: Uuid,
     epic_id: Uuid,
     page_id: Uuid,
@@ -1107,10 +1176,20 @@ pub async fn detach_epic_page(
         lock_workspace(workspace_id).await?;
         find_epic_in_project(workspace_id, project_id, epic_id).await?;
         require_page_in_scope(workspace_id, page_id, scope).await?;
-        db::query!("DELETE FROM epic_pages WHERE epic_id = {epic_id} AND page_id = {page_id}")
-            .statement()
-            .await?;
-        record_epic_pages_change(tx, workspace_id, epic_id, Action::Delete).await
+        let detached = db::query!(
+            tx,
+            "DELETE FROM epic_pages WHERE epic_id = {epic_id} AND page_id = {page_id} RETURNING page_id"
+        )
+        .scalar::<Uuid>()
+        .await?;
+        let activity = match detached {
+            Some(_) => {
+                let (subject, data) = (Subject::Epic(epic_id), json!({ "page_id": page_id }));
+                Some(record_subject_activity(workspace_id, subject, actor_id, "epic.page_removed", data).await?)
+            }
+            None => None,
+        };
+        record_epic_pages_change(tx, workspace_id, epic_id, Action::Delete, activity).await
     })
     .await
 }
@@ -1129,12 +1208,14 @@ async fn record_epic_pages_change(
     workspace_id: Uuid,
     epic_id: Uuid,
     action: Action,
+    activity: Option<Change>,
 ) -> laravel::Result<()> {
-    let changes = [Change {
+    let mut changes = vec![Change {
         model: "epic_pages",
         id: epic_id,
         action,
     }];
+    changes.extend(activity);
     record_change(tx, workspace_id, &changes).await?;
 
     Ok(())
