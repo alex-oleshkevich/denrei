@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use common::{DOCKER_OK, Scratch, fake_docker};
+use denrei_runner::options::DockerRuntime;
 use denrei_runner::sandbox::{
     Backend, Docker, Host, Sandbox, SandboxSpec, container_name, home_volume, prepare_session, run_args, slug, start,
     stop, sweep,
@@ -150,6 +151,8 @@ async fn start_sandbox(scratch: &Scratch, runner: &str) -> (SandboxSpec, Sandbox
         backend: Arc::new(Backend::Docker(Docker {
             cpus: "1".to_owned(),
             memory: "1g".to_owned(),
+            runtime: None,
+            device: None,
             image: IMAGE.to_owned(),
             args: Vec::new(),
             env: Vec::new(),
@@ -210,18 +213,13 @@ async fn remove_home_volume(spec: &SandboxSpec) {
     docker_output(&["volume", "rm", "-f", &home_volume(&spec.runner, &spec.session_id)]).await;
 }
 
-// GIVEN runner "Alex Laptop", a session, uid:gid 1000:1000, 2 cpus, 4g, agent "Builder" and env name CLAUDE_CODE_OAUTH_TOKEN
-// WHEN we build the docker arguments
-// THEN they are exactly the hardened command: init, no tty, dropped capabilities, no-new-privileges, pids limit
-// AND the only mounts are the session work directory, the session's home volume and the read-only git folder
-// AND git gets its config through GIT_CONFIG_PARAMETERS
-// AND the env variable follows `-e` as a bare name
-#[test]
-fn run_args_build_the_hardened_command() {
-    let spec = SandboxSpec {
+fn docker_spec(runtime: Option<DockerRuntime>, device: Option<&str>) -> SandboxSpec {
+    SandboxSpec {
         backend: Arc::new(Backend::Docker(Docker {
             cpus: "2".to_owned(),
             memory: "4g".to_owned(),
+            runtime,
+            device: device.map(str::to_owned),
             image: IMAGE.to_owned(),
             args: vec![
                 OsString::from("--privileged"),
@@ -238,7 +236,18 @@ fn run_args_build_the_hardened_command() {
         agent_name: "Builder".to_owned(),
         agent_email: "builder@agents.denrei.dev".to_owned(),
         git_run_dir: Some(PathBuf::from(format!("/workspace/git/{SESSION}/run"))),
-    };
+    }
+}
+
+// GIVEN runner "Alex Laptop", a session, uid:gid 1000:1000, 2 cpus, 4g, agent "Builder" and env name CLAUDE_CODE_OAUTH_TOKEN
+// WHEN we build the docker arguments
+// THEN they are exactly the hardened command: init, no tty, dropped capabilities, no-new-privileges, pids limit
+// AND the only mounts are the session work directory, the session's home volume and the read-only git folder
+// AND git gets its config through GIT_CONFIG_PARAMETERS
+// AND the env variable follows `-e` as a bare name
+#[test]
+fn run_args_build_the_hardened_command() {
+    let spec = docker_spec(None, None);
 
     let git_mount = format!("/workspace/git/{SESSION}/run:/run/denrei:ro");
     let work_mount = format!("/workspace/sessions/{SESSION}:/work");
@@ -253,18 +262,12 @@ fn run_args_build_the_hardened_command() {
         "denrei.runner=alex-laptop",
         "--label",
         &format!("denrei.session={SESSION}"),
-        "--user",
-        "1000:1000",
         "--cpus",
         "2",
         "--memory",
         "4g",
         "--pids-limit",
         "1024",
-        "--cap-drop",
-        "ALL",
-        "--security-opt",
-        "no-new-privileges",
         "-v",
         &work_mount,
         "-v",
@@ -277,6 +280,12 @@ fn run_args_build_the_hardened_command() {
         &git_mount,
         "-e",
         "GIT_CONFIG_PARAMETERS='include.path=/run/denrei/config'",
+        "--user",
+        "1000:1000",
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges",
         "-e",
         "GIT_AUTHOR_NAME=Builder",
         "-e",
@@ -296,6 +305,26 @@ fn run_args_build_the_hardened_command() {
         unreachable!("Docker fixture")
     };
     assert_eq!(run_args(&spec, docker), expected);
+}
+
+#[test]
+fn sysbox_replaces_only_the_flags_that_block_docker_in_the_container() {
+    let hardened = docker_spec(None, None);
+    let sysbox = docker_spec(Some(DockerRuntime::SysboxRunc), Some("/dev/kvm"));
+    let (Backend::Docker(hardened_docker), Backend::Docker(sysbox_docker)) =
+        (hardened.backend.as_ref(), sysbox.backend.as_ref())
+    else {
+        unreachable!("Docker fixtures")
+    };
+
+    let mut expected = run_args(&hardened, hardened_docker);
+    let user = expected.iter().position(|argument| argument == "--user").unwrap();
+    expected.splice(
+        user..user + 6,
+        ["--runtime", "sysbox-runc", "--device", "/dev/kvm"].map(OsString::from),
+    );
+
+    assert_eq!(run_args(&sysbox, sysbox_docker), expected);
 }
 
 // GIVEN `--env CLAUDE_CODE_OAUTH_TOKEN=abc`

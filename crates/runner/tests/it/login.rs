@@ -109,7 +109,7 @@ async fn start_up_checks_run_before_the_sign_in_check() {
     assert_eq!(
         docker_log.lines().collect::<Vec<_>>(),
         [
-            "info",
+            "info --format {{json .Runtimes}}",
             "image inspect denrei-agent-claude:0.117.1",
             "ps -aq --filter label=denrei.runner=nobody",
         ]

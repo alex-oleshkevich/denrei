@@ -20,7 +20,7 @@ use tracing::{info, warn};
 pub use host::Host;
 
 use crate::git;
-use crate::options::{RunOptions, SandboxMode};
+use crate::options::{DockerRuntime, RunOptions, SandboxMode};
 
 const PIDS_LIMIT: u32 = 1024;
 const STOP_SECONDS: u32 = 10;
@@ -54,6 +54,8 @@ pub struct Docker {
     pub env: Vec<String>,
     pub cpus: String,
     pub memory: String,
+    pub runtime: Option<DockerRuntime>,
+    pub device: Option<String>,
 }
 
 impl Backend {
@@ -65,6 +67,8 @@ impl Backend {
                 env: options.env.clone(),
                 cpus: options.cpus.clone(),
                 memory: options.memory.clone(),
+                runtime: options.runtime,
+                device: options.device.clone(),
             })),
             SandboxMode::Host => {
                 options.check_sandbox()?;
@@ -176,12 +180,9 @@ pub fn run_args(spec: &SandboxSpec, docker: &Docker) -> Vec<OsString> {
         ("--name", container_name(&spec.runner, &spec.session_id)),
         ("--label", format!("denrei.runner={}", spec.runner)),
         ("--label", format!("denrei.session={}", spec.session_id)),
-        ("--user", format!("{}:{}", spec.uid, spec.gid)),
         ("--cpus", docker.cpus.clone()),
         ("--memory", docker.memory.clone()),
         ("--pids-limit", PIDS_LIMIT.to_string()),
-        ("--cap-drop", "ALL".to_owned()),
-        ("--security-opt", "no-new-privileges".to_owned()),
         ("-v", format!("{}:/work", spec.work_dir.display())),
         (
             "-v",
@@ -190,6 +191,16 @@ pub fn run_args(spec: &SandboxSpec, docker: &Docker) -> Vec<OsString> {
         ("-e", "HOME=/home/agent".to_owned()),
         ("-w", spec.cwd().display().to_string()),
     ];
+    let isolation = match docker.runtime {
+        // Sysbox runs root in the container as an unprivileged user of the host
+        Some(DockerRuntime::SysboxRunc) => vec![("--runtime", "sysbox-runc".to_owned())],
+        None => vec![
+            ("--user", format!("{}:{}", spec.uid, spec.gid)),
+            ("--cap-drop", "ALL".to_owned()),
+            ("--security-opt", "no-new-privileges".to_owned()),
+        ],
+    };
+    let device = docker.device.iter().map(|path| ("--device", path.clone()));
     let environment = spec
         .git_identity()
         .into_iter()
@@ -213,6 +224,8 @@ pub fn run_args(spec: &SandboxSpec, docker: &Docker) -> Vec<OsString> {
             flags
                 .into_iter()
                 .chain(git)
+                .chain(isolation)
+                .chain(device)
                 .flat_map(|(flag, value)| [flag.to_owned(), value]),
         )
         .chain(environment.flat_map(|value| ["-e".to_owned(), value]))
@@ -324,9 +337,17 @@ pub async fn prepare_host(options: &mut RunOptions, runner_name: &str) -> Result
 
     if options.sandbox == SandboxMode::Docker {
         let image = options.docker_image()?;
-        docker(&["info"])
+        let runtimes = docker(&["info", "--format", "{{json .Runtimes}}"])
             .await
             .map_err(|error| format!("Docker is not running: {error}"))?;
+        if options.runtime.is_some() && !runtimes.contains("sysbox-runc") {
+            return Err("Docker has no runtime sysbox-runc; install Sysbox on this host".into());
+        }
+        if let Some(device) = &options.device
+            && !path_exists(Path::new(device)).await.unwrap_or(false)
+        {
+            return Err(format!("--device {device} does not exist on this host"));
+        }
         ensure_image(image).await?;
         sweep(&slug(runner_name)).await?;
     }
