@@ -1,5 +1,5 @@
 use laravel::str::Uuid;
-use laravel::validation::{Sometimes, Validate};
+use laravel::validation::Validate;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::{schemars, tool, tool_router};
 use serde::{Deserialize, Serialize};
@@ -186,7 +186,6 @@ impl Denrei {
             release_notes: present(params.release_notes.map(Some)),
             apps: present(params.apps),
             status_id: present(status_id),
-            stage: Sometimes::Missing,
         };
         change.validate().await?;
         let detail = update_release(

@@ -25,6 +25,7 @@ import { IssueRow, type WrapProperty } from "./IssueRow"
 import { issueCommandContext } from "./issue-command-context"
 import { issueKey } from "./issue-format"
 import { groupIssues, type IssueGroup } from "./issue-groups"
+import type { StatusIconData } from "./issue-icons"
 import type { IssueChange, IssueData, StatusData } from "./issues-data"
 import { labelMap, labelsOf, type WorkspaceLabel } from "./labels-data"
 import { PriorityPicker } from "./PriorityPicker"
@@ -318,6 +319,7 @@ export function IssueList({
                             delegate={issue.delegate_id ? peopleById.get(issue.delegate_id) : undefined}
                             labelById={labelById}
                             release={release && releaseLabel(release)}
+                            releaseStatus={release?.status}
                             apps={appNames(issue.app_ids, apps)}
                             hide={hide}
                             focused={rowKey === cursorKey && (cursor?.isByKeyboard ? "keyboard" : true)}
@@ -365,6 +367,7 @@ type ConnectedRowProps = {
     delegate: PersonOption | undefined
     labelById: ReadonlyMap<string, WorkspaceLabel>
     release: string | undefined
+    releaseStatus: StatusIconData | undefined
     apps: string
     hide: IssueViewSearch["hide"]
     focused: ListRowProps["focused"]
@@ -385,6 +388,7 @@ function ConnectedRowView({
     delegate,
     labelById,
     release,
+    releaseStatus,
     apps,
     hide,
     focused,
@@ -467,6 +471,7 @@ function ConnectedRowView({
             canDelegate
             labels={labels}
             release={release}
+            releaseStatus={releaseStatus}
             apps={apps}
             hide={hide}
             updated={compactAgo(issue.updated_at)}
