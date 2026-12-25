@@ -6,6 +6,7 @@ import {
     daysFromToday,
     sampleApps,
     sampleAppVersions,
+    sampleDeliveryStatuses,
     sampleReleaseActivity,
     sampleReleaseDetail,
     sampleReleaseStatuses,
@@ -68,6 +69,11 @@ export function mockApps(initial: readonly AppView[] = sampleApps, history = sam
             )
                 return invalid("name", "An app with this name already exists.")
             return HttpResponse.json(save({ ...app, name }))
+        }),
+        http.get(`${APPS_PATH}/:app_id/delivery-statuses`, ({ params }) => {
+            const app_id = String(params.app_id)
+            const isStoreApp = /iOS|Android/.test(find(app_id)?.name ?? "")
+            return HttpResponse.json(sampleDeliveryStatuses(app_id, isStoreApp ? "store" : "web"))
         }),
         http.get(`${APPS_PATH}/:app_id/versions`, ({ params }) =>
             HttpResponse.json(versions[String(params.app_id)] ?? []),

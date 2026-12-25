@@ -26,6 +26,7 @@ export type AppsSectionProps = {
     linkTo: (app: AppData) => ReactElement
     onRename: (app: AppData) => void
     onSetVersion: (app: AppData) => void
+    onOpenDeliveryStatuses: (app: AppData) => void
 }
 
 export function AppsSection({
@@ -37,6 +38,7 @@ export function AppsSection({
     linkTo,
     onRename,
     onSetVersion,
+    onOpenDeliveryStatuses,
 }: AppsSectionProps) {
     return (
         <SettingsGroup
@@ -71,6 +73,7 @@ export function AppsSection({
                             linkTo={linkTo}
                             onRename={onRename}
                             onSetVersion={onSetVersion}
+                            onOpenDeliveryStatuses={onOpenDeliveryStatuses}
                         />
                     ))}
                 </BlockState>
@@ -80,14 +83,19 @@ export function AppsSection({
 }
 
 type AppRowProps = Omit<ComponentProps<"div">, "title" | "children"> &
-    Pick<AppsSectionProps, "linkTo" | "onRename" | "onSetVersion"> & { app: AppData }
+    Pick<AppsSectionProps, "linkTo" | "onRename" | "onSetVersion" | "onOpenDeliveryStatuses"> & { app: AppData }
 
-const rowActions = ({ app, onRename, onSetVersion }: AppRowProps) =>
+const rowActions = ({ app, onRename, onSetVersion, onOpenDeliveryStatuses }: AppRowProps) =>
     commandActions(commandIdsOf("app"), {
-        app: { title: app.name, rename: () => onRename(app), setVersion: () => onSetVersion(app) },
+        app: {
+            title: app.name,
+            rename: () => onRename(app),
+            setVersion: () => onSetVersion(app),
+            openDeliveryStatuses: () => onOpenDeliveryStatuses(app),
+        },
     })
 
-function AppRowView({ app, linkTo, onRename, onSetVersion, className, ...props }: AppRowProps) {
+function AppRowView({ app, linkTo, onRename, onSetVersion, onOpenDeliveryStatuses, className, ...props }: AppRowProps) {
     return (
         <SettingsRow
             {...props}
@@ -98,7 +106,7 @@ function AppRowView({ app, linkTo, onRename, onSetVersion, className, ...props }
                 <RowMenu
                     className="relative z-[1]"
                     label={`Actions for ${app.name}`}
-                    getActions={() => rowActions({ app, linkTo, onRename, onSetVersion })}
+                    getActions={() => rowActions({ app, linkTo, onRename, onSetVersion, onOpenDeliveryStatuses })}
                 />
             }
             columns
