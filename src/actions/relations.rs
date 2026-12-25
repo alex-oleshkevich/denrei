@@ -10,8 +10,8 @@ use crate::actions::activity::record_activity;
 use crate::actions::epics::epic_changes;
 use crate::actions::issues::{find_issue, find_live_issue_in_project};
 use crate::actions::members::lock_workspace;
-use crate::actions::projects::ProjectScope;
-use crate::models::{Issue, IssueRelation, Project, RelationKind, Status, StatusCategory};
+use crate::actions::projects::{ProjectScope, find_project};
+use crate::models::{Issue, IssueRelation, RelationKind, Status, StatusCategory};
 use crate::sync::{Action, Change, record_change};
 
 const RELATIONS_PER_ISSUE: i64 = 500;
@@ -331,11 +331,8 @@ async fn relation_changes(
     let (kind_here, kind_there) = kind.names();
     let mut changes = Vec::new();
     for (issue_id, related, kind) in [(issue.id, other, kind_here), (other.id, issue, kind_there)] {
-        let project_key = Project::query()
-            .filter(Project::id.eq(related.project_id) & Project::workspace_id.eq(workspace_id))
-            .value(Project::key)
-            .await?;
-        let key = project_key.map(|project_key| format!("{project_key}-{}", related.number));
+        let project = find_project(workspace_id, related.project_id).await?;
+        let key = project.map(|project| format!("{}-{}", project.key, related.number));
         let data = json!({ "kind": kind, "issue_id": related.id, "key": key });
         changes.extend(record_activity(workspace_id, issue_id, actor_id, None, activity_kind, data, None).await?);
     }
