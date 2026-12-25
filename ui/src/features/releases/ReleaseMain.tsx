@@ -2,12 +2,10 @@ import { DocumentEditor, type ReferenceSource, type RenderReference } from "@den
 import { ProgressBar } from "@denrei/kit/components/app/progress-bar"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Trash2 } from "lucide-react"
-import { type ReactNode, useState } from "react"
-import { ApiError } from "@/lib/api"
+import type { ReactNode } from "react"
 import type { ReleaseChange, ReleaseDetail } from "./releases-data"
 
 const MAX_NAME_LENGTH = 255
-const REFUSED = 422
 
 export type ReleaseMainProps = {
     release: Pick<ReleaseDetail["release"], "release_id" | "version" | "name" | "release_notes" | "deleted_at">
@@ -32,8 +30,6 @@ export function ReleaseMain({
 }: ReleaseMainProps) {
     const { release_id, version, name, release_notes } = release
     const isTrashed = release.deleted_at !== null
-    const [unsavedNotes, setUnsavedNotes] = useState<string>()
-    const notes = unsavedNotes ?? release_notes
 
     const saveName = (field: HTMLTextAreaElement) => {
         const next = field.value.trim() || null
@@ -81,15 +77,10 @@ export function ReleaseMain({
             <div className="mt-3">
                 <DocumentEditor
                     key={release_id}
-                    value={notes}
+                    value={release_notes}
                     onCommit={(next) => {
-                        if (next === notes) return
-                        setUnsavedNotes(next)
-                        const settle = () => setUnsavedNotes((current) => (current === next ? undefined : current))
-                        onChange({ release_notes: next }).then(settle, (error) => {
-                            // Text over the limit stays, so the person can shorten it.
-                            if (!(error instanceof ApiError && error.status === REFUSED)) settle()
-                        })
+                        // The caller reports a failed save; the text stays and goes with the next edit.
+                        if (next !== release_notes) onChange({ release_notes: next }).catch(() => {})
                     }}
                     editable={!isTrashed}
                     aria-label="Release notes"

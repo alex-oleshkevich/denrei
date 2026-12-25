@@ -57,7 +57,7 @@ export function ReleaseProperties({
                         {target_date && formatShortDay(target_date)}
                     </PropRow>
                 </DatePicker>
-                {released_on && (
+                {release.stage === "released" && released_on && (
                     <PropRow render={<div />} icon={<CalendarCheck />} className={PLAIN_ROW}>
                         <span className="text-fg-tertiary">Released</span> {formatShortDay(released_on)}
                     </PropRow>
