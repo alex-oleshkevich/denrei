@@ -18,6 +18,7 @@ mod connection_projects;
 mod connections;
 mod criteria;
 mod deliveries;
+mod delivery_statuses;
 mod deployments;
 mod device;
 mod epic_activity;

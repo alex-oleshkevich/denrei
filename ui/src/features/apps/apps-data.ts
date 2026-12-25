@@ -8,6 +8,7 @@ import { workspaceQueryKey } from "@/lib/live/sync"
 import { queryClient } from "@/lib/query-client"
 import type { AppData } from "./AppsSection"
 import type { SetVersionInput } from "./app-dialogs"
+import type { DeliveryPreset } from "./DeliveryPresetField"
 
 const APPS_MODEL = "apps"
 
@@ -62,8 +63,9 @@ export function useProjectApps(slug: string, project_id: string) {
     const apps = useMemo(() => [...query.data].sort((a, b) => a.name.localeCompare(b.name)), [query.data])
     const actions = useMemo(
         () => ({
-            createApp: async (name: string) => {
-                const created = await api<AppView>("POST", appsPath(slug, project_id), { name }, getToken)
+            createApp: async (name: string, delivery_preset: DeliveryPreset) => {
+                const input = { name, delivery_preset }
+                const created = await api<AppView>("POST", appsPath(slug, project_id), input, getToken)
                 collection.utils.writeUpsert(created)
                 return created
             },
