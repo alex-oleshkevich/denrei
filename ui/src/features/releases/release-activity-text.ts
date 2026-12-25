@@ -1,5 +1,7 @@
 import { formatDay } from "@denrei/kit/lib/dates"
-import type { ReleaseActivity } from "./releases-data"
+import type { ReleaseActivity, ScopeData } from "./releases-data"
+
+const GROUP_WINDOW_MS = 10 * 60 * 1000
 
 type StatusLabel = { name: string; category: string }
 
@@ -48,4 +50,47 @@ function describeChange(field: string, from: unknown, to: unknown) {
         default:
             return `changed the ${field}`
     }
+}
+
+export const isScopeChange = ({ kind }: Pick<ReleaseActivity, "kind">) =>
+    kind === "release.issues_added" || kind === "release.issues_removed"
+
+function joins(first: ReleaseActivity, next: ReleaseActivity) {
+    const [a, b] = [first.data as ScopeData, next.data as ScopeData]
+    return (
+        next.kind === "release.issues_added" &&
+        first.kind === next.kind &&
+        first.actor_id === next.actor_id &&
+        first.on_behalf_of === next.on_behalf_of &&
+        b.count === 1 &&
+        !a.late &&
+        !b.late &&
+        a.from === b.from &&
+        a.cause === b.cause &&
+        Date.parse(next.created_at) - Date.parse(first.created_at) <= GROUP_WINDOW_MS
+    )
+}
+
+/** Joins single additions by one person that follow each other within ten minutes into one row. */
+export function groupAdditions(activity: readonly ReleaseActivity[]) {
+    const rows: ReleaseActivity[] = []
+    let first: ReleaseActivity | undefined
+
+    for (const event of activity) {
+        const group = rows.at(-1)
+        if (first && group && joins(first, event)) {
+            const [a, b] = [group.data as ScopeData, event.data as ScopeData]
+            rows[rows.length - 1] = {
+                ...group,
+                created_at: event.created_at,
+                data: { ...a, issue_ids: [...a.issue_ids, ...b.issue_ids], count: a.count + b.count },
+                issues: [...(group.issues ?? []), ...(event.issues ?? [])],
+            }
+            continue
+        }
+        rows.push(event)
+        first = isScopeChange(event) && (event.data as ScopeData).count === 1 ? event : undefined
+    }
+
+    return rows
 }

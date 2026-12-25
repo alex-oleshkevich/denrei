@@ -549,6 +549,27 @@ export const sampleReleaseActivity: ReleaseActivity[] = [
         data: {},
         created_at: "2026-02-01T10:00:00Z",
     },
+    {
+        activity_id: "01900000-0000-7000-8000-000000000602",
+        release_id: "r1",
+        actor_id: sampleUser.user_id,
+        kind: "release.issues_added",
+        data: { issue_ids: ["i10", "i11"], count: 2 },
+        issues: [
+            { issue_id: "i10", key: "MOB-10", title: "Update the release checklist", is_trashed: false },
+            { issue_id: "i11", key: "MOB-11", title: "Fix cold start", is_trashed: false },
+        ],
+        created_at: "2026-02-02T10:00:00Z",
+    },
+    {
+        activity_id: "01900000-0000-7000-8000-000000000603",
+        release_id: "r1",
+        actor_id: sampleUser.user_id,
+        kind: "release.issues_removed",
+        data: { issue_ids: ["i12"], count: 1, to: "r2" },
+        issues: [{ issue_id: "i12", key: "MOB-12", title: "Retry backoff after reconnect", is_trashed: false }],
+        created_at: "2026-02-03T10:00:00Z",
+    },
 ]
 
 const appIds = (...names: string[]) => appVersions("", ...names).map(({ app_id }) => app_id)

@@ -162,7 +162,7 @@ function ReleaseBody({ workspace, project, detail, wrapStatus, onRestore, onChan
     const { release, epics, issues } = detail
     const { release_id } = release
     const { project_id } = project
-    const { updateRelease } = useProjectReleases(workspace, project_id)
+    const { releases, updateRelease } = useProjectReleases(workspace, project_id)
     const { apps } = useProjectApps(workspace, project_id)
     const { people, assignable } = useWorkspacePeople(workspace)
     const projectIssues = useProjectIssues(workspace, project_id)
@@ -244,6 +244,8 @@ function ReleaseBody({ workspace, project, detail, wrapStatus, onRestore, onChan
                     <ReleaseActivityFeed
                         activity={activity.data ?? []}
                         people={people}
+                        releases={releases}
+                        linkTo={(key) => <Link to="/$workspace/issue/$key" params={{ workspace, key }} />}
                         isLoading={activity.isLoading}
                         error={activity.error?.message}
                         onRetry={() => void activity.refetch()}
