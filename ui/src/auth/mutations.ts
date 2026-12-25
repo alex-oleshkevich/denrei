@@ -1,3 +1,4 @@
+import { toast } from "@denrei/kit/components/ui/toast"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { api } from "@/lib/api"
 import { useAuthAdapter } from "./adapter"
@@ -85,5 +86,6 @@ export function useSignOut() {
     return useMutation({
         mutationFn: signOut,
         onSuccess: () => clearCachedData(queryClient),
+        onError: (error) => toast.add({ title: error.message, type: "error" }),
     })
 }

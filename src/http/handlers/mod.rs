@@ -34,6 +34,7 @@ pub mod oauth;
 pub mod pages;
 pub mod password_resets;
 pub mod projects;
+pub mod pwa;
 pub mod references;
 pub mod registrations;
 pub mod releases;

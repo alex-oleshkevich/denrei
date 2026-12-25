@@ -15,5 +15,6 @@
     "noEmit": true,
     "paths": { "@/*": ["./src/*"], "cn": ["../packages/kit/src/lib/utils.ts"] }
   },
-  "include": ["src", ".storybook", "vite.config.ts", "../packages/kit/src", "../packages/denrei-editor/src"]
+  "include": ["src", ".storybook", "vite.config.ts", "../packages/kit/src", "../packages/denrei-editor/src"],
+  "exclude": ["src/pwa/service-worker.ts"]
 }

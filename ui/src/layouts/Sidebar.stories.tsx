@@ -1,4 +1,5 @@
 import { fn } from "storybook/test"
+import { forgetInstallPrompt } from "@/pwa/install"
 import preview from "../../.storybook/preview"
 import { Sidebar, WorkspaceNav } from "./Sidebar"
 import { NavLink } from "./sidebar-nav"
@@ -43,6 +44,14 @@ export const LongNames = meta.story({
     args: {
         workspace: { name: "A workspace with a name far longer than the sidebar can hold", slug: "long" },
         user: { user_id: "user-alexandria", name: "Alexandria Montgomery-Featherstonehaugh" },
+    },
+})
+
+/** The browser offers to install the workspace, so its menu has "Install as app". */
+export const InstallableWorkspace = meta.story({
+    beforeEach: () => {
+        window.dispatchEvent(new Event("beforeinstallprompt"))
+        return forgetInstallPrompt
     },
 })
 
