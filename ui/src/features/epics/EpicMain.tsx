@@ -1,6 +1,6 @@
 import { DocumentEditor, type ReferenceSource, type RenderReference } from "@denrei/editor"
 import { HueDot } from "@denrei/kit/components/app/pills"
-import { memo, type ReactNode } from "react"
+import { memo, type ReactNode, useEffect, useRef } from "react"
 import type { EpicChange, EpicData } from "@/features/issues"
 import { EpicProgress } from "./EpicProgress"
 
@@ -21,11 +21,18 @@ export const EpicMain = memo(function EpicMain({
     renderReference,
     children,
 }: EpicMainProps) {
+    const sentTitle = useRef(epic.title)
+    useEffect(() => {
+        sentTitle.current = epic.title
+    }, [epic.title])
+
     const saveTitle = (field: HTMLTextAreaElement) => {
         const title = field.value.trim()
-        if (!title) field.value = epic.title
-        else if (title !== epic.title) {
+        if (!title) field.value = sentTitle.current
+        else if (title !== sentTitle.current) {
+            sentTitle.current = title
             Promise.resolve(onChange({ title })).catch(() => {
+                sentTitle.current = epic.title
                 field.value = epic.title
             })
         }

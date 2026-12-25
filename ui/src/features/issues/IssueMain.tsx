@@ -54,9 +54,9 @@ export const IssueMain = memo(function IssueMain({
     const unsaved = useRef<{ change: IssueChange; send: IssueChangeHandler }>(undefined)
     const save = (change: IssueChange, send = onChangeRef.current) =>
         Promise.resolve(send(change)).then((saved) => {
-            if (saved !== false) return
             const pending = unsaved.current?.send === send ? unsaved.current.change : {}
-            unsaved.current = { change: { ...pending, ...change }, send }
+            if (saved === false) unsaved.current = { change: { ...pending, ...change }, send }
+            else for (const field of Object.keys(change)) delete pending[field as keyof IssueChange]
         })
 
     useEffect(() => {
