@@ -37,10 +37,7 @@ export function quotaLevel(window: QuotaWindow): UsageLevel {
     return isNear ? "warning" : "normal"
 }
 
-export function costText(costUsd: number | null): string {
-    if (costUsd === null) return "–"
-    return costUsd.toLocaleString("en-US", { style: "currency", currency: "USD" })
-}
+export const costText = (costUsd: number) => costUsd.toLocaleString("en-US", { style: "currency", currency: "USD" })
 
 const clock = new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
 const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short" })

@@ -1,5 +1,5 @@
 import { SplitView } from "@denrei/kit/components/app/responsive"
-import { sampleSessionDetails } from "@/test/session-samples"
+import { sampleRunnerDeletedSession, sampleSessionDetails } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
 import { SessionAside, SessionAsideSummary } from "./SessionAside"
 import type { SessionDetail, SessionStep } from "./sessions-data"
@@ -47,6 +47,10 @@ export const Codex = meta.story({
 
 export const NothingReported = meta.story({
     args: { session: sessionNamed("session-8") },
+})
+
+export const NoRunnerDefaultModel = meta.story({
+    args: { session: { ...sampleRunnerDeletedSession, model: null, effort: null } },
 })
 
 export const ContextNearFull = meta.story({
@@ -110,6 +114,17 @@ export const LongContent = meta.story({
                 title: "Replace the avatar upload pipeline resizer with a faster implementation across every service",
             },
             model: "claude-opus-4-5-20251101-with-a-very-long-model-name",
+            quotas: {
+                reported_at: session1.quotas?.reported_at ?? "",
+                windows: [
+                    {
+                        name: "Weekly limit for the largest model on the team plan",
+                        used_percent: 34,
+                        resets_at: "2999-01-01T14:00:00Z",
+                        state: "ok",
+                    },
+                ],
+            },
             steps: [
                 {
                     content:
