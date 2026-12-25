@@ -42,6 +42,7 @@ export type CommandScope =
     | "release"
     | "app"
     | "labels"
+    | "releaseStatuses"
     | "mcpServers"
     | "mcpServer"
     | "shell"
@@ -94,6 +95,7 @@ export type CommandContext = {
     epics?: { create(): void }
     app?: { title: string; rename(): void; setVersion(): void }
     labels?: { create(): void }
+    releaseStatuses?: { create(category: "planning" | "stabilizing"): void }
     mcpServers?: { create(): void }
     mcpServer?: {
         allTools: boolean
@@ -595,6 +597,22 @@ export const commands: readonly Command[] = [
         keywords: ["create", "tag"],
         scope: "labels",
         run: ({ labels }) => labels.create(),
+    },
+    {
+        id: "new-planning-status",
+        title: "New planning status",
+        section: "General",
+        keywords: ["create", "release"],
+        scope: "releaseStatuses",
+        run: ({ releaseStatuses }) => releaseStatuses.create("planning"),
+    },
+    {
+        id: "new-stabilizing-status",
+        title: "New stabilizing status",
+        section: "General",
+        keywords: ["create", "release", "freeze"],
+        scope: "releaseStatuses",
+        run: ({ releaseStatuses }) => releaseStatuses.create("stabilizing"),
     },
     {
         id: "add-mcp-server",

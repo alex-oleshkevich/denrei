@@ -64,6 +64,18 @@ function WorkspaceShell() {
             void goToSettings("labels").catch(closeOverlay)
         },
     }
+    const statusProject = routeProject ?? projects[0]
+    const releaseStatuses = statusProject && {
+        create: (category: "planning" | "stabilizing") => {
+            openOverlay(category === "planning" ? "createPlanningStatus" : "createStabilizingStatus")
+            void router
+                .navigate({
+                    to: "/$workspace/settings/projects/$key/statuses",
+                    params: { workspace: workspace.slug, key: statusProject.key },
+                })
+                .catch(closeOverlay)
+        },
+    }
     const agents = {
         create: () => {
             openOverlay("createAgent")
@@ -85,7 +97,7 @@ function WorkspaceShell() {
           }
         : undefined
     usePageCommandContext(
-        { projects: projectsContext, epics, pages, loops, labels, agents, mcpServers, members },
+        { projects: projectsContext, epics, pages, loops, labels, releaseStatuses, agents, mcpServers, members },
         "shell",
     )
 
