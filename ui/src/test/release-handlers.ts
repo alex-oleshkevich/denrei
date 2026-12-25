@@ -105,7 +105,7 @@ export function mockReleases(
     const detail = (release: ReleaseView): ReleaseDetail => {
         const isOpen = release.stage === "planning" || release.stage === "stabilizing"
         return {
-            release: { notes: sample.release.notes, release_notes: sample.release.release_notes, ...release },
+            release: { release_notes: sample.release.release_notes, ...release },
             readiness: isOpen && !release.deleted_at ? sample.readiness : null,
             epics: release.deleted_at ? [] : sample.epics,
             issues: release.deleted_at ? [] : sample.issues,
