@@ -17,7 +17,7 @@ use crate::actions::releases::{
 };
 use crate::models::{DeliveryStatus, Release, ReleaseStage};
 
-async fn scoped_release(caller: &Caller, release_id: &str) -> Result<Release, ToolError> {
+pub(super) async fn scoped_release(caller: &Caller, release_id: &str) -> Result<Release, ToolError> {
     let release_id = parse_id("release_id", release_id)?;
     let release = Release::first_where(Release::workspace_id.eq(caller.workspace_id) & Release::id.eq(release_id))
         .await?

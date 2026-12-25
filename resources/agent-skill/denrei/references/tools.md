@@ -152,14 +152,14 @@ criteria_update {key: "ABC-12", mark: [{criterion_id: "<id>", status: "passed"}]
 
 ### comment_create
 
-`comment_create {key?, epic_id?, body, parent_comment_id?}` returns `{comment}`. Give a key or an epic_id, never both; otherwise it fails with "Give a key or an epic_id."
+`comment_create {key?, epic_id?, release_id?, body, parent_comment_id?}` returns `{comment}`. Give exactly one of key, epic_id and release_id; otherwise it fails with "Give a key, an epic_id or a release_id." A release comment starts no agent session and writes no backlinks.
 
 - **`body`**: Markdown, 1 to 100,000 characters.
-- **`parent_comment_id`**: the id of a top-level comment on the same issue. A reply to a reply fails with "Reply to a top-level comment of this issue." Epic comments have no replies.
+- **`parent_comment_id`**: the id of a top-level comment on the same issue or release. A reply to a reply fails with "Reply to a top-level comment of this issue." (or "release."). Epic comments have no replies.
 
 ### comment_list
 
-`comment_list {key?, epic_id?, trashed?, limit?, cursor?}` returns `{comments, next_cursor}`, oldest first. `trashed` is `include` or `only`.
+`comment_list {key?, epic_id?, release_id?, trashed?, limit?, cursor?}` returns `{comments, next_cursor}`, oldest first. `trashed` is `include` or `only`. On a trashed release, every comment tool fails as not found.
 
 ### comment_update, comment_delete and comment_restore
 
