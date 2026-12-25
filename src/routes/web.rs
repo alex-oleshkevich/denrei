@@ -247,20 +247,20 @@ fn issue_link_routes(route: &mut Router) {
 }
 
 fn comment_routes(route: &mut Router) {
-    let comments_path = "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/comments";
-    let reaction_path =
-        "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/comments/{comment_id}/reactions/{emoji}";
-    route.get(comments_path, comments::index);
-    route.post(comments_path, comments::store);
-    let comment_path = "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/comments/{comment_id}";
-    route.patch(comment_path, comments::update);
-    route.delete(comment_path, comments::destroy);
-    route.post(
-        "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/comments/{comment_id}/restore",
-        comments::restore,
-    );
-    route.put(reaction_path, comment_reactions::update);
-    route.delete(reaction_path, comment_reactions::destroy);
+    let project_path = "/workspaces/{slug}/projects/{project_id}";
+    for subject_path in ["issues/{issue_id}", "releases/{release_id}"] {
+        let comments_path = format!("{project_path}/{subject_path}/comments");
+        let comment_path = format!("{comments_path}/{{comment_id}}");
+        let restore_path = format!("{comment_path}/restore");
+        let reaction_path = format!("{comment_path}/reactions/{{emoji}}");
+        route.get(&comments_path, comments::index);
+        route.post(&comments_path, comments::store);
+        route.patch(&comment_path, comments::update);
+        route.delete(&comment_path, comments::destroy);
+        route.post(&restore_path, comments::restore);
+        route.put(&reaction_path, comment_reactions::update);
+        route.delete(&reaction_path, comment_reactions::destroy);
+    }
 }
 
 fn reference_routes(route: &mut Router) {

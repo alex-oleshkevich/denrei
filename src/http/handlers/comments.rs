@@ -5,53 +5,80 @@ use laravel::time::Timestamp;
 use serde::Deserialize;
 
 use crate::actions::comments::{
-    CommentView, EditedComment, NewComment, create_comment, edit_comment, find_comment, find_comment_any,
-    issue_comments, set_comment_deleted_at,
+    CommentSubject, CommentView, EditedComment, NewComment, create_comment, edit_comment, find_comment,
+    find_comment_any, find_live_subject, set_comment_deleted_at, subject_comments,
 };
-use crate::actions::issues::{find_issue_in_project, find_live_issue_in_project};
+use crate::actions::issues::find_issue_in_project;
 use crate::actions::projects::ProjectScope;
-use crate::http::handlers::issues::IssueParams;
+use crate::actions::releases::find_release;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::{MemberPolicy, User};
+
+#[derive(Deserialize)]
+pub struct SubjectParams {
+    slug: SlugParam,
+    project_id: Uuid,
+    issue_id: Option<Uuid>,
+    release_id: Option<Uuid>,
+}
 
 #[derive(Deserialize)]
 pub struct CommentParams {
     slug: SlugParam,
     project_id: Uuid,
-    issue_id: Uuid,
+    issue_id: Option<Uuid>,
+    release_id: Option<Uuid>,
     comment_id: Uuid,
+}
+
+pub fn route_subject(issue_id: Option<Uuid>, release_id: Option<Uuid>) -> laravel::Result<CommentSubject> {
+    issue_id
+        .map(CommentSubject::Issue)
+        .or(release_id.map(CommentSubject::Release))
+        .ok_or_else(|| laravel::abort(404))
 }
 
 pub async fn index(
     Authenticated(user): Authenticated<User>,
-    Params(IssueParams {
+    Params(SubjectParams {
         slug: SlugParam(slug),
         project_id,
         issue_id,
-    }): Params<IssueParams>,
+        release_id,
+    }): Params<SubjectParams>,
 ) -> laravel::Result<Json<Vec<CommentView>>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    let issue = find_issue_in_project(workspace.id, project_id, issue_id).await?;
+    let subject = route_subject(issue_id, release_id)?;
+    match subject {
+        CommentSubject::Issue(issue_id) => {
+            find_issue_in_project(workspace.id, project_id, issue_id).await?;
+        }
+        CommentSubject::Release(release_id) => {
+            find_release(workspace.id, project_id, release_id).await?;
+        }
+    }
 
-    Ok(Json(issue_comments(workspace.id, issue.id).await?))
+    Ok(Json(subject_comments(workspace.id, subject).await?))
 }
 
 pub async fn store(
     Authenticated(user): Authenticated<User>,
-    Params(IssueParams {
+    Params(SubjectParams {
         slug: SlugParam(slug),
         project_id,
         issue_id,
-    }): Params<IssueParams>,
+        release_id,
+    }): Params<SubjectParams>,
     scope: ProjectScope,
     Valid(input): Valid<NewComment>,
 ) -> laravel::Result<Created<CommentView>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    let comment = create_comment(workspace.id, user.id, project_id, issue_id, input, &scope).await?;
+    let subject = route_subject(issue_id, release_id)?;
+    let comment = create_comment(workspace.id, user.id, project_id, subject, input, &scope).await?;
 
     Ok(Created(comment))
 }
@@ -62,6 +89,7 @@ pub async fn update(
         slug: SlugParam(slug),
         project_id,
         issue_id,
+        release_id,
         comment_id,
     }): Params<CommentParams>,
     scope: ProjectScope,
@@ -70,8 +98,9 @@ pub async fn update(
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    let issue = find_live_issue_in_project(workspace.id, project_id, issue_id).await?;
-    let comment = find_comment(workspace.id, issue.id, comment_id)
+    let subject = route_subject(issue_id, release_id)?;
+    find_live_subject(workspace.id, project_id, subject).await?;
+    let comment = find_comment(workspace.id, subject, comment_id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
     if comment.author_id != user.id {
@@ -107,6 +136,7 @@ async fn set_trashed(
         slug: SlugParam(slug),
         project_id,
         issue_id,
+        release_id,
         comment_id,
     }): Params<CommentParams>,
     deleted_at: Option<Timestamp>,
@@ -114,8 +144,9 @@ async fn set_trashed(
     let (workspace, membership) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    let issue = find_live_issue_in_project(workspace.id, project_id, issue_id).await?;
-    let comment = find_comment_any(workspace.id, issue.id, comment_id)
+    let subject = route_subject(issue_id, release_id)?;
+    find_live_subject(workspace.id, project_id, subject).await?;
+    let comment = find_comment_any(workspace.id, subject, comment_id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 

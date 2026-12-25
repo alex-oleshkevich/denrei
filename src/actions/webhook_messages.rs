@@ -75,6 +75,9 @@ async fn add_item(message: &mut Value, workspace: &Workspace, activity: &Activit
         let mut item = json!(release_with_notes(&release).await?);
         item["url"] = json!(format!("{base}/projects/{key}/releases/{release_id}"));
         message["release"] = item;
+        if is_comment && let Some(comment_id) = comment_id {
+            message["comment"] = json!(comment_view(Comment::find_or_fail(comment_id).await?).await?);
+        }
     } else if let Some(page_id) = activity.page_id {
         let page = Page::find_or_fail(page_id).await?;
         if let Some(project_id) = page.project_id {
