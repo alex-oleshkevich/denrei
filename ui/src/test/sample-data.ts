@@ -513,7 +513,6 @@ const sampleReleaseIssue = (index: number, title: string, status: number, names:
 export const sampleReleaseDetail: ReleaseDetail = {
     release: {
         ...(sampleReleaseViews[0] as ReleaseView),
-        notes: "Ship offline sync before the holiday freeze.",
         release_notes: "You can now work offline.",
     },
     readiness: {

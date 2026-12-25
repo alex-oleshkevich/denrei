@@ -69,6 +69,7 @@ struct ReleaseList {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct ReleaseCreate {
     /// A project key.
     project: String,
@@ -76,7 +77,6 @@ struct ReleaseCreate {
     name: Option<String>,
     /// YYYY-MM-DD.
     target_date: Option<String>,
-    notes: Option<String>,
     release_notes: Option<String>,
     apps: Option<Vec<ReleaseAppInput>>,
 }
@@ -90,7 +90,6 @@ struct ReleaseUpdate {
     name: Option<String>,
     /// YYYY-MM-DD or none.
     target_date: Option<String>,
-    notes: Option<String>,
     release_notes: Option<String>,
     /// Replaces the entire set of apps when supplied.
     apps: Option<Vec<ReleaseAppInput>>,
@@ -160,7 +159,6 @@ impl Denrei {
                 .as_deref()
                 .map(|date| parse_date("target_date", date))
                 .transpose()?,
-            notes: params.notes,
             release_notes: params.release_notes,
             apps: params.apps,
         };
@@ -182,7 +180,6 @@ impl Denrei {
             target_date: present(clearable(params.target_date.as_deref(), |date| {
                 parse_date("target_date", date)
             })?),
-            notes: present(params.notes.map(Some)),
             release_notes: present(params.release_notes.map(Some)),
             apps: present(params.apps),
             status_id: present(status_id),

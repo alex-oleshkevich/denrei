@@ -29,12 +29,18 @@ pub struct KeyParams {
     key: String,
 }
 
+#[laravel::query]
+pub struct IssueFilters {
+    release_id: Option<Uuid>,
+}
+
 pub async fn index(
     Authenticated(user): Authenticated<User>,
     Params(ProjectParams {
         slug: SlugParam(slug),
         project_id,
     }): Params<ProjectParams>,
+    Query(filters): Query<IssueFilters>,
 ) -> laravel::Result<Json<Vec<IssueView>>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
@@ -43,8 +49,13 @@ pub async fn index(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
+    let mut scope = Issue::project_id.eq(project.id) & Issue::deleted_at.is_null();
+    if let Some(release_id) = filters.release_id {
+        scope &= Issue::release_id.eq(release_id);
+    }
+
     let issues = Issue::query()
-        .filter(Issue::project_id.eq(project.id) & Issue::deleted_at.is_null())
+        .filter(scope)
         .order_by(Issue::number.desc())
         .limit(ISSUES_PER_PROJECT)
         .get()

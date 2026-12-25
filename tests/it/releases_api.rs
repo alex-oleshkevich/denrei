@@ -170,6 +170,7 @@ async fn release_versions_conflict_on_create_and_restore(app: Application) {
 // GIVEN a release with a project app and the inherited release version
 // WHEN a member edits its notes, trashes it and restores it
 // THEN activity identifies the actor and records the notes field without its text
+// AND an edit of the removed `notes` field is refused
 #[laravel::test]
 async fn release_activity_records_changes_without_notes_text(app: Application) {
     let (owner, project) = project(&app).await;
@@ -189,13 +190,19 @@ async fn release_activity_records_changes_without_notes_text(app: Application) {
     .await;
     let changed = app
         .patch(&path)
-        .json(json!({ "notes": "Draft launch" }))
+        .json(json!({ "release_notes": "Draft launch" }))
         .acting_as(&owner)
         .await
         .assert_ok()
         .json();
     assert_eq!(changed["release"]["apps"][0]["version"], "2.0");
-    assert_eq!(changed["release"]["notes"], "Draft launch");
+    assert_eq!(changed["release"]["release_notes"], "Draft launch");
+    app.patch(&path)
+        .json(json!({ "notes": "Team plan" }))
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["notes"]);
     app.delete(&path).acting_as(&owner).await.assert_no_content();
     app.post(format!("{path}/restore")).acting_as(&owner).await.assert_ok();
 
@@ -218,7 +225,7 @@ async fn release_activity_records_changes_without_notes_text(app: Application) {
             "release.restored"
         ]
     );
-    assert_eq!(activity[1]["data"], json!({ "field": "notes" }));
+    assert_eq!(activity[1]["data"], json!({ "field": "release_notes" }));
     assert_eq!(activity[1]["actor_id"], owner.id.to_string());
     assert_eq!(activity[1]["release_id"], changed["release"]["release_id"]);
 }
@@ -569,4 +576,51 @@ async fn calver_skips_canceled_versions_and_hints_on_manual_versions(app: Applic
         .json();
     assert!(manual["version_hint"].is_string());
     assert_eq!(manual["release"]["version"], "December");
+}
+
+// The issue list of a release stays inside its project.
+// GIVEN a release of WEB with one issue, an issue without a release, and a release of OPS with one issue
+// WHEN a member lists the issues of WEB with each release id
+// THEN the WEB release gives its one issue
+// AND the OPS release gives nothing
+#[laravel::test]
+async fn the_issue_list_filters_by_a_release_of_its_project(app: Application) {
+    let (owner, project) = project(&app).await;
+    let other = a_project(&app, "acme", &owner, "OPS").await;
+    let other = format!(
+        "/api/workspaces/acme/projects/{}",
+        other["project_id"].as_str().expect("project id")
+    );
+    let mut release_ids = Vec::new();
+    for path in [&project, &other] {
+        let release = create(&app, &owner, path, json!({ "version": "1.0" })).await;
+        let release_id = release.rsplit('/').next().expect("release id").to_owned();
+        app.post(format!("{path}/issues"))
+            .json(json!({ "title": "Planned", "type": "task", "release_id": release_id }))
+            .acting_as(&owner)
+            .await
+            .assert_created();
+        release_ids.push(release_id);
+    }
+    app.post(format!("{project}/issues"))
+        .json(json!({ "title": "Unplanned", "type": "task" }))
+        .acting_as(&owner)
+        .await
+        .assert_created();
+
+    for (release_id, expected) in release_ids.iter().zip([vec!["Planned"], vec![]]) {
+        let issues = app
+            .get(format!("{project}/issues?release_id={release_id}"))
+            .acting_as(&owner)
+            .await
+            .assert_ok()
+            .json();
+        let titles: Vec<_> = issues
+            .as_array()
+            .expect("issues")
+            .iter()
+            .map(|issue| issue["title"].as_str().expect("title"))
+            .collect();
+        assert_eq!(titles, expected);
+    }
 }
