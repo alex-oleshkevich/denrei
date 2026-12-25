@@ -332,7 +332,7 @@ async fn replace_apps(release: &Release, apps: &[ReleaseApp]) -> laravel::Result
     Ok(())
 }
 
-async fn release_activity(
+pub(crate) async fn release_activity(
     workspace_id: Uuid,
     release_id: Uuid,
     actor_id: Uuid,
@@ -812,7 +812,7 @@ pub async fn ship_release(
 }
 
 // The caller holds the workspace lock and has checked that the release is open.
-async fn release_in(
+pub(crate) async fn release_in(
     tx: &mut Transaction<'_>,
     release: &mut Release,
     actor_id: Uuid,
@@ -886,6 +886,22 @@ async fn release_in(
     record_change(tx, workspace_id, &changes).await?;
 
     Ok(())
+}
+
+pub(crate) async fn next_planned_release(release: &Release) -> laravel::Result<Option<Uuid>> {
+    Release::query()
+        .filter(
+            Release::id.ne(release.id)
+                & Release::workspace_id.eq(release.workspace_id)
+                & Release::project_id.eq(release.project_id)
+                & Release::deleted_at.is_null()
+                & Release::stage.eq(ReleaseStage::Planning),
+        )
+        .order_by(Release::target_date.asc())
+        .order_by(Release::created_at.asc())
+        .order_by(Release::id.asc())
+        .value(Release::id)
+        .await
 }
 
 async fn ensure_move_target(release: &Release, target_id: Uuid) -> laravel::Result<()> {
