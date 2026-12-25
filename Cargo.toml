@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/runner", "crates/client", "crates/protocol"]
+members = ["crates/runner", "crates/client", "crates/protocol", "crates/document"]
 
 [package]
 name = "denrei"
