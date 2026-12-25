@@ -17,6 +17,7 @@
       .boot-bar { height: 12px; border-radius: 6px; background: var(--boot-bar); }
       .boot-panel { flex: 1; border-left: 1px solid var(--boot-line); background: var(--boot-panel); }
       .boot-head { display: flex; align-items: center; box-sizing: border-box; height: 48px; padding: 0 16px; border-bottom: 1px solid var(--boot-line); }
+      .boot-rows { height: 292px; margin: 24px 16px; background: repeating-linear-gradient(var(--boot-bar) 0 12px, transparent 12px 40px); mask: linear-gradient(#000, transparent); }
       @media (width < 64rem) { .boot-side { display: none; } .boot-panel { border-left: 0; } }
       @media (max-width: 767px) { .boot { background: var(--boot-panel); } .boot-head { box-sizing: content-box; padding-top: env(safe-area-inset-top); border-bottom: 0; } }
     </style>
@@ -39,7 +40,7 @@
           <div class="boot-bar" style="width: 66%"></div>
           <div class="boot-bar" style="width: 60%"></div>
         </div>
-        <div class="boot-panel"><div class="boot-head"><div class="boot-bar" style="width: 160px"></div></div></div>
+        <div class="boot-panel"><div class="boot-head"><div class="boot-bar" style="width: 160px"></div></div><div class="boot-rows"></div></div>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
