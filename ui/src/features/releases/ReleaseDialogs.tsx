@@ -1,13 +1,18 @@
+import { PickerList, PickerPopover } from "@denrei/kit/components/app/pickers"
 import { toast } from "@denrei/kit/components/ui/toast"
-import { useMutation } from "@tanstack/react-query"
+import { useMutation, useQuery } from "@tanstack/react-query"
+import { useRef, useState } from "react"
 import type { ReleaseDialogKind } from "@/commands"
-import { useProjectApps } from "@/features/apps"
-import { CLOSED_CATEGORIES, useProjectStatuses } from "@/features/issues"
+import { useDeliveryCategory, useDeliveryStatuses, useProjectApps } from "@/features/apps"
+import { workspaceQueryKey } from "@/lib/live/sync"
+import { DeliveryStatusPicker } from "./DeliveryStatusPicker"
 import { ReleaseDialog } from "./ReleaseDialog"
 import { ChangeAppsDialog, ChangeVersionDialog, RenameReleaseDialog, TargetDateDialog } from "./release-dialogs"
+import { useReleaseLeftovers } from "./release-leftovers"
 import { releaseLabel } from "./release-parts"
-import { toIssueRef, toReadinessReason } from "./release-refs"
-import { type ReleaseChange, type ReleaseView, useProjectReleases, useRelease } from "./releases-data"
+import { toReadinessReason } from "./release-refs"
+import { type ReleaseChange, type ReleaseView, useProjectReleases } from "./releases-data"
+import { useDeliveryChange } from "./use-delivery-change"
 
 export type ReleaseDialogState = { kind: Exclude<ReleaseDialogKind, "status">; release: ReleaseView }
 
@@ -57,25 +62,32 @@ export function ReleaseDialogs({ workspace, project_id, dialog, onClose }: Relea
                     onSubmit={(next) => save.mutate({ apps: next })}
                 />
             )
+        case "delivery":
+            return <DeliveryCommand workspace={workspace} project_id={project_id} release={release} onClose={onClose} />
     }
 }
 
-type ShipDialogProps = Omit<ReleaseDialogsProps, "dialog"> & { release: ReleaseView }
+type ReleaseCommandProps = Omit<ReleaseDialogsProps, "dialog"> & { release: ReleaseView }
 
-function ShipDialog({ workspace, project_id, release, onClose }: ShipDialogProps) {
-    const { releases, shipRelease } = useProjectReleases(workspace, project_id)
-    const { detail, isLoading, error } = useRelease(workspace, project_id, release.release_id)
-    const issueStatuses = useProjectStatuses(workspace, project_id)
-    const openStatusIds = new Set(
-        issueStatuses.statuses
-            .filter((status) => !CLOSED_CATEGORIES.includes(status.category))
-            .map((status) => status.status_id),
+function ShipDialog({ workspace, project_id, release, onClose }: ReleaseCommandProps) {
+    const { shipRelease } = useProjectReleases(workspace, project_id)
+    const { apps } = useProjectApps(workspace, project_id)
+    const categoryOf = useDeliveryCategory(workspace, project_id)
+    const { reasons, unfinished, nextRelease, isChecking, error } = useReleaseLeftovers(
+        workspace,
+        project_id,
+        release.release_id,
     )
-    const unfinished = (detail?.issues ?? []).filter((issue) => openStatusIds.has(issue.status_id))
-    // The list is in target date, then creation order, so the first planned one is the next.
-    const next = releases.find(
-        (candidate) => candidate.stage === "planning" && candidate.release_id !== release.release_id,
-    )
+    const deliveries = release.apps.map((app) => `${app.app_id}:${app.delivery_status_id}`)
+    const notLive = useQuery({
+        queryKey: workspaceQueryKey(workspace, "delivery-categories", ...deliveries),
+        queryFn: async () => {
+            const categories = await Promise.all(
+                release.apps.map((app) => categoryOf(app.app_id, app.delivery_status_id)),
+            )
+            return release.apps.filter((_, index) => categories[index] !== "live").map((app) => app.app_id)
+        },
+    })
     const ship = useMutation({
         mutationFn: ({ released_on, move_to }: { released_on: string; move_to?: string }) =>
             shipRelease(release.release_id, released_on, move_to),
@@ -88,16 +100,81 @@ function ShipDialog({ workspace, project_id, release, onClose }: ShipDialogProps
     return (
         <ReleaseDialog
             release={release}
-            reasons={(detail?.readiness?.reasons ?? []).map((reason) => toReadinessReason(workspace, reason))}
-            unfinished={unfinished.map((issue) => toIssueRef(workspace, issue))}
-            nextReleaseLabel={next ? releaseLabel(next) : null}
-            isChecking={isLoading || issueStatuses.isLoading}
+            reasons={reasons.map((reason) => toReadinessReason(workspace, reason))}
+            unfinished={unfinished}
+            appsNotLive={apps.filter((app) => notLive.data?.includes(app.app_id)).map((app) => app.name)}
+            nextReleaseLabel={nextRelease?.label ?? null}
+            isChecking={isChecking || notLive.isLoading}
             isPending={ship.isPending}
-            error={ship.error ?? error ?? issueStatuses.error}
+            error={ship.error ?? error ?? notLive.error}
             onOpenChange={(open) => !open && onClose()}
             onRelease={(released_on, isMoving) =>
-                ship.mutate({ released_on, move_to: isMoving ? next?.release_id : undefined })
+                ship.mutate({ released_on, move_to: isMoving ? nextRelease?.release_id : undefined })
             }
         />
+    )
+}
+
+const hiddenTrigger = <button type="button" aria-label="Change delivery status" className="sr-only" />
+
+function DeliveryCommand({ workspace, project_id, release, onClose }: ReleaseCommandProps) {
+    const { apps } = useProjectApps(workspace, project_id)
+    const { pick, confirmation } = useDeliveryChange(workspace, project_id, release, onClose)
+    const [app_id, setAppId] = useState<string>()
+    const delivered = release.apps.find((app) => app.app_id === app_id)
+
+    if (confirmation) return confirmation
+    if (delivered)
+        return (
+            <AppDeliveryPicker
+                workspace={workspace}
+                project_id={project_id}
+                app_id={delivered.app_id}
+                value={delivered.delivery_status_id}
+                onPick={(delivery_status_id) => void pick(delivered.app_id, delivery_status_id)}
+                onClose={onClose}
+            />
+        )
+    return (
+        <PickerPopover open onOpenChange={(open) => !open && onClose()} trigger={hiddenTrigger} title="Delivery status">
+            <PickerList
+                options={apps
+                    .filter((app) => release.apps.some((candidate) => candidate.app_id === app.app_id))
+                    .map((app) => ({ value: app.app_id, label: app.name }))}
+                isSelected={() => false}
+                onSelect={setAppId}
+                placeholder="Change delivery status of…"
+            />
+        </PickerPopover>
+    )
+}
+
+type AppDeliveryPickerProps = {
+    workspace: string
+    project_id: string
+    app_id: string
+    value: string
+    onPick: (delivery_status_id: string) => void
+    onClose: () => void
+}
+
+function AppDeliveryPicker({ workspace, project_id, app_id, value, onPick, onClose }: AppDeliveryPickerProps) {
+    const { statuses } = useDeliveryStatuses(workspace, project_id, app_id)
+    // A choice closes the picker too, and the command goes on to the confirmation.
+    const hasPicked = useRef(false)
+
+    return (
+        <DeliveryStatusPicker
+            open
+            onOpenChange={(open) => !open && !hasPicked.current && onClose()}
+            value={value}
+            statuses={statuses}
+            onChange={(delivery_status_id) => {
+                hasPicked.current = true
+                onPick(delivery_status_id)
+            }}
+        >
+            {hiddenTrigger}
+        </DeliveryStatusPicker>
     )
 }

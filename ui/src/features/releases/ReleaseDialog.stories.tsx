@@ -29,6 +29,7 @@ const meta = preview.meta({
 export const Ready = meta.story({})
 export const NotReady = meta.story({ args: { reasons: sampleReasons } })
 export const MoveUnfinished = meta.story({ args: { unfinished } })
+export const AppsNotLive = meta.story({ args: { unfinished, appsNotLive: ["iOS", "Android"] } })
 export const NoNextRelease = meta.story({ args: { unfinished, nextReleaseLabel: null } })
 export const ManyUnfinished = meta.story({ args: { unfinished: manyUnfinished } })
 export const CheckingReadiness = meta.story({ args: { isChecking: true } })
