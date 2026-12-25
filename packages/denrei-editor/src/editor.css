@@ -227,3 +227,54 @@
     @apply pointer-events-none text-fg-tertiary;
     content: attr(data-placeholder);
 }
+/* A remote caret takes no width: the padding is a hover target, cancelled by the margins. */
+.remote-caret {
+    margin-inline: -4px;
+    padding-inline: 4px;
+    background: linear-gradient(var(--remote-hue), var(--remote-hue)) center / 2px 100% no-repeat;
+    anchor-name: --remote-caret;
+    anchor-scope: --remote-caret;
+}
+/* Anchored to the caret, so the label flips inside the editor at its top and right edges instead of overflowing. */
+.remote-caret-label {
+    @apply pointer-events-none max-w-40 truncate rounded-sm px-1 font-medium text-meta text-on-solid leading-4;
+    position: absolute;
+    position-anchor: --remote-caret;
+    position-area: block-start span-inline-end;
+    margin-inline-start: 3px;
+    position-try-fallbacks:
+        flip-inline,
+        flip-block,
+        flip-block flip-inline;
+    background: var(--remote-hue);
+    animation: remote-caret-idle 300ms ease-out 3s forwards;
+}
+.remote-caret:hover .remote-caret-label {
+    animation: none;
+}
+@keyframes remote-caret-idle {
+    to {
+        opacity: 0;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .remote-caret-label {
+        animation-duration: 0s;
+    }
+}
+@supports not (anchor-name: --remote-caret) {
+    .remote-caret {
+        position: relative;
+    }
+    .remote-caret-label {
+        bottom: 100%;
+        left: 3px;
+    }
+}
+/* Off-screen skipping contains paint and would clip a label that sticks out of its block. */
+[data-slot="rich-editor"] .ProseMirror > :nth-child(n + 30):has(.remote-caret) {
+    content-visibility: visible;
+}
+.remote-selection {
+    background: color-mix(in oklch, var(--remote-hue) 22%, transparent);
+}

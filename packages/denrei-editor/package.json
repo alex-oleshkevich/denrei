@@ -5,7 +5,8 @@
   "sideEffects": ["**/*.css"],
   "exports": {
     ".": "./src/index.ts",
-    "./editor.css": "./src/editor.css"
+    "./editor.css": "./src/editor.css",
+    "./test/*": "./src/test/*.tsx"
   },
   "dependencies": {
     "@denrei/kit": "workspace:*",

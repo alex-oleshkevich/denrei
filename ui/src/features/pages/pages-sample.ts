@@ -1,3 +1,4 @@
+import type { PersonData } from "@denrei/kit/components/app/people"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import type { PageDetailData, PageSummaryData } from "./pages-data"
 
@@ -42,6 +43,13 @@ export const manyPages: PageSummaryData[] = Array.from({ length: MANY_PAGES }, (
 )
 
 export const sampleAuthor: PersonOption = { id: ANA_ID, name: "Ana Kim", hue: "indigo" }
+
+export const samplePresence: (PersonData & { id: string })[] = [
+    { id: ANA_ID, name: "Ana Kim", hue: "indigo" },
+    { id: "01900000-0000-7000-8000-0000000000a2", name: "Omar Haddad", hue: "red" },
+    { id: "01900000-0000-7000-8000-0000000000a3", name: "Ben Ito", hue: "orange" },
+    { id: "01900000-0000-7000-8000-0000000000a4", name: "Lea Novak", hue: "teal" },
+]
 
 export const sampleHomes = [
     { project_id: null, label: "Wiki" },
