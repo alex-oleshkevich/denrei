@@ -26,7 +26,6 @@ export {
     type PaletteProject,
     type PaletteWorkspace,
     type ReleaseDialogKind,
-    type ReleaseStageTarget,
     type SessionPickerKind,
     subjectLabel,
 } from "./registry"

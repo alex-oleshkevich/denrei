@@ -8,7 +8,7 @@ import {
 import { memo, useMemo } from "react"
 import { StatusIcon, type StatusIconData } from "./issue-icons"
 
-export type StatusPickerStatus = StatusIconData & { id: string }
+export type StatusPickerStatus = StatusIconData & { id: string; group?: string }
 
 export type StatusPickerProps = PickerBaseProps & {
     value: string
@@ -33,6 +33,7 @@ export const StatusPicker = memo(function StatusPicker({
             statuses.map((status, index) => ({
                 value: status.id,
                 label: status.name,
+                group: status.group,
                 keywords: [status.category],
                 icon: <StatusIcon status={status} />,
                 shortcut: index < 9 ? String(index + 1) : undefined,

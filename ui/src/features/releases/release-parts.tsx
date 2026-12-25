@@ -2,29 +2,43 @@ import { useRender } from "@base-ui/react/use-render"
 import { CircleAlert } from "lucide-react"
 import type { ReactElement, ReactNode } from "react"
 import type { StatusIconData } from "@/features/issues"
+import type { StatusPickerStatus } from "@/features/issues/StatusPicker"
 
-export type ReleaseStage = "planned" | "in_progress" | "released" | "canceled"
+export type ReleaseStage = "planning" | "stabilizing" | "released" | "canceled"
 
-export const RELEASE_STAGE: Record<ReleaseStage, StatusIconData> = {
-    planned: { name: "Planned", category: "unstarted" },
-    in_progress: { name: "In progress", category: "started" },
-    released: { name: "Released", category: "completed" },
-    canceled: { name: "Canceled", category: "canceled" },
+export const RELEASE_STAGE: Record<ReleaseStage, StatusIconData & { group: string }> = {
+    planning: { name: "Planning", category: "unstarted", group: "Planning" },
+    stabilizing: { name: "Stabilizing", category: "started", group: "Stabilizing" },
+    released: { name: "Released", category: "completed", group: "Done" },
+    canceled: { name: "Canceled", category: "canceled", group: "Done" },
 }
+
+export type ReleaseStatusData = StatusPickerStatus & { stage: ReleaseStage; sort_order: number }
 
 export type ReleaseData = {
     release_id: string
     version: string
     name: string | null
     stage: ReleaseStage
+    status: ReleaseStatusData
     target_date: string | null
     released_on: string | null
 }
+
+export const isOpenRelease = ({ stage }: Pick<ReleaseData, "stage">) => stage === "planning" || stage === "stabilizing"
+
+const LIST_ORDER: readonly ReleaseStage[] = ["stabilizing", "planning", "released", "canceled"]
+
+export const byStatusOrder = (a: Pick<ReleaseData, "status">, b: Pick<ReleaseData, "status">) =>
+    LIST_ORDER.indexOf(a.status.stage) - LIST_ORDER.indexOf(b.status.stage) || a.status.sort_order - b.status.sort_order
 
 export function releaseLabel({ version, name }: Pick<ReleaseData, "version" | "name">) {
     const trimmed = name?.trim()
     return trimmed ? `${version} · ${trimmed}` : version
 }
+
+export const releaseStatusLabel = (release: Pick<ReleaseData, "version" | "name" | "status">) =>
+    `${releaseLabel(release)} · ${release.status.name}`
 
 /** The day a release shipped once it is released, otherwise the day it aims for. */
 export function releaseDate({ stage, target_date, released_on }: ReleaseData) {

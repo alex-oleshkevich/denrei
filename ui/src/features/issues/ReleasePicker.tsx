@@ -8,13 +8,11 @@ import {
 import { formatShortDay } from "@denrei/kit/lib/dates"
 import { memo, useMemo } from "react"
 // Not the releases index: it exports components that import this feature.
-import { RELEASE_STAGE, releaseLabel } from "@/features/releases/release-parts"
+import { byStatusOrder, isOpenRelease, releaseLabel } from "@/features/releases/release-parts"
 import type { ReleaseView } from "@/features/releases/releases-data"
+import { StatusIcon } from "./issue-icons"
 
 const NO_RELEASE = "__none"
-const OPEN_STAGES = ["in_progress", "planned"] as const
-
-export const isOpenRelease = ({ stage }: Pick<ReleaseView, "stage">) => OPEN_STAGES.some((open) => open === stage)
 
 export type ReleasePickerProps = PickerBaseProps & {
     /** `null` is "No release"; `undefined` is not chosen yet. */
@@ -38,16 +36,16 @@ export const ReleasePicker = memo(function ReleasePicker({
     const options = useMemo<PickerOption[]>(
         () => [
             { value: NO_RELEASE, label: "No release" },
-            ...OPEN_STAGES.flatMap((stage) =>
-                releases
-                    .filter((release) => release.stage === stage)
-                    .map((release) => ({
-                        value: release.release_id,
-                        label: releaseLabel(release),
-                        group: RELEASE_STAGE[stage].name,
-                        meta: release.target_date && formatShortDay(release.target_date),
-                    })),
-            ),
+            ...releases
+                .filter(isOpenRelease)
+                .sort(byStatusOrder)
+                .map((release) => ({
+                    value: release.release_id,
+                    label: releaseLabel(release),
+                    group: release.status.name,
+                    icon: <StatusIcon status={release.status} />,
+                    meta: release.target_date && formatShortDay(release.target_date),
+                })),
         ],
         [releases],
     )

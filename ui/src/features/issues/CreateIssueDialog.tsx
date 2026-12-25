@@ -13,7 +13,7 @@ import { type KeyboardEvent, type ReactNode, useCallback, useMemo, useRef, useSt
 import type { CreateIssueEpic, CreateIssueParent } from "@/commands"
 import type { AppView } from "@/features/apps"
 import { type ProjectData, ProjectPicker } from "@/features/projects"
-import { RELEASE_STAGE, releaseLabel } from "@/features/releases/release-parts"
+import { releaseStatusLabel } from "@/features/releases/release-parts"
 import type { ReleaseView } from "@/features/releases/releases-data"
 import { ApiError } from "@/lib/api"
 import { AppPicker, appNames } from "./AppPicker"
@@ -367,13 +367,17 @@ function CreateIssueForm({
                         <Chip
                             icon={
                                 release ? (
-                                    <StatusIcon status={RELEASE_STAGE[release.stage]} />
+                                    <StatusIcon status={release.status} />
                                 ) : (
                                     <Rocket className="text-fg-tertiary" />
                                 )
                             }
                             label={
-                                release ? releaseLabel(release) : draft.release_id === null ? "No release" : "Release"
+                                release
+                                    ? releaseStatusLabel(release)
+                                    : draft.release_id === null
+                                      ? "No release"
+                                      : "Release"
                             }
                         />
                     </ReleasePicker>

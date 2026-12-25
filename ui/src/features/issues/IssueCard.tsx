@@ -20,6 +20,7 @@ export type IssueCardProps = Omit<ComponentProps<"div">, "title" | "children"> &
     delegate?: PersonData
     labels?: readonly LabelData[]
     release?: string
+    releaseStatus?: StatusIconData
     apps?: string
     hide?: IssueViewSearch["hide"]
     updated: string
@@ -36,6 +37,7 @@ export const IssueCard = memo(function IssueCard({
     delegate,
     labels,
     release,
+    releaseStatus,
     apps,
     hide,
     updated,
@@ -80,7 +82,9 @@ export const IssueCard = memo(function IssueCard({
                 {labels && labels.length > 0 && !hide?.includes("labels") && (
                     <LabelPills labels={labels} max={CARD_LABELS} />
                 )}
-                {release && !hide?.includes("release") && <PropertyPill name="Release" value={release} />}
+                {release && !hide?.includes("release") && (
+                    <PropertyPill name="Release" value={release} status={releaseStatus} />
+                )}
                 {apps && !hide?.includes("app") && <PropertyPill name="Apps" value={apps} />}
             </div>
             {!hide?.includes("updated") && <span className="text-fg-secondary text-meta">Updated {updated}</span>}

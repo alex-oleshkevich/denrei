@@ -162,13 +162,17 @@ export function listOrder(issues: readonly IssueData[], statuses: readonly Statu
     )
 }
 
-export const byCategoryThenOrder = (a: StatusData, b: StatusData) =>
+type OrderedStatus = Pick<StatusData, "status_id" | "category" | "sort_order">
+
+export const byCategoryThenOrder = (a: OrderedStatus, b: OrderedStatus) =>
     CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category) || a.sort_order - b.sort_order
 
 const queryErrorOf = (slug: string, project_id: string, model: string, failed: boolean) =>
     failed ? queryClient.getQueryState(workspaceQueryKey(slug, model, project_id))?.error : undefined
 
-export function withStartedFill(statuses: readonly StatusData[]): StatusData[] {
+export function withStartedFill<Status extends OrderedStatus>(
+    statuses: readonly Status[],
+): (Status & { startedFill?: number })[] {
     const started = statuses.filter((status) => status.category === "started").sort(byCategoryThenOrder)
     const fills = new Map(
         started.map((status, index) => [
