@@ -7,11 +7,14 @@ mod release_notes_migration;
 #[path = "../../database/migrations/0001_01_01_000056_create_delivery_statuses.rs"]
 mod delivery_status_migration;
 
+#[path = "../../database/migrations/0001_01_01_000057_add_release_comments.rs"]
+mod release_comment_migration;
+
 use app::actions::deliveries::{DeliveryPreset, create_delivery_statuses};
 use app::models::{
-    Activity, AgentMemory, AgentMemoryKind, App, CodeHost, CodeHostKind, CodeHostState, Connection, Epic, File, Hue,
-    Issue, IssueType, Label, OauthClient, OauthCode, Page, Project, Release, ReleaseStage, ReleaseStatus, Repository,
-    Runner, Status, StatusCategory, User, UserKind, Workspace, WorkspaceMember,
+    Activity, AgentMemory, AgentMemoryKind, App, CodeHost, CodeHostKind, CodeHostState, Comment, Connection, Epic,
+    File, Hue, Issue, IssueType, Label, OauthClient, OauthCode, Page, Project, Release, ReleaseStage, ReleaseStatus,
+    Repository, Runner, Status, StatusCategory, User, UserKind, Workspace, WorkspaceMember,
 };
 use laravel::db::{self, Json};
 use laravel::model::create;
@@ -1262,4 +1265,116 @@ async fn the_delivery_migration_marks_only_recorded_versions_live(_app: Applicat
             2,
         ])
     );
+}
+
+// A comment is on an issue or on a release, never both or neither.
+// GIVEN an issue and a release
+// WHEN comments are inserted with one of them, both and neither
+// THEN only the single-subject inserts work
+#[laravel::test]
+async fn a_comment_has_exactly_one_subject(_app: Application) {
+    let user = a_user("ada@example.com").await;
+    let project = a_project(&a_workspace("acme").await, "PAY").await;
+    let status = a_status(&project, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+    let issue_id = an_issue(&project, &status, 1, &user).await.expect("an issue").id;
+    let release_id = a_release(&project, "1").await.expect("a release").id;
+
+    for (issue_id, release_id, works) in [
+        (Some(issue_id), None, true),
+        (None, Some(release_id), true),
+        (Some(issue_id), Some(release_id), false),
+        (None, None, false),
+    ] {
+        let result = create!(Comment {
+            workspace_id: project.workspace_id,
+            issue_id,
+            release_id,
+            author_id: user.id,
+            body: "Hello"
+        })
+        .await;
+
+        assert_eq!(result.is_ok(), works, "{issue_id:?} {release_id:?}");
+    }
+}
+
+// Existing issue comments are untouched.
+// GIVEN a comment with a reply, a reaction, a file, a memory and a link from before release comments
+// WHEN the migration runs
+// THEN every one of them is as before
+#[laravel::test]
+async fn the_release_comment_migration_keeps_issue_comments(_app: Application) {
+    let user = a_user("ada@example.com").await;
+    let project = a_project(&a_workspace("acme").await, "PAY").await;
+    let status = a_status(&project, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+    let issue_id = an_issue(&project, &status, 1, &user).await.expect("an issue").id;
+    let target_id = an_issue(&project, &status, 2, &user).await.expect("an issue").id;
+    for undo in [
+        "ALTER TABLE comments DROP COLUMN release_id CASCADE",
+        "ALTER TABLE comments ALTER COLUMN issue_id SET NOT NULL",
+    ] {
+        assert!(runs(undo.to_owned()).await, "{undo}");
+    }
+    let (workspace_id, project_id, user_id) = (project.workspace_id, project.id, user.id);
+    for sql in [
+        format!(
+            "WITH parent AS (
+                 INSERT INTO comments (id, workspace_id, issue_id, author_id, body, created_at, updated_at)
+                 VALUES (gen_random_uuid(), '{workspace_id}', '{issue_id}', '{user_id}', 'First', now(), now())
+                 RETURNING id
+             )
+             INSERT INTO comments (id, workspace_id, issue_id, parent_id, author_id, body, created_at, updated_at)
+             SELECT gen_random_uuid(), '{workspace_id}', '{issue_id}', id, '{user_id}', 'Reply', now(), now()
+             FROM parent"
+        ),
+        format!(
+            "INSERT INTO comment_reactions (comment_id, user_id, emoji, created_at)
+             SELECT id, '{user_id}', 'x', now() FROM comments"
+        ),
+        format!(
+            "INSERT INTO files (id, workspace_id, comment_id, uploader_id, disk, path, name, mime, size, created_at)
+             SELECT gen_random_uuid(), '{workspace_id}', id, '{user_id}', 'local', 'files/' || id, 'a', 'text/plain', 1,
+                    now()
+             FROM comments"
+        ),
+        format!(
+            "INSERT INTO agent_memories (id, workspace_id, project_id, kind, text, is_pinned, author_id,
+                                         source_comment_id, created_at, updated_at)
+             SELECT gen_random_uuid(), '{workspace_id}', '{project_id}', 'risk', 'Kept', false, '{user_id}', id,
+                    now(), now()
+             FROM comments"
+        ),
+        format!(
+            "INSERT INTO links (workspace_id, source_comment_id, target_issue_id)
+             SELECT '{workspace_id}', id, '{target_id}' FROM comments"
+        ),
+    ] {
+        assert!(runs(sql.clone()).await, "{sql}");
+    }
+    let snapshot = async || {
+        db::query!(
+            "SELECT jsonb_build_array(
+                 (SELECT jsonb_agg(jsonb_build_array(id, issue_id, parent_id, body) ORDER BY id) FROM comments),
+                 (SELECT jsonb_agg(comment_id ORDER BY comment_id) FROM comment_reactions),
+                 (SELECT jsonb_agg(comment_id ORDER BY comment_id) FROM files),
+                 (SELECT jsonb_agg(source_comment_id ORDER BY source_comment_id) FROM agent_memories),
+                 (SELECT jsonb_agg(source_comment_id ORDER BY source_comment_id) FROM links))"
+        )
+        .scalar::<db::Json<Value>>()
+        .await
+        .expect("a query")
+        .expect("rows")
+        .0
+    };
+    let before = snapshot().await;
+
+    db::transaction(async |tx| release_comment_migration::migrate(tx).await)
+        .await
+        .expect("the migration");
+
+    assert_eq!(snapshot().await, before);
 }

@@ -71,6 +71,7 @@ mod pwa;
 mod recurrence;
 mod references;
 mod relations;
+mod release_comments;
 mod release_statuses;
 mod release_versions;
 mod releases_api;

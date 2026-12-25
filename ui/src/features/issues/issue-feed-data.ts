@@ -8,7 +8,7 @@ export type CommentFile = { file_id: string; name: string; mime: string; size: n
 
 export type CommentData = {
     comment_id: string
-    issue_id: string
+    issue_id: string | null
     parent_id: string | null
     author_id: string
     body: string
