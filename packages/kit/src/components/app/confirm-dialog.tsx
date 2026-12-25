@@ -66,6 +66,7 @@ export function ConfirmDialog({
                         variant={tone === "danger" ? "destructive" : "default"}
                         size="sm"
                         onClick={() => {
+                            if (!open) return
                             setOpen(false)
                             onConfirm()
                         }}
