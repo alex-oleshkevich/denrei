@@ -39,7 +39,13 @@ const detail: ReleaseDetail = {
     epics: sampleReleaseDetail.epics.map((epic) => ({ ...epic, outside_open_issues: [outside] })),
 }
 
-const trashed = { ...first, release_id: "r9", stage: "planned" as const, deleted_at: `${daysFromToday(-2)}T10:00:00Z` }
+const trashed = {
+    ...first,
+    release_id: "r9",
+    status_id: "planned",
+    stage: "planning" as const,
+    deleted_at: `${daysFromToday(-2)}T10:00:00Z`,
+}
 
 const meta = preview.meta({
     title: "Pages/Releases/Release",
@@ -49,7 +55,7 @@ const meta = preview.meta({
     },
 })
 
-export const InProgress = meta.story({ render: releasePage() })
+export const CodeFreeze = meta.story({ render: releasePage() })
 export const Planned = meta.story({ render: releasePage("r2") })
 export const Released = meta.story({ render: releasePage("r4") })
 export const Canceled = meta.story({ render: releasePage("r5") })

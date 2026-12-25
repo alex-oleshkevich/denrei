@@ -125,7 +125,10 @@ export function PickerPopover({
                     aria-labelledby={triggerId}
                     showCloseButton={false}
                     finalFocus={() => {
-                        opener.current?.focus({ preventScroll: true })
+                        // A menu item that opened the picker is gone by now; Base UI then finds the menu's trigger.
+                        const from = opener.current
+                        if (!from?.isConnected || from === document.body) return true
+                        from.focus({ preventScroll: true })
                         return false
                     }}
                     className={cn(paletteDialogClass, "[--available-height:56vh]")}

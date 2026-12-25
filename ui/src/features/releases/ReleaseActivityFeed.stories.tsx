@@ -25,6 +25,11 @@ const activity = [
     event("a7", "release.notes_updated", { field: "release_notes" }),
     event("a8", "release.released", { released_on: "2026-12-21" }),
     event("a9", "release.changed", { field: "stage", from: "released", to: "in_progress" }),
+    event("a10", "release.changed", {
+        field: "status",
+        from: { name: "Code freeze", category: "stabilizing" },
+        to: { name: "Staging", category: "stabilizing" },
+    }),
 ]
 
 const meta = preview.meta({

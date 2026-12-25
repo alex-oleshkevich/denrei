@@ -1,7 +1,8 @@
-use laravel::validation::{Sometimes, Validate};
+use laravel::str::Uuid;
+use laravel::validation::Validate;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::{schemars, tool, tool_router};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::apps::{finish_page, page_offset, parse_date, scoped_project};
@@ -29,6 +30,13 @@ fn add_status(release: &mut Value, statuses: &[ReleaseStatusView]) {
         .iter()
         .find(|status| release["status_id"] == json!(status.status_id));
     release["status"] = json!(status.map(ReleaseStatusView::label));
+}
+
+async fn reply_detail(project_id: Uuid, detail: impl Serialize) -> ToolResult {
+    let statuses = release_status_rows(project_id).await?;
+    let mut detail = serde_json::to_value(detail).map_err(laravel::Error::from)?;
+    add_status(&mut detail["release"], &statuses);
+    reply(detail)
 }
 
 // A name wins over a category word, which picks the first status of that category.
@@ -138,10 +146,7 @@ impl Denrei {
     )]
     async fn release_get(&self, Parameters(params): Parameters<ReleaseId>, caller: Caller) -> ToolResult {
         let release = scoped_release(&caller, &params.release_id).await?;
-        let statuses = release_status_rows(release.project_id).await?;
-        let mut detail = serde_json::to_value(release_detail(release).await?).map_err(laravel::Error::from)?;
-        add_status(&mut detail["release"], &statuses);
-        reply(detail)
+        reply_detail(release.project_id, release_detail(release).await?).await
     }
 
     #[tool(description = "Create a planned release with optional apps.")]
@@ -161,7 +166,7 @@ impl Denrei {
         };
         input.validate().await?;
         let detail = create_release(caller.workspace_id, project.id, caller.user_id, input).await?;
-        reply(serde_json::to_value(detail).map_err(laravel::Error::from)?)
+        reply_detail(project.id, detail).await
     }
 
     #[tool(description = "Update a release. Omitted fields keep their values.")]
@@ -181,7 +186,6 @@ impl Denrei {
             release_notes: present(params.release_notes.map(Some)),
             apps: present(params.apps),
             status_id: present(status_id),
-            stage: Sometimes::Missing,
         };
         change.validate().await?;
         let detail = update_release(
@@ -192,7 +196,7 @@ impl Denrei {
             change,
         )
         .await?;
-        reply(serde_json::to_value(detail).map_err(laravel::Error::from)?)
+        reply_detail(release.project_id, detail).await
     }
 
     #[tool(description = "Mark a release as released and record the versions of its apps.")]
@@ -211,7 +215,7 @@ impl Denrei {
             ShipRelease { released_on },
         )
         .await?;
-        reply(serde_json::to_value(detail).map_err(laravel::Error::from)?)
+        reply_detail(release.project_id, detail).await
     }
 
     #[tool(description = "Move a release to the trash. Previously released versions cannot be deleted.")]
@@ -225,7 +229,7 @@ impl Denrei {
             Some(laravel::now().into()),
         )
         .await?;
-        reply(serde_json::to_value(detail).map_err(laravel::Error::from)?)
+        reply_detail(release.project_id, detail).await
     }
 
     #[tool(description = "Restore a release from the trash.")]
@@ -239,6 +243,6 @@ impl Denrei {
             None,
         )
         .await?;
-        reply(serde_json::to_value(detail).map_err(laravel::Error::from)?)
+        reply_detail(release.project_id, detail).await
     }
 }

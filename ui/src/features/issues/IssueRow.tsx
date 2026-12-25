@@ -74,11 +74,15 @@ export function RowTitleLink({ link, title, className, children }: RowTitleLinkP
     })
 }
 
-export type PropertyPillProps = { name: "Release" | "Apps"; value: string }
+export type PropertyPillProps = { name: "Release" | "Apps"; value: string; status?: StatusIconData }
 
-export function PropertyPill({ name, value }: PropertyPillProps) {
+export function PropertyPill({ name, value, status }: PropertyPillProps) {
     return (
-        <Pill title={`${name}: ${value}`} className="min-w-0 max-w-40">
+        <Pill
+            title={`${name}: ${value}${status ? ` (${status.name})` : ""}`}
+            icon={status && <StatusIcon status={status} />}
+            className="min-w-0 max-w-40"
+        >
             <span className="sr-only">{`${name}: `}</span>
             <span className="truncate">{value}</span>
         </Pill>
@@ -97,6 +101,7 @@ export type IssueRowProps = Omit<ComponentProps<typeof ListRow>, "title" | "chil
     canDelegate?: boolean
     labels?: readonly LabelData[]
     release?: string
+    releaseStatus?: StatusIconData
     apps?: string
     hide?: IssueViewSearch["hide"]
     /** Relative time, e.g. "2h". */
@@ -121,6 +126,7 @@ export const IssueRow = memo(function IssueRow({
     canDelegate,
     labels,
     release,
+    releaseStatus,
     apps,
     hide,
     updated,
@@ -174,7 +180,7 @@ export const IssueRow = memo(function IssueRow({
                 )}
                 {release && !hide?.includes("release") && (
                     <RowColumn priority={4}>
-                        <PropertyPill name="Release" value={release} />
+                        <PropertyPill name="Release" value={release} status={releaseStatus} />
                     </RowColumn>
                 )}
                 {apps && !hide?.includes("app") && (

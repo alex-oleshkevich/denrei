@@ -75,10 +75,9 @@ async fn release_statuses_are_scoped_to_their_project(app: Application) {
         .assert_not_found();
 }
 
-// An agent names a status, and the old stage words keep it.
 // GIVEN a planned release
-// WHEN an agent sets "staging", then the interface sends in_progress, then the agent sets "planning"
-// THEN the release is in Staging, stays in Staging, and is then in Planned
+// WHEN an agent sets "staging", then "planning"
+// THEN the release is in Staging with the stage stabilizing, and is then in Planned
 // AND the timeline holds both moves with the status names
 #[laravel::test]
 async fn release_status_is_set_by_name_or_category(app: Application) {
@@ -95,19 +94,13 @@ async fn release_status_is_set_by_name_or_category(app: Application) {
         )
         .await
     };
-    update("staging").await;
-    let kept = app
-        .patch(&path)
-        .json(json!({ "stage": "in_progress" }))
-        .acting_as(&owner)
-        .await
-        .assert_ok()
-        .json();
-    assert_eq!(kept["release"]["stage"], "in_progress");
+    let updated = update("staging").await;
     assert_eq!(
-        kept["release"]["status_id"],
-        status_id(&app, &owner, &project, "Staging").await
+        updated["structuredContent"]["release"]["status"],
+        json!({"name": "Staging", "category": "stabilizing"})
     );
+    let read = app.get(&path).acting_as(&owner).await.assert_ok().json();
+    assert_eq!(read["release"]["stage"], "stabilizing");
     update("planning").await;
 
     let listed = mcp::tool(&app, &token, "release_list", json!({"project": "WEB"})).await;
@@ -251,12 +244,13 @@ async fn shipping_is_idempotent_and_reopen_retains_the_shipped_date(app: Applica
         json!({ "version": "2.0", "apps": [{ "app_id": app_id, "version": "web-2" }] }),
     )
     .await;
+    let released = status_id(&app, &owner, &project, "Released").await;
     app.patch(&path)
-        .json(json!({ "stage": "released" }))
+        .json(json!({ "status_id": released }))
         .acting_as(&owner)
         .await
         .assert_unprocessable()
-        .assert_invalid(&["stage"]);
+        .assert_invalid(&["status_id"]);
     for day in ["2025-01-02", "2025-01-03"] {
         let detail = app
             .post(format!("{path}/ship"))
@@ -301,17 +295,18 @@ async fn shipping_is_idempotent_and_reopen_retains_the_shipped_date(app: Applica
         .await
         .assert_unprocessable()
         .assert_invalid(&["version"]);
+    let staging = status_id(&app, &owner, &project, "Staging").await;
     app.patch(&path)
-        .json(json!({ "stage": "in_progress", "release_notes": "Shipped" }))
+        .json(json!({ "status_id": staging, "release_notes": "Shipped" }))
         .acting_as(&owner)
         .await
         .assert_ok();
     app.patch(&path)
-        .json(json!({ "stage": "canceled" }))
+        .json(json!({ "status_id": canceled }))
         .acting_as(&owner)
         .await
         .assert_unprocessable()
-        .assert_invalid(&["stage"]);
+        .assert_invalid(&["status_id"]);
     app.delete(&path).acting_as(&owner).await.assert_status(409);
 }
 
@@ -323,7 +318,7 @@ async fn a_canceled_release_cannot_reopen_after_its_version_is_reused(app: Appli
     let (owner, project) = project(&app).await;
     let path = create(&app, &owner, &project, json!({ "version": "2.0" })).await;
     app.patch(&path)
-        .json(json!({ "stage": "canceled" }))
+        .json(json!({ "status_id": status_id(&app, &owner, &project, "Canceled").await }))
         .acting_as(&owner)
         .await
         .assert_ok();
@@ -336,7 +331,7 @@ async fn a_canceled_release_cannot_reopen_after_its_version_is_reused(app: Appli
         .await
         .assert_status(409);
     app.patch(&path)
-        .json(json!({ "stage": "planned" }))
+        .json(json!({ "status_id": status_id(&app, &owner, &project, "Planned").await }))
         .acting_as(&owner)
         .await
         .assert_status(409);
@@ -553,7 +548,7 @@ async fn calver_skips_canceled_versions_and_hints_on_manual_versions(app: Applic
     create(&app, &owner, &project, json!({ "version": "20261220.1" })).await;
     let canceled = create(&app, &owner, &project, json!({ "version": "20261220.8" })).await;
     app.patch(&canceled)
-        .json(json!({ "stage": "canceled" }))
+        .json(json!({ "status_id": status_id(&app, &owner, &project, "Canceled").await }))
         .acting_as(&owner)
         .await
         .assert_ok();

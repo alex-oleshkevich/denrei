@@ -2,7 +2,7 @@ import { Person, type PersonData } from "@denrei/kit/components/app/people"
 import { HueDot, type LabelData } from "@denrei/kit/components/app/pills"
 import type { ReactNode } from "react"
 import type { AppView } from "@/features/apps"
-import { RELEASE_STAGE, releaseLabel } from "@/features/releases/release-parts"
+import { releaseStatusLabel } from "@/features/releases/release-parts"
 import type { ReleaseView } from "@/features/releases/releases-data"
 import type { EpicData } from "./epics-data"
 import { UNASSIGNED } from "./issue-groups"
@@ -43,8 +43,8 @@ export function groupDisplayOf(groupBy: GroupBy, groupId: string, lookups: Group
     if (groupBy === "release") {
         const release = lookups.releaseById.get(groupId)
         return {
-            icon: release && <StatusIcon status={RELEASE_STAGE[release.stage]} />,
-            label: release ? releaseLabel(release) : "No release",
+            icon: release && <StatusIcon status={release.status} />,
+            label: release ? releaseStatusLabel(release) : "No release",
         }
     }
     if (groupBy === "app") return { icon: null, label: lookups.appById.get(groupId)?.name ?? "No app" }

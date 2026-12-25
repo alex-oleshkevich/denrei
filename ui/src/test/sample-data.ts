@@ -14,6 +14,7 @@ import {
 } from "@/features/issues"
 import type { ProjectData } from "@/features/projects"
 import type { ReleaseActivity, ReleaseDetail, ReleaseView } from "@/features/releases"
+import { releaseStatusData } from "@/features/releases/release-statuses-data"
 import type { RunnerData, WorkspaceMemberData } from "@/features/settings"
 import type { McpServer, McpTool } from "@/features/settings/mcp/mcp-servers-data"
 
@@ -448,11 +449,32 @@ export const sampleRunners: RunnerData[] = [
 const appVersions = (version: string, ...names: string[]) =>
     sampleApps.filter((app) => names.includes(app.name)).map((app) => ({ app_id: app.app_id, version }))
 
+const releaseStatus = (status_id: string, name: string, category: ReleaseView["stage"], sort_order: number) => ({
+    status_id,
+    project_id: MOB,
+    name,
+    category,
+    sort_order,
+})
+
+export const sampleReleaseStatuses = [
+    releaseStatus("planned", "Planned", "planning", 1),
+    releaseStatus("code-freeze", "Code freeze", "stabilizing", 1),
+    releaseStatus("staging", "Staging", "stabilizing", 2),
+    releaseStatus("released", "Released", "released", 1),
+    releaseStatus("canceled", "Canceled", "canceled", 1),
+]
+
+const statusFields = (status_id: string) => {
+    const status = releaseStatusData(sampleReleaseStatuses).find(({ id }) => id === status_id) as ReleaseView["status"]
+    return { status_id, stage: status.stage, status }
+}
+
 const sampleRelease = (
     release_id: string,
     version: string,
     name: string | null,
-    stage: ReleaseView["stage"],
+    status_id: string,
     target: number | null,
     apps: ReleaseView["apps"] = [],
 ): ReleaseView => ({
@@ -460,9 +482,9 @@ const sampleRelease = (
     project_id: MOB,
     version,
     name,
-    stage,
+    ...statusFields(status_id),
     target_date: target === null ? null : daysFromToday(target),
-    released_on: stage === "released" && target !== null ? daysFromToday(target) : null,
+    released_on: status_id === "released" && target !== null ? daysFromToday(target) : null,
     apps,
     created_at: "2026-02-01T10:00:00Z",
     updated_at: "2026-02-01T10:00:00Z",
@@ -470,7 +492,7 @@ const sampleRelease = (
 })
 
 export const sampleReleaseViews: ReleaseView[] = [
-    sampleRelease("r1", "3.2", "December", "in_progress", 2, appVersions("3.2", "Web", "iOS", "Android")),
+    sampleRelease("r1", "3.2", "December", "code-freeze", 2, appVersions("3.2", "Web", "iOS", "Android")),
     sampleRelease("r2", "3.3", null, "planned", 30),
     sampleRelease("r4", "3.1", "November", "released", -21, appVersions("3.1", "Web")),
     sampleRelease("r5", "3.0.1", null, "canceled", null),

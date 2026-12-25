@@ -25,7 +25,8 @@ const trashed = {
     release_id: "r9",
     version: "2.9",
     name: "Abandoned",
-    stage: "planned" as const,
+    status_id: "planned",
+    stage: "planning" as const,
     deleted_at: `${daysFromToday(-2)}T10:00:00Z`,
 }
 

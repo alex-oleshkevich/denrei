@@ -10,9 +10,14 @@ import { memo, type ReactElement } from "react"
 import { RowTitleLink, StatusIcon } from "@/features/issues"
 import { withContextMenu } from "@/hoc/withContextMenu"
 import { type GroupedItem, GroupedRows } from "./grouped-rows"
-import { RELEASE_STAGE, type ReleaseData, type ReleaseStage, releaseDate, releaseLabel } from "./release-parts"
-
-const STAGE_ORDER: readonly ReleaseStage[] = ["in_progress", "planned", "released", "canceled"]
+import {
+    byStatusOrder,
+    isOpenRelease,
+    type ReleaseData,
+    type ReleaseStage,
+    releaseDate,
+    releaseLabel,
+} from "./release-parts"
 
 export type ListedRelease = ReleaseData & { link: ReactElement }
 
@@ -111,17 +116,20 @@ function listItems(
     releases: readonly ListedRelease[],
     toggles: Partial<Record<ReleaseStage, StageToggle>>,
 ): GroupedItem<ListedRelease>[] {
-    const byStage = new Map(STAGE_ORDER.map((stage) => [stage, [] as ListedRelease[]]))
-    for (const release of releases) byStage.get(release.stage)?.push(release)
+    const byStatus = new Map<string, ListedRelease[]>()
+    for (const release of [...releases].sort(byStatusOrder)) {
+        const rows = byStatus.get(release.status.id)
+        if (rows) rows.push(release)
+        else byStatus.set(release.status.id, [release])
+    }
 
-    return STAGE_ORDER.flatMap((stage): GroupedItem<ListedRelease>[] => {
-        const rows = byStage.get(stage) ?? []
-        if (rows.length === 0) return []
+    return [...byStatus].flatMap(([status_id, rows]): GroupedItem<ListedRelease>[] => {
+        const [first] = rows as [ListedRelease]
         const band = {
             type: "band" as const,
-            key: `band:${stage}`,
-            label: RELEASE_STAGE[stage].name,
-            ...toggles[stage],
+            key: `band:${status_id}`,
+            label: first.status.name,
+            ...toggles[first.stage],
         }
         if (band.collapsed) return [band]
         return [band, ...rows.map((release) => ({ type: "row" as const, key: release.release_id, row: release }))]
@@ -136,11 +144,10 @@ type ReleaseRowProps = Omit<ListRowProps, "children"> & {
 const ReleaseRowView = memo(function ReleaseRowView({ release, getActions, ...props }: ReleaseRowProps) {
     const label = releaseLabel(release)
     const date = releaseDate(release)
-    const isOpen = release.stage === "planned" || release.stage === "in_progress"
-    const isOverdue = isOpen && date !== null && date.day < localToday()
+    const isOverdue = isOpenRelease(release) && date !== null && date.day < localToday()
     return (
         <ListRow {...props}>
-            <StatusIcon status={RELEASE_STAGE[release.stage]} />
+            <StatusIcon status={release.status} />
             <RowTitleLink link={release.link} title={label} className="flex-1 truncate">
                 {label}
             </RowTitleLink>
