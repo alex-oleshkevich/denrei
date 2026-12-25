@@ -61,8 +61,6 @@ export type RunnerChoice = RunnerRef & { models: Choice[]; efforts: Choice[] }
 export type AgentChoice = MemberRef & { runner: RunnerChoice | null }
 
 export const agentNameOf = ({ agent }: { agent: MemberRef | null }) => agent?.name ?? "Deleted agent"
-export const runnerNameOf = ({ runner, status }: { runner: RunnerRef | null; status: SessionStatus }) =>
-    runner?.name ?? (status === "closed" ? "Deleted runner" : "No runner")
 export const isRunnerOnline = (runner: RunnerRef | null) => runner?.is_online ?? false
 export const isRunnerOffline = (runner: RunnerRef | null) => !isRunnerOnline(runner)
 

@@ -31,6 +31,10 @@ export const AllCompleted = meta.story({
     args: { value: 8, max: 8, valueText: "8 of 8 issues completed" },
 })
 
+export const Neutral = meta.story({
+    args: { value: 84, max: 272, valueText: "84k of 272k tokens", tone: "neutral", className: "h-1" },
+})
+
 export const Warning = meta.story({
     args: { value: 172, max: 200, valueText: "172k of 200k tokens", tone: "warning" },
 })
