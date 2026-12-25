@@ -16,10 +16,16 @@ const RELEASES_MODEL = "releases"
 
 export type ReleaseAppVersion = { app_id: string; version: string }
 
+export type ReleaseAppRecord = ReleaseAppVersion & {
+    delivery_status_id: string
+    delivery_url: string | null
+    delivered_at: string | null
+}
+
 export type ReleaseRecord = Omit<ReleaseData, "status"> & {
     project_id: string
     status_id: string
-    apps: ReleaseAppVersion[]
+    apps: ReleaseAppRecord[]
     created_at: string
     updated_at: string
     deleted_at: string | null
@@ -205,6 +211,29 @@ export function useProjectReleases(slug: string, project_id: string) {
                 await transaction.when("settled")
                 return reply as ReleaseReply
             },
+            updateDelivery: async (release_id: string, app_id: string, delivery_status_id: string) => {
+                const transaction = createTransaction({
+                    mutationFn: async () => {
+                        const saving = saveInOrder(release_id, () =>
+                            api<ReleaseReply>(
+                                "PATCH",
+                                `${path}/${release_id}/apps/${app_id}/delivery`,
+                                { status_id: delivery_status_id },
+                                getToken,
+                            ),
+                        )
+                        const reply = await saving
+                        if (isLatestSave(release_id, saving)) save(reply)
+                    },
+                })
+                transaction.mutate(() =>
+                    releaseCollection.update(release_id, (draft) => {
+                        const app = draft.apps.find((candidate) => candidate.app_id === app_id)
+                        if (app) app.delivery_status_id = delivery_status_id
+                    }),
+                )
+                await transaction.when("settled")
+            },
             reloadRelease: async (release_id: string) => {
                 const detail = await api<ReleaseDetail>("GET", `${path}/${release_id}`, undefined, getToken)
                 return withStatus(detail.release, statuses)
@@ -269,8 +298,8 @@ export function useRelease(slug: string, project_id: string, release_id: string)
     const row = releases.find((candidate) => candidate.release_id === release_id)
     const detail = useMemo(() => {
         if (!query.data) return undefined
-        const { status_id, stage } = row ?? query.data.release
-        const release = withStatus({ ...query.data.release, status_id, stage }, statuses)
+        const { status_id, stage, apps } = row ?? query.data.release
+        const release = withStatus({ ...query.data.release, status_id, stage, apps }, statuses)
         return release && { ...query.data, release }
     }, [query.data, row, statuses])
 

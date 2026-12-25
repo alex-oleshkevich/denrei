@@ -25,6 +25,7 @@ import { ShellHeader } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
 import { MANAGER_ROLES } from "@/lib/roles"
 import { useFileTransfer } from "@/lib/uploads"
+import { ReleaseApps } from "./ReleaseApps"
 import { ReleaseEpics } from "./ReleaseEpics"
 import { ReleaseFeed, type ReleaseFeedProps } from "./ReleaseFeed"
 import { ReleaseMain } from "./ReleaseMain"
@@ -289,14 +290,19 @@ function ReleaseBody({ workspace, project, detail, viewer, wrapStatus, onRestore
             aside={
                 <ReleaseProperties
                     release={release}
-                    apps={release.apps.flatMap(({ app_id, version }) => {
-                        const app = apps.find((candidate) => candidate.app_id === app_id)
-                        return app ? [{ app_id, version, name: app.name, live_version: app.live_version }] : []
-                    })}
                     wrapStatus={wrapStatus}
                     onTargetDateChange={(target_date) => void change({ target_date }).catch(() => {})}
                     onChangeApps={onChangeApps}
-                />
+                >
+                    {release.apps.length > 0 && (
+                        <ReleaseApps
+                            workspace={workspace}
+                            project_id={project_id}
+                            release={release}
+                            disabled={isTrashed || release.stage === "canceled"}
+                        />
+                    )}
+                </ReleaseProperties>
             }
         />
     )
