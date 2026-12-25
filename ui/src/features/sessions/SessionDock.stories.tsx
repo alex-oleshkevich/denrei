@@ -1,14 +1,14 @@
+import { Link } from "@tanstack/react-router"
 import { delay, http } from "msw"
 import { fn } from "storybook/test"
 import { ApiError } from "@/lib/api"
 import { KeyboardHost } from "@/test/keyboard-host"
 import { CONFLICT, mockUploads } from "@/test/session-handlers"
-import { sampleAgentChoices, sampleSessionDetails } from "@/test/session-samples"
+import { sampleAgentChoices, sessionNamed } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
 import { SessionDock } from "./SessionDock"
 import { type PromptEntry, type RunnerChoice, type SessionDetail, waitingMessages } from "./sessions-data"
 
-const sessionNamed = (id: string) => sampleSessionDetails.find((session) => session.session_id === id) as SessionDetail
 const runnerChoiceOf = (session: SessionDetail): RunnerChoice | undefined => {
     const runner = sampleAgentChoices.find((agent) => agent.user_id === session.agent?.user_id)?.runner
     return runner && runner.runner_id === session.runner?.runner_id ? runner : undefined
@@ -27,6 +27,10 @@ const meta = preview.meta({
     args: {
         session: sessionNamed("session-6"),
         workspace: "acme",
+        newSession: {
+            label: "New session",
+            render: <Link to="/$workspace/sessions/new" params={{ workspace: "acme" }} />,
+        },
         runnerChoice: runnerChoiceOf(sessionNamed("session-6")),
         editing: undefined,
         onSend: fn(async () => undefined),

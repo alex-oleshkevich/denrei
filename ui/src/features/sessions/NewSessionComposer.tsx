@@ -1,7 +1,7 @@
 import { Composer } from "@denrei/kit/components/app/composer"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 import { apiErrorMessage } from "@/lib/api"
 import { type AgentsState, agentSetupHint } from "./agent-setup-hint"
 import { PromptAttachments } from "./PromptAttachments"
@@ -17,6 +17,7 @@ export type NewSessionComposerProps = {
     projectId?: string
     autoFocus?: boolean
     onStart: (input: NewSessionInput) => Promise<void>
+    projectChip?: ReactNode
 }
 
 export function NewSessionComposer({
@@ -27,6 +28,7 @@ export function NewSessionComposer({
     projectId,
     autoFocus,
     onStart,
+    projectChip,
 }: NewSessionComposerProps) {
     const [agentId, setAgentId] = useState<string | null>(null)
     const [selectedModel, setModel] = useState<string | null>(null)
@@ -88,6 +90,7 @@ export function NewSessionComposer({
                 agent && (
                     <>
                         <AgentChip agents={agents} value={agent.user_id} onChange={pickAgent} />
+                        {projectChip}
                         <ChoiceChip
                             title="Model"
                             defaultLabel="Default model"

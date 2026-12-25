@@ -323,7 +323,7 @@ export const Composer = memo(function Composer({
                 >
                     <span
                         className={cn(
-                            "flex min-w-0 items-center gap-2 max-md:order-3 max-md:col-span-3 max-md:row-start-3 max-md:px-1.5",
+                            "flex min-w-0 flex-wrap items-center gap-2 max-md:order-3 max-md:col-span-3 max-md:row-start-3 max-md:px-1.5",
                             onCancel && "max-md:col-span-2",
                         )}
                     >

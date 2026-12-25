@@ -2,9 +2,8 @@ import { Composer, type ComposerHandle } from "@denrei/kit/components/app/compos
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
-import { Link } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
-import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react"
+import { type ReactElement, type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react"
 import { commandActions, commands, type SessionPickerKind, usePageCommandContext, useRunCommand } from "@/commands"
 import type { SendMode } from "@/commands/registry"
 import { ApiError } from "@/lib/api"
@@ -59,6 +58,7 @@ export type SessionDockHandle = { focus(): void }
 export type SessionDockProps = {
     session: SessionDetail
     workspace: string
+    newSession: { label: string; render: ReactElement }
     runnerChoice: RunnerChoice | undefined
     editing: PromptEntry | undefined
     onSend: (input: SendInput) => Promise<void>
@@ -71,6 +71,7 @@ export type SessionDockProps = {
 export function SessionDock({
     session,
     workspace,
+    newSession,
     runnerChoice,
     editing,
     onSend,
@@ -148,9 +149,9 @@ export function SessionDock({
         return (
             <div className="flex items-center justify-between gap-3 rounded-card border border-line-secondary bg-panel p-card text-fg-secondary text-ui">
                 <p>This session is closed.</p>
-                <Button variant="ghost" render={<Link to="/$workspace/sessions/new" params={{ workspace }} />}>
+                <Button variant="ghost" nativeButton={false} render={newSession.render}>
                     <Plus />
-                    New session
+                    {newSession.label}
                 </Button>
             </div>
         )

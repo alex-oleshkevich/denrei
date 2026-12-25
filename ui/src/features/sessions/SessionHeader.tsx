@@ -1,3 +1,4 @@
+import type { BreadcrumbItem } from "@denrei/kit/components/app/chrome"
 import { CollapsibleLabel } from "@denrei/kit/components/app/responsive"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
@@ -14,11 +15,11 @@ const STOPPABLE: readonly SessionStatus[] = ["running", "asking"]
 const SESSION_MENU_IDS = ["session-stop", "session-release-queue"]
 
 export type SessionHeaderProps = {
-    workspace: string
     session: SessionSummary
     onStop: () => Promise<void>
     canRelease: boolean
     onRelease: () => Promise<void>
+    crumb: BreadcrumbItem
 }
 
 export const sessionsCrumb = (workspace: string) => ({
@@ -26,7 +27,7 @@ export const sessionsCrumb = (workspace: string) => ({
     render: <Link to="/$workspace/sessions" params={{ workspace }} />,
 })
 
-export function SessionHeader({ workspace, session, onStop, canRelease, onRelease }: SessionHeaderProps) {
+export function SessionHeader({ session, onStop, canRelease, onRelease, crumb }: SessionHeaderProps) {
     const [stoppedFrom, setStoppedFrom] = useState<SessionStatus | null>(null)
     if (stoppedFrom !== null && stoppedFrom !== session.status) setStoppedFrom(null)
     const isStopping = stoppedFrom === session.status
@@ -49,7 +50,7 @@ export function SessionHeader({ workspace, session, onStop, canRelease, onReleas
 
     return (
         <ShellHeader
-            crumbs={[sessionsCrumb(workspace), { label: session.title }]}
+            crumbs={[crumb, { label: session.title }]}
             phoneTitle={session.title}
             actions={
                 (canStop || canRelease) && (

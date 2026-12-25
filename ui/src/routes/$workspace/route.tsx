@@ -22,6 +22,7 @@ import { PanelLayout } from "@/layouts/PanelLayout"
 import { SettingsNav } from "@/layouts/SettingsLayout"
 import { WorkspaceNav } from "@/layouts/Sidebar"
 import { MANAGER_ROLES } from "@/lib/roles"
+import { WorkspaceApp } from "@/pwa/WorkspaceApp"
 
 export const Route = createFileRoute("/$workspace")({
     beforeLoad: async ({ context, params, location }) => {
@@ -149,6 +150,7 @@ function WorkspaceShell() {
                     <Outlet />
                 </PanelLayout>
             )}
+            <WorkspaceApp slug={workspace.slug} name={workspace.name} />
             <CreateIssueHost
                 workspace={workspace.slug}
                 projects={projects}

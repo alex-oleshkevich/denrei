@@ -264,6 +264,11 @@ only. A new term goes here before a schema or code uses it.
   it in the session.
   _Avoid_: permission request
 
+**Assistant**
+: The chat page at `/assistant`. Each chat starts an ordinary session with the chosen agent and
+  shows in Sessions.
+  _Avoid_: bot, copilot
+
 **Quota**
 : A usage limit of the agent account a runner signs in with, over a time window such as 5 hours
   or a week. It resets at a set time. It belongs to the runner's account, not to a session.

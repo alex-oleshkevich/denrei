@@ -2,7 +2,7 @@ import { type Hue, hueFor, InitialMark } from "@denrei/kit/components/app/initia
 import { Person } from "@denrei/kit/components/app/people"
 import { useTheme } from "@denrei/kit/theme"
 import { Link } from "@tanstack/react-router"
-import { Check, LogOut, type LucideIcon, Moon, Plug, Plus, Repeat2, Settings, Sun } from "lucide-react"
+import { Check, LogOut, type LucideIcon, Moon, Plug, Plus, Repeat2, Settings, Sparkles, Sun } from "lucide-react"
 import { type ReactElement, type ReactNode, useState } from "react"
 import { useRunCommand } from "@/commands"
 import { MenuList, type MenuListRow, type MenuListSection } from "./MenuList"
@@ -72,7 +72,7 @@ export function MorePage({
                       icon: other.slug === workspace.slug ? <Check /> : undefined,
                       chevron: "none" as const,
                       isIndented: true,
-                      render: <Link to="/$workspace" params={{ workspace: other.slug }} />,
+                      render: <Link to="/$workspace/" params={{ workspace: other.slug }} />,
                   })),
                   {
                       id: "workspace:new",
@@ -138,6 +138,12 @@ export function MorePage({
         {
             id: "app",
             rows: [
+                {
+                    id: "assistant",
+                    label: "Assistant",
+                    icon: <Sparkles />,
+                    render: <Link to="/$workspace/assistant" params={params} />,
+                },
                 {
                     id: "loops",
                     label: "Loops",

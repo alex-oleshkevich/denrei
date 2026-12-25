@@ -8,7 +8,7 @@ import { pageLink } from "@/lib/page-path"
 export const Route = createFileRoute("/$workspace/more")({
     staticData: { title: "More", scrollsInside: true },
     beforeLoad: ({ params }) => {
-        if (!matchMedia(MOBILE_QUERY).matches) throw redirect({ to: "/$workspace", params })
+        if (!matchMedia(MOBILE_QUERY).matches) throw redirect({ to: "/$workspace/", params })
     },
     component: MoreRoute,
 })

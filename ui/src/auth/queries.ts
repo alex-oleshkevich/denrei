@@ -33,4 +33,6 @@ export const meQuery = (getToken?: TokenGetter) =>
             }
         },
         staleTime: ME_STALE_TIME_MS,
+        // The guards wait for it, so a paused query would block every navigation of an offline window.
+        networkMode: "always",
     })

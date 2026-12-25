@@ -568,6 +568,9 @@ export const sampleSessionDetails: SessionDetail[] = [
     session8,
 ]
 
+export const sessionNamed = (id: string) =>
+    sampleSessionDetails.find((session) => session.session_id === id) as SessionDetail
+
 export const sampleSessionSummaries: SessionSummary[] = sampleSessionDetails.map(
     ({
         working_ms: _working,

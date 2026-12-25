@@ -4,6 +4,7 @@ import { useTheme } from "@denrei/kit/theme"
 import { useNavigate, useParams, useRouteContext, useRouter } from "@tanstack/react-router"
 import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react"
 import { useSignOut } from "@/auth/mutations"
+import { useInstallApp } from "@/pwa/install"
 import { HotkeyHint } from "./HotkeyHint"
 import {
     type Command,
@@ -94,6 +95,7 @@ export function useCommandEnv(): CommandEnv {
     const { config } = useRouteContext({ from: "__root__" })
     const { resolvedTheme, setTheme } = useTheme()
     const { mutate: signOut } = useSignOut()
+    const installApp = useInstallApp()
     const canSignOut = config.auth_mode !== "none"
     const projectKey = key?.split("-")[0]?.toUpperCase()
 
@@ -103,11 +105,12 @@ export function useCommandEnv(): CommandEnv {
             workspace,
             projectKey,
             toggleTheme: () => setTheme(resolvedTheme === "dark" ? "light" : "dark"),
+            installApp,
             signOut: canSignOut
                 ? () => signOut(undefined, { onSuccess: () => router.navigate({ to: "/" }) })
                 : undefined,
         }),
-        [navigate, router, workspace, projectKey, resolvedTheme, setTheme, canSignOut, signOut],
+        [navigate, router, workspace, projectKey, resolvedTheme, setTheme, installApp, canSignOut, signOut],
     )
 }
 

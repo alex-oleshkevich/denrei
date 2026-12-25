@@ -208,6 +208,7 @@ export type CommandEnv = {
     workspace?: string
     projectKey?: string
     toggleTheme(): void
+    installApp?(): void
     signOut?(): void
 }
 
@@ -234,6 +235,8 @@ export type Command = {
     when?(ctx: CommandRunContext): boolean
     run(ctx: CommandRun): void
 }
+
+const issueUrl = (workspace: string, key: string) => `${location.origin}/${workspace}/issue/${key}`
 
 const isLiveIssue = ({ issue }: CommandRunContext) => issue?.isDeleted === false
 
@@ -484,6 +487,15 @@ export const commands: readonly Command[] = [
         run: () => openOverlay("shortcuts"),
     },
     {
+        id: "install-app",
+        title: "Install as app",
+        section: "General",
+        keywords: ["pwa", "desktop", "home screen", "window"],
+        scope: "global",
+        when: ({ installApp }) => installApp !== undefined,
+        run: ({ installApp }) => installApp(),
+    },
+    {
         id: "sign-out",
         title: "Sign out",
         section: "General",
@@ -658,6 +670,15 @@ export const commands: readonly Command[] = [
         when: hasWorkspace,
         run: ({ navigate, workspace, projectKey }) =>
             navigate({ to: "/$workspace/sessions/new", params: { workspace }, search: { project: projectKey } }),
+    },
+    {
+        id: "new-chat",
+        title: "New chat",
+        section: "General",
+        keywords: ["create", "assistant", "agent", "ask"],
+        scope: "global",
+        when: hasWorkspace,
+        run: ({ navigate, workspace }) => navigate({ to: "/$workspace/assistant", params: { workspace } }),
     },
     {
         id: "new-loop",
@@ -918,8 +939,20 @@ export const commands: readonly Command[] = [
         section: "Issue",
         keywords: ["url", "share"],
         scope: "issue",
+        run: ({ issue, workspace }) => void copyToClipboard(issueUrl(workspace, issue.key), "issue link"),
+    },
+    {
+        id: "issue-share-link",
+        title: "Share link",
+        section: "Issue",
+        keywords: ["send"],
+        scope: "issue",
+        when: () => "share" in navigator,
         run: ({ issue, workspace }) =>
-            void copyToClipboard(`${location.origin}/${workspace}/issue/${issue.key}`, "issue link"),
+            // It rejects when the person closes the share sheet.
+            void navigator
+                .share({ title: `${issue.key} ${issue.title}`, url: issueUrl(workspace, issue.key) })
+                .catch(() => undefined),
     },
     {
         id: "issue-add-sub-issue",

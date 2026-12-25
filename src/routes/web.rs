@@ -3,6 +3,7 @@ use laravel::http::middleware::{LimitUploads, PreventRequestForgery, Throttle, V
 use laravel::prelude::*;
 use laravel::rate_limit::Limit;
 
+use crate::actions::files::{UPLOADS_PER_DAY, UPLOADS_PER_MINUTE};
 use crate::config::auth::{Auth, AuthMode};
 use crate::http::guards::AppGuard;
 use crate::http::handlers::{
@@ -19,8 +20,6 @@ use crate::routes::API_UPLOAD_LIMIT_MB;
 const PASSWORD_RESET_PER_MINUTE: u32 = 5;
 const REGISTER_PER_MINUTE: u32 = 5;
 const CONSENT_PER_MINUTE: u32 = 20;
-const UPLOADS_PER_MINUTE: u32 = 60;
-const UPLOADS_PER_DAY: u32 = 500;
 
 fn epic_routes(route: &mut Router) {
     let epics_path = "/workspaces/{slug}/projects/{project_id}/epics";

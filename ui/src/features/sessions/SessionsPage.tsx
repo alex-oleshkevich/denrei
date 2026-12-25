@@ -12,6 +12,7 @@ import { ShellHeader, type ShellHeaderProps } from "@/layouts/PanelLayout"
 import { NewSessionComposer } from "./NewSessionComposer"
 import { SessionFilters } from "./SessionFilters"
 import { SessionList } from "./SessionList"
+import { StartView } from "./StartView"
 import { useSessions } from "./sessions-data"
 import { SESSION_TAB_ITEMS, type SessionsSearch, tabOf, withTab } from "./sessions-search"
 import { useNewSession } from "./use-new-session"
@@ -26,13 +27,12 @@ export type SessionsPageProps = {
 type StartSessionProps = { workspace: string; projectKey?: string }
 
 function StartSession({ workspace, projectKey }: StartSessionProps) {
-    const newSession = useNewSession(workspace, projectKey)
+    const newSession = useNewSession(workspace, { projectKey })
 
     return (
-        <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 px-4 pb-16">
-            <h2 className="font-medium text-fg-primary text-heading">Start a session</h2>
+        <StartView title="Start a session">
             <NewSessionComposer workspace={workspace} {...newSession} />
-        </div>
+        </StartView>
     )
 }
 

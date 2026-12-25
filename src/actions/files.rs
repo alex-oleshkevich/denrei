@@ -1,8 +1,9 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use laravel::db::{self, Condition, col};
+use laravel::model::create;
 use laravel::prelude::*;
-use laravel::storage;
+use laravel::storage::{self, NotFound};
 use laravel::str::{Uuid, uuid};
 use laravel::stream::{StreamExt, TryStreamExt};
 use laravel::time::Timestamp;
@@ -12,9 +13,12 @@ use tracing::error;
 
 use crate::actions::members::lock_workspace;
 use crate::models::{Comment, File, Issue, Page, Reference};
+use crate::rules::NoHiddenCharacters;
 
 const BYTES_PER_MB: i64 = 1024 * 1024;
 pub const UPLOAD_URL_LIFETIME_MINUTES: i64 = 10;
+pub const UPLOADS_PER_MINUTE: u32 = 60;
+pub const UPLOADS_PER_DAY: u32 = 500;
 const PENDING_UPLOAD_MARGIN_MINUTES: i64 = 60;
 const UNCLAIMED_FILE_HOURS: i64 = 24;
 const DELETED_FILE_RETENTION_DAYS: i64 = 1;
@@ -61,6 +65,112 @@ impl From<&File> for FileView {
             created_at: file.created_at,
         }
     }
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewUpload {
+    #[validate(required, max_length(255), regex(r"\A[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*\z").message("The :attribute must be a lowercase MIME type like image/png."))]
+    pub mime: String,
+    #[validate(min_value(0))]
+    pub size: i64,
+}
+
+#[derive(Serialize)]
+pub struct UploadView {
+    path: String,
+    upload: UploadTarget,
+}
+
+#[derive(Serialize)]
+struct UploadTarget {
+    url: String,
+    method: String,
+    headers: BTreeMap<String, String>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewFile {
+    #[validate(required, max_length(1024))]
+    pub path: String,
+    #[validate(required, max_length(255), NoHiddenCharacters)]
+    pub name: String,
+    #[validate(required, max_length(255), regex(r"\A[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*\z").message("The :attribute must be a lowercase MIME type like image/png."))]
+    pub mime: String,
+}
+
+pub async fn request_upload(workspace_id: Uuid, uploader_id: Uuid, input: NewUpload) -> laravel::Result<UploadView> {
+    let extension = stored_extension(&input.mime);
+    ensure_within_limit(extension, input.size)?;
+
+    let path = new_upload_path(workspace_id, uploader_id, extension);
+    let request = storage::temporary_upload_url(&path, UPLOAD_URL_LIFETIME_MINUTES.minutes()).await?;
+    let headers = request
+        .headers
+        .iter()
+        .filter_map(|(name, value)| Some((name.to_string(), value.to_str().ok()?.to_owned())))
+        .collect();
+
+    Ok(UploadView {
+        path,
+        upload: UploadTarget {
+            url: request.url,
+            method: request.method.to_string(),
+            headers,
+        },
+    })
+}
+
+fn is_missing(error: &laravel::Error) -> bool {
+    error.is::<NotFound>()
+        || error
+            .chain()
+            .filter_map(|cause| cause.downcast_ref::<std::io::Error>())
+            .any(|cause| cause.kind() == std::io::ErrorKind::NotFound)
+}
+
+pub async fn confirm_upload(workspace_id: Uuid, uploader_id: Uuid, input: NewFile) -> laravel::Result<File> {
+    if !is_upload_path(workspace_id, uploader_id, &input.path) {
+        return Err(InvalidInput::new()
+            .with("path", "The path is not an upload of this workspace.")
+            .into());
+    }
+
+    let extension = path_extension(&input.path);
+    if stored_extension(&input.mime) != extension {
+        storage::delete(&input.path).await?;
+
+        return Err(InvalidInput::new()
+            .with("mime", "The type does not match the upload.")
+            .into());
+    }
+
+    // Moving first means the signed upload URL, still valid for its lifetime, no longer reaches the confirmed object.
+    let path = new_file_path(workspace_id, extension);
+    match storage::move_to(&input.path, &path).await {
+        Ok(()) => {}
+        Err(error) if is_missing(&error) => {
+            return Err(InvalidInput::new().with("path", "Upload the file first.").into());
+        }
+        Err(error) => return Err(error),
+    }
+    let size = storage::size(&path).await? as i64;
+    if let Err(error) = ensure_within_limit(extension, size) {
+        storage::delete(&path).await?;
+        return Err(error);
+    }
+
+    create!(File {
+        workspace_id,
+        uploader_id,
+        disk: laravel::config().filesystems.default.clone(),
+        path,
+        name: input.name,
+        mime: canonical_mime(extension).to_owned(),
+        size,
+    })
+    .await
 }
 
 pub async fn find_live_file(workspace_id: Uuid, file_id: Uuid) -> laravel::Result<Option<File>> {

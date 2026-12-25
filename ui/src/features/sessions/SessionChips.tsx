@@ -1,3 +1,4 @@
+import { InitialMark } from "@denrei/kit/components/app/initial-mark"
 import { Person } from "@denrei/kit/components/app/people"
 import { PickerList, type PickerOption, PickerPopover } from "@denrei/kit/components/app/pickers/PickerList"
 import { Chip } from "@denrei/kit/components/app/pills"
@@ -5,10 +6,44 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@denrei/kit/components/
 import { cn } from "@denrei/kit/lib/utils"
 import { ChevronDown } from "lucide-react"
 import { memo, type ReactNode, useMemo, useState } from "react"
+import { type ProjectData, ProjectPicker } from "@/features/projects"
 import { agentPerson } from "./agent-person"
 import type { AgentChoice, Choice } from "./sessions-data"
 
 const DEFAULT_VALUE = "__default"
+
+type ChipTriggerProps = {
+    title: string
+    label: ReactNode
+    mark?: ReactNode
+    disabled?: boolean
+    disabledReason?: string
+    className?: string
+}
+
+const chipTrigger = ({ title, label, mark, disabled, disabledReason, className }: ChipTriggerProps) => (
+    <Chip
+        title={title}
+        disabled={disabled}
+        aria-description={disabled ? disabledReason : undefined}
+        label={
+            <>
+                <span className="sr-only">{title}: </span>
+                {mark ? (
+                    <span className="flex min-w-0 items-center gap-1.5">
+                        {mark}
+                        <span className="min-w-0 truncate">{label}</span>
+                    </span>
+                ) : (
+                    label
+                )}
+            </>
+        }
+        icon={<ChevronDown />}
+        iconClassName="@max-sm/panel:hidden"
+        className={cn("shrink-0 flex-row-reverse max-md:min-h-touch", className)}
+    />
+)
 
 export type ChoiceChipProps = {
     title: string
@@ -55,29 +90,7 @@ export const ChoiceChip = memo(function ChoiceChip({
             onOpenChange={setOpen}
             side="top"
             title={title}
-            trigger={
-                <Chip
-                    title={title}
-                    disabled={disabled}
-                    aria-description={disabled ? disabledReason : undefined}
-                    label={
-                        <>
-                            <span className="sr-only">{title}: </span>
-                            {mark ? (
-                                <span className="flex min-w-0 items-center gap-1.5">
-                                    {mark}
-                                    <span className="min-w-0 truncate">{label}</span>
-                                </span>
-                            ) : (
-                                label
-                            )}
-                        </>
-                    }
-                    icon={<ChevronDown />}
-                    iconClassName="@max-sm/panel:hidden"
-                    className={cn("shrink-0 flex-row-reverse max-md:min-h-touch", className)}
-                />
-            }
+            trigger={chipTrigger({ title, label, mark, disabled, disabledReason, className })}
         >
             <PickerList
                 options={options}
@@ -129,5 +142,30 @@ export const AgentChip = memo(function AgentChip({ agents, value, onChange }: Ag
             }
             onChange={(next) => next && onChange(next)}
         />
+    )
+})
+
+export type ProjectChipProps = {
+    projects: readonly ProjectData[]
+    value: string
+    onChange: (projectId: string) => void
+}
+
+export const ProjectChip = memo(function ProjectChip({ projects, value, onChange }: ProjectChipProps) {
+    const project = projects.find((candidate) => candidate.project_id === value)
+
+    return (
+        <ProjectPicker projects={projects} side="top" noneLabel="No project" value={value} onChange={onChange}>
+            {chipTrigger({
+                title: "Project",
+                label: project?.name ?? "Project",
+                className: "min-w-0 shrink",
+                mark: project && (
+                    <span aria-hidden className="flex @max-sm/panel:hidden">
+                        <InitialMark name={project.name} hue={project.hue} />
+                    </span>
+                ),
+            })}
+        </ProjectPicker>
     )
 })
