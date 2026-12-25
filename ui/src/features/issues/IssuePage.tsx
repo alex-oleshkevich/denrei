@@ -404,7 +404,12 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                         />
                         {isMobile && (
                             <div className="mt-6 empty:hidden">
-                                <IssuePullRequests workspace={workspace} issueKey={key} issueId={issue.issue_id} />
+                                <IssuePullRequests
+                                    workspace={workspace}
+                                    issueKey={key}
+                                    issueId={issue.issue_id}
+                                    withLoading={false}
+                                />
                             </div>
                         )}
                         <IssueCriteriaConnected
@@ -466,10 +471,16 @@ const IssueAside = memo(function IssueAside({ pickers, withRelated, ...props }: 
     )
 })
 
-type IssuePullRequestsProps = { workspace: string; issueKey: string; issueId: string }
+type IssuePullRequestsProps = { workspace: string; issueKey: string; issueId: string; withLoading?: boolean }
 
-const IssuePullRequests = memo(function IssuePullRequests({ workspace, issueKey, issueId }: IssuePullRequestsProps) {
-    return <PullRequestsGroup {...useIssuePullRequests(workspace, issueKey, issueId)} />
+const IssuePullRequests = memo(function IssuePullRequests({
+    workspace,
+    issueKey,
+    issueId,
+    withLoading = true,
+}: IssuePullRequestsProps) {
+    const group = useIssuePullRequests(workspace, issueKey, issueId)
+    return <PullRequestsGroup {...group} isLoading={withLoading && group.isLoading} />
 })
 
 type IssueCommandsProps = { issue: NonNullable<CommandContext["issue"]> }
