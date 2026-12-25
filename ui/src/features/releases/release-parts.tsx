@@ -1,8 +1,11 @@
 import { useRender } from "@base-ui/react/use-render"
-import { CircleAlert } from "lucide-react"
+import { ShowMoreItems } from "@denrei/kit/components/app/show-more"
+import { CircleAlert, TriangleAlert } from "lucide-react"
 import type { ReactElement, ReactNode } from "react"
 import type { StatusIconData } from "@/features/issues"
 import type { StatusPickerStatus } from "@/features/issues/StatusPicker"
+
+const MAX_SHOWN_ISSUES = 3
 
 export type ReleaseStage = "planning" | "stabilizing" | "released" | "canceled"
 
@@ -89,6 +92,36 @@ export function IssueRefs({ issues }: IssueRefsProps) {
                 </li>
             ))}
         </ul>
+    )
+}
+
+export type ReleaseWarningProps = { title: string; children: ReactNode }
+
+export function ReleaseWarning({ title, children }: ReleaseWarningProps) {
+    return (
+        <div className="flex flex-col gap-2 rounded-lg bg-band p-3">
+            <p className="flex items-center gap-2 font-medium text-fg-primary text-ui">
+                <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-hue-amber-solid" />
+                {title}
+            </p>
+            {children}
+        </div>
+    )
+}
+
+export type UnfinishedIssuesProps = { issues: readonly IssueRefData[] }
+
+export function UnfinishedIssues({ issues }: UnfinishedIssuesProps) {
+    return (
+        <div className="mb-1 flex flex-col">
+            <ShowMoreItems items={issues} limit={MAX_SHOWN_ISSUES}>
+                {(shown) => (
+                    <div className="wrap-anywhere max-h-36 overflow-y-auto text-fg-secondary text-ui">
+                        <IssueRefs issues={shown} />
+                    </div>
+                )}
+            </ShowMoreItems>
+        </div>
     )
 }
 

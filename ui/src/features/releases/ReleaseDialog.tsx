@@ -3,28 +3,29 @@ import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
 import { apiFormErrors } from "@denrei/kit/components/app/form"
 import { RadioList } from "@denrei/kit/components/app/radio-list"
 import { Field } from "@denrei/kit/components/app/settings/controls"
-import { ShowMoreItems } from "@denrei/kit/components/app/show-more"
 import { FieldError } from "@denrei/kit/components/ui/field"
 import { localToday } from "@denrei/kit/lib/dates"
-import { TriangleAlert } from "lucide-react"
 import { useRef, useState } from "react"
 import {
     type IssueRefData,
-    IssueRefs,
     type ReadinessReason,
     ReadinessReasons,
     type ReleaseData,
+    ReleaseWarning,
     releaseLabel,
+    UnfinishedIssues,
 } from "./release-parts"
 
 const DIALOG_WIDTH_PX = 480
-const MAX_SHOWN_ISSUES = 3
+const nameList = new Intl.ListFormat("en")
 
 export type ReleaseDialogProps = {
     release: Pick<ReleaseData, "version" | "name">
     reasons: readonly ReadinessReason[]
     /** The issues of the release that are not finished. */
     unfinished: readonly IssueRefData[]
+    /** The names of the apps that releasing marks live. */
+    appsNotLive?: readonly string[]
     /** The next planned release; null when there is none to move to. */
     nextReleaseLabel: string | null
     isPending?: boolean
@@ -40,6 +41,7 @@ export function ReleaseDialog({
     release,
     reasons,
     unfinished,
+    appsNotLive = [],
     nextReleaseLabel,
     isPending,
     isChecking,
@@ -78,25 +80,20 @@ export function ReleaseDialog({
                 </p>
             )}
             {warnings.length > 0 && (
-                <div className="flex flex-col gap-2 rounded-lg bg-band p-3">
-                    <p className="flex items-center gap-2 font-medium text-fg-primary text-ui">
-                        <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-hue-amber-solid" />
-                        This release is not ready. You can still release it.
-                    </p>
+                <ReleaseWarning title="This release is not ready. You can still release it.">
                     <ReadinessReasons reasons={warnings} plain />
-                </div>
+                </ReleaseWarning>
+            )}
+            {appsNotLive.length > 0 && (
+                <ReleaseWarning title="Not live yet">
+                    <p className="wrap-anywhere text-fg-secondary text-ui">
+                        {nameList.format(appsNotLive)}. Releasing marks them live.
+                    </p>
+                </ReleaseWarning>
             )}
             {unfinished.length > 0 && (
                 <Field group label="Unfinished issues">
-                    <div className="mb-1 flex flex-col">
-                        <ShowMoreItems items={unfinished} limit={MAX_SHOWN_ISSUES}>
-                            {(shown) => (
-                                <div className="wrap-anywhere max-h-36 overflow-y-auto text-fg-secondary text-ui">
-                                    <IssueRefs issues={shown} />
-                                </div>
-                            )}
-                        </ShowMoreItems>
-                    </div>
+                    <UnfinishedIssues issues={unfinished} />
                     {nextReleaseLabel ? (
                         <RadioList
                             label="Unfinished issues"

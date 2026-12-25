@@ -2,11 +2,12 @@ import { TextField } from "@denrei/kit/components/app/auth-fields"
 import { DateField } from "@denrei/kit/components/app/date-field"
 import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
 import { apiFormErrors } from "@denrei/kit/components/app/form"
+import { Field } from "@denrei/kit/components/app/settings/controls"
 import { FieldError } from "@denrei/kit/components/ui/field"
 import { ApiError } from "@denrei/kit/lib/api-error"
 import { type ReactNode, type RefObject, useRef, useState } from "react"
 import { MAX_VERSION_LENGTH, ReleaseAppsField } from "./ReleaseAppsField"
-import { type ReleaseData, releaseLabel } from "./release-parts"
+import { type IssueRefData, type ReleaseData, releaseLabel, UnfinishedIssues } from "./release-parts"
 import type { ReleaseAppVersion } from "./releases-data"
 
 const DIALOG_WIDTH_PX = 480
@@ -190,5 +191,63 @@ export function ChangeAppsDialog({ release, apps, onSubmit, ...state }: ChangeAp
                 />
             )}
         </SaveDialog>
+    )
+}
+
+export type LiveDeliveryDialogProps = {
+    release: Pick<ReleaseData, "version" | "name">
+    appName: string
+    unfinished: readonly IssueRefData[]
+    /** The next planned release; null when there is none to move to. */
+    nextReleaseLabel: string | null
+    isChecking?: boolean
+    error?: Error | null
+    onOpenChange: (open: boolean) => void
+    onConfirm: () => void
+}
+
+export function LiveDeliveryDialog({
+    release,
+    appName,
+    unfinished,
+    nextReleaseLabel,
+    isChecking,
+    error,
+    onOpenChange,
+    onConfirm,
+}: LiveDeliveryDialogProps) {
+    const releaseRef = useRef<HTMLButtonElement>(null)
+    const label = releaseLabel(release)
+
+    return (
+        <DialogShell
+            open
+            onOpenChange={onOpenChange}
+            title={`Release ${label}`}
+            width={DIALOG_WIDTH_PX}
+            onSubmit={() => !isChecking && onConfirm()}
+            primary={{ label: "Release", ref: releaseRef }}
+            initialFocus={releaseRef}
+        >
+            <p className="wrap-anywhere">
+                {appName} is the last app to go live, so this releases {label}.
+            </p>
+            {isChecking && (
+                <p role="status" className="text-fg-tertiary text-meta">
+                    Checking issues…
+                </p>
+            )}
+            {unfinished.length > 0 && (
+                <Field group label="Unfinished issues">
+                    <UnfinishedIssues issues={unfinished} />
+                    <p className="wrap-anywhere text-fg-tertiary text-ui">
+                        {nextReleaseLabel
+                            ? `They move to ${nextReleaseLabel}.`
+                            : `They stay in ${label}, because no other release is planned.`}
+                    </p>
+                </Field>
+            )}
+            {error && <FieldError className="text-meta">{error.message}</FieldError>}
+        </DialogShell>
     )
 }
