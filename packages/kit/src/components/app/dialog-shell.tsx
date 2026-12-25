@@ -58,7 +58,7 @@ function FocusOnMount({ target }: { target?: RefObject<HTMLElement | null> }) {
 }
 
 const solidDangerClass = (primary: NonNullable<DialogShellProps["primary"]>) =>
-    primary.tone === "danger" && !primary.disabled && "bg-error text-on-solid shadow-none hover:bg-error"
+    primary.tone === "danger" && !primary.disabled && "bg-error text-background shadow-none hover:bg-error"
 
 export const DialogShell = memo(function DialogShell({
     open,
