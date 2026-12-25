@@ -11,10 +11,9 @@ import { FolderPlus } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { commands, runCommand, useCommandEnv, usePageCommandContext } from "@/commands"
 import { useWorkspaceProjects } from "@/features/projects"
-import { ago } from "@/lib/dates"
 import { arrangeBlocks, type ShownBlock } from "./arrange-blocks"
 import { ActionList, BlockText, Briefing, GoalList, linkClass, NotificationList } from "./overview-blocks"
-import { ALL_PROJECTS, type Day, type Overview, type OverviewGoal, useOverview, WAITING } from "./overview-sample"
+import { type Day, type Overview, type OverviewGoal, useOverview, WAITING } from "./overview-sample"
 import { ChartBlock, PictureGrid, PullRequestList, ReleaseBlock } from "./work-blocks"
 
 const WRITING_MS = 1500
@@ -27,16 +26,21 @@ const DAY_TABS = [
 
 const notInPrototype = () => toast.add({ title: "Not part of the prototype" })
 
+export type OverviewSearch = { day?: Exclude<Day, "normal"> }
+
+export const parseOverviewSearch = (search: Record<string, unknown>): OverviewSearch => ({
+    day: search.day === "release" || search.day === "quiet" ? search.day : undefined,
+})
+
 export type OverviewPageProps = {
     workspace: string
-    project?: string
+    project_key?: string
     day: Day
-    onProjectChange: (project?: string) => void
     onDayChange: (day: Day) => void
 }
 
-export function OverviewPage({ workspace, project, day, onProjectChange, onDayChange }: OverviewPageProps) {
-    const result = useOverview(day)
+export function OverviewPage({ workspace, project_key, day, onDayChange }: OverviewPageProps) {
+    const result = useOverview(day, project_key)
     const env = useCommandEnv()
     const newProject = commands.find(({ id }) => id === "new-project")
     const [isSentOpen, setIsSentOpen] = useState(false)
@@ -47,11 +51,10 @@ export function OverviewPage({ workspace, project, day, onProjectChange, onDayCh
             <div className="mx-auto flex w-full max-w-4xl flex-col gap-7 p-4 @md/panel:p-8">
                 {result.status === "ready" && result.overview.facts.projects.length > 0 ? (
                     <OverviewContent
-                        key={day}
+                        key={`${day}-${project_key}`}
                         workspace={workspace}
                         overview={result.overview}
-                        project={project}
-                        onProjectChange={onProjectChange}
+                        hasProjectNames={!project_key}
                     />
                 ) : (
                     <BlockState
@@ -99,11 +102,9 @@ export function OverviewPage({ workspace, project, day, onProjectChange, onDayCh
     )
 }
 
-type OverviewContentProps = Pick<OverviewPageProps, "workspace" | "project" | "onProjectChange"> & {
-    overview: Overview
-}
+type OverviewContentProps = { workspace: string; overview: Overview; hasProjectNames: boolean }
 
-function OverviewContent({ workspace, overview, project, onProjectChange }: OverviewContentProps) {
+function OverviewContent({ workspace, overview, hasProjectNames }: OverviewContentProps) {
     const { facts, page } = overview
     const { projects, actions } = facts
     const [results, setResults] = useState<Record<string, string>>({})
@@ -123,11 +124,8 @@ function OverviewContent({ workspace, overview, project, onProjectChange }: Over
     }
     usePageCommandContext({ overview: { writeBriefing } })
 
-    const selected = projects.some(({ key }) => key === project) ? (project ?? ALL_PROJECTS) : ALL_PROJECTS
-    const headline = selected === ALL_PROJECTS ? page.title : (page.project_titles[selected] ?? "")
-    const projectNames =
-        selected === ALL_PROJECTS ? Object.fromEntries(projects.map(({ key, name }) => [key, name])) : undefined
-    const arranged = arrangeBlocks(page, facts, selected)
+    const projectNames = hasProjectNames ? Object.fromEntries(projects.map(({ key, name }) => [key, name])) : undefined
+    const arranged = arrangeBlocks(page, facts)
     const isAllDone = arranged.actions.every(({ items }) => items.every(({ action_id }) => results[action_id]))
 
     const goalState = (goal: OverviewGoal) => {
@@ -226,21 +224,9 @@ function OverviewContent({ workspace, overview, project, onProjectChange }: Over
 
     return (
         <>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <TabPills
-                    aria-label="Project"
-                    items={[
-                        { value: ALL_PROJECTS, label: "All projects" },
-                        ...projects.map(({ key, name }) => ({ value: key, label: name })),
-                    ]}
-                    value={selected}
-                    onChange={(key) => onProjectChange(key || undefined)}
-                    className="flex-wrap"
-                />
-                {headline && <p className="text-fg-tertiary text-meta">Written {ago(writtenAt)}</p>}
-            </div>
             <Briefing
-                headline={headline}
+                headline={page.title}
+                writtenAt={writtenAt}
                 texts={arranged.opening}
                 isWriting={isWriting}
                 onWrite={writeBriefing}

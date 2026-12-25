@@ -37,8 +37,9 @@ only. A new term goes here before a schema or code uses it.
   Linear's "team" maps to a project.
 
 **Overview**
-: The first page of a workspace, written by an agent as a title and a list of blocks. Denrei puts
-  the actions only the user can take right after the opening text.
+: A page an agent writes as a title and a list of blocks: one for the workspace, the first page,
+  and one for each project. Denrei puts the actions only the user can take right after the
+  opening text.
   _Avoid_: inbox, home, dashboard
 
 **Block**

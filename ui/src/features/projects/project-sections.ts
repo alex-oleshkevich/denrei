@@ -1,6 +1,7 @@
-import { CircleDot, FileText, Layers, MessagesSquare, Rocket } from "lucide-react"
+import { CircleDot, FileText, Layers, LayoutGrid, MessagesSquare, Rocket } from "lucide-react"
 
 export const projectSections = [
+    { id: "overview", label: "Overview", icon: LayoutGrid },
     { id: "issues", label: "Issues", icon: CircleDot },
     { id: "epics", label: "Epics", icon: Layers },
     { id: "releases", label: "Releases", icon: Rocket },

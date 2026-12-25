@@ -1,15 +1,14 @@
-import {
-    ALL_PROJECTS,
-    type OverviewAction,
-    type OverviewBlock,
-    type OverviewChart,
-    type OverviewFacts,
-    type OverviewGoal,
-    type OverviewNotification,
-    type OverviewPageData,
-    type OverviewPicture,
-    type OverviewPullRequest,
-    type OverviewRelease,
+import type {
+    OverviewAction,
+    OverviewBlock,
+    OverviewChart,
+    OverviewFacts,
+    OverviewGoal,
+    OverviewNotification,
+    OverviewPageData,
+    OverviewPicture,
+    OverviewPullRequest,
+    OverviewRelease,
 } from "./overview-sample"
 
 type Filled<T extends string, Item> = { type: T; heading?: string; aside?: boolean; items: Item[] }
@@ -30,12 +29,10 @@ export type ActionsBlock = Extract<ShownBlock, { type: "actions" }>
 
 export type ArrangedPage = { opening: TextBlock[]; actions: ActionsBlock[]; rest: ShownBlock[] }
 
-type IsShown = (item: { project_key: string }) => boolean
+const pick = <Item>(items: Item[], idOf: (item: Item) => string, ids: string[]) =>
+    ids.flatMap((id) => items.find((item) => idOf(item) === id) ?? [])
 
-function fill(block: OverviewBlock, facts: OverviewFacts, isShown: IsShown): ShownBlock {
-    const pick = <Item extends { project_key: string }>(items: Item[], idOf: (item: Item) => string, ids: string[]) =>
-        ids.flatMap((id) => items.find((item) => idOf(item) === id) ?? []).filter(isShown)
-
+function fill(block: OverviewBlock, facts: OverviewFacts): ShownBlock {
     switch (block.type) {
         case "text":
             return block
@@ -56,11 +53,10 @@ function fill(block: OverviewBlock, facts: OverviewFacts, isShown: IsShown): Sho
     }
 }
 
-export function arrangeBlocks(page: OverviewPageData, facts: OverviewFacts, project: string): ArrangedPage {
-    const isShown: IsShown = ({ project_key }) => project === ALL_PROJECTS || project_key === project
+export function arrangeBlocks(page: OverviewPageData, facts: OverviewFacts): ArrangedPage {
     const blocks = page.blocks
-        .map((block) => fill(block, facts, isShown))
-        .filter((block) => (block.type === "text" ? isShown(block) : block.items.length > 0))
+        .map((block) => fill(block, facts))
+        .filter((block) => block.type === "text" || block.items.length > 0)
 
     const firstOther = blocks.findIndex((block) => block.type !== "text")
     const opening = blocks.slice(0, firstOther === -1 ? blocks.length : firstOther) as TextBlock[]
@@ -68,7 +64,7 @@ export function arrangeBlocks(page: OverviewPageData, facts: OverviewFacts, proj
     const actions = later.filter((block) => block.type === "actions")
 
     const listed = new Set(page.blocks.flatMap((block) => (block.type === "actions" ? block.ids : [])))
-    const unlisted = facts.actions.filter((action) => !listed.has(action.action_id) && isShown(action))
+    const unlisted = facts.actions.filter((action) => !listed.has(action.action_id))
     if (unlisted.length > 0)
         actions.push({
             type: "actions",
