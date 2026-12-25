@@ -54,6 +54,7 @@ export const IssueActivity = memo(function IssueActivity({
     labels,
     releases,
     apps,
+    epics,
     currentUserId,
     canManage,
     references,
@@ -141,7 +142,7 @@ export const IssueActivity = memo(function IssueActivity({
                         >
                             {event.actor_name ?? nameOf(event.actor_id)}
                             {event.on_behalf_of ? ` (for ${nameOf(event.on_behalf_of)})` : ""}{" "}
-                            {describeActivity(event, { people, statuses, labels, releases, apps })}
+                            {describeActivity(event, { people, statuses, labels, releases, apps, epics })}
                         </FeedEvent>
                     )
                 }
