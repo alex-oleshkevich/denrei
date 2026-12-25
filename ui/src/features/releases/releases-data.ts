@@ -89,6 +89,15 @@ export type ScopeData = {
     cause?: string | null
 }
 
+export type DeliveryData = {
+    app_id: string
+    version: string
+    from: string
+    to: string
+    category: "pending" | "active" | "live" | "failed"
+    url: string | null
+}
+
 export type ReleaseActivity = Omit<ActivityData, "issue_id"> & { release_id: string; issues?: ScopeIssue[] }
 
 export type VersionBump = "patch" | "minor" | "major"

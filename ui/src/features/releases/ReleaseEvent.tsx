@@ -2,24 +2,26 @@ import { FeedEvent } from "@denrei/kit/components/app/activity"
 import { Person } from "@denrei/kit/components/app/people"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { cn } from "@denrei/kit/lib/utils"
-import { ChevronRight, Wrench } from "lucide-react"
+import { ChevronRight, CircleX, Wrench } from "lucide-react"
 import { type ReactElement, type ReactNode, useState } from "react"
 import { compactAgo } from "@/lib/dates"
 import { describeReleaseActivity, isScopeChange } from "./release-activity-text"
 import { IssueRef } from "./release-parts"
-import type { ReleaseActivity, ScopeData, ScopeIssue } from "./releases-data"
+import type { DeliveryData, ReleaseActivity, ScopeData, ScopeIssue } from "./releases-data"
 
 const AVATAR_SIZE = 16
+const WEB_URL = /^https?:\/\//i
 
 export type ReleaseEventProps = {
     event: ReleaseActivity
     people: readonly PersonOption[]
     releases: readonly { release_id: string; version: string }[]
+    apps: readonly { app_id: string; name: string }[]
     linkTo: (issue_key: string) => ReactElement
     defaultOpen?: boolean
 }
 
-export function ReleaseEvent({ event, people, releases, linkTo, defaultOpen = false }: ReleaseEventProps) {
+export function ReleaseEvent({ event, people, releases, apps, linkTo, defaultOpen = false }: ReleaseEventProps) {
     const [isExpanded, setExpanded] = useState(defaultOpen)
     const { actor_id, on_behalf_of, created_at } = event
     const personOf = (user_id: string) => people.find((person) => person.id === user_id)
@@ -35,6 +37,40 @@ export function ReleaseEvent({ event, people, releases, linkTo, defaultOpen = fa
             </FeedEvent>
         </div>
     )
+
+    if (event.kind === "release.delivery_changed") {
+        const { app_id, version, from, to, category, url } = event.data as DeliveryData
+        // CI can send a new link for the same status.
+        const isNewLink = from === to
+        return line(
+            <>
+                {isNewLink ? "updated the link of" : "moved"}{" "}
+                <span className="text-fg-secondary">
+                    {apps.find((app) => app.app_id === app_id)?.name ?? "a deleted app"} {version}
+                </span>
+                {!isNewLink && (
+                    <>
+                        {" "}
+                        to <span className="text-fg-secondary">{to}</span>
+                    </>
+                )}
+                {url && WEB_URL.test(url) && (
+                    <>
+                        {" · "}
+                        <a
+                            href={url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="whitespace-nowrap rounded-sm underline underline-offset-2 outline-none hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus"
+                        >
+                            CI run
+                        </a>
+                    </>
+                )}
+            </>,
+            category === "failed" ? <CircleX role="img" aria-label="Failed" className="text-error" /> : avatar,
+        )
+    }
 
     if (!isScopeChange(event)) return line(describeReleaseActivity(event))
 

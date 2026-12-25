@@ -201,6 +201,7 @@ export function mockReleases(
             const release = find(params.release_id)
             return release ? HttpResponse.json(detail(release)) : new HttpResponse(null, { status: NOT_FOUND })
         }),
+        http.get(`${RELEASES_PATH}/:release_id/comments`, () => HttpResponse.json([])),
         http.get(`${RELEASES_PATH}/:release_id/activity`, () => HttpResponse.json(sampleReleaseActivity)),
         http.post(RELEASES_PATH, async ({ request, params }) => {
             const { apps = [], version = "3.4", ...input } = (await request.json()) as ReleaseInput
