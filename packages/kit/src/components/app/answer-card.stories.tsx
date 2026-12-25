@@ -42,4 +42,23 @@ export const Disabled = meta.story({
 
 export const AnswerByKey = meta.story({})
 
+export const LongCommand = meta.story({
+    args: {
+        title: `cd /work/mobile && ${"DATABASE_URL=postgres://localhost/test ".repeat(4)}pnpm exec vitest run ${"src/features/authentication/".repeat(6)}\njust verify`,
+        choices: [
+            { id: "allow_once", label: "Allow once" },
+            {
+                id: "allow_always",
+                label: "Always allow every command that starts with pnpm exec vitest run in this project folder",
+            },
+            { id: "reject", label: "Reject" },
+        ],
+    },
+})
+
+export const LongCommandMobile = meta.story({
+    ...LongCommand.input,
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})
+
 export const Dark = meta.story({ ...Approval.input, globals: { theme: "dark" } })

@@ -68,8 +68,9 @@ export const IssueHeader = memo(function IssueHeader({
     return (
         <ShellHeader
             crumbs={crumbs}
+            phoneTitle={issueKey}
             menu={<RowMenu getActions={getActions} label="Issue actions" className="size-8" />}
-            actions={
+            wideActions={
                 <>
                     <NeighborLink workspace={workspace} issueKey={previousKey} label="Previous issue">
                         <ArrowUp />

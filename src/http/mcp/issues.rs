@@ -317,7 +317,7 @@ struct IssueCreateParams {
     labels: Option<Vec<String>>,
     /// `urgent`, `high`, `medium`, `low` or `none`.
     priority: Option<String>,
-    /// An epic id of the project.
+    /// An epic id of the project, or `none`. Omit it for a sub-issue to take its parent's epic.
     epic: Option<String>,
     /// A release id of the project or `none`.
     release: Option<String>,
@@ -579,7 +579,7 @@ impl Denrei {
             delegate_id: parse_member(&caller, "delegate", params.delegate.as_deref())?.flatten(),
             reporter_id: None,
             parent_id: parse_parent(&caller, params.parent.as_deref()).await?.flatten(),
-            epic_id: parse_epic(params.epic.as_deref())?.flatten(),
+            epic_id: present(parse_epic(params.epic.as_deref())?),
             release_id: present(clearable(params.release.as_deref(), |text| parse_id("release", text))?),
             late_fix: None,
             app_ids: apps,

@@ -2,6 +2,7 @@ import addonA11y from "@storybook/addon-a11y"
 import addonDocs from "@storybook/addon-docs"
 import addonThemes, { withThemeFromJSXProvider } from "@storybook/addon-themes"
 import { definePreview } from "@storybook/react-vite"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router"
 import { HttpResponse, http, ws } from "msw"
 import addonMsw from "msw-storybook-addon"
@@ -11,7 +12,14 @@ import addonPseudoStates from "storybook-addon-pseudo-states"
 import "../src/index.css"
 import { THEME_STORAGE_KEY, type ThemeMode, ThemeProvider } from "@denrei/kit/theme"
 import { mockApps, mockReleases } from "../src/test/release-handlers"
-import { sampleIssues, sampleLabels, sampleMembers, sampleProjects, sampleStatuses } from "../src/test/sample-data"
+import {
+    sampleConfigs,
+    sampleIssues,
+    sampleLabels,
+    sampleMembers,
+    sampleProjects,
+    sampleStatuses,
+} from "../src/test/sample-data"
 
 type StoryThemeProviderProps = { theme: { mode: ThemeMode }; children: ReactNode }
 
@@ -29,11 +37,16 @@ type StoryRouterProps = { Story: FunctionComponent }
 function StoryRouter({ Story }: StoryRouterProps) {
     const [router] = useState(() =>
         createRouter({
-            routeTree: createRootRoute({ component: Story }),
+            routeTree: createRootRoute({ beforeLoad: () => ({ config: sampleConfigs.password }), component: Story }),
             history: createMemoryHistory({ initialEntries: ["/"] }),
         }),
     )
-    return <RouterProvider router={router} />
+    const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }))
+    return (
+        <QueryClientProvider client={queryClient}>
+            <RouterProvider router={router} />
+        </QueryClientProvider>
+    )
 }
 
 // @ts-expect-error sb.mock resolves the path at build time and needs the file extension.

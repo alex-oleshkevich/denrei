@@ -5,7 +5,7 @@ import { type PickerBaseProps, PickerList, PickerPopover, usePickerOpen } from "
 
 type RecurrenceDraft = { value: Recurrence; startsOn: string }
 
-export type RecurrencePickerProps = PickerBaseProps & {
+export type RecurrencePickerProps = Omit<PickerBaseProps, "title"> & {
     value: Recurrence
     startsOn: string
     onChange: (value: Recurrence, startsOn: string) => void
@@ -63,6 +63,7 @@ export const RecurrencePicker = memo(function RecurrencePicker({
                 onOpenChange={setOpen}
                 align={align}
                 side={side}
+                title="Repeat"
                 className="w-72"
                 trigger={children}
             >

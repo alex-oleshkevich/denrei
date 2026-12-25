@@ -41,7 +41,7 @@ pub(crate) const HELLO_ANSWER: &str = r#"{"jsonrpc":"2.0","id":1,"result":{"sess
 const OVER_THE_LIMIT: usize = 6 * 1024 * 1024;
 pub(crate) const SESSION_ID: &str = "0192f0a0-1111-7000-8000-000000000001";
 pub(crate) const PROMPT_ID: &str = "0192f0a0-2222-7000-8000-000000000002";
-const NEXT_PROMPT_ID: &str = "0192f0a0-3333-7000-8000-000000000003";
+pub(crate) const NEXT_PROMPT_ID: &str = "0192f0a0-3333-7000-8000-000000000003";
 pub(crate) const HOST_AGENT_MODE: u32 = 0o700;
 pub(crate) const HOST_AGENT: &str = r#"#!/bin/sh
 set -eu

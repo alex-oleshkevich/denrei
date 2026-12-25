@@ -37,7 +37,12 @@ export function McpServerTools({ allTools, tools, onAllToolsChange, onToolToggle
                     title="All tools exposed"
                     description="Every tool from this server is exposed, new tools included."
                     control={
-                        <Button variant="outline" size="sm" onClick={() => onAllToolsChange(false)}>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="max-md:hidden"
+                            onClick={() => onAllToolsChange(false)}
+                        >
                             Choose tools
                         </Button>
                     }
@@ -50,7 +55,12 @@ export function McpServerTools({ allTools, tools, onAllToolsChange, onToolToggle
         <div className="flex flex-col gap-3">
             <div className="flex items-center gap-2">
                 <SearchField value={query} onValueChange={setQuery} label="Search tools" placeholder="Search tools…" />
-                <Button variant="outline" size="sm" className="shrink-0" onClick={() => onAllToolsChange(true)}>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0 max-md:hidden"
+                    onClick={() => onAllToolsChange(true)}
+                >
                     Expose all tools
                 </Button>
             </div>

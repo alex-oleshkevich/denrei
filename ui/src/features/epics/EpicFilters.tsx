@@ -1,9 +1,16 @@
 import { OptionRow, OptionsPopover } from "@denrei/kit/components/app/options-popover"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { OptionSelect } from "@denrei/kit/components/app/settings/select"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { ListFilter } from "lucide-react"
 import { memo } from "react"
-import { EPIC_TAB_ITEMS, type EpicsSearch, NO_LEAD } from "./epics-search"
+import { EPIC_TAB_ITEMS, type EpicOrder, type EpicsSearch, NO_LEAD } from "./epics-search"
+
+const ORDER_OPTIONS: readonly { value: EpicOrder; label: string }[] = [
+    { value: "target", label: "Target date" },
+    { value: "name", label: "Name" },
+    { value: "progress", label: "Progress" },
+]
 
 export type EpicFiltersProps = {
     search: EpicsSearch
@@ -12,6 +19,8 @@ export type EpicFiltersProps = {
 }
 
 export const EpicFilters = memo(function EpicFilters({ search, people, onSearchChange }: EpicFiltersProps) {
+    // Phones have no column header to sort from.
+    const isMobile = useIsMobile()
     return (
         <OptionsPopover
             label="Filters"
@@ -42,6 +51,21 @@ export const EpicFilters = memo(function EpicFilters({ search, people, onSearchC
                     onChange={(value) => onSearchChange({ ...search, lead: value === "all" ? undefined : value })}
                 />
             </OptionRow>
+            {isMobile && (
+                <OptionRow label="Order by">
+                    <OptionSelect
+                        label="Order by"
+                        value={search.orderBy ?? "target"}
+                        options={ORDER_OPTIONS}
+                        onChange={(value) =>
+                            onSearchChange({
+                                ...search,
+                                orderBy: value === "target" ? undefined : (value as EpicsSearch["orderBy"]),
+                            })
+                        }
+                    />
+                </OptionRow>
+            )}
         </OptionsPopover>
     )
 })

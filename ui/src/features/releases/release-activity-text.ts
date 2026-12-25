@@ -57,29 +57,37 @@ export const isScopeChange = ({ kind }: Pick<ReleaseActivity, "kind">) =>
     kind === "release.issues_added" || kind === "release.issues_removed"
 
 function joins(first: ReleaseActivity, next: ReleaseActivity) {
-    const [a, b] = [first.data as ScopeData, next.data as ScopeData]
-    return (
-        next.kind === "release.issues_added" &&
+    const isSameEdit =
         first.kind === next.kind &&
         first.actor_id === next.actor_id &&
         first.on_behalf_of === next.on_behalf_of &&
+        Date.parse(next.created_at) - Date.parse(first.created_at) <= GROUP_WINDOW_MS
+    if (!isSameEdit) return false
+    if (next.kind === "release.notes_updated") return first.data.field === next.data.field
+
+    const [a, b] = [first.data as ScopeData, next.data as ScopeData]
+    return (
+        next.kind === "release.issues_added" &&
         b.count === 1 &&
         !a.late &&
         !b.late &&
         a.from === b.from &&
-        a.cause === b.cause &&
-        Date.parse(next.created_at) - Date.parse(first.created_at) <= GROUP_WINDOW_MS
+        a.cause === b.cause
     )
 }
 
-/** Joins single additions by one person that follow each other within ten minutes into one row. */
-export function groupAdditions(activity: readonly ReleaseActivity[]) {
+/** Joins single additions, or saves of the notes, by one person within ten minutes into one row. */
+export function groupActivity(activity: readonly ReleaseActivity[]) {
     const rows: ReleaseActivity[] = []
     let first: ReleaseActivity | undefined
 
     for (const event of activity) {
         const group = rows.at(-1)
         if (first && group && joins(first, event)) {
+            if (event.kind === "release.notes_updated") {
+                rows[rows.length - 1] = event
+                continue
+            }
             const [a, b] = [group.data as ScopeData, event.data as ScopeData]
             rows[rows.length - 1] = {
                 ...group,
@@ -90,7 +98,8 @@ export function groupAdditions(activity: readonly ReleaseActivity[]) {
             continue
         }
         rows.push(event)
-        first = isScopeChange(event) && (event.data as ScopeData).count === 1 ? event : undefined
+        const isSingleAddition = isScopeChange(event) && (event.data as ScopeData).count === 1
+        first = isSingleAddition || event.kind === "release.notes_updated" ? event : undefined
     }
 
     return rows

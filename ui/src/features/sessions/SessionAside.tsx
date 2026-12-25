@@ -4,7 +4,7 @@ import { PropGroup, PropRow } from "@denrei/kit/components/app/properties"
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@denrei/kit/components/ui/trace"
 import { cn } from "@denrei/kit/lib/utils"
 import { Link } from "@tanstack/react-router"
-import { Circle, CircleCheck, CircleDot, Cpu, Gauge, LoaderCircle, Repeat2, Server } from "lucide-react"
+import { Circle, CircleCheck, CircleDot, Cpu, LoaderCircle, Repeat2 } from "lucide-react"
 import { memo, type ReactNode } from "react"
 import { duration } from "@/lib/dates"
 import { agentPerson } from "./agent-person"
@@ -14,16 +14,23 @@ import {
     agentNameOf,
     type ContextUsage,
     isRunnerOffline,
-    isRunnerOnline,
-    type Quotas,
     type QuotaWindow,
-    runnerNameOf,
     type SessionDetail,
     type SessionStep,
     type SessionSummary,
-    type TokenUsage,
 } from "./sessions-data"
-import { asOfText, contextLevel, costText, quotaLevel, resetTime, tokens } from "./usage-format"
+import {
+    asOfText,
+    contextLevel,
+    costText,
+    percentOf,
+    quotaLevel,
+    resetTime,
+    tokens,
+    type UsageLevel,
+} from "./usage-format"
+
+const FULL_PERCENT = 100
 
 const QUOTA_STATE_TEXT: Record<QuotaWindow["state"], string> = {
     ok: "Under the limit",
@@ -31,111 +38,104 @@ const QUOTA_STATE_TEXT: Record<QuotaWindow["state"], string> = {
     hit: "Limit reached",
 }
 
-function resetText(iso: string, now: number) {
-    const time = resetTime(iso, now)
-    return /^\d/.test(time) ? `Resets at ${time}` : `Resets ${time}`
+type MeterProps = {
+    name: string
+    resetsText?: string
+    percent: number | null
+    text: string
+    valueText: string
+    level: UsageLevel
+    children?: ReactNode
 }
 
-type AsOfProps = { reportedAt: string | undefined; runnerOnline: boolean }
-
-function AsOf({ reportedAt, runnerOnline }: AsOfProps) {
-    if (runnerOnline || !reportedAt) return null
-    return <span className="text-fg-tertiary text-meta">{asOfText(reportedAt)}</span>
-}
-
-type NoteProps = { children: ReactNode }
-
-const Note = ({ children }: NoteProps) => <p className="px-2 text-fg-secondary text-ui">{children}</p>
-
-type ContextSectionProps = { context: ContextUsage | null; agentName: string }
-
-function ContextSection({ context, agentName }: ContextSectionProps) {
-    if (!context) return <Note>{agentName} has not reported its context window yet.</Note>
-    const level = contextLevel(context)
-    const valueText = `${tokens(context.used_tokens)} of ${tokens(context.window_tokens)} tokens`
+function Meter({ name, resetsText, percent, text, valueText, level, children }: MeterProps) {
     return (
-        <div className="flex flex-col gap-1.5 px-2">
-            <ProgressBar
-                value={context.used_tokens}
-                max={context.window_tokens}
-                label="Context window"
-                valueText={valueText}
-                tone={RING_TONE[level]}
-            />
-            <p className="text-fg-secondary text-ui">{valueText}</p>
-            {level === "full" && <p className="text-fg-secondary text-ui">Send /compact or start a new session.</p>}
+        <div className="flex flex-col gap-1">
+            <div className="flex items-baseline justify-between gap-3 text-ui">
+                <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                    <span className="wrap-anywhere min-w-0 text-fg-secondary">{name}</span>
+                    {resetsText && <span className="text-fg-tertiary text-meta">{resetsText}</span>}
+                </span>
+                <span className="tabular shrink-0 text-fg-primary">{text}</span>
+            </div>
+            {percent !== null && (
+                <ProgressBar
+                    value={percent}
+                    max={FULL_PERCENT}
+                    label={name}
+                    valueText={valueText}
+                    tone={level === "normal" ? "neutral" : RING_TONE[level]}
+                    className="h-1"
+                />
+            )}
+            {children}
         </div>
     )
 }
 
-type QuotaRowProps = { window: QuotaWindow; now: number }
+type ContextMeterProps = { context: ContextUsage }
 
-function QuotaRow({ window, now }: QuotaRowProps) {
-    const { name, used_percent, resets_at } = window
-    const statusText =
-        used_percent !== null && window.state !== "hit" ? `${used_percent}% used` : QUOTA_STATE_TEXT[window.state]
+function ContextMeter({ context }: ContextMeterProps) {
+    const level = contextLevel(context)
+    const text = `${tokens(context.used_tokens)} of ${tokens(context.window_tokens)}`
     return (
-        <li className="flex flex-col gap-1">
-            <div className="flex items-baseline justify-between gap-3 text-ui">
-                <span className="min-w-0 break-words font-medium text-fg-primary">{name}</span>
-                <span className="shrink-0 text-fg-secondary">{statusText}</span>
-            </div>
-            {used_percent !== null && (
-                <ProgressBar
-                    value={used_percent}
-                    max={100}
-                    label={name}
-                    valueText={statusText}
-                    tone={RING_TONE[quotaLevel(window)]}
-                />
-            )}
-            {resets_at && <span className="text-fg-tertiary text-meta">{resetText(resets_at, now)}</span>}
-        </li>
+        <Meter
+            name="Context window"
+            percent={percentOf(context.used_tokens, context.window_tokens)}
+            text={text}
+            valueText={`${text} tokens`}
+            level={level}
+        >
+            {level === "full" && <p className="text-fg-secondary text-ui">Send /compact or start a new session.</p>}
+        </Meter>
     )
 }
 
-type QuotasSectionProps = { quotas: Quotas | null; agentName: string; now: number }
+type QuotaMeterProps = { window: QuotaWindow; now: number }
 
-function QuotasSection({ quotas, agentName, now }: QuotasSectionProps) {
-    if (!quotas) return <Note>{agentName} has not reported its quotas.</Note>
+function QuotaMeter({ window, now }: QuotaMeterProps) {
+    const { name, used_percent, resets_at, state } = window
+    const stateText = used_percent === null || state === "hit" ? QUOTA_STATE_TEXT[state] : null
     return (
-        <ul className="flex flex-col gap-3 px-2">
-            {quotas.windows.map((window) => (
-                <QuotaRow key={window.name} window={window} now={now} />
-            ))}
-        </ul>
+        <Meter
+            name={name}
+            resetsText={resets_at ? `Resets ${resetTime(resets_at, now)}` : undefined}
+            percent={used_percent}
+            text={stateText ?? `${used_percent}%`}
+            valueText={stateText ?? `${used_percent}% used`}
+            level={quotaLevel(window)}
+        />
     )
 }
 
-type SessionSectionProps = { tokenUsage: TokenUsage | null; workingMs: number }
+type UsageRowProps = { term: string; children: ReactNode }
 
-function SessionSection({ tokenUsage, workingMs }: SessionSectionProps) {
-    const count = (value: number | undefined) => (value === undefined ? "–" : tokens(value))
-    const rows = [
-        ["Tokens in", count(tokenUsage?.input)],
-        ["Tokens out", count(tokenUsage?.output)],
-        ["Cached in", count(tokenUsage?.cached_input)],
-        ["Working time", duration(workingMs)],
-    ]
+const UsageRow = ({ term, children }: UsageRowProps) => (
+    <div className="flex justify-between gap-3">
+        <dt className="text-fg-secondary">{term}</dt>
+        <dd className="tabular text-right text-fg-primary">{children}</dd>
+    </div>
+)
+
+type UsageSectionProps = { session: SessionDetail }
+
+function UsageSection({ session }: UsageSectionProps) {
+    const { context, tokens: tokenUsage, cost_usd, working_ms } = session
     return (
-        <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 px-2 text-ui">
-            {rows.map(([term, value]) => (
-                <div key={term} className="col-span-2 grid grid-cols-subgrid">
-                    <dt className="text-fg-secondary">{term}</dt>
-                    <dd className="tabular text-right text-fg-primary">{value}</dd>
-                </div>
-            ))}
-        </dl>
-    )
-}
-
-type CostSectionProps = { costUsd: number | null }
-
-function CostSection({ costUsd }: CostSectionProps) {
-    return (
-        <div className="flex flex-col gap-1 px-2">
-            <p className="tabular break-words text-fg-primary text-ui">{costText(costUsd)}</p>
-            {costUsd !== null && <p className="text-fg-tertiary text-meta">At API list prices.</p>}
+        <div className="flex flex-col gap-3 px-2">
+            {context && <ContextMeter context={context} />}
+            <dl className="flex flex-col gap-1 text-ui">
+                <UsageRow term="Working time">{duration(working_ms)}</UsageRow>
+                {tokenUsage && (
+                    <>
+                        <UsageRow term="Tokens">
+                            {tokens(tokenUsage.input)} in, {tokens(tokenUsage.output)} out
+                        </UsageRow>
+                        <UsageRow term="Cached">{tokens(tokenUsage.cached_input)}</UsageRow>
+                    </>
+                )}
+                {cost_usd !== null && <UsageRow term="Cost at API prices">{costText(cost_usd)}</UsageRow>}
+            </dl>
         </div>
     )
 }
@@ -143,8 +143,14 @@ function CostSection({ costUsd }: CostSectionProps) {
 const STEP_ICON = {
     pending: <Circle />,
     in_progress: <LoaderCircle className="motion-safe:animate-spin" />,
-    completed: <CircleCheck className="text-status-completed" />,
+    completed: <CircleCheck />,
 } as const satisfies Record<SessionStep["status"], ReactNode>
+
+const STEP_TEXT: Record<SessionStep["status"], string> = {
+    pending: "text-fg-secondary",
+    in_progress: "text-fg-primary",
+    completed: "text-fg-tertiary",
+}
 
 const STEP_LABEL: Record<SessionStep["status"], string> = {
     pending: "To do",
@@ -161,11 +167,7 @@ function StepsSection({ steps, isRunnerOffline }: StepsSectionProps) {
                 <TraceLine
                     key={step.content}
                     role="listitem"
-                    className={
-                        step.status === "in_progress"
-                            ? "items-start text-fg-primary text-ui"
-                            : "items-start text-fg-secondary text-ui"
-                    }
+                    className={cn("items-start gap-2.5 text-ui", STEP_TEXT[step.status])}
                 >
                     <TraceIcon className={cn("h-5", isRunnerOffline && "[&_svg]:animate-none")}>
                         {STEP_ICON[step.status]}
@@ -187,8 +189,10 @@ type PropertiesSectionProps = { session: SessionDetail; workspace: string }
 function PropertiesSection({ session, workspace }: PropertiesSectionProps) {
     const { status, runner, issue, loop_id, model, effort } = session
     const agentName = agentNameOf(session)
+    const agentText = runner ? `${agentName} on ${runner.name}` : agentName
+    const modelText = [model ?? "Default model", effort].filter(Boolean).join(" · ")
     return (
-        <PropGroup title="Properties">
+        <PropGroup title={<span className="@max-5xl/panel:sr-only">Properties</span>}>
             <PropRow
                 render={<div />}
                 icon={<SessionStatusIcon status={status} isRunnerOffline={isRunnerOffline(runner)} />}
@@ -199,6 +203,7 @@ function PropertiesSection({ session, workspace }: PropertiesSectionProps) {
             {issue && (
                 <PropRow
                     icon={<CircleDot />}
+                    title={`${issue.key} ${issue.title}`}
                     render={<Link to="/$workspace/issue/$key" params={{ workspace, key: issue.key }} />}
                 >
                     {issue.key} {issue.title}
@@ -215,18 +220,13 @@ function PropertiesSection({ session, workspace }: PropertiesSectionProps) {
             <PropRow
                 render={<div />}
                 icon={<Person person={agentPerson(session.agent?.user_id ?? "", agentName)} size={16} />}
+                title={agentText}
                 className={staticRow}
             >
-                {agentName}
+                {agentText}
             </PropRow>
-            <PropRow render={<div />} icon={<Server />} className={staticRow}>
-                <span className="truncate">{runnerNameOf(session)}</span>
-            </PropRow>
-            <PropRow render={<div />} icon={<Cpu />} className={staticRow}>
-                {model ?? "Default model"}
-            </PropRow>
-            <PropRow render={<div />} icon={<Gauge />} className={staticRow}>
-                {effort ?? "Default effort"}
+            <PropRow render={<div />} icon={<Cpu />} title={modelText} className={staticRow}>
+                {modelText}
             </PropRow>
         </PropGroup>
     )
@@ -235,29 +235,34 @@ function PropertiesSection({ session, workspace }: PropertiesSectionProps) {
 export type SessionAsideProps = { session: SessionDetail; workspace: string; now: number }
 
 export const SessionAside = memo(function SessionAside({ session, workspace, now }: SessionAsideProps) {
-    const { context, quotas, tokens: tokenUsage, cost_usd, working_ms, steps } = session
-    const agentName = agentNameOf(session)
+    const { quotas, runner, steps } = session
     return (
-        <div className="flex flex-col [&>section:last-child]:mb-0">
+        <div className="flex flex-col gap-2 [&>section:last-child]:mb-0">
             <PropertiesSection session={session} workspace={workspace} />
-            <PropGroup title="Context window">
-                <ContextSection context={context} agentName={agentName} />
-            </PropGroup>
-            <PropGroup
-                title="Quotas"
-                action={<AsOf reportedAt={quotas?.reported_at} runnerOnline={isRunnerOnline(session.runner)} />}
-            >
-                <QuotasSection quotas={quotas} agentName={agentName} now={now} />
-            </PropGroup>
-            <PropGroup title="This session">
-                <SessionSection tokenUsage={tokenUsage} workingMs={working_ms} />
-            </PropGroup>
-            <PropGroup title="Cost">
-                <CostSection costUsd={cost_usd} />
-            </PropGroup>
             {steps.length > 0 && (
                 <PropGroup title="Steps">
-                    <StepsSection steps={steps} isRunnerOffline={isRunnerOffline(session.runner)} />
+                    <StepsSection steps={steps} isRunnerOffline={isRunnerOffline(runner)} />
+                </PropGroup>
+            )}
+            <PropGroup title="This session">
+                <UsageSection session={session} />
+            </PropGroup>
+            {quotas && quotas.windows.length > 0 && (
+                <PropGroup
+                    title="Quotas"
+                    action={
+                        isRunnerOffline(runner) && (
+                            <span className="pr-2 text-fg-tertiary text-meta">{asOfText(quotas.reported_at)}</span>
+                        )
+                    }
+                >
+                    <ul className="flex flex-col gap-3 px-2">
+                        {quotas.windows.map((window) => (
+                            <li key={window.name}>
+                                <QuotaMeter window={window} now={now} />
+                            </li>
+                        ))}
+                    </ul>
                 </PropGroup>
             )}
         </div>

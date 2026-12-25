@@ -230,7 +230,7 @@ const SortableStatus = memo(function SortableStatus({ status, canMove, onOpenDia
                     ref={setActivatorNodeRef}
                     type="button"
                     aria-label={`Reorder ${status.name}`}
-                    className="grid h-control w-4 cursor-grab touch-none place-items-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                    className="grid h-control w-4 cursor-grab touch-none place-items-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus max-md:-mx-3.5 max-md:size-touch"
                 >
                     <GripVertical />
                 </button>
@@ -285,18 +285,17 @@ function StatusRowView({ status, canMove, onOpenDialog, handle, ...props }: Stat
                 <button
                     type="button"
                     onClick={() => onOpenDialog({ kind: "rename", status })}
-                    className="wrap-anywhere rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                    className="wrap-anywhere rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-focus max-md:relative max-md:z-[1] max-md:-my-3 max-md:py-3"
                 >
                     {status.name}
                 </button>
             }
-            control={
+            menu={
                 <RowMenu
                     label={`Actions for ${status.name}`}
                     getActions={() => statusActions({ status, canMove, onOpenDialog })}
                 />
             }
-            columns
         />
     )
 }

@@ -8,7 +8,7 @@ import {
 import { memo } from "react"
 import { PRIORITY_LABELS, PriorityIcon } from "./issue-icons"
 
-export type PriorityPickerProps = PickerBaseProps & {
+export type PriorityPickerProps = Omit<PickerBaseProps, "title"> & {
     value: number
     onChange: (priority: number) => void
 }
@@ -32,7 +32,14 @@ export const PriorityPicker = memo(function PriorityPicker({
 }: PriorityPickerProps) {
     const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
     return (
-        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} side={side}>
+        <PickerPopover
+            trigger={children}
+            open={isOpen}
+            onOpenChange={setOpen}
+            align={align}
+            side={side}
+            title="Priority"
+        >
             <PickerList
                 options={OPTIONS}
                 isSelected={(option) => option === String(value)}

@@ -31,7 +31,7 @@ import { PageCrumbMenu } from "./PageCrumbMenu"
 import { PageDocument } from "./PageDocument"
 import { PageMenu } from "./PageMenu"
 import { PagesLoading, PagesNotFound } from "./PageStates"
-import { groupByParent, parentPath, subtreeIds } from "./page-tree"
+import { moveTargetsOf } from "./page-tree"
 import {
     type PageChange,
     type PageConflict,
@@ -252,17 +252,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
     }
 
     const { pages: homePages } = useHomePages(workspace, page.project_id, false, isMoving)
-    const moveTargets = useMemo(() => {
-        const excluded = subtreeIds(page_id, groupByParent(homePages))
-        const byId = new Map(homePages.map((candidate) => [candidate.page_id, candidate]))
-        return homePages
-            .filter((candidate) => !excluded.has(candidate.page_id))
-            .map((candidate) => ({
-                page_id: candidate.page_id,
-                title: candidate.title,
-                path: parentPath(candidate, byId),
-            }))
-    }, [homePages, page_id])
+    const moveTargets = useMemo(() => moveTargetsOf(page_id, homePages), [homePages, page_id])
 
     const isFavorite = useFavoritePages(workspace).some((favorite) => favorite.page_id === page_id)
     const toggleFavorite = () =>
@@ -328,10 +318,11 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
             workspace={workspace}
             projectKey={page.project_id ? page.home : undefined}
             crumbs={crumbs}
+            phoneTitle="Pages"
+            wideActions={isTrashed ? undefined : <FavoriteButton isFavorite={isFavorite} onToggle={toggleFavorite} />}
             actions={
                 isTrashed ? undefined : (
                     <>
-                        <FavoriteButton isFavorite={isFavorite} onToggle={toggleFavorite} />
                         <PageMenu workspace={workspace} commands={commands} />
                         <MoveToPicker
                             homes={homes}
@@ -351,6 +342,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
                             open={isMoving}
                             onOpenChange={setMoving}
                             align="end"
+                            title="Move to"
                         >
                             <button
                                 type="button"
@@ -379,11 +371,18 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
                                 className="mx-4 mt-4 flex flex-wrap items-center gap-2 rounded-lg bg-band px-3 py-2 text-fg-secondary text-ui"
                             >
                                 <Trash2 aria-hidden className="size-4" />
-                                <span className="min-w-0 flex-1">This page is in the trash</span>
-                                <Button variant="outline" size="sm" render={<Link {...homeLink} />}>
+                                <span className="min-w-0 flex-1 max-md:basis-[calc(100%-1.5rem)]">
+                                    This page is in the trash
+                                </span>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    render={<Link {...homeLink} />}
+                                    className="max-md:flex-1"
+                                >
                                     Back to pages
                                 </Button>
-                                <Button size="sm" onClick={restore}>
+                                <Button size="sm" onClick={restore} className="max-md:flex-1">
                                     Restore
                                 </Button>
                             </div>

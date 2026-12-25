@@ -14,14 +14,15 @@ use app::actions::connections::{
 };
 use app::actions::members::lock_workspace;
 use app::actions::oauth::{CLI_CLIENT_ID, RUNNER_CLIENT_ID};
-use app::actions::runner_sessions::{accept_prompt, apply_state, fail_prompt};
+use app::actions::runner_sessions::{accept_prompt, apply_state, fail_prompt, released_sessions};
 use app::actions::runners::{
     delete_runner, release_dispatched, runner_view, sweep_runners, update_options, update_quota,
 };
 use app::models::{
-    AgentSession, CodeHost, CodeHostKind, CodeHostState, Connection, Hue, McpAuthKind, McpCredentials, McpServer,
-    McpServerStatus, McpServerTool, Project, Repository, Runner, SessionEntry, SessionEntryKind, SessionErrorReason,
-    SessionStatus, SteerState, User, Workspace, WorkspaceMember,
+    AgentSession, CodeHost, CodeHostKind, CodeHostState, Connection, Hue, Issue, IssueType, McpAuthKind,
+    McpCredentials, McpServer, McpServerStatus, McpServerTool, Project, PullRequest, PullRequestIssue,
+    PullRequestState, Repository, Runner, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, Status,
+    StatusCategory, SteerState, User, Workspace, WorkspaceMember,
 };
 use app::runner::{AgentState, RunnerConfig, RunnerKey, RunnerRegistry};
 use app::sync::{Action, mcp_change, record_change};
@@ -2324,6 +2325,147 @@ async fn a_hello_releases_only_this_agents_finished_sessions(app: Application) {
     let reply = next_json(&mut runner).await;
 
     assert_eq!(reply["result"]["released"], json!([closed]));
+}
+
+// Issue, pull requests, session status, idle minutes, a waiting prompt, and whether the session is released.
+type ReleaseCase = (
+    StatusCategory,
+    &'static [PullRequestState],
+    SessionStatus,
+    i64,
+    bool,
+    bool,
+);
+
+async fn an_issue_with(
+    world: &World,
+    project_id: Uuid,
+    number: i32,
+    category: StatusCategory,
+    pull_requests: &[PullRequestState],
+) -> Uuid {
+    let status = create!(Status {
+        project_id,
+        name: format!("Status {number}"),
+        category,
+        sort_order: f64::from(number),
+    })
+    .await
+    .expect("a status");
+    let issue = create!(Issue {
+        workspace_id: world.workspace.id,
+        project_id,
+        number,
+        r#type: IssueType::Task,
+        title: "Fix it",
+        status_id: status.id,
+        reporter_id: world.owner_id,
+    })
+    .await
+    .expect("an issue");
+    let repository = Repository::first_where(Repository::project_id.eq(project_id))
+        .await
+        .expect("a query")
+        .expect("a repository");
+    for (index, state) in (1..).zip(pull_requests) {
+        let pull_request = create!(PullRequest {
+            workspace_id: world.workspace.id,
+            repository_id: repository.id,
+            number: number * 10 + index,
+            title: "Fix it",
+            state: *state,
+            head_sha: "a".repeat(40),
+        })
+        .await
+        .expect("a pull request");
+        create!(PullRequestIssue {
+            pull_request_id: pull_request.id,
+            issue_id: issue.id,
+        })
+        .await
+        .expect("a link");
+    }
+
+    issue.id
+}
+
+// A release deletes work that was not pushed.
+// GIVEN open sessions of one agent that differ in issue, pull requests, status, idle time and waiting prompt
+// WHEN the server looks for sessions to release
+// THEN it names those idle for over an hour with a finished issue, or with a merged pull request and none open
+// AND it keeps every other session
+#[laravel::test(app = app_with_slow_pings)]
+async fn only_idle_sessions_with_finished_work_are_released(app: Application) {
+    use PullRequestState::{Closed, Draft, Merged, Open};
+    use StatusCategory::{Canceled, Completed, Duplicate, Started};
+
+    let world = world(app).await;
+    let agent = world.an_agent("Builder").await;
+    let project = create!(Project {
+        workspace_id: world.workspace.id,
+        key: "PAY",
+        name: "Payments",
+        hue: Hue::Blue,
+    })
+    .await
+    .expect("a project");
+    a_repository(world.workspace.id, project.id, CodeHostState::Active, 1, "acme/api").await;
+
+    let idle = SessionStatus::Idle;
+    let cases: [ReleaseCase; 14] = [
+        (Completed, &[], idle, 61, false, true),
+        (Canceled, &[], idle, 61, false, true),
+        (Duplicate, &[], idle, 61, false, true),
+        (Completed, &[], SessionStatus::Error, 61, false, true),
+        (Started, &[Merged], idle, 61, false, true),
+        (Started, &[Merged, Closed], idle, 61, false, true),
+        (Completed, &[], idle, 59, false, false),
+        (Completed, &[], SessionStatus::Running, 61, false, false),
+        (Completed, &[], idle, 61, true, false),
+        (Started, &[], idle, 61, false, false),
+        (Started, &[Closed], idle, 61, false, false),
+        (Started, &[Merged, Open], idle, 61, false, false),
+        (Started, &[Merged, Draft], idle, 61, false, false),
+        (Started, &[Merged], idle, 59, false, false),
+    ];
+    let mut session_ids = Vec::new();
+    let mut expected = Vec::new();
+    for (number, (category, pull_requests, status, idle_minutes, has_waiting_prompt, is_released)) in (1..).zip(cases) {
+        let issue_id = an_issue_with(&world, project.id, number, category, pull_requests).await;
+        let mut session = world.a_session(agent.id, 2).await;
+        let last_activity_at = laravel::now().minus(idle_minutes.minutes()).timestamp();
+        update!(session {
+            issue_id,
+            status,
+            last_activity_at
+        })
+        .await
+        .expect("a session");
+        if has_waiting_prompt {
+            create!(SessionEntry {
+                workspace_id: world.workspace.id,
+                session_id: session.id,
+                kind: SessionEntryKind::Prompt,
+                body: json!({ "text": "Go on" }),
+            })
+            .await
+            .expect("a waiting prompt");
+        }
+        session_ids.push(session.id);
+        if is_released {
+            expected.push(session.id);
+        }
+    }
+    let key = RunnerKey {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+    };
+
+    let mut released = released_sessions(&key, &session_ids).await.expect("a query");
+
+    released.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(released, expected);
 }
 
 // GIVEN a connected runner that holds the checkout of an open session

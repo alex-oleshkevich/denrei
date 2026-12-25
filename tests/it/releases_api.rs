@@ -569,7 +569,7 @@ async fn readiness_reports_open_epic_work_and_deep_sub_issues_outside_the_releas
         detail["epics"],
         json!([{
             "epic_id": epic_id, "title": "Launch", "hue": "blue", "completed_issues": 1,
-            "counted_issues": 1, "outside_open_issues": outside
+            "counted_issues": 2, "outside_open_issues": outside
         }])
     );
     let reasons = detail["readiness"]["reasons"].as_array().unwrap();

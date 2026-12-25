@@ -50,7 +50,14 @@ export const ReleasePicker = memo(function ReleasePicker({
         [releases],
     )
     return (
-        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} side={side}>
+        <PickerPopover
+            title="Release"
+            trigger={children}
+            open={isOpen}
+            onOpenChange={setOpen}
+            align={align}
+            side={side}
+        >
             <PickerList
                 options={options}
                 isSelected={(id) => (id === NO_RELEASE ? value === null : id === value)}

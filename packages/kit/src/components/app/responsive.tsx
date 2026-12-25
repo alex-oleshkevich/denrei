@@ -1,11 +1,14 @@
 // Responsive primitives: every container-query class of the app lives here, so behavior is consistent and fixable in
 // one place. They query the `@container/panel` that PanelLayout sets; outside a panel container no query matches and
 // the wide layout shows.
-import { ChevronDown, PanelRightClose, PanelRightOpen } from "lucide-react"
+import { Check, ChevronDown, ChevronRight, PanelRightClose, PanelRightOpen } from "lucide-react"
 import { type KeyboardEvent, type ReactElement, type ReactNode, useRef, useState } from "react"
+import { useIsMobile } from "../../hooks/use-is-mobile"
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu"
+import { BottomSheet } from "./bottom-sheet"
+import { usePickerOpen } from "./pickers/PickerList"
 import { RowMenu, type RowMenuAction } from "./row-menu"
 
 export type RowColumnPriority = 1 | 2 | 3 | 4 | 5
@@ -36,10 +39,14 @@ export function RowColumn({ priority, className, children }: RowColumnProps) {
 
 export type SplitViewProps = {
     main: ReactNode
-    aside: ReactNode
+    /** Left out, only the main pane shows: a screen that lays its aside into the main pane on phones omits it there. */
+    aside?: ReactNode
     asideLabel: string
     asideFirstWhenStacked?: boolean
     asideSummary?: ReactNode
+    /** Controls the phone sheet that holds the aside, so a command can open it. */
+    asideOpen?: boolean
+    onAsideOpenChange?: (open: boolean) => void
     storageKey: string
     fillHeight?: boolean
 }
@@ -73,6 +80,8 @@ export function SplitView({
     asideLabel,
     asideFirstWhenStacked,
     asideSummary,
+    asideOpen,
+    onAsideOpenChange,
     storageKey,
     fillHeight,
 }: SplitViewProps) {
@@ -80,64 +89,98 @@ export function SplitView({
     const [storedWideOpen, toggleWide] = useStoredFlag(`${storageKey}.wide`, true)
     const stackedOpen = storedStackedOpen
     const wideOpen = storedWideOpen
+    const isMobile = useIsMobile()
+    const [sheetOpen, setSheetOpen] = usePickerOpen(asideOpen, onAsideOpenChange)
     return (
         <div
             className={cn(
                 "flex min-h-0 min-w-0 flex-1 @5xl/panel:flex-row flex-col @5xl/panel:overflow-hidden",
-                fillHeight ? "overflow-hidden" : "overflow-auto",
+                fillHeight ? "overflow-hidden" : "overflow-auto max-md:overflow-visible",
             )}
         >
+            {aside && isMobile && (
+                <>
+                    <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        onClick={() => setSheetOpen(true)}
+                        className="flex min-h-touch w-full shrink-0 items-center gap-2 border-line-secondary border-b px-4 text-left text-ui outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
+                    >
+                        <span className="shrink-0 font-medium text-fg-secondary">{asideLabel}</span>
+                        {asideSummary && (
+                            <span className="ml-auto flex min-w-0 items-center gap-2 truncate text-fg-tertiary">
+                                {asideSummary}
+                            </span>
+                        )}
+                        <ChevronRight
+                            aria-hidden
+                            className={cn("size-4 shrink-0 text-fg-tertiary", !asideSummary && "ml-auto")}
+                        />
+                    </button>
+                    <BottomSheet open={sheetOpen} onOpenChange={setSheetOpen} title={asideLabel}>
+                        <div className="pb-2">{aside}</div>
+                    </BottomSheet>
+                </>
+            )}
             <div
                 className={cn(
-                    "@container/main flex min-w-0 @5xl/panel:flex-1 flex-col @5xl/panel:overflow-auto",
+                    "@container/main flex min-w-0 @5xl/panel:flex-1 flex-col @5xl/panel:overflow-auto max-md:[&_[id]]:scroll-mt-[calc(var(--spacing-header)+env(safe-area-inset-top))]",
                     fillHeight ? "min-h-0 flex-1 pt-2 @5xl/panel:pt-0" : "@5xl/panel:[scrollbar-gutter:stable]",
                 )}
             >
                 {main}
             </div>
-            <aside
-                aria-label={asideLabel}
-                className={cn(
-                    "@container/aside flex shrink-0 flex-col @5xl/panel:w-[clamp(308px,23.5vw,344px)] @5xl/panel:overflow-auto",
-                    !wideOpen && "@5xl/panel:w-10",
-                    asideFirstWhenStacked && "@5xl/panel:order-none order-first",
-                )}
-            >
-                <button
-                    type="button"
-                    aria-expanded={stackedOpen}
-                    onClick={toggleStacked}
-                    className="flex @5xl/panel:hidden h-band shrink-0 items-center gap-1.5 border-line-secondary border-b px-4 font-medium text-fg-secondary text-ui outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
-                >
-                    <ChevronDown className={cn("size-3.5 transition-transform", !stackedOpen && "-rotate-90")} />
-                    {asideLabel}
-                    {asideSummary && (
-                        <span className="ml-auto flex min-w-0 items-center gap-2 text-fg-tertiary">{asideSummary}</span>
-                    )}
-                </button>
-                <div className={cn("hidden @5xl/panel:flex px-2 pt-2", wideOpen ? "justify-end" : "justify-center")}>
-                    <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`${wideOpen ? "Hide" : "Show"} ${asideLabel}`}
-                        title={`${wideOpen ? "Hide" : "Show"} ${asideLabel}`}
-                        onClick={toggleWide}
-                        className="text-fg-tertiary hover:text-fg-primary"
-                    >
-                        {wideOpen ? <PanelRightClose /> : <PanelRightOpen />}
-                    </Button>
-                </div>
-                <div
+            {aside && !isMobile && (
+                <aside
+                    aria-label={asideLabel}
                     className={cn(
-                        "px-4 pt-2 pb-4 @5xl/panel:pt-1",
-                        fillHeight && "max-h-[50dvh] overflow-auto @5xl/panel:max-h-none",
-                        !stackedOpen && "hidden",
-                        wideOpen ? !stackedOpen && "@5xl/panel:block" : "@5xl/panel:hidden",
+                        "@container/aside flex shrink-0 flex-col @5xl/panel:w-[clamp(308px,23.5vw,344px)] @5xl/panel:overflow-auto",
+                        !wideOpen && "@5xl/panel:w-10",
+                        asideFirstWhenStacked && "@5xl/panel:order-none order-first",
                     )}
                 >
-                    {aside}
-                </div>
-            </aside>
+                    <button
+                        type="button"
+                        aria-expanded={stackedOpen}
+                        onClick={toggleStacked}
+                        className="flex @5xl/panel:hidden h-band shrink-0 items-center gap-1.5 border-line-secondary border-b px-4 font-medium text-fg-secondary text-ui outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+                    >
+                        <ChevronDown className={cn("size-3.5 transition-transform", !stackedOpen && "-rotate-90")} />
+                        {asideLabel}
+                        {asideSummary && (
+                            <span className="ml-auto flex min-w-0 items-center gap-2 text-fg-tertiary">
+                                {asideSummary}
+                            </span>
+                        )}
+                    </button>
+                    <div
+                        className={cn("hidden @5xl/panel:flex px-2 pt-2", wideOpen ? "justify-end" : "justify-center")}
+                    >
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`${wideOpen ? "Hide" : "Show"} ${asideLabel}`}
+                            title={`${wideOpen ? "Hide" : "Show"} ${asideLabel}`}
+                            onClick={toggleWide}
+                            className="text-fg-tertiary hover:text-fg-primary"
+                        >
+                            {wideOpen ? <PanelRightClose /> : <PanelRightOpen />}
+                        </Button>
+                    </div>
+                    <div
+                        tabIndex={fillHeight ? 0 : undefined}
+                        className={cn(
+                            "px-4 pt-2 pb-4 @5xl/panel:pt-1",
+                            fillHeight &&
+                                "max-h-[50dvh] overflow-auto border-line-secondary border-b outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset @5xl/panel:max-h-none @5xl/panel:border-b-0",
+                            !stackedOpen && "hidden",
+                            wideOpen ? !stackedOpen && "@5xl/panel:block" : "@5xl/panel:hidden",
+                        )}
+                    >
+                        {aside}
+                    </div>
+                </aside>
+            )}
         </div>
     )
 }
@@ -148,7 +191,7 @@ export function CollapsibleLabel({ children }: CollapsibleLabelProps) {
     return <span className="@max-md/panel:sr-only">{children}</span>
 }
 
-export type TabItem<T extends string> = { value: T; label: string }
+export type TabItem<T extends string> = { value: T; label: string; icon?: ReactNode }
 
 export type ResponsiveTabsProps<T extends string> = {
     items: readonly TabItem<T>[]
@@ -204,12 +247,13 @@ export function TabPills<T extends string>({
                         tabIndex={index === current ? 0 : -1}
                         onClick={() => onChange(item.value)}
                         className={cn(
-                            "flex h-control shrink-0 items-center whitespace-nowrap rounded-md px-2.5 font-medium text-ui outline-none transition-colors duration-150 hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus",
+                            "flex h-control shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 font-medium text-ui outline-none transition-colors duration-150 hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus",
                             selected
                                 ? "bg-band text-fg-primary"
                                 : "text-fg-tertiary hover:bg-hover hover:text-fg-secondary",
                         )}
                     >
+                        {item.icon}
                         {item.label}
                     </button>
                 )
@@ -249,7 +293,7 @@ export function ResponsiveTabs<T extends string>({
                     </span>
                     <ChevronDown className="size-3.5 shrink-0 text-fg-tertiary" />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
+                <DropdownMenuContent align="start" sheetTitle={ariaLabel}>
                     {items.map((item) => (
                         <DropdownMenuItem
                             key={item.value}
@@ -257,6 +301,7 @@ export function ResponsiveTabs<T extends string>({
                             onClick={() => onChange(item.value)}
                         >
                             {item.label}
+                            {item.value === value && <Check aria-label="Selected" className="ml-auto md:hidden" />}
                         </DropdownMenuItem>
                     ))}
                 </DropdownMenuContent>

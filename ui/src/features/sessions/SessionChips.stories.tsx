@@ -1,8 +1,10 @@
 import { useState } from "react"
 import { fn } from "storybook/test"
+import type { ProjectData } from "@/features/projects"
+import { sampleProjects } from "@/test/sample-data"
 import { sampleAgentChoices } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
-import { AgentChip, ChoiceChip, type ChoiceChipProps } from "./SessionChips"
+import { AgentChip, ChoiceChip, type ChoiceChipProps, ProjectChip, type ProjectChipProps } from "./SessionChips"
 
 const laptop = sampleAgentChoices[0]?.runner
 const claudeId = sampleAgentChoices[0]?.user_id ?? ""
@@ -22,6 +24,18 @@ function Stateful({ value, onChange, ...rest }: ChoiceChipProps) {
         </div>
     )
 }
+
+function StatefulProject({ projects, value }: Pick<ProjectChipProps, "projects" | "value">) {
+    const [current, setCurrent] = useState(value)
+    return (
+        <div className="flex items-center gap-2">
+            <ProjectChip projects={projects} value={current} onChange={setCurrent} />
+        </div>
+    )
+}
+
+const [apiProject, mobileProject] = sampleProjects as [ProjectData, ProjectData]
+const longNamed: ProjectData = { ...apiProject, name: "Payments reconciliation and settlement platform" }
 
 const meta = preview.meta({
     title: "Blocks/Sessions/SessionChips",
@@ -65,6 +79,18 @@ export const AgentPickerOpen = meta.story({
 
 export const AgentPickerSelect = meta.story({
     render: (args) => <AgentChip agents={sampleAgentChoices} value={claudeId} onChange={args.onChange} />,
+})
+
+export const NoProjectChosen = meta.story({
+    render: () => <StatefulProject projects={sampleProjects} value="" />,
+})
+
+export const ProjectChosen = meta.story({
+    render: () => <StatefulProject projects={sampleProjects} value={mobileProject.project_id} />,
+})
+
+export const LongProjectName = meta.story({
+    render: () => <StatefulProject projects={[longNamed]} value={longNamed.project_id} />,
 })
 
 export const Dark = meta.story({ globals: { theme: "dark" } })

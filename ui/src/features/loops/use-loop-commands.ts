@@ -25,11 +25,6 @@ export const loopMenuActions = (workspace: string, loop: LoopCommands, loopsPage
 
 export const reportFailure = (error: unknown) => toast.add({ title: apiErrorMessage(error), type: "error" })
 
-// An editor saves on blur, and Safari and Firefox on macOS do not focus a clicked button.
-export const saveFocusedField = () => {
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-}
-
 export function runBlockerOf(loop: LoopSummary) {
     if (loop.is_in_flight) return "A run is in progress."
     if (!loop.agent) return "Choose who it runs as first."

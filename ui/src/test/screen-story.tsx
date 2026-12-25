@@ -78,7 +78,10 @@ export function ScreenAt({ path, historyRef, children }: ScreenAtProps) {
         const history = createMemoryHistory({ initialEntries: [path] })
         if (historyRef) historyRef.current = history
         const router = createRouter({
-            routeTree: createRootRoute({ component: () => <PanelFrame>{children}</PanelFrame> }),
+            routeTree: createRootRoute({
+                beforeLoad: () => ({ config: sampleConfigs.password }),
+                component: () => <PanelFrame>{children}</PanelFrame>,
+            }),
             history,
         })
         return { queryClient, router }

@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fs::{File, Permissions, TryLockError};
 use std::io::{self, ErrorKind, Read, Write};
@@ -13,7 +14,7 @@ use std::time::Duration;
 use denrei_protocol::{MAX_REPOSITORIES, PromptRepository};
 use rustix::process::{Pid, Signal, kill_process_group};
 use tokio::fs;
-use tokio::io::{AsyncReadExt, AsyncWriteExt, copy};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, copy, sink};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, Semaphore, watch};
@@ -286,6 +287,7 @@ async fn accept(session: Arc<Session>, listener: UnixListener) {
 
 impl Session {
     async fn write_config(&self, names: &[String]) -> io::Result<()> {
+        let names = &self.remember(names).await?;
         let connect = self.agent_run_dir.join("connect").display().to_string();
         let mut config = format!(
             "[core]\n\tgitProxy = \"{}\"\n",
@@ -316,9 +318,22 @@ impl Session {
             }
         }
 
-        let partial = self.run_dir.join("config.partial");
-        fs::write(&partial, config).await?;
-        fs::rename(partial, self.run_dir.join("config")).await
+        replace_file(&self.run_dir.join("config"), &config).await
+    }
+
+    // A clone keeps its old URL when the project loses the repository or its name changes. Without a rule, git would push
+    // from it to GitHub with the owner's login.
+    async fn remember(&self, names: &[String]) -> io::Result<Vec<String>> {
+        let path = self.copies.with_file_name("names");
+        let known = match fs::read_to_string(&path).await {
+            Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
+            known => known?,
+        };
+        let names: BTreeSet<String> = known.lines().map(str::to_owned).chain(names.iter().cloned()).collect();
+        let names: Vec<String> = names.into_iter().collect();
+        replace_file(&path, &names.join("\n")).await?;
+
+        Ok(names)
     }
 
     async fn answer(&self, mut stream: UnixStream) -> io::Result<()> {
@@ -342,6 +357,7 @@ impl Session {
                 timeout(GIT_TIMEOUT, transfer(stream, &copy, &url, &request)).await?
             }
             Err(error) => {
+                let error = capped(error.lines().next().unwrap_or("git failed"));
                 warn!(repository = %name, ?error, "cannot get the repository");
                 refuse(&mut stream, &format!("denrei: cannot get {name}: {error}")).await
             }
@@ -369,12 +385,7 @@ impl Session {
 
         // Several runner processes can share one cache.
         let _lock = lock_file(cache.with_extension("git.lock")).await.map_err(text)?;
-        if fs::try_exists(&cache).await.map_err(text)? {
-            fetch(&cache, url).await?;
-        } else {
-            let partial = clone_bare(url.as_ref(), &cache, &[]).await?;
-            fs::rename(partial, &cache).await.map_err(text)?;
-        }
+        refresh_cache(&cache, url).await?;
 
         // Not earlier: a release deletes the session's folder once `copies` exists.
         if let Some(parent) = copy.parent() {
@@ -462,11 +473,17 @@ async fn transfer(stream: UnixStream, repository: &Path, url: &str, request: &Re
         drop(stdin);
         std::future::pending::<()>().await;
     };
-    tokio::select! {
-        sent = copy(&mut stdout, &mut write) => { sent?; }
-        () = feed => {}
+    let sent = tokio::select! {
+        sent = copy(&mut stdout, &mut write) => sent,
+        () = feed => Ok(0),
+    };
+    if request.is_push && sent.is_err() {
+        // The agent left, but GitHub may already have the branch, so the hook must finish and record it.
+        copy(&mut stdout, &mut sink()).await?;
+    } else {
+        sent?;
+        write.shutdown().await?;
     }
-    write.shutdown().await?;
     child.wait().await?;
     group.0 = None;
 
@@ -478,15 +495,16 @@ fn git() -> Command {
     let mut command = Command::new("git");
     command
         .env("GIT_TERMINAL_PROMPT", "0")
+        .env("LC_ALL", "C")
         .stdin(Stdio::null())
         .kill_on_drop(true);
     command
 }
 
-async fn run_git(command: &mut Command) -> Result<(), String> {
+async fn run_git(command: &mut Command) -> Result<String, String> {
     let child = command
         .process_group(0)
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| format!("cannot run git: {error}"))?;
@@ -497,11 +515,11 @@ async fn run_git(command: &mut Command) -> Result<(), String> {
         .map_err(|error| format!("cannot run git: {error}"))?;
     group.0 = None;
     if output.status.success() {
-        return Ok(());
+        return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
     }
 
     let stderr = String::from_utf8_lossy(&output.stderr);
-    Err(capped(&without_login(stderr.lines().next().unwrap_or("git failed"))))
+    Err(without_login(&stderr))
 }
 
 fn without_login(line: &str) -> String {
@@ -523,11 +541,44 @@ async fn fetch(repository: &Path, url: &str) -> Result<(), String> {
             .args(["fetch", "--quiet", "--prune", "--", url])
             .args(["+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"]),
     )
-    .await
+    .await?;
+
+    Ok(())
+}
+
+async fn refresh_cache(cache: &Path, url: &str) -> Result<(), String> {
+    if fs::try_exists(cache).await.map_err(text)? {
+        match fetch_cache(cache, url).await {
+            // A killed git leaves its lock files, and every later fetch would fail on them.
+            Err(error) if error.contains(".lock':") => {
+                warn!(cache = %cache.display(), "a lock file was left behind, so the repository is cloned again");
+                fs::rename(cache, partial_path(cache)).await.map_err(text)?;
+            }
+            fetched => return fetched,
+        }
+    }
+
+    let partial = clone_bare(url.as_ref(), cache, &[]).await?;
+    fs::rename(partial, cache).await.map_err(text)
+}
+
+// A fetch never changes HEAD, and new sessions check out the branch that HEAD names.
+async fn fetch_cache(cache: &Path, url: &str) -> Result<(), String> {
+    fetch(cache, url).await?;
+
+    let head = run_git(git().args(["ls-remote", "--symref", "--", url, "HEAD"])).await?;
+    let branch = head
+        .lines()
+        .find_map(|line| line.strip_prefix("ref: ")?.strip_suffix("\tHEAD"));
+    if let Some(branch) = branch.filter(|branch| branch.starts_with("refs/heads/")) {
+        run_git(git().arg("--git-dir").arg(cache).args(["symbolic-ref", "HEAD", branch])).await?;
+    }
+
+    Ok(())
 }
 
 async fn clone_bare(source: &OsStr, target: &Path, config: &[&str]) -> Result<PathBuf, String> {
-    let partial = target.with_extension("partial");
+    let partial = partial_path(target);
     match fs::remove_dir_all(&partial).await {
         Err(error) if error.kind() != ErrorKind::NotFound => return Err(text(error)),
         _ => {}
@@ -552,6 +603,16 @@ async fn lock_file(path: PathBuf) -> io::Result<File> {
             Err(TryLockError::Error(error)) => return Err(error),
         }
     }
+}
+
+fn partial_path(path: &Path) -> PathBuf {
+    path.with_extension("partial")
+}
+
+async fn replace_file(path: &Path, content: &str) -> io::Result<()> {
+    let partial = partial_path(path);
+    fs::write(&partial, content).await?;
+    fs::rename(partial, path).await
 }
 
 async fn write_executable(path: &Path, content: &str) -> io::Result<()> {

@@ -41,7 +41,7 @@ const chipTrigger = ({ title, label, mark, disabled, disabledReason, className }
         }
         icon={<ChevronDown />}
         iconClassName="@max-sm/panel:hidden"
-        className={cn("shrink-0 flex-row-reverse", className)}
+        className={cn("shrink-0 flex-row-reverse max-md:min-h-touch", className)}
     />
 )
 
@@ -89,6 +89,7 @@ export const ChoiceChip = memo(function ChoiceChip({
             open={open}
             onOpenChange={setOpen}
             side="top"
+            title={title}
             trigger={chipTrigger({ title, label, mark, disabled, disabledReason, className })}
         >
             <PickerList
@@ -154,14 +155,7 @@ export const ProjectChip = memo(function ProjectChip({ projects, value, onChange
     const project = projects.find((candidate) => candidate.project_id === value)
 
     return (
-        <ProjectPicker
-            projects={projects}
-            side="top"
-            placeholder="Choose project…"
-            noneLabel="No project"
-            value={value}
-            onChange={onChange}
-        >
+        <ProjectPicker projects={projects} side="top" noneLabel="No project" value={value} onChange={onChange}>
             {chipTrigger({
                 title: "Project",
                 label: project?.name ?? "Project",

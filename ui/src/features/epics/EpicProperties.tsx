@@ -63,16 +63,18 @@ export const EpicProperties = memo(function EpicProperties({
                 people={assignable}
                 noneLabel="No lead"
                 placeholder="Set lead…"
+                title="Lead"
                 {...pickerProps("lead")}
                 onChange={(lead_id) => onChange({ lead_id: lead_id ?? null })}
             >
-                <PropRow icon={<Person person={lead} size={16} />}>
-                    {lead?.name ?? <span className="text-fg-tertiary">Lead</span>}
+                <PropRow label="Lead" emptyText="Lead" icon={<Person person={lead} size={16} />}>
+                    {lead?.name}
                 </PropRow>
             </PersonPicker>
             <DatePicker
                 value={epic.start_date ?? undefined}
                 clearLabel="Remove start date"
+                title="Start date"
                 {...pickerProps("start_date")}
                 onChange={(date) => onChange({ start_date: date ?? null })}
             >
@@ -81,6 +83,7 @@ export const EpicProperties = memo(function EpicProperties({
             <DatePicker
                 value={epic.target_date ?? undefined}
                 clearLabel="Remove target date"
+                title="Target date"
                 {...pickerProps("target_date")}
                 onChange={(date) => onChange({ target_date: date ?? null })}
             >
@@ -88,14 +91,14 @@ export const EpicProperties = memo(function EpicProperties({
             </DatePicker>
             <PickerPopover
                 trigger={
-                    <PropRow icon={<HueDot hue={epic.hue} />}>
-                        <span className="sr-only">Color: </span>
+                    <PropRow label="Color" icon={<HueDot hue={epic.hue} />}>
                         <span className="capitalize">{epic.hue}</span>
                     </PropRow>
                 }
                 open={isHueOpen}
                 onOpenChange={setHueOpen}
-                className="w-auto"
+                title="Color"
+                className="w-auto max-md:px-3 max-md:pb-3"
             >
                 <HuePicker value={epic.hue} onChange={(hue) => onChange({ hue })} />
             </PickerPopover>

@@ -10,7 +10,7 @@ use crate::actions::activity::record_activity;
 use crate::actions::epics::epic_changes;
 use crate::actions::issues::{find_issue, find_live_issue_in_project};
 use crate::actions::members::lock_workspace;
-use crate::actions::projects::ProjectScope;
+use crate::actions::projects::{ProjectScope, find_project};
 use crate::models::{Issue, IssueRelation, RelationKind, Status, StatusCategory};
 use crate::sync::{Action, Change, record_change};
 
@@ -330,8 +330,10 @@ async fn relation_changes(
 ) -> laravel::Result<Vec<Change>> {
     let (kind_here, kind_there) = kind.names();
     let mut changes = Vec::new();
-    for (issue_id, related_id, kind) in [(issue.id, other.id, kind_here), (other.id, issue.id, kind_there)] {
-        let data = json!({ "kind": kind, "issue_id": related_id });
+    for (issue_id, related, kind) in [(issue.id, other, kind_here), (other.id, issue, kind_there)] {
+        let project = find_project(workspace_id, related.project_id).await?;
+        let key = project.map(|project| format!("{}-{}", project.key, related.number));
+        let data = json!({ "kind": kind, "issue_id": related.id, "key": key });
         changes.extend(record_activity(workspace_id, issue_id, actor_id, None, activity_kind, data, None).await?);
     }
     for issue_id in [issue.id, other.id] {

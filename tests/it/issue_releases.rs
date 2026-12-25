@@ -428,8 +428,8 @@ async fn only_a_person_adds_a_late_fix(app: Application) {
                 .assert_json_path("errors.release_id.0", refusal);
         }
     }
-    let create = json!({ "project": "DEN", "title": "Sneaky", "type": "task", "release": frozen.id, "late_fix": {} });
-    let change = json!({ "key": "DEN-1", "release": frozen.id, "late_fix": {} });
+    let create = json!({ "project": "DEN", "title": "Sneaky", "type": "task", "release": frozen.id });
+    let change = json!({ "key": "DEN-1", "release": frozen.id });
     for (name, arguments) in [("issue_create", create), ("issue_update", change)] {
         let refused = tool(&app, &token, name, arguments).await;
         assert!(mcp::failure_text(&refused).contains(refusal), "{refused}");

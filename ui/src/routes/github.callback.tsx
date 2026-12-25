@@ -109,7 +109,7 @@ function GithubCallbackRoute() {
                     emptyAction={back}
                 />
                 {result.installations.length > 0 && (
-                    <div className="flex gap-2">
+                    <div className="flex gap-2 max-md:flex-col-reverse">
                         {back}
                         <Button
                             size="lg"

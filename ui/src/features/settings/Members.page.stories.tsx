@@ -58,6 +58,8 @@ const meta = preview.meta({
 
 export const Default = meta.story()
 
+export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })
+
 export const LoadError = meta.story({
     beforeEach({ msw }) {
         msw.use(listResponse({ message: "Server error" }, 500))

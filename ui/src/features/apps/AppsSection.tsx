@@ -1,5 +1,6 @@
 import { BlockState } from "@denrei/kit/components/app/block-state"
 import { EmptyState } from "@denrei/kit/components/app/chrome"
+import { RowTitleLink } from "@denrei/kit/components/app/list"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { SettingsBox, SettingsGroup, SettingsRow } from "@denrei/kit/components/app/settings/layout"
 import { Button } from "@denrei/kit/components/ui/button"
@@ -7,7 +8,6 @@ import { cn } from "@denrei/kit/lib/utils"
 import { Boxes, Plus } from "lucide-react"
 import type { ComponentProps, ReactElement } from "react"
 import { commandActions, commandIdsOf } from "@/commands"
-import { RowTitleLink } from "@/features/issues"
 import { withContextMenu } from "@/hoc/withContextMenu"
 
 export type AppData = {

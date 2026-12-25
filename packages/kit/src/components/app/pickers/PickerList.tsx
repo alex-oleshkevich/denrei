@@ -14,6 +14,7 @@ import {
     useRef,
     useState,
 } from "react"
+import { useHasPhoneKeyboard, useIsMobile } from "../../../hooks/use-is-mobile"
 import { commandScore } from "../../../lib/command-score"
 import { useAfterPaint } from "../../../lib/use-after-paint"
 import { cn } from "../../../lib/utils"
@@ -29,6 +30,8 @@ export type PickerBaseProps = {
     hotkey?: string
     align?: "start" | "center" | "end"
     side?: "top" | "bottom" | "left" | "right"
+    /** The sheet title on phones: what the picker changes, e.g. "Assignee". */
+    title?: string
 }
 
 export type PickerOption = {
@@ -57,10 +60,10 @@ export function usePickerOpen(open: boolean | undefined, onOpenChange: ((open: b
 }
 
 export const paletteDialogClass =
-    "top-[16%] w-[min(460px,100cqw-2rem)] max-w-none translate-y-0 gap-0 overflow-hidden p-0 max-[48rem]:top-0 max-[48rem]:left-0 max-[48rem]:w-full max-[48rem]:translate-x-0 max-[48rem]:rounded-t-none sm:max-w-none"
+    "top-[16%] w-[min(460px,100cqw-2rem)] max-w-none translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-none max-md:inset-0 max-md:w-auto max-md:h-auto max-md:translate-x-0 max-md:rounded-none max-md:ring-0 max-md:pt-[env(safe-area-inset-top)]"
 
 const pickerSurface =
-    "w-[260px] min-w-(--anchor-width) gap-0 overflow-hidden rounded-lg bg-popover p-0 text-fg-secondary text-ui shadow-high ring-line-secondary"
+    "w-[260px] min-w-(--anchor-width) gap-0 overflow-hidden rounded-lg bg-popover p-0 text-fg-secondary text-ui shadow-high ring-line-secondary max-md:px-0 max-md:[--sheet-title-inset:--spacing(4)]"
 
 export type PickerPopoverProps = {
     trigger: ReactElement
@@ -68,6 +71,7 @@ export type PickerPopoverProps = {
     onOpenChange: (open: boolean) => void
     align?: PickerBaseProps["align"]
     side?: PickerBaseProps["side"]
+    title?: PickerBaseProps["title"]
     className?: string
     children: ReactNode
 }
@@ -78,6 +82,7 @@ export function PickerPopover({
     onOpenChange,
     align = "start",
     side = "bottom",
+    title,
     className,
     children,
 }: PickerPopoverProps) {
@@ -85,9 +90,6 @@ export function PickerPopover({
     const generatedId = useId()
     const popup = useRef<HTMLDivElement>(null)
     const opener = useRef<HTMLElement | null>(null)
-    useLayoutEffect(() => {
-        if (open) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    }, [open])
     useEffect(() => {
         if (open) return
         const focused = document.activeElement
@@ -101,7 +103,25 @@ export function PickerPopover({
     const triggerId = ownId ? ownId : generatedId
     const [byTrigger, setByTrigger] = useState(false)
     if (!open && byTrigger) setByTrigger(false)
-    const centered = open && !byTrigger
+    // Phones always use the popover: it opens as a bottom sheet wherever its trigger is.
+    const isMobile = useIsMobile()
+    const hasPhoneKeyboard = useHasPhoneKeyboard()
+    const centered = open && !byTrigger && !isMobile
+    useLayoutEffect(() => {
+        if (!open) return
+        let element = document.activeElement
+        // A menu item goes away with its menu, so the menu's own button is the opener.
+        while (element?.closest('[role="menu"]')) {
+            const menuTriggerId = element.closest('[role="menu"]')?.getAttribute("aria-labelledby")
+            element = menuTriggerId ? document.getElementById(menuTriggerId) : null
+        }
+        opener.current = element instanceof HTMLElement ? element : null
+    }, [open])
+    // A command can open the picker from a hidden trigger, so focus goes back to where it was, then to the trigger.
+    const returnFocus = () =>
+        opener.current?.isConnected && opener.current !== document.body
+            ? opener.current
+            : document.getElementById(triggerId)
     const changeFromTrigger = (next: boolean) => {
         if (next) setByTrigger(true)
         onOpenChange(next)
@@ -109,11 +129,15 @@ export function PickerPopover({
     const namedTrigger = triggerElement && !ownId ? cloneElement(triggerElement, { id: triggerId }) : trigger
     return (
         <>
-            <Popover open={open && byTrigger} onOpenChange={changeFromTrigger}>
+            <Popover open={open && !centered} onOpenChange={changeFromTrigger}>
                 <PopoverTrigger id={triggerId} render={namedTrigger} />
                 <PopoverContent
                     ref={popup}
-                    aria-labelledby={triggerId}
+                    initialFocus={hasPhoneKeyboard ? popup : undefined}
+                    finalFocus={isMobile ? returnFocus : undefined}
+                    // A picker opened from a menu has an empty trigger, so the sheet title names the dialog.
+                    {...(isMobile && title ? { "aria-label": title } : { "aria-labelledby": triggerId })}
+                    sheetTitle={title}
                     align={align}
                     side={side}
                     sideOffset={4}
@@ -128,10 +152,7 @@ export function PickerPopover({
                     aria-labelledby={triggerId}
                     showCloseButton={false}
                     finalFocus={() => {
-                        // A menu item that opened the picker is gone by now; Base UI then finds the menu's trigger.
-                        const from = opener.current
-                        if (!from?.isConnected || from === document.body) return true
-                        from.focus({ preventScroll: true })
+                        opener.current?.focus({ preventScroll: true })
                         return false
                     }}
                     className={cn(paletteDialogClass, "[--available-height:56vh]")}
@@ -152,17 +173,19 @@ type PickerInputProps = {
 }
 
 export function PickerInput({ value, onValueChange, placeholder, hotkey, maxLength }: PickerInputProps) {
+    // On phones focus would raise the on-screen keyboard over the list, so the field waits for a tap.
+    const hasPhoneKeyboard = useHasPhoneKeyboard()
     return (
-        <div className="flex h-control shrink-0 items-center gap-2 border-line-primary border-b px-3">
+        <div className="flex h-control shrink-0 items-center gap-2 border-line-primary border-b px-3 max-md:px-4">
             <CommandPrimitive.Input
-                autoFocus
+                autoFocus={!hasPhoneKeyboard}
                 value={value}
                 onValueChange={onValueChange}
                 placeholder={placeholder}
                 maxLength={maxLength}
                 className="h-full min-w-0 flex-1 bg-transparent text-fg-primary text-ui outline-none placeholder:text-fg-tertiary"
             />
-            {hotkey && <Kbd>{hotkey}</Kbd>}
+            {hotkey && <Kbd className="max-md:hidden">{hotkey}</Kbd>}
         </div>
     )
 }
@@ -179,7 +202,7 @@ function groupOptions(options: readonly PickerOption[]) {
 }
 
 export const pickerItem =
-    "relative flex cursor-default select-none items-center outline-hidden h-item gap-2.5 rounded-md px-2.5 py-0 text-fg-secondary text-ui data-selected:bg-band data-selected:text-fg-primary [&_svg:not([class*='size-'])]:size-3.5"
+    "relative flex cursor-default select-none items-center outline-hidden h-item gap-2.5 rounded-md px-2.5 py-0 max-md:px-3 text-fg-secondary text-ui data-selected:bg-band data-selected:text-fg-primary [&_svg:not([class*='size-'])]:size-3.5"
 
 export type PickerListProps = {
     options: readonly PickerOption[]
@@ -276,12 +299,12 @@ export const PickerList = memo(function PickerList({
                     maxLength={maxLength}
                 />
             )}
-            <CommandList className="max-h-[min(296px,calc(var(--available-height)-3rem))] p-1">
+            <CommandList className="max-h-[min(296px,calc(var(--available-height)-3rem))] p-1 max-md:max-h-[calc(var(--available-height)-3rem)]">
                 {groupOptions(shown).map(([group, items]) => (
                     <CommandGroup
                         key={group}
                         heading={group || undefined}
-                        className="p-0 **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:pt-2 **:[[cmdk-group-heading]]:pb-1 **:[[cmdk-group-heading]]:text-fg-tertiary **:[[cmdk-group-heading]]:text-meta"
+                        className="p-0 **:[[cmdk-group-heading]]:px-2 max-md:**:[[cmdk-group-heading]]:px-3 **:[[cmdk-group-heading]]:pt-2 **:[[cmdk-group-heading]]:pb-1 **:[[cmdk-group-heading]]:text-fg-tertiary **:[[cmdk-group-heading]]:text-meta"
                     >
                         {items.map((option) => (
                             <PickerItem
@@ -343,7 +366,7 @@ export function PickerTrail({ selected, shortcut, meta }: PickerTrailProps) {
         >
             {meta}
             {selected && <Check aria-label="Selected" className="size-3.5 text-fg-primary" />}
-            {shortcut && <span className="w-3 text-center tabular-nums">{shortcut}</span>}
+            {shortcut && <span className="w-3 text-center tabular-nums max-md:hidden">{shortcut}</span>}
         </span>
     )
 }

@@ -55,7 +55,7 @@ pub struct NewIssue {
     pub delegate_id: Option<Uuid>,
     pub reporter_id: Option<Uuid>,
     pub parent_id: Option<Uuid>,
-    pub epic_id: Option<Uuid>,
+    pub epic_id: Sometimes<Option<Uuid>>,
     pub release_id: Sometimes<Option<Uuid>>,
     pub late_fix: Option<LateFix>,
     pub app_ids: Option<Vec<Uuid>>,
@@ -920,6 +920,25 @@ async fn move_sub_issues(
     .await
 }
 
+async fn new_issue_epic(
+    project_id: Uuid,
+    epic_id: Sometimes<Option<Uuid>>,
+    parent: Option<&Issue>,
+) -> laravel::Result<Option<Uuid>> {
+    match epic_id {
+        Sometimes::Present(epic_id) => Ok(epic_id),
+        Sometimes::Missing => match parent.and_then(|parent| parent.epic_id) {
+            Some(epic_id) => {
+                Epic::query()
+                    .filter(Epic::id.eq(epic_id) & Epic::project_id.eq(project_id) & Epic::deleted_at.is_null())
+                    .value(Epic::id)
+                    .await
+            }
+            None => Ok(None),
+        },
+    }
+}
+
 async fn new_issue_release(
     workspace_id: Uuid,
     project_id: Uuid,
@@ -1060,7 +1079,8 @@ pub async fn create_issue(
             Some(parent_id) => Some(ensure_parent_is_valid(tx, workspace_id, project.id, None, parent_id).await?),
             None => None,
         };
-        let epic_updates = epic_write_changes(project.id, None, input.epic_id, false).await?;
+        let epic_id = new_issue_epic(project.id, input.epic_id, parent.as_ref()).await?;
+        let epic_updates = epic_write_changes(project.id, None, epic_id, false).await?;
         let (release_id, late_fix) = new_issue_release(
             workspace_id,
             project.id,
@@ -1091,7 +1111,7 @@ pub async fn create_issue(
             delegate_id: input.delegate_id,
             reporter_id,
             parent_id: input.parent_id,
-            epic_id: input.epic_id,
+            epic_id,
             release_id,
         })
         .await?;

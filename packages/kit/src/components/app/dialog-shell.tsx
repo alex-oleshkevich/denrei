@@ -3,6 +3,7 @@ import { type FormEvent, memo, type ReactNode, type RefObject, useCallback, useL
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog"
+import { KeyboardInset } from "../ui/mobile-sheet"
 import { Switch } from "../ui/switch"
 
 const DEFAULT_WIDTH_PX = 640
@@ -29,6 +30,8 @@ export type DialogShellProps = {
     footerStart?: ReactNode
     createMore?: { checked: boolean; onChange: (checked: boolean) => void }
     width?: number
+    /** A short confirm: stays a small centered dialog on phones instead of filling the screen. */
+    compact?: boolean
     className?: string
     /** The field that takes focus on open. */
     initialFocus?: RefObject<HTMLElement | null>
@@ -57,8 +60,12 @@ function FocusOnMount({ target }: { target?: RefObject<HTMLElement | null> }) {
     return null
 }
 
+// On phones the content ends at the top of the on-screen keyboard, so the footer stays in view.
+const formClass = "flex min-h-0 flex-col max-md:mb-(--keyboard-inset)"
+const fullScreenFormClass = "max-md:flex-1"
+
 const solidDangerClass = (primary: NonNullable<DialogShellProps["primary"]>) =>
-    primary.tone === "danger" && !primary.disabled && "bg-error text-on-solid shadow-none hover:bg-error"
+    primary.tone === "danger" && !primary.disabled && "bg-error text-background shadow-none hover:bg-error"
 
 export const DialogShell = memo(function DialogShell({
     open,
@@ -74,6 +81,7 @@ export const DialogShell = memo(function DialogShell({
     footerStart,
     createMore,
     width = DEFAULT_WIDTH_PX,
+    compact,
     className,
     initialFocus,
 }: DialogShellProps) {
@@ -87,7 +95,12 @@ export const DialogShell = memo(function DialogShell({
     const hasFooter = Boolean(footer || primary || footerStart || createMore || secondary !== false)
     const inner = (
         <>
-            <header className="flex h-header shrink-0 items-center gap-1.5 px-5 text-ui">
+            <header
+                className={cn(
+                    "flex h-header shrink-0 items-center gap-1.5 px-5 text-ui max-md:px-4",
+                    !compact && "max-md:box-content max-md:pt-[env(safe-area-inset-top)]",
+                )}
+            >
                 {crumb != null && (
                     <>
                         <span className="min-w-0 truncate font-medium text-fg-secondary">{crumb}</span>
@@ -101,7 +114,15 @@ export const DialogShell = memo(function DialogShell({
                 >
                     {title}
                 </DialogTitle>
-                <DialogClose render={<Button variant="ghost" size="icon-sm" className="ml-auto" />}>
+                <DialogClose
+                    render={
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className={cn("ml-auto", secondary !== false && "max-md:hidden")}
+                        />
+                    }
+                >
                     <X />
                     <span className="sr-only">Close</span>
                 </DialogClose>
@@ -109,7 +130,7 @@ export const DialogShell = memo(function DialogShell({
             <div
                 ref={body.ref}
                 tabIndex={body.scrollable ? 0 : undefined}
-                className="flex min-h-0 flex-col gap-4 overflow-y-auto p-5 pt-2 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-primary"
+                className="flex min-h-0 flex-col gap-4 overflow-y-auto p-5 pt-2 max-md:flex-1 max-md:px-4 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-primary"
             >
                 {description && (
                     <DialogDescription className="wrap-anywhere text-fg-tertiary text-ui">
@@ -120,11 +141,17 @@ export const DialogShell = memo(function DialogShell({
                 <FocusOnMount target={initialFocus} />
             </div>
             {hasFooter && (
-                <footer className="flex shrink-0 flex-wrap items-center gap-2 border-line-secondary border-t px-5 py-4">
+                <footer
+                    className={cn(
+                        "flex shrink-0 flex-wrap items-center gap-2 border-line-secondary border-t px-5 py-4 max-md:px-4",
+                        !compact &&
+                            "max-md:pb-[max(--spacing(4),calc(env(safe-area-inset-bottom)_-_var(--keyboard-inset,0px)))]",
+                    )}
+                >
                     {footerStart}
                     {createMore && (
                         // biome-ignore lint/a11y/noLabelWithoutControl: Base UI Switch renders the control inside the label
-                        <label className="flex items-center gap-2 whitespace-nowrap text-fg-secondary text-ui">
+                        <label className="flex items-center gap-2 whitespace-nowrap text-fg-secondary text-ui max-md:min-h-touch max-md:w-full max-md:flex-row-reverse max-md:justify-between">
                             <Switch
                                 className="dark:data-unchecked:bg-fg-quaternary"
                                 size="sm"
@@ -177,16 +204,21 @@ export const DialogShell = memo(function DialogShell({
                 style={{ maxWidth: `min(${width}px, calc(100% - 2rem))` }}
                 className={cn(
                     "top-[12%] flex max-h-[76dvh] w-full translate-y-0 flex-col gap-0 p-0 text-fg-secondary text-ui shadow-high ring-line-primary sm:max-w-none",
+                    !compact &&
+                        "max-md:inset-0 max-md:max-h-none max-md:max-w-none! max-md:translate-x-0 max-md:rounded-none max-md:ring-0",
                     className,
                 )}
             >
-                {onSubmit ? (
-                    <form noValidate onSubmit={submit} className="flex min-h-0 flex-col">
-                        {inner}
-                    </form>
-                ) : (
-                    <div className="flex min-h-0 flex-col">{inner}</div>
-                )}
+                {/* Inside the popup, so it listens to the keyboard only while the dialog is open. */}
+                <KeyboardInset>
+                    {onSubmit ? (
+                        <form noValidate onSubmit={submit} className={cn(formClass, !compact && fullScreenFormClass)}>
+                            {inner}
+                        </form>
+                    ) : (
+                        <div className={cn(formClass, !compact && fullScreenFormClass)}>{inner}</div>
+                    )}
+                </KeyboardInset>
             </DialogContent>
         </Dialog>
     )

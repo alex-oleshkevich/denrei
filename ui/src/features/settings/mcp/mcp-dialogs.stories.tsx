@@ -40,3 +40,10 @@ export const ReconnectHeadersError = meta.story({
         />
     ),
 })
+
+export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })
+
+export const MobileClient = meta.story({
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    render: () => <McpClientDialog {...dialogArgs} />,
+})

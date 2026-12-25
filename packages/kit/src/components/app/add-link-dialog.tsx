@@ -41,6 +41,7 @@ export const AddLinkDialog = memo(function AddLinkDialog({ open, onOpenChange, o
             onOpenChange={change}
             title="Add link"
             width={480}
+            compact
             onSubmit={() => {
                 if (!host) return
                 onAdd({ url: address, name: name.trim() || host })

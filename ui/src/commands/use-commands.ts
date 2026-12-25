@@ -1,8 +1,10 @@
 import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
+import { MOBILE_QUERY } from "@denrei/kit/hooks/use-is-mobile"
 import { useTheme } from "@denrei/kit/theme"
 import { useNavigate, useParams, useRouteContext, useRouter } from "@tanstack/react-router"
 import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react"
 import { useSignOut } from "@/auth/mutations"
+import { useInstallApp } from "@/pwa/install"
 import { HotkeyHint } from "./HotkeyHint"
 import {
     type Command,
@@ -96,6 +98,7 @@ export function useCommandEnv(): CommandEnv {
     const { config } = useRouteContext({ from: "__root__" })
     const { resolvedTheme, setTheme } = useTheme()
     const { mutate: signOut } = useSignOut()
+    const installApp = useInstallApp()
     const canSignOut = config.auth_mode !== "none"
     const projectKey = key?.split("-")[0]?.toUpperCase()
 
@@ -105,11 +108,12 @@ export function useCommandEnv(): CommandEnv {
             workspace,
             projectKey,
             toggleTheme: () => setTheme(resolvedTheme === "dark" ? "light" : "dark"),
+            installApp,
             signOut: canSignOut
                 ? () => signOut(undefined, { onSuccess: () => router.navigate({ to: "/" }) })
                 : undefined,
         }),
-        [navigate, router, workspace, projectKey, resolvedTheme, setTheme, canSignOut, signOut],
+        [navigate, router, workspace, projectKey, resolvedTheme, setTheme, installApp, canSignOut, signOut],
     )
 }
 
@@ -146,10 +150,11 @@ export function runCommand(command: Command, env: CommandEnv) {
 export function commandActions(ids: readonly string[], ctx: CommandContext & Partial<CommandEnv>): RowMenuAction[] {
     const runContext = ctx as Required<CommandRunContext>
     const actions: RowMenuAction[] = []
+    const isPhone = window.matchMedia(MOBILE_QUERY).matches
     let startsGroup = false
     for (const id of ids) {
         const command = commands.find((candidate) => candidate.id === id)
-        if (!command) continue
+        if (!command || (isPhone && command.hiddenOnPhone)) continue
         startsGroup ||= command.startsGroup === true
         if (!isCommandAvailable(command, runContext)) continue
         if (startsGroup && actions.length > 0) actions.push({ type: "separator", id: `${command.id}-separator` })

@@ -120,7 +120,7 @@ export function placeItems(
             section: "Workspaces",
             detail: "Workspace",
             keywords: ["switch", "workspace", other.slug],
-            open: () => navigate({ to: "/$workspace", params: { workspace: other.slug } }),
+            open: () => navigate({ to: "/$workspace/", params: { workspace: other.slug } }),
         }))
 
     const projectRows = projects.map((project) => ({

@@ -126,6 +126,7 @@ export function DeleteStatusDialog({
             open
             onOpenChange={(open) => !open && onClose()}
             title="Delete status"
+            compact
             width={DIALOG_WIDTH_PX}
             onSubmit={() => void submit()}
             primary={{ label: "Delete status", tone: "danger", disabled: isSaving }}

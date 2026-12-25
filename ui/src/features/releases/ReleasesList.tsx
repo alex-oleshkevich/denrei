@@ -1,13 +1,14 @@
 import { BlockState } from "@denrei/kit/components/app/block-state"
 import { EmptyState } from "@denrei/kit/components/app/chrome"
-import { ListRow, type ListRowProps } from "@denrei/kit/components/app/list"
+import { ListRow, type ListRowProps, RowTitleLink, TwoLineRow } from "@denrei/kit/components/app/list"
 import { useStoredFlag } from "@denrei/kit/components/app/responsive"
-import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
+import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { formatDay, localToday } from "@denrei/kit/lib/dates"
 import { CalendarDays, ListFilter, Plus, Rocket, TriangleAlert } from "lucide-react"
 import { memo, type ReactElement } from "react"
-import { RowTitleLink, StatusIcon } from "@/features/issues"
+import { StatusIcon } from "@/features/issues"
 import { withContextMenu } from "@/hoc/withContextMenu"
 import { type GroupedItem, GroupedRows } from "./grouped-rows"
 import {
@@ -145,6 +146,20 @@ const ReleaseRowView = memo(function ReleaseRowView({ release, getActions, ...pr
     const label = releaseLabel(release)
     const date = releaseDate(release)
     const isOverdue = isOpenRelease(release) && date !== null && date.day < localToday()
+    const isMobile = useIsMobile()
+    if (isMobile) {
+        const dateText = date && `${date.label} ${formatDay(date.day)}${isOverdue ? ", passed" : ""}`
+        return (
+            <TwoLineRow
+                {...props}
+                icon={<StatusIcon status={release.status} />}
+                title={label}
+                meta={dateText || release.status.name}
+                render={release.link}
+                trailing={<RowMenu label={`Actions for ${label}`} getActions={() => getActions(release.release_id)} />}
+            />
+        )
+    }
     return (
         <ListRow {...props}>
             <StatusIcon status={release.status} />

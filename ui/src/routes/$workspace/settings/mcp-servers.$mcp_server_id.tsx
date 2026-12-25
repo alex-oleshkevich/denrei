@@ -2,6 +2,7 @@ import { BlockState } from "@denrei/kit/components/app/block-state"
 import { NotFoundState } from "@denrei/kit/components/app/route-states"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { SettingsBox, SettingsGroup } from "@denrei/kit/components/app/settings/layout"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { commandActions, commandIdsOf, usePageCommandContext } from "@/commands"
 import { useWorkspaceProjects } from "@/features/projects"
@@ -23,6 +24,7 @@ function McpServerRoute() {
     const { projects } = useWorkspaceProjects(workspace)
     const members = useWorkspaceMembers(workspace)
     const close = useCloseToParent()
+    const isMobile = useIsMobile()
     const { commandsFor, dialogs } = useMcpServerDialogs(mcp, close)
     const server = mcp.servers.find((candidate) => candidate.mcp_server_id === mcp_server_id)
     const commands = server && commandsFor(server)
@@ -36,23 +38,19 @@ function McpServerRoute() {
     }
 
     const connectedBy = members.members.find((member) => member.user_id === server?.connected_by)?.name
+    const menu = server && commands && (
+        <RowMenu
+            label={`Actions for ${server.name}`}
+            getActions={() => commandActions(commandIdsOf("mcpServer"), { mcpServer: commands })}
+        />
+    )
 
     return (
         <SettingsDialog
             title={server?.name ?? "MCP server"}
             description={server && `Agents call its tools as mcp__${server.handle}__…`}
         >
-            <SettingsGroup
-                title="Server"
-                actions={
-                    commands && (
-                        <RowMenu
-                            label={`Actions for ${server.name}`}
-                            getActions={() => commandActions(commandIdsOf("mcpServer"), { mcpServer: commands })}
-                        />
-                    )
-                }
-            >
+            <SettingsGroup title="Server" actions={!isMobile && menu}>
                 <SettingsBox>
                     <BlockState
                         error={mcp.error}
@@ -69,6 +67,7 @@ function McpServerRoute() {
                                 onProjectAccessChange={(project_ids) => mcp.setProjectAccess(server, project_ids)}
                                 onRefresh={commands.refresh}
                                 onReconnect={commands.canReconnect ? commands.reconnect : undefined}
+                                menu={isMobile && menu}
                             />
                         )}
                     </BlockState>

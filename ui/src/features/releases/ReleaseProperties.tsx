@@ -50,6 +50,7 @@ export function ReleaseProperties({
                 <DatePicker
                     value={target_date ?? undefined}
                     clearLabel="Remove target date"
+                    title="Target date"
                     onChange={(date) => onTargetDateChange(date ?? null)}
                 >
                     <PropRow disabled={isTrashed} icon={<CalendarDays />}>
@@ -137,7 +138,7 @@ export function ReleaseAppProperty({
                     {label(null)}
                 </PropRow>
             )}
-            <div className="flex gap-3 pr-2 pl-8.5 text-fg-tertiary text-meta">
+            <div className="flex gap-3 pr-2 pl-8.5 text-fg-tertiary text-meta max-md:items-center">
                 <span className="tabular min-w-0 flex-1 truncate">
                     {version}
                     {liveVersion && liveVersion !== version && ` · live ${liveVersion}`}
@@ -147,7 +148,7 @@ export function ReleaseAppProperty({
                         href={url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex shrink-0 items-center gap-1 rounded-sm outline-none hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus"
+                        className="flex shrink-0 items-center gap-1 rounded-sm outline-none hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus max-md:min-h-touch"
                     >
                         CI run
                         <ExternalLink aria-hidden className="size-3" />

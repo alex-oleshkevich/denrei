@@ -46,3 +46,5 @@ export const LoadError = meta.story({
         msw.use(http.get(STATUSES_URL, () => HttpResponse.json({}, { status: 500 })))
     },
 })
+
+export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })

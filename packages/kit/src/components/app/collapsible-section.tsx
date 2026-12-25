@@ -3,6 +3,9 @@ import { type ReactNode, useId, useState } from "react"
 import { cn } from "../../lib/utils"
 import { ProgressRing } from "./progress-ring"
 
+/** For an icon button that shows its text label on phones, such as a section's add action. */
+export const labeledOnPhone = "max-md:w-auto max-md:gap-1 max-md:px-2.5"
+
 export type CollapsibleSectionProps = {
     title: string
     storageKey: string
@@ -42,7 +45,9 @@ export function CollapsibleSection({
     }
     return (
         <section className={cn("group/section", !empty && "border-line-secondary border-t pt-2.5")}>
-            <div className={cn("flex h-prop items-center", empty ? "gap-1 text-fg-tertiary" : "gap-2.5")}>
+            <div
+                className={cn("flex h-prop items-center max-md:h-touch", empty ? "gap-1 text-fg-tertiary" : "gap-2.5")}
+            >
                 {empty ? (
                     title
                 ) : (
@@ -51,7 +56,7 @@ export function CollapsibleSection({
                         aria-expanded={isOpen}
                         aria-controls={bodyId}
                         onClick={toggle}
-                        className="-ml-2 flex h-prop min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left text-ui outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus @2xl/main:-ml-[30px]"
+                        className="-ml-2 flex h-prop min-w-0 flex-1 max-md:h-touch items-center gap-2 rounded-lg px-2 text-left text-ui outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus @2xl/main:-ml-[30px]"
                     >
                         <ChevronRight
                             className={cn(

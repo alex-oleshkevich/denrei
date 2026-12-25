@@ -99,7 +99,8 @@ export function useComments(slug: string, path: string, subject: "issue_id" | "r
         comments: query.data,
         isLoading: query.isLoading,
         hasError: query.isLoadingError || query.isSyncError,
-        retry: () => void comments.utils.refetch(),
+        // A failed first load keeps the collection in error until reload(), so refetch() is not enough.
+        retry: () => void (query.isLoadingError ? comments.reload() : comments.utils.refetch()).catch(() => undefined),
         ...actions,
     }
 }
@@ -119,7 +120,7 @@ export function useIssueFeed(slug: string, project_id: string, issue_id: string)
         hasError: comments.hasError || activityQuery.isLoadingError || activityQuery.isSyncError,
         retry: () => {
             comments.retry()
-            void activity.utils.refetch()
+            void (activityQuery.isLoadingError ? activity.reload() : activity.utils.refetch()).catch(() => undefined)
         },
     }
 }

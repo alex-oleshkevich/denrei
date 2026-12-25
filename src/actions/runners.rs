@@ -358,8 +358,14 @@ pub async fn register(key: &RunnerKey, hello: &Hello, close: mpsc::Sender<Close>
         }
         release_dispatched(key).await?;
         record_change(tx, key.workspace_id, &changes).await?;
+        let is_working = running_count(key).await? > 0;
 
-        Ok(Some(registry.register(key.clone(), close.clone())))
+        let generation = registry.register(key.clone(), close.clone());
+        if is_working {
+            registry.set_state(key, generation, AgentState::Working);
+        }
+
+        Ok(Some(generation))
     })
     .await
 }

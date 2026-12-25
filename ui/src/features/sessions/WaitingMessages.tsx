@@ -77,15 +77,21 @@ function WaitingRow({
                 if (overlay && !overlay.contains(event.currentTarget)) return
                 onFocusChange(undefined)
             }}
-            className="my-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
             <Message align="end">
                 <MessageContent>
-                    <MessageHeader className="justify-end gap-2 px-0">
+                    <MessageHeader className="justify-end gap-2">
+                        {hasMenu && (
+                            <RowMenu
+                                label="Message actions"
+                                getActions={menuActions}
+                                className="relative z-10 -my-3.5"
+                            />
+                        )}
                         <Person person={{ name: message.author.name, hue: hueFor(message.author.user_id) }} size={16} />
                         {message.author.name}
                         <span className="font-normal">{ago(message.at)}</span>
-                        {hasMenu && <RowMenu label="Message actions" getActions={menuActions} className="-mr-1.5" />}
                     </MessageHeader>
                     <Bubble align="end" variant="muted">
                         <BubbleContent className="border-dashed border-fg-quaternary">
@@ -126,10 +132,10 @@ export const WaitingMessages = memo(function WaitingMessages({
     if (messages.length === 0) return null
 
     return (
-        <div className="@container flex flex-col gap-2">
+        <div className="@container flex flex-col gap-3">
             <ul
                 aria-label="Waiting messages"
-                className="-m-1.5 flex max-h-[40vh] flex-col overflow-x-hidden overflow-y-auto p-1.5"
+                className="-m-2 flex max-h-[40vh] flex-col gap-4 overflow-x-hidden overflow-y-auto p-2 max-md:-mt-3.5 max-md:pt-3.5"
             >
                 {messages.map((message) => {
                     const isLocked = message.steer === "requested" && isWorking && isRunnerOnline(runner)

@@ -1,3 +1,4 @@
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { useCallback, useState, useSyncExternalStore } from "react"
 import type { IssuePickerKind } from "@/commands"
 import type { IssueChange } from "./issues-data"
@@ -50,6 +51,19 @@ export function usePickerOpen<Kind extends string>(store: PickerStore<Kind>) {
     )
 
     return { open, openChange }
+}
+
+/** The phone sheet around some pickers: it opens with them and stays open when they close. */
+export function usePickerSheet<Kind extends string>(store: PickerStore<Kind>) {
+    const { open } = usePickerOpen(store)
+    const isMobile = useIsMobile()
+    const [isOpen, setOpen] = useState(false)
+    if (isMobile && open && !isOpen) setOpen(true)
+    const change = (next: boolean) => {
+        if (!next) store.setOpen(null)
+        setOpen(next)
+    }
+    return [isOpen, change] as const
 }
 
 export type IssueChangeHandler = (change: IssueChange) => unknown

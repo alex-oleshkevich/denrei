@@ -11,7 +11,7 @@ export type LabelFilterProps = {
 
 export function LabelFilter({ labels, selected, onToggle, onClear }: LabelFilterProps) {
     return (
-        <fieldset aria-label="Filter by label" className="flex flex-wrap items-center gap-1.5 px-4">
+        <fieldset aria-label="Filter by label" className="flex flex-wrap items-center gap-1.5 px-4 max-md:px-0">
             {labels.map((label) => (
                 <Chip
                     key={label}
@@ -19,7 +19,7 @@ export function LabelFilter({ labels, selected, onToggle, onClear }: LabelFilter
                     icon={selected.includes(label) ? <Check /> : undefined}
                     aria-pressed={selected.includes(label)}
                     title={label}
-                    className="aria-pressed:bg-band aria-pressed:text-fg-primary"
+                    className="aria-pressed:bg-band aria-pressed:text-fg-primary max-md:h-touch"
                     onClick={() => onToggle(label)}
                 />
             ))}

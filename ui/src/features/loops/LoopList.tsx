@@ -162,7 +162,7 @@ export function LoopList({
                         onFocus={trackCursor}
                         loop={loop}
                         workspace={workspace}
-                        focused={loop.loop_id === cursorId}
+                        focused={loop.loop_id === cursorId && (cursor?.isByKeyboard ? "keyboard" : true)}
                         getCommands={getCommands}
                     />
                 )}

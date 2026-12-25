@@ -103,6 +103,8 @@ export const LongTitles = meta.story({
     args: { issues: sampleIssuesFor(5).map((issue) => ({ ...issue, title: issue.title.repeat(4) })) },
 })
 
+export const Mobile = meta.story({ ...LongTitles.input, globals: { viewport: { value: "mobile1", isRotated: false } } })
+
 export const Narrow = meta.story({
     decorators: [
         (Story) => (
@@ -132,7 +134,7 @@ export const SpacePeeksAfterAPickerCloses = meta.story({})
 export const LoadingRows = meta.story({ render: () => <IssueListLoading /> })
 
 export const LoadFailed = meta.story({
-    render: () => <IssueListError message="Server exploded" />,
+    render: () => <IssueListError message="Server exploded" onRetry={() => {}} />,
 })
 
 const baseIssue = sampleIssues[0] as IssueData

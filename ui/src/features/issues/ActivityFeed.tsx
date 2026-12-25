@@ -9,7 +9,9 @@ import { CommentCard, CommentReply, type Reaction } from "@denrei/kit/components
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { Button } from "@denrei/kit/components/ui/button"
-import { Fragment, type ReactNode, useMemo, useState } from "react"
+import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
+import { Fragment, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { compactAgo } from "@/lib/dates"
 import { CommentBox } from "./CommentBox"
 import { CommentFiles } from "./CommentFiles"
@@ -17,12 +19,15 @@ import type { CommentData } from "./issue-feed-data"
 
 const REACTION_CHOICES = ["👍", "❤️", "🎉", "👀"]
 
+const focusElement = (element: HTMLElement | null) => element?.focus()
+
 export type FeedEntry = { activity_id: string; created_at: string }
 
 export type ActivityFeedProps<Entry extends FeedEntry> = {
     comments: readonly CommentData[]
     activity: readonly Entry[]
     describe: (entry: Entry) => ReactNode
+    status?: ReactNode
     people: readonly PersonOption[]
     currentUserId: string
     canManage: boolean
@@ -42,6 +47,7 @@ export function ActivityFeed<Entry extends FeedEntry>({
     comments,
     activity,
     describe,
+    status,
     people,
     currentUserId,
     canManage,
@@ -54,8 +60,27 @@ export function ActivityFeed<Entry extends FeedEntry>({
     onDelete,
     onReact,
 }: ActivityFeedProps<Entry>) {
+    const [closedReplyId, setClosedReplyId] = useState<string>()
     const [deletingId, setDeletingId] = useState<string>()
-    const [replyingToId, setReplyingToId] = useState<string>()
+    const [openReplyIds, setOpenReplyIds] = useState<readonly string[]>([])
+    const section = useRef<HTMLElement>(null)
+    const dock = useRef<HTMLDivElement>(null)
+    const isMobile = useIsMobile()
+
+    // On phones the comment box is fixed to the screen, so the section ends with room for it.
+    useLayoutEffect(() => {
+        const list = section.current
+        if (!isMobile || isReadOnly || !list || !dock.current) return
+        const observer = new ResizeObserver(([entry]) => {
+            list.style.paddingBottom = `${entry?.borderBoxSize[0]?.blockSize ?? 0}px`
+        })
+        observer.observe(dock.current)
+        return () => {
+            observer.disconnect()
+            list.style.paddingBottom = ""
+        }
+    }, [isMobile, isReadOnly])
+
     const entries = useMemo(() => {
         const topLevel = comments.filter((comment) => !comment.parent_id)
         return [
@@ -69,6 +94,7 @@ export function ActivityFeed<Entry extends FeedEntry>({
         ].sort((a, b) => a.at.localeCompare(b.at))
     }, [comments, activity])
 
+    const closeReply = (comment_id: string) => setOpenReplyIds((ids) => ids.filter((id) => id !== comment_id))
     const personOf = (user_id: string) => people.find((person) => person.id === user_id)
     const nameOf = (user_id: string) => personOf(user_id)?.name ?? "Former member"
     const body = ({ body: markdown, files }: CommentData) => (
@@ -92,8 +118,9 @@ export function ActivityFeed<Entry extends FeedEntry>({
         }))
 
     return (
-        <section aria-label="Activity" className="mt-6 flex flex-col border-line-secondary border-t pt-5">
+        <section ref={section} aria-label="Activity" className="mt-6 flex flex-col border-line-secondary border-t pt-5">
             <h2 className="mb-2 font-medium text-body text-fg-primary">Activity</h2>
+            {status}
             {entries.map((entry) => {
                 if ("activity" in entry) return <Fragment key={entry.id}>{describe(entry.activity)}</Fragment>
 
@@ -131,21 +158,29 @@ export function ActivityFeed<Entry extends FeedEntry>({
                                 onDelete={canDelete(reply) ? () => setDeletingId(reply.comment_id) : undefined}
                             />
                         ))}
-                        {isReadOnly ? null : replyingToId === comment.comment_id ? (
+                        {isReadOnly ? null : openReplyIds.includes(comment.comment_id) ? (
                             <CommentBox
                                 autoFocus
+                                onCancel={() => {
+                                    closeReply(comment.comment_id)
+                                    setClosedReplyId(comment.comment_id)
+                                }}
                                 onSubmit={(text) =>
-                                    onPost(text, [], comment.comment_id).then(() => setReplyingToId(undefined))
+                                    onPost(text, [], comment.comment_id).then(() => closeReply(comment.comment_id))
                                 }
                                 references={references}
                                 renderReference={renderReference}
                             />
                         ) : (
                             <Button
+                                ref={comment.comment_id === closedReplyId ? focusElement : undefined}
                                 variant="ghost"
                                 size="sm"
                                 className="mt-3 self-start text-fg-tertiary"
-                                onClick={() => setReplyingToId(comment.comment_id)}
+                                onClick={() => {
+                                    setOpenReplyIds((ids) => [...ids, comment.comment_id])
+                                    setClosedReplyId(undefined)
+                                }}
                             >
                                 Reply
                             </Button>
@@ -154,12 +189,19 @@ export function ActivityFeed<Entry extends FeedEntry>({
                 )
             })}
             {!isReadOnly && (
-                <CommentBox
-                    onSubmit={onPost}
-                    upload={upload}
-                    references={references}
-                    renderReference={renderReference}
-                />
+                <KeyboardInset>
+                    <div
+                        ref={dock}
+                        className="max-md:fixed max-md:inset-x-0 max-md:bottom-[var(--mobile-nav-height,env(safe-area-inset-bottom))] max-md:focus-within:bottom-[max(var(--keyboard-inset,0px),var(--mobile-nav-height,env(safe-area-inset-bottom)))] max-md:z-10 max-md:bg-panel max-md:px-4"
+                    >
+                        <CommentBox
+                            onSubmit={onPost}
+                            upload={upload}
+                            references={references}
+                            renderReference={renderReference}
+                        />
+                    </div>
+                </KeyboardInset>
             )}
             <ConfirmDialog
                 open={deletingId !== undefined}

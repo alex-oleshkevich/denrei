@@ -1,20 +1,32 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { Person } from "@denrei/kit/components/app/people"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
+import { PropStrip } from "@denrei/kit/components/app/properties"
 import { PullRequestsGroup } from "@denrei/kit/components/app/pull-requests"
 import { SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { Button, buttonVariants } from "@denrei/kit/components/ui/button"
-import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { Trash2 } from "lucide-react"
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import {
+    cloneElement,
+    memo,
+    type ReactNode,
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react"
 import { type CommandContext, commandActions, commandIdsOf, openOverlay, usePageCommandContext } from "@/commands"
 import { useProjectApps } from "@/features/apps"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { LateFixDialog } from "@/features/releases/LateFixDialog"
 import { useProjectReleases } from "@/features/releases/releases-data"
+import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
 import { MANAGER_ROLES } from "@/lib/roles"
@@ -47,11 +59,27 @@ import { MentionedIn } from "./MentionedIn"
 import { useIssuePullRequests } from "./pull-requests-data"
 import { useIssueReferences } from "./references-data"
 import { SectionStatus } from "./SectionStatus"
-import { createPickerStore, type PickerStore, usePickerOpen } from "./use-issue-properties"
+import {
+    createPickerStore,
+    type PickerStore,
+    type PropertyPicker,
+    usePickerOpen,
+    usePickerSheet,
+} from "./use-issue-properties"
 import { useIssueRemoval } from "./use-issue-removal"
 import { useReleaseChange } from "./use-release-change"
 
 const ISSUE_COMMAND_IDS = commandIdsOf("issue")
+// On phones these have no chip, so their pickers live in the "More" sheet.
+const MORE_SHEET_PICKERS: readonly PropertyPicker[] = [
+    "type",
+    "delegate",
+    "reporter",
+    "parent",
+    "epic",
+    "apps",
+    "release",
+]
 
 export type IssuePageViewer = { user_id: string; role: string }
 
@@ -79,7 +107,7 @@ export function IssuePage({ workspace, issueKey, viewer }: IssuePageProps) {
                 viewer={viewer}
             />
         )
-    if (parsed && isLoading) return <IssueLoading />
+    if (parsed && isLoading) return <DetailLoading label="Loading issue" />
     if (error)
         return (
             <ErrorState
@@ -91,16 +119,14 @@ export function IssuePage({ workspace, issueKey, viewer }: IssuePageProps) {
     return <IssueNotFound workspace={workspace} />
 }
 
-function IssueLoading() {
+type IssuePropStripProps = { pickers: PickerStore; more: ReactNode; children: ReactNode }
+
+function IssuePropStrip({ pickers, more, children }: IssuePropStripProps) {
+    const [isMoreOpen, setMoreOpen] = usePickerSheet(pickers)
     return (
-        <>
-            <ShellHeader crumbs={[{ label: <Skeleton className="h-4 w-40" /> }]} />
-            <div role="status" aria-label="Loading issue" className="flex flex-col gap-3 px-10 pt-8">
-                <Skeleton className="h-8 w-2/3" />
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-1/2" />
-            </div>
-        </>
+        <PropStrip more={more} moreOpen={isMoreOpen} onMoreOpenChange={setMoreOpen}>
+            {children}
+        </PropStrip>
     )
 }
 
@@ -138,8 +164,10 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     const position = ordered.findIndex((candidate) => candidate.number === number)
     const key = formatIssueKey(project, { number })
     const [pickers] = useState(createPickerStore)
+    const [morePickers] = useState(createPickerStore)
     const [loadError, setLoadError] = useState<unknown>()
     const [isAddingCriterion, setAddingCriterion] = useState(false)
+    const isMobile = useIsMobile()
 
     useEffect(() => {
         if (isLoading || issue) return
@@ -222,6 +250,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                     labels={labels}
                     releases={releases}
                     apps={apps}
+                    epics={epics}
                     references={references}
                     renderReference={renderLinkedReference}
                 />
@@ -236,6 +265,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
             labels,
             releases,
             apps,
+            epics,
             references,
             renderLinkedReference,
         ],
@@ -265,7 +295,10 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                       parent: { issue_id: issue.issue_id, key, project_id: project.project_id },
                   }),
               addCriterion: () => setAddingCriterion(true),
-              openPicker: pickers.setOpen,
+              openPicker: (kind) => {
+                  const store = isMobile && MORE_SHEET_PICKERS.includes(kind) ? morePickers : pickers
+                  store.setOpen(kind)
+              },
           }
         : undefined
     useLayoutEffect(() => {
@@ -273,7 +306,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     })
 
     if (!issue || !issueCommands) {
-        if (loadError === undefined) return <IssueLoading />
+        if (loadError === undefined) return <DetailLoading label="Loading issue" />
         if (loadError instanceof ApiError && loadError.status === 404) return <IssueNotFound workspace={workspace} />
         return (
             <ErrorState
@@ -326,6 +359,26 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
         )
     }
 
+    const aside = (
+        <IssueAside
+            withRelated={!isMobile}
+            pickers={pickers}
+            workspace={workspace}
+            issue={issue}
+            projectKey={project.key}
+            issues={issues}
+            epics={epics}
+            releases={releases}
+            apps={apps}
+            statuses={statuses}
+            people={people}
+            assignable={assignable}
+            agents={agents}
+            labels={labels}
+            onChange={onChange}
+        />
+    )
+
     return (
         <>
             {header}
@@ -343,6 +396,16 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                         renderReference={renderLinkedReference}
                         upload={upload}
                         resolveFile={resolveFile}
+                        properties={
+                            isMobile && (
+                                <IssuePropStrip
+                                    pickers={morePickers}
+                                    more={cloneElement(aside, { pickers: morePickers })}
+                                >
+                                    {aside}
+                                </IssuePropStrip>
+                            )
+                        }
                     >
                         <IssueRelationsSection
                             pickers={pickers}
@@ -351,6 +414,16 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                             issue_id={issue.issue_id}
                             statuses={statuses}
                         />
+                        {isMobile && (
+                            <div className="mt-6 empty:hidden">
+                                <IssuePullRequests
+                                    workspace={workspace}
+                                    issueKey={key}
+                                    issueId={issue.issue_id}
+                                    withLoading={false}
+                                />
+                            </div>
+                        )}
                         <IssueCriteriaConnected
                             workspace={workspace}
                             project_id={project.project_id}
@@ -384,48 +457,42 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                         {picker}
                     </IssueMain>
                 }
-                aside={
-                    <IssueAside
-                        pickers={pickers}
-                        workspace={workspace}
-                        issue={issue}
-                        projectKey={project.key}
-                        issues={issues}
-                        epics={epics}
-                        releases={releases}
-                        apps={apps}
-                        statuses={statuses}
-                        people={people}
-                        assignable={assignable}
-                        agents={agents}
-                        labels={labels}
-                        onChange={onChange}
-                    />
-                }
+                aside={!isMobile && aside}
             />
         </>
     )
 }
 
-type IssueAsideProps = Omit<IssuePropertiesProps, "open" | "onOpenChange" | "children"> & { pickers: PickerStore }
+type IssueAsideProps = Omit<IssuePropertiesProps, "open" | "onOpenChange" | "children"> & {
+    pickers: PickerStore
+    withRelated?: boolean
+}
 
-const IssueAside = memo(function IssueAside({ pickers, ...props }: IssueAsideProps) {
+const IssueAside = memo(function IssueAside({ pickers, withRelated, ...props }: IssueAsideProps) {
     const { open, openChange } = usePickerOpen(pickers)
     return (
         <IssueProperties {...props} open={open} onOpenChange={openChange}>
-            <IssuePullRequests
-                workspace={props.workspace}
-                issueKey={formatIssueKey({ key: props.projectKey }, props.issue)}
-                issueId={props.issue.issue_id}
-            />
+            {withRelated && (
+                <IssuePullRequests
+                    workspace={props.workspace}
+                    issueKey={formatIssueKey({ key: props.projectKey }, props.issue)}
+                    issueId={props.issue.issue_id}
+                />
+            )}
         </IssueProperties>
     )
 })
 
-type IssuePullRequestsProps = { workspace: string; issueKey: string; issueId: string }
+type IssuePullRequestsProps = { workspace: string; issueKey: string; issueId: string; withLoading?: boolean }
 
-const IssuePullRequests = memo(function IssuePullRequests({ workspace, issueKey, issueId }: IssuePullRequestsProps) {
-    return <PullRequestsGroup {...useIssuePullRequests(workspace, issueKey, issueId)} />
+const IssuePullRequests = memo(function IssuePullRequests({
+    workspace,
+    issueKey,
+    issueId,
+    withLoading = true,
+}: IssuePullRequestsProps) {
+    const group = useIssuePullRequests(workspace, issueKey, issueId)
+    return <PullRequestsGroup {...group} isLoading={withLoading && group.isLoading} />
 })
 
 type IssueCommandsProps = { issue: NonNullable<CommandContext["issue"]> }
@@ -455,23 +522,21 @@ function IssueFeed({ viewer, workspace, projectId, issueId, ...props }: IssueFee
     )
 
     return (
-        <>
-            <SectionStatus label="activity" isLoading={isLoading} hasError={hasError} onRetry={retry} />
-            <IssueActivity
-                {...props}
-                resolveFile={resolveFile}
-                upload={upload}
-                comments={comments}
-                activity={activity}
-                currentUserId={viewer.user_id}
-                canManage={MANAGER_ROLES.includes(viewer.role)}
-                onPost={post}
-                onDelete={(commentId) => remove(commentId).catch((failure) => reportIssueError(failure))}
-                onReact={(commentId, emoji, isReacting) =>
-                    react(commentId, emoji, isReacting).catch((failure) => reportIssueError(failure))
-                }
-            />
-        </>
+        <IssueActivity
+            {...props}
+            status={<SectionStatus label="activity" isLoading={isLoading} hasError={hasError} onRetry={retry} />}
+            resolveFile={resolveFile}
+            upload={upload}
+            comments={comments}
+            activity={activity}
+            currentUserId={viewer.user_id}
+            canManage={MANAGER_ROLES.includes(viewer.role)}
+            onPost={post}
+            onDelete={(commentId) => remove(commentId).catch((failure) => reportIssueError(failure))}
+            onReact={(commentId, emoji, isReacting) =>
+                react(commentId, emoji, isReacting).catch((failure) => reportIssueError(failure))
+            }
+        />
     )
 }
 

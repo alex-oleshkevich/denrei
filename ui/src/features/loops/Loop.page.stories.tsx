@@ -90,3 +90,10 @@ export const LoadError = meta.story({
         msw.use(http.get(LOOP_URL, () => HttpResponse.json({ message: "Server error" }, { status: 500 })))
     },
 })
+
+export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })
+
+export const RunHistoryMobile = meta.story({
+    args: { search: { tab: "runs" } },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})

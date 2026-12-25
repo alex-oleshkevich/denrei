@@ -203,9 +203,11 @@ export function useProjectStatuses(slug: string, project_id: string) {
 
     return {
         statuses,
-        isLoading: query.isLoading,
+        isLoading: query.isLoading || query.health?.reloading === true,
         error: queryErrorOf(slug, project_id, STATUSES_MODEL, query.isSyncError || query.isLoadingError),
-        retry: () => void collection.utils.refetch(),
+        // A failed first load keeps the collection in error until reload(), so refetch() is not enough.
+        retry: () =>
+            void (query.isLoadingError ? collection.reload() : collection.utils.refetch()).catch(() => undefined),
     }
 }
 
@@ -232,7 +234,12 @@ export function useProjectIssues(slug: string, project_id: string, release_id?: 
     const { getToken } = useAuthAdapter()
     const collections = issueCollectionsFor(slug, project_id, getToken, release_id)
     const issueQuery = useLiveQuery(collections.issues)
-    const { statuses, isLoading: isLoadingStatuses, error: statusError } = useProjectStatuses(slug, project_id)
+    const {
+        statuses,
+        isLoading: isLoadingStatuses,
+        error: statusError,
+        retry: retryStatuses,
+    } = useProjectStatuses(slug, project_id)
 
     const actions = useMemo(() => {
         const { issues, writeInOrder } = collections
@@ -271,7 +278,7 @@ export function useProjectIssues(slug: string, project_id: string, release_id?: 
         issues,
         allIssues: issueQuery.data,
         statuses,
-        isLoading: issueQuery.isLoading || isLoadingStatuses,
+        isLoading: issueQuery.isLoading || issueQuery.health?.reloading === true || isLoadingStatuses,
         error:
             queryErrorOf(
                 slug,
@@ -279,6 +286,11 @@ export function useProjectIssues(slug: string, project_id: string, release_id?: 
                 ISSUES_MODEL,
                 issueQuery.isSyncError || issueQuery.isLoadingError,
             ) ?? statusError,
+        retry: () => {
+            retryStatuses()
+            const { issues } = collections
+            void (issueQuery.isLoadingError ? issues.reload() : issues.utils.refetch()).catch(() => undefined)
+        },
         ...actions,
     }
 }

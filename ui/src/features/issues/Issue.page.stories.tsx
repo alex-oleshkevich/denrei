@@ -655,6 +655,8 @@ export const Mobile = meta.story({
     globals: { viewport: { value: "mobile1", isRotated: false } },
 })
 
+export const MobileDark = meta.story({ ...Mobile.input, globals: { ...Mobile.input.globals, theme: "dark" } })
+
 export const Dark = meta.story({ render: issueAt("issue-dark", "MOB-12"), globals: { theme: "dark" } })
 
 export const WithoutTheShell = meta.story({

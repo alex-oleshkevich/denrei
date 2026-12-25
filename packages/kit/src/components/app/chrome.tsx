@@ -2,6 +2,7 @@ import { useRender } from "@base-ui/react/use-render"
 import { ChevronLeft } from "lucide-react"
 import { cloneElement, Fragment, isValidElement, memo, type ReactElement, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
+import { Button } from "../ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu"
 import { Skeleton } from "../ui/skeleton"
 
@@ -17,7 +18,7 @@ export const EmptyState = memo(function EmptyState({ icon, title, description, a
             </span>
             <p className="font-medium text-fg-primary text-heading">{title}</p>
             {description && <p className="max-w-[44ch] text-fg-tertiary text-ui">{description}</p>}
-            {action && <div className="mt-3">{action}</div>}
+            {action && <div className="mt-3 flex max-w-full justify-center self-stretch">{action}</div>}
         </div>
     )
 })
@@ -90,7 +91,7 @@ function CrumbOverflow({ items, className }: { items: readonly BreadcrumbItem[];
                 >
                     …
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-auto min-w-40 max-w-80">
+                <DropdownMenuContent align="start" landmarkLabel="Breadcrumbs" className="w-auto min-w-40 max-w-80">
                     {entries.map(({ key, label, render }) => (
                         <DropdownMenuItem key={key} render={render} className="min-w-0">
                             <span title={label} className="min-w-0 truncate">
@@ -187,13 +188,56 @@ export const ViewHeader = memo(function ViewHeader({ title, actions }: ViewHeade
     )
 })
 
-export type ToolbarProps = { left?: ReactNode; right?: ReactNode }
+export type TitleHeaderProps = {
+    title: ReactNode
+    back?: ReactElement
+    backLabel?: string
+    menu?: ReactNode
+    actions?: ReactNode
+}
 
-export const Toolbar = memo(function Toolbar({ left, right }: ToolbarProps) {
+export const TitleHeader = memo(function TitleHeader({ title, back, backLabel, menu, actions }: TitleHeaderProps) {
+    const Title = typeof title === "string" ? "h1" : "span"
     return (
-        <div className="flex h-toolbar shrink-0 items-center gap-2 px-4">
+        <header className="flex h-header shrink-0 items-center gap-1 px-2">
+            {back && (
+                <Button
+                    variant="ghost"
+                    size="icon"
+                    nativeButton={false}
+                    render={back}
+                    aria-label={backLabel ? `Back to ${backLabel}` : "Back"}
+                    className="text-fg-tertiary"
+                >
+                    <ChevronLeft aria-hidden />
+                </Button>
+            )}
+            <Title className={cn("min-w-0 truncate font-medium text-fg-primary text-heading", !back && "pl-2")}>
+                {title}
+            </Title>
+            {(menu || actions) && (
+                <div className="ml-auto flex shrink-0 items-center">
+                    {menu}
+                    {actions}
+                </div>
+            )}
+        </header>
+    )
+})
+
+export type ToolbarProps = {
+    left?: ReactNode
+    /** Left of `right` on desktop; on phones a full-width row under the tabs. */
+    search?: ReactNode
+    right?: ReactNode
+}
+
+export const Toolbar = memo(function Toolbar({ left, search, right }: ToolbarProps) {
+    return (
+        <div className="flex h-toolbar shrink-0 items-center gap-2 px-4 max-md:h-auto max-md:min-h-toolbar max-md:flex-wrap max-md:py-1">
             {left}
-            {right && <div className="ml-auto flex items-center gap-0.5">{right}</div>}
+            {search && <div className="ml-auto max-md:order-last max-md:basis-full md:-mr-1.5">{search}</div>}
+            {right && <div className={cn("ml-auto flex items-center gap-0.5", search && "md:ml-0")}>{right}</div>}
         </div>
     )
 })

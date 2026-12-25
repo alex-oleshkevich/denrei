@@ -227,6 +227,7 @@ export function LiveDeliveryDialog({
             width={DIALOG_WIDTH_PX}
             onSubmit={() => !isChecking && onConfirm()}
             primary={{ label: "Release", ref: releaseRef }}
+            compact
             initialFocus={releaseRef}
         >
             <p className="wrap-anywhere">

@@ -136,7 +136,7 @@ function DeliveryCommand({ workspace, project_id, release, onClose }: ReleaseCom
             />
         )
     return (
-        <PickerPopover open onOpenChange={(open) => !open && onClose()} trigger={hiddenTrigger}>
+        <PickerPopover open onOpenChange={(open) => !open && onClose()} trigger={hiddenTrigger} title="Delivery status">
             <PickerList
                 options={apps
                     .filter((app) => release.apps.some((candidate) => candidate.app_id === app.app_id))

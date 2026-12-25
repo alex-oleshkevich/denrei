@@ -24,7 +24,7 @@ export function statusOptions<S extends { id: string; name: string; category: st
     }))
 }
 
-export type StatusPickerProps = PickerBaseProps & {
+export type StatusPickerProps = Omit<PickerBaseProps, "title"> & {
     value: string
     onChange: (statusId: string) => void
     statuses: readonly StatusPickerStatus[]
@@ -44,7 +44,7 @@ export const StatusPicker = memo(function StatusPicker({
     const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
     const options = useMemo(() => statusOptions(statuses, (status) => <StatusIcon status={status} />), [statuses])
     return (
-        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} side={side}>
+        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} side={side} title="Status">
             <PickerList
                 options={options}
                 isSelected={(id) => id === value}

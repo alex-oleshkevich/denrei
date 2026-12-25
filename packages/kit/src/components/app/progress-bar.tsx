@@ -1,9 +1,10 @@
 import { cn } from "../../lib/utils"
 
-export type ProgressTone = "normal" | "warning" | "danger"
+export type ProgressTone = "normal" | "neutral" | "warning" | "danger"
 
 const fillClass: Record<ProgressTone, string> = {
     normal: "bg-status-completed",
+    neutral: "bg-fg-tertiary",
     warning: "bg-hue-orange-solid",
     danger: "bg-error",
 }

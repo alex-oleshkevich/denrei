@@ -3,7 +3,7 @@ import { HttpResponse, http } from "msw"
 import { fn } from "storybook/test"
 import { sampleIssues } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
-import { IssueRelationProps } from "./IssueRelationProps"
+import { IssueRelationProps, IssueRelationsAddMenu } from "./IssueRelationProps"
 import { relationTo, sampleRelations } from "./relation-samples"
 import type { RelatedIssue } from "./relations-data"
 
@@ -80,3 +80,9 @@ export const AddsAnIssueOfAnotherProject = meta.story({
 })
 
 export const Dark = meta.story({ globals: { theme: "dark" } })
+
+export const Mobile = meta.story({
+    args: { onOpenChange: () => fn() },
+    render: (args) => <IssueRelationsAddMenu {...args} />,
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})

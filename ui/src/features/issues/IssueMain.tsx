@@ -16,6 +16,7 @@ export type IssueMainProps = {
     renderReference?: RenderReference
     upload?: UploadFile
     resolveFile?: ResolveFile
+    properties?: ReactNode
     children?: ReactNode
 }
 
@@ -38,6 +39,7 @@ export const IssueMain = memo(function IssueMain({
     renderReference,
     upload,
     resolveFile,
+    properties,
     children,
 }: IssueMainProps) {
     const titleField = useSavedText(issue.title)
@@ -54,9 +56,9 @@ export const IssueMain = memo(function IssueMain({
     const unsaved = useRef<{ change: IssueChange; send: IssueChangeHandler }>(undefined)
     const save = (change: IssueChange, send = onChangeRef.current) =>
         Promise.resolve(send(change)).then((saved) => {
-            if (saved !== false) return
             const pending = unsaved.current?.send === send ? unsaved.current.change : {}
-            unsaved.current = { change: { ...pending, ...change }, send }
+            if (saved === false) unsaved.current = { change: { ...pending, ...change }, send }
+            else for (const field of Object.keys(change)) delete pending[field as keyof IssueChange]
         })
 
     useEffect(() => {
@@ -90,7 +92,7 @@ export const IssueMain = memo(function IssueMain({
     }, [issue.issue_id])
 
     return (
-        <article className="doc-column flex flex-col pt-8 pb-12">
+        <article className="doc-column flex flex-col pt-8 pb-12 max-md:pt-4">
             <h2 className="sr-only">{issue.title}</h2>
             <textarea
                 key={`${issue.issue_id}:title`}
@@ -114,13 +116,14 @@ export const IssueMain = memo(function IssueMain({
                         ?.querySelector<HTMLElement>('[aria-label="Description"]')
                         ?.focus()
                 }}
-                className="field-sizing-content wrap-anywhere resize-none bg-transparent text-fg-primary text-doc-title outline-none supports-[field-sizing:content]:overflow-y-hidden"
+                className="field-sizing-content wrap-anywhere resize-none bg-transparent text-fg-primary text-doc-title outline-none max-md:text-doc-h2 supports-[field-sizing:content]:overflow-y-hidden"
             />
+            {properties && <div className="mt-3">{properties}</div>}
             <div className="mt-3">
                 <DocumentEditor
                     key={issue.issue_id}
                     value={issue.description}
-                    onCommit={(description) => description !== issue.description && save({ description })}
+                    onCommit={(description) => save({ description })}
                     references={references}
                     renderReference={renderReference}
                     upload={upload}

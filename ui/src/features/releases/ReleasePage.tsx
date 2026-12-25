@@ -3,7 +3,6 @@ import { CollapsibleLabel, SplitView } from "@denrei/kit/components/app/responsi
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
-import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { formatShortDay } from "@denrei/kit/lib/dates"
 import { Link, useNavigate } from "@tanstack/react-router"
@@ -21,6 +20,7 @@ import {
     useWorkspacePeople,
 } from "@/features/issues"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
+import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
 import { MANAGER_ROLES } from "@/lib/roles"
@@ -68,21 +68,8 @@ export function ReleasePage({ workspace, projectKey, release_id, viewer }: Relea
                 viewer={viewer}
             />
         )
-    if (isLoading) return <ReleaseLoading />
+    if (isLoading) return <DetailLoading label="Loading release" />
     return <ReleaseNotFound workspace={workspace} />
-}
-
-function ReleaseLoading() {
-    return (
-        <>
-            <ShellHeader crumbs={[{ label: <Skeleton className="h-4 w-40" /> }]} />
-            <div role="status" aria-label="Loading release" className="doc-column flex flex-col gap-3 pt-8">
-                <Skeleton className="h-8 w-2/3" />
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-1/2" />
-            </div>
-        </>
-    )
 }
 
 function ReleaseNotFound({ workspace }: { workspace: string }) {
@@ -126,9 +113,9 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
                     />
                 </>
             )
-        return <ReleaseLoading />
+        return <DetailLoading label="Loading release" />
     }
-    if (areAppsLoading) return <ReleaseLoading />
+    if (areAppsLoading) return <DetailLoading label="Loading release" />
 
     const canShip = !commands.isTrashed && isOpenRelease(commands)
 
@@ -163,20 +150,21 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
                         ),
                     },
                 ]}
+                phoneTitle="Releases"
+                wideActions={
+                    canShip && (
+                        <Button variant="ghost" onClick={() => commands.openDialog("ship")}>
+                            <Rocket />
+                            <CollapsibleLabel>Release</CollapsibleLabel>
+                        </Button>
+                    )
+                }
                 actions={
-                    <>
-                        {canShip && (
-                            <Button variant="ghost" onClick={() => commands.openDialog("ship")}>
-                                <Rocket />
-                                <CollapsibleLabel>Release</CollapsibleLabel>
-                            </Button>
-                        )}
-                        <RowMenu
-                            label="Release actions"
-                            className="size-8"
-                            getActions={() => commandActions(RELEASE_COMMAND_IDS, { workspace, release: commands })}
-                        />
-                    </>
+                    <RowMenu
+                        label="Release actions"
+                        className="size-8"
+                        getActions={() => commandActions(RELEASE_COMMAND_IDS, { workspace, release: commands })}
+                    />
                 }
             />
             <ReleaseBody
@@ -253,7 +241,7 @@ function ReleaseBody({ workspace, project, detail, viewer, wrapStatus, onRestore
                 >
                     {!isTrashed && (
                         <>
-                            <div className="mt-6 flex max-h-[70vh] min-h-0 flex-col">
+                            <div className="mt-6 flex max-h-[70vh] min-h-0 flex-col max-md:-mx-4">
                                 <ProjectIssues
                                     workspace={workspace}
                                     project={project}

@@ -11,13 +11,14 @@ export type CommentBoxProps = {
     references?: readonly ReferenceSource[]
     renderReference?: RenderReference
     autoFocus?: boolean
+    onCancel?: () => void
 }
 
 const PENDING = "data-focus-pending"
 
 type PickedFile = { key: string; name: string; fileId?: string }
 
-export function CommentBox({ onSubmit, upload, references, renderReference, autoFocus }: CommentBoxProps) {
+export function CommentBox({ onSubmit, upload, references, renderReference, autoFocus, onCancel }: CommentBoxProps) {
     const box = useRef<HTMLFieldSetElement>(null)
     const [text, setText] = useState("")
     const [isSending, setSending] = useState(false)
@@ -32,6 +33,7 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
         return () => field.removeAttribute(PENDING)
     }, [autoFocus])
     const canSend = text.trim().length > 0 && !isSending && !isUploading
+    const isEmpty = !text.trim() && picked.length === 0 && !isSending
 
     const addFiles = (files: File[]) => {
         if (!upload) return
@@ -95,6 +97,9 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
             onPasteCapture={onPaste}
             onDragOver={(event) => upload && event.preventDefault()}
             onDrop={onDrop}
+            onKeyDown={(event) => {
+                if (event.key === "Escape" && !event.nativeEvent.isComposing && isEmpty) onCancel?.()
+            }}
         >
             <legend className="sr-only">Comment</legend>
             {picked.length > 0 && (
@@ -109,8 +114,13 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
                     ))}
                 </div>
             )}
-            <div className="flex items-end gap-2">
-                <div className="min-w-0 flex-1 text-fg-primary">
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: keeps the editor focused while a button is tapped, so the row does not move under the finger */}
+            <div
+                className="group/row flex items-end gap-2 max-md:flex-wrap"
+                data-filled={text.trim().length > 0 || undefined}
+                onMouseDown={(event) => (event.target as Element).closest("button") && event.preventDefault()}
+            >
+                <div className="min-w-0 flex-1 text-fg-primary max-md:max-h-[40dvh] max-md:overflow-y-auto max-md:group-focus-within/row:basis-full max-md:group-data-filled/row:basis-full">
                     <CommentEditor
                         value={text}
                         onChange={setText}
@@ -123,6 +133,11 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
                         aria-label="Comment"
                     />
                 </div>
+                {onCancel && isEmpty && (
+                    <Button variant="ghost" size="sm" onClick={onCancel}>
+                        Cancel
+                    </Button>
+                )}
                 {upload && (
                     <>
                         <input
@@ -146,7 +161,14 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
                         </Button>
                     </>
                 )}
-                <Button size="icon-sm" aria-label="Send" title="Send" disabled={!canSend} onClick={() => send(text)}>
+                <Button
+                    size="icon-sm"
+                    className="max-md:ml-auto"
+                    aria-label="Send"
+                    title="Send"
+                    disabled={!canSend}
+                    onClick={() => send(text)}
+                >
                     <ArrowUp />
                 </Button>
             </div>

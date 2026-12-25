@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { AssistantPage } from "@/features/assistant"
 
 export const Route = createFileRoute("/$workspace/assistant/")({
-    staticData: { title: "Assistant" },
+    staticData: { title: "Assistant", scrollsInside: true, hidesBottomNav: true },
     component: AssistantRoute,
 })
 

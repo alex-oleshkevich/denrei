@@ -40,7 +40,7 @@ export function ReleaseMain({
     }
 
     return (
-        <article className="doc-column flex flex-col pt-8 pb-12">
+        <article className="doc-column flex flex-col pt-8 pb-12 max-md:pt-4">
             {isTrashed && (
                 <div className="mb-5 flex flex-wrap items-center gap-3 rounded-lg bg-band p-3 text-fg-secondary text-ui">
                     <Trash2 aria-hidden className="size-3.5 shrink-0 text-fg-tertiary" />

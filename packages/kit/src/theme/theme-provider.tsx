@@ -60,7 +60,8 @@ export function ThemeProvider({ children, defaultTheme = "system" }: ThemeProvid
         root.style.colorScheme = resolvedTheme
 
         // Reading a style forces the restyle to run before the rule is removed.
-        getComputedStyle(root).color
+        const panel = getComputedStyle(root).getPropertyValue("--panel")
+        document.querySelector('meta[name="theme-color"]')?.setAttribute("content", panel)
         noTransitions.remove()
     }, [vars, resolvedTheme])
 

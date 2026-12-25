@@ -2,7 +2,8 @@ import { Plus } from "lucide-react"
 import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Button } from "../ui/button"
-import { GroupBand, List, ListHeader, ListRow } from "./list"
+import { GroupBand, List, ListHeader, ListRow, TwoLineRow } from "./list"
+import { RowMenu } from "./row-menu"
 
 const meta = preview.meta({
     title: "Components/List",
@@ -29,7 +30,7 @@ export const Inset = meta.story({ args: { variant: "inset", children: "Inside a 
 
 export const Focused = meta.story({
     render: () => (
-        <ListRow focused>
+        <ListRow focused="keyboard">
             <span className="min-w-0 flex-1 truncate">Keyboard cursor</span>
         </ListRow>
     ),
@@ -106,3 +107,39 @@ export const HeaderNarrow = meta.story({
         </div>
     ),
 })
+
+export const GroupedMobile = meta.story({
+    ...Grouped.input,
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})
+
+const phone = { viewport: { value: "mobile1", isRotated: false } }
+
+const twoLineRows = (
+    <List aria-label="Trips">
+        <TwoLineRow
+            icon={<Plus />}
+            title="Book the flights and the hotel for the spring team gathering"
+            meta="Travel · 3 of 8 done"
+            render={<a href="#trip" />}
+            trailing={
+                <RowMenu
+                    label="Actions for the trip"
+                    getActions={() => [{ id: "open", label: "Open", onSelect: fn() }]}
+                />
+            }
+        />
+        <TwoLineRow title="Groceries" meta="Home · No items" render={<a href="#groceries" />} />
+        <TwoLineRow
+            title={"A title that is far too long to fit on two lines, so it clamps after the second one and shows the rest nowhere at all. ".repeat(
+                2,
+            )}
+            meta="Updated · 12 minutes ago · a very long meta line that has to truncate on a single line"
+            render={<a href="#long" />}
+        />
+    </List>
+)
+
+export const TwoLine = meta.story({ render: () => twoLineRows, globals: phone })
+
+export const TwoLineDark = meta.story({ render: () => twoLineRows, globals: { ...phone, theme: "dark" } })

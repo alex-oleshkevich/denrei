@@ -16,7 +16,7 @@ export const HuePicker = memo(function HuePicker({ value, onChange }: HuePickerP
             value={value}
             onValueChange={(hue) => onChange(hue as Hue)}
             aria-label="Color"
-            className="flex flex-wrap items-center gap-1.5"
+            className="flex flex-wrap items-center gap-1.5 max-md:-ml-2.5 max-md:gap-0"
         >
             {HUES.map((hue) => (
                 <Radio.Root
@@ -24,14 +24,18 @@ export const HuePicker = memo(function HuePicker({ value, onChange }: HuePickerP
                     value={hue}
                     aria-label={hue}
                     title={hue}
-                    className={cn(
-                        "grid size-6 place-items-center rounded-full outline-none ring-offset-2 ring-offset-panel focus-visible:ring-2 focus-visible:ring-focus data-checked:ring-2 data-checked:ring-fg-primary",
-                        hueSolidClass[hue],
-                    )}
+                    className="group/swatch grid size-6 place-items-center outline-none max-md:size-touch"
                 >
-                    <Radio.Indicator className="grid place-items-center text-on-solid">
-                        <Check aria-hidden className="size-3" />
-                    </Radio.Indicator>
+                    <span
+                        className={cn(
+                            "grid size-6 place-items-center rounded-full ring-offset-2 ring-offset-panel group-focus-visible/swatch:ring-2 group-focus-visible/swatch:ring-focus group-data-checked/swatch:ring-2 group-data-checked/swatch:ring-fg-primary",
+                            hueSolidClass[hue],
+                        )}
+                    >
+                        <Radio.Indicator className="grid place-items-center text-on-solid">
+                            <Check aria-hidden className="size-3" />
+                        </Radio.Indicator>
+                    </span>
                 </Radio.Root>
             ))}
         </RadioGroup>

@@ -35,6 +35,16 @@
     ],
     "PreToolUse": [
       {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/ask-before-main.sh",
+            "timeout": 5
+          }
+        ]
+      },
+      {
         "matcher": "Grep|Glob|Bash",
         "hooks": [
           {
@@ -62,8 +72,6 @@
       "Bash(npx *)"
     ],
     "ask": [
-      "Bash(git commit *)",
-      "Bash(git push *)",
       "Edit(/Cargo.toml)",
       "Edit(/ui/package.json)"
     ]

@@ -35,8 +35,12 @@ export function ConfirmDialog({
     finalFocus,
 }: ConfirmDialogProps) {
     const [inner, setInner] = useState(false)
+    const [closing, setClosing] = useState<{ title: ReactNode; description: ReactNode }>()
     const open = openProp ?? inner
+    // A caller clears the row it names on close, while the dialog is still on screen.
+    const shown = (!open && closing) || { title, description }
     const setOpen = (next: boolean) => {
+        if (!next) setClosing({ title, description })
         setInner(next)
         onOpenChange?.(next)
     }
@@ -49,8 +53,10 @@ export function ConfirmDialog({
                 finalFocus={finalFocus}
             >
                 <AlertDialogHeader className="wrap-anywhere">
-                    <AlertDialogTitle className="text-fg-primary text-heading">{title}</AlertDialogTitle>
-                    <AlertDialogDescription className="text-fg-tertiary text-ui">{description}</AlertDialogDescription>
+                    <AlertDialogTitle className="text-fg-primary text-heading">{shown.title}</AlertDialogTitle>
+                    <AlertDialogDescription className="text-fg-tertiary text-ui">
+                        {shown.description}
+                    </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter className="-mx-5 -mb-5 border-line-secondary bg-transparent px-5 py-4">
                     <AlertDialogCancel variant="ghost" size="sm">
@@ -60,6 +66,7 @@ export function ConfirmDialog({
                         variant={tone === "danger" ? "destructive" : "default"}
                         size="sm"
                         onClick={() => {
+                            if (!open) return
                             setOpen(false)
                             onConfirm()
                         }}

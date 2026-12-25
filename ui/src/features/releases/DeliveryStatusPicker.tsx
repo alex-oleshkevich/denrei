@@ -3,7 +3,7 @@ import { useMemo } from "react"
 import { type DeliveryStatus, DeliveryStatusIcon } from "@/features/apps"
 import { statusOptions } from "@/features/issues/StatusPicker"
 
-export type DeliveryStatusPickerProps = PickerBaseProps & {
+export type DeliveryStatusPickerProps = Omit<PickerBaseProps, "title"> & {
     value: string
     statuses: readonly DeliveryStatus[]
     onChange: (delivery_status_id: string) => void
@@ -28,7 +28,7 @@ export function DeliveryStatusPicker({
         [statuses],
     )
     return (
-        <PickerPopover {...popover} trigger={children} open={isOpen} onOpenChange={setOpen}>
+        <PickerPopover {...popover} trigger={children} open={isOpen} onOpenChange={setOpen} title="Delivery status">
             <PickerList
                 options={options}
                 isSelected={(id) => id === value}

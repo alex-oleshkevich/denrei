@@ -9,7 +9,7 @@ type SettingsTitleProps = { title: ReactNode; description?: ReactNode; actions?:
 
 export function SettingsTitle({ title, description, actions }: SettingsTitleProps) {
     return (
-        <header className="mb-6 flex flex-wrap items-end gap-x-4 gap-y-3 px-4">
+        <header data-slot="settings-title" className="mb-6 flex flex-wrap items-end gap-x-4 gap-y-3 px-4 max-md:px-0">
             <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
                 <h1 className="wrap-anywhere text-fg-primary text-title">{title}</h1>
                 {description && <p className="wrap-anywhere text-fg-tertiary text-ui">{description}</p>}
@@ -26,17 +26,51 @@ type SettingsGroupProps = {
     children: ReactNode
 }
 
+type SettingsToolbarProps = {
+    search?: ReactNode
+    /** Filter or sort control: right of the search field, in line with it on phones. */
+    tools?: ReactNode
+    /** Primary action last: on phones the actions stack full width, the primary first. */
+    actions?: ReactNode
+    className?: string
+}
+
+/** Search, tools and actions above a settings list. */
+export function SettingsToolbar({ search, tools, actions, className }: SettingsToolbarProps) {
+    return (
+        <div
+            data-slot="settings-toolbar"
+            className={cn(
+                "mb-6 flex flex-wrap items-center gap-2 max-md:mb-4 md:[&>label]:w-[28ch] max-md:[&>label]:w-auto max-md:[&>label]:flex-1",
+                className,
+            )}
+        >
+            {search}
+            {tools}
+            {actions && (
+                <div className="ml-auto flex items-center gap-2 max-md:w-full max-md:flex-col-reverse max-md:items-stretch">
+                    {actions}
+                </div>
+            )}
+        </div>
+    )
+}
+
 /** Titled group: heading and muted description, then its content (usually a SettingsBox). */
 export function SettingsGroup({ title, description, actions, children }: SettingsGroupProps) {
     return (
         <section className="mt-8 flex flex-col first:mt-0">
             {(title || description || actions) && (
-                <div className="mb-2 flex flex-wrap items-end gap-3 px-4">
+                <div className={cn("mb-2 flex flex-wrap items-end gap-3 px-4 max-md:px-0", actions && "max-md:mb-4")}>
                     <div className="flex min-w-0 flex-1 basis-40 flex-col gap-0.5">
                         {title && <h2 className="wrap-anywhere font-medium text-fg-primary text-heading">{title}</h2>}
                         {description && <p className="wrap-anywhere text-fg-tertiary text-ui">{description}</p>}
                     </div>
-                    {actions && <div className="ml-auto flex shrink-0 items-center gap-1.5">{actions}</div>}
+                    {actions && (
+                        <div className="ml-auto flex shrink-0 items-center gap-1.5 max-md:w-full max-md:[&_[data-slot=button]]:flex-1">
+                            {actions}
+                        </div>
+                    )}
                 </div>
             )}
             {children}
@@ -44,13 +78,13 @@ export function SettingsGroup({ title, description, actions, children }: Setting
     )
 }
 
-/** Card holding SettingsRows, with hairlines between them. */
+/** Card holding SettingsRows, with hairlines between them. On phones it runs through the page's --settings-gutter to the edges. */
 export function SettingsBox({ className, ...props }: ComponentProps<"div">) {
     return (
         <div
             data-slot="settings-card"
             className={cn(
-                "@container/card flex flex-col overflow-hidden rounded-card bg-settings-card shadow-settings-card [&>*+*]:border-settings-line [&>*+*]:border-t",
+                "@container/card flex flex-col overflow-hidden rounded-card bg-settings-card shadow-settings-card max-md:mx-[calc(var(--settings-gutter,0px)*-1)] max-md:rounded-none [&>*+*]:border-settings-line [&>*+*]:border-t",
                 className,
             )}
             {...props}
@@ -61,9 +95,13 @@ export function SettingsBox({ className, ...props }: ComponentProps<"div">) {
 type SettingsRowProps = Omit<ComponentProps<"div">, "title" | "children"> & {
     title: ReactNode
     description?: ReactNode
+    /** Status or date: right of the text; on phones on its own line under the title. */
+    meta?: ReactNode
     /** Right side: a button, or fixed-width columns when `columns` is set. */
     control?: ReactNode
     icon?: ReactNode
+    /** The "···" menu: always the row's right edge, centered vertically, even when `control` wraps under the text. */
+    menu?: ReactNode
     /** Table-like row: `control` holds fixed-width columns and never stacks under the label. */
     columns?: boolean
     /** Makes the whole row this link or button, with a chevron. */
@@ -74,7 +112,9 @@ type SettingsRowProps = Omit<ComponentProps<"div">, "title" | "children"> & {
 export function SettingsRow({
     title,
     description,
+    meta,
     control,
+    menu,
     icon,
     columns,
     render,
@@ -88,20 +128,46 @@ export function SettingsRow({
                     {icon}
                 </span>
             )}
-            <span className="flex min-w-0 flex-1 flex-col text-left">
-                <span className="wrap-anywhere font-medium text-fg-primary text-ui">{title}</span>
-                {description && <span className="wrap-anywhere text-fg-tertiary text-ui">{description}</span>}
-            </span>
-            {control && (
+            <span
+                className={cn(
+                    "contents",
+                    !columns &&
+                        "@max-md/card:flex @max-md/card:min-w-0 @max-md/card:flex-1 @max-md/card:flex-wrap @max-md/card:items-center @max-md/card:gap-x-3 @max-md/card:gap-y-1.5",
+                )}
+            >
                 <span
                     className={cn(
-                        "flex shrink-0 items-center",
-                        columns
-                            ? "gap-3 @max-md/card:gap-1"
-                            : "@max-md/card:w-full @max-md/card:shrink @max-md/card:flex-wrap gap-1.5",
+                        "min-w-0 flex-1 text-left",
+                        meta
+                            ? "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 max-md:grid-cols-1 max-md:gap-y-1.5"
+                            : "flex flex-col",
+                        control && !columns && "@max-md/card:basis-48",
                     )}
                 >
-                    {control}
+                    <span className="wrap-anywhere font-medium text-fg-primary text-ui">{title}</span>
+                    {meta && (
+                        <span className="flex min-w-0 items-center md:col-start-2 md:row-span-2 md:row-start-1">
+                            {meta}
+                        </span>
+                    )}
+                    {description && <span className="wrap-anywhere text-fg-tertiary text-ui">{description}</span>}
+                </span>
+                {control && (
+                    <span
+                        className={cn(
+                            "flex shrink-0 items-center",
+                            columns
+                                ? "gap-3 @max-md/card:gap-1"
+                                : "@max-md/card:ml-auto @max-md/card:max-w-full @max-md/card:shrink @max-md/card:flex-wrap gap-1.5",
+                        )}
+                    >
+                        {control}
+                    </span>
+                )}
+            </span>
+            {menu && (
+                <span className={cn("flex shrink-0 items-center self-center", meta && !columns && "md:-ml-1.5")}>
+                    {menu}
                 </span>
             )}
             {render && <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-tertiary" />}
@@ -113,8 +179,6 @@ export function SettingsRow({
             ...props,
             className: cn(
                 "flex min-h-14 items-center gap-3 p-4",
-                // Narrow cards put the label above the control.
-                control && !columns && "@max-md/card:flex-col @max-md/card:items-stretch @max-md/card:gap-1.5",
                 render &&
                     "w-full text-left outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:bg-band focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset",
                 className,

@@ -3,11 +3,11 @@ import { Button } from "./button"
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "./popover"
 
 const meta = preview.meta({
-    component: PopoverContent,
+    component: Popover,
     title: "Primitives/Popover",
     tags: ["autodocs"],
-    render: () => (
-        <Popover>
+    render: (args) => (
+        <Popover {...args}>
             <PopoverTrigger render={<Button variant="outline" />}>Details</PopoverTrigger>
             <PopoverContent>
                 <PopoverHeader>
@@ -20,3 +20,10 @@ const meta = preview.meta({
 })
 
 export const Default = meta.story({})
+
+/** Below 768 px the popover opens as a bottom sheet. */
+export const OpenMobile = meta.story({
+    args: { defaultOpen: true },
+    parameters: { layout: "fullscreen" },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})

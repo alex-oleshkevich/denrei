@@ -53,7 +53,7 @@ export const EpicPages = memo(function EpicPages({ workspace, projectId, epicId,
                             variant="ghost"
                             size="icon-sm"
                             aria-label={`Remove ${title}`}
-                            className="opacity-0 focus-visible:opacity-100 group-hover/page:opacity-100"
+                            className="opacity-0 focus-visible:opacity-100 group-hover/page:opacity-100 max-md:opacity-100"
                             onClick={() => detach(page.page_id).catch(reportFailure)}
                         >
                             <X />

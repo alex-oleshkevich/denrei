@@ -25,6 +25,7 @@ export const IssueActivity = memo(function IssueActivity({
     labels,
     releases,
     apps,
+    epics,
     ...feed
 }: IssueActivityProps) {
     const personOf = (user_id: string) => people.find((person) => person.id === user_id)
@@ -56,7 +57,7 @@ export const IssueActivity = memo(function IssueActivity({
             >
                 {event.actor_name ?? nameOf(event.actor_id)}
                 {event.on_behalf_of ? ` (for ${nameOf(event.on_behalf_of)})` : ""}{" "}
-                {describeActivity(event, { people, statuses, labels, releases, apps })}
+                {describeActivity(event, { people, statuses, labels, releases, apps, epics })}
             </FeedEvent>
         )
     }

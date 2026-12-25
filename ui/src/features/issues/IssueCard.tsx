@@ -1,9 +1,10 @@
+import { RowTitleLink } from "@denrei/kit/components/app/list"
 import { Person, type PersonData } from "@denrei/kit/components/app/people"
 import { type LabelData, LabelPills } from "@denrei/kit/components/app/pills"
 import { cn } from "@denrei/kit/lib/utils"
-import type { ComponentProps, ReactElement } from "react"
+import type { ComponentProps, ReactElement, ReactNode } from "react"
 import { memo } from "react"
-import { PropertyPill, RowTitleLink } from "./IssueRow"
+import { PropertyPill } from "./IssueRow"
 import { PriorityIcon, StatusIcon, type StatusIconData, TypeIcon } from "./issue-icons"
 import type { IssueType } from "./issues-data"
 import type { IssueViewSearch } from "./view-search"
@@ -25,6 +26,7 @@ export type IssueCardProps = Omit<ComponentProps<"div">, "title" | "children"> &
     hide?: IssueViewSearch["hide"]
     updated: string
     link?: ReactElement
+    menu?: ReactNode
 }
 
 export const IssueCard = memo(function IssueCard({
@@ -42,6 +44,7 @@ export const IssueCard = memo(function IssueCard({
     hide,
     updated,
     link,
+    menu,
     className,
     ...props
 }: IssueCardProps) {
@@ -66,6 +69,7 @@ export const IssueCard = memo(function IssueCard({
                     {delegate && <Person person={delegate} />}
                     <Person person={assignee} />
                 </span>
+                {menu && <span className="-my-2 -mr-2 ml-1 relative z-[1] flex">{menu}</span>}
             </div>
             <div className="flex gap-2">
                 <span className="mt-0.5 grid shrink-0 place-items-center self-start">

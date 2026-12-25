@@ -1,18 +1,24 @@
-import { CollapsibleSection } from "@denrei/kit/components/app/collapsible-section"
+import { CollapsibleSection, labeledOnPhone } from "@denrei/kit/components/app/collapsible-section"
 import { List } from "@denrei/kit/components/app/list"
 import { type PersonOption, PersonPicker } from "@denrei/kit/components/app/pickers"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { Link } from "@tanstack/react-router"
 import { CornerDownRight, Plus } from "lucide-react"
 import { memo, useCallback, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
+import { commandActions, type IssuePickerKind } from "@/commands"
 import { compactAgo } from "@/lib/dates"
 import { IssueRow, type WrapProperty } from "./IssueRow"
+import { issueCommandContext } from "./issue-command-context"
 import { issueKey } from "./issue-format"
 import { CLOSED_CATEGORIES, type IssueChange, type IssueData, type StatusData, TITLE_MAX_LENGTH } from "./issues-data"
 import { PriorityPicker } from "./PriorityPicker"
 import { StatusPicker } from "./StatusPicker"
+
+const ROW_PICKERS: readonly IssuePickerKind[] = ["status", "priority", "assignee"]
+const ROW_COMMAND_IDS = ROW_PICKERS.map((kind) => `issue-${kind}`)
 
 export type IssueSubIssuesProps = {
     workspace: string
@@ -49,14 +55,21 @@ const SubIssueRow = memo(function SubIssueRow({
     const key = issueKey({ key: projectKey }, issue)
     const link = useMemo(() => <Link to="/$workspace/issue/$key" params={{ workspace, key }} />, [workspace, key])
     const { issue_id, status_id, priority, assignee_id } = issue
+    const isMobile = useIsMobile()
+    const [picker, setPicker] = useState<IssuePickerKind | null>(null)
     const wrapProperty = useCallback<WrapProperty>(
         (property, trigger) => {
+            const pickerProps = {
+                open: picker === property,
+                onOpenChange: (open: boolean) => setPicker(open ? property : null),
+            }
             if (property === "status")
                 return (
                     <StatusPicker
                         value={status_id}
                         statuses={statusOptions}
                         hotkey=""
+                        {...pickerProps}
                         onChange={(next) => onChange(issue_id, { status_id: next })}
                     >
                         {trigger}
@@ -67,6 +80,7 @@ const SubIssueRow = memo(function SubIssueRow({
                     <PriorityPicker
                         value={priority}
                         hotkey=""
+                        {...pickerProps}
                         onChange={(next) => onChange(issue_id, { priority: next })}
                     >
                         {trigger}
@@ -78,13 +92,15 @@ const SubIssueRow = memo(function SubIssueRow({
                     people={assignable}
                     hotkey=""
                     align="end"
+                    title="Assignee"
+                    {...pickerProps}
                     onChange={(id) => onChange(issue_id, { assignee_id: id ?? null })}
                 >
                     {trigger}
                 </PersonPicker>
             )
         },
-        [issue_id, status_id, priority, assignee_id, statusOptions, assignable, onChange],
+        [issue_id, status_id, priority, assignee_id, statusOptions, assignable, onChange, picker],
     )
 
     return (
@@ -101,8 +117,18 @@ const SubIssueRow = memo(function SubIssueRow({
             wrapProperty={wrapProperty}
             actions={
                 <RowMenu
-                    label="Sub-issue actions"
+                    label={`Actions for ${key} · ${issue.title}`}
                     getActions={() => [
+                        ...(isMobile
+                            ? commandActions(ROW_COMMAND_IDS, {
+                                  issue: issueCommandContext({
+                                      issue,
+                                      key,
+                                      pickers: ROW_PICKERS,
+                                      openPicker: setPicker,
+                                  }),
+                              })
+                            : []),
                         {
                             id: "remove",
                             label: "Remove from parent",
@@ -169,7 +195,7 @@ export const IssueSubIssues = memo(function IssueSubIssues({
 
     if (!subIssues.length && !isAdding)
         return (
-            <div className="mt-2 flex items-center gap-1 self-start">
+            <div className="mt-2 flex items-center gap-1 self-start max-md:-ml-3">
                 <Button ref={addButton} variant="ghost" size="sm" onClick={() => setAdding(true)}>
                     <Plus /> Add sub-issues
                 </Button>
@@ -195,8 +221,10 @@ export const IssueSubIssues = memo(function IssueSubIssues({
                         size="icon-sm"
                         aria-label="Add sub-issues"
                         onClick={() => setAdding(true)}
+                        className={labeledOnPhone}
                     >
                         <Plus />
+                        <span className="md:hidden">Add</span>
                     </Button>
                 }
             >

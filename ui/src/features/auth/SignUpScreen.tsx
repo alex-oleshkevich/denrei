@@ -25,7 +25,9 @@ export function SignUpScreen({ onSubmit }: SignUpScreenProps) {
             <form.AppForm>
                 <form.Form>
                     <form.AppField name="name">
-                        {(field) => <field.TextField label="Name" autoComplete="name" autoFocus />}
+                        {(field) => (
+                            <field.TextField label="Name" autoComplete="name" autoCapitalize="words" autoFocus />
+                        )}
                     </form.AppField>
                     <form.AppField name="email">
                         {(field) => <field.TextField label="Email" type="email" autoComplete="email" />}

@@ -1,6 +1,6 @@
 import { DocumentEditor, type ReferenceSource, type RenderReference } from "@denrei/editor"
 import { HueDot } from "@denrei/kit/components/app/pills"
-import { memo, type ReactNode } from "react"
+import { memo, type ReactNode, useEffect, useRef } from "react"
 import type { EpicChange, EpicData } from "@/features/issues"
 import { EpicProgress } from "./EpicProgress"
 
@@ -21,18 +21,25 @@ export const EpicMain = memo(function EpicMain({
     renderReference,
     children,
 }: EpicMainProps) {
+    const sentTitle = useRef(epic.title)
+    useEffect(() => {
+        sentTitle.current = epic.title
+    }, [epic.title])
+
     const saveTitle = (field: HTMLTextAreaElement) => {
         const title = field.value.trim()
-        if (!title) field.value = epic.title
-        else if (title !== epic.title) {
+        if (!title) field.value = sentTitle.current
+        else if (title !== sentTitle.current) {
+            sentTitle.current = title
             Promise.resolve(onChange({ title })).catch(() => {
+                sentTitle.current = epic.title
                 field.value = epic.title
             })
         }
     }
 
     return (
-        <article className="doc-column flex flex-col pt-8 pb-12">
+        <article className="doc-column flex flex-col pt-8 pb-12 max-md:pt-4">
             <div className="flex items-start gap-2.5">
                 <span className="flex h-[1.25em] items-center text-doc-title">
                     <HueDot hue={epic.hue} className="size-[0.6em]" />
@@ -60,7 +67,7 @@ export const EpicMain = memo(function EpicMain({
                 <DocumentEditor
                     key={epic.epic_id}
                     value={epic.description}
-                    onCommit={(description) => description !== epic.description && onChange({ description })}
+                    onCommit={(description) => onChange({ description })}
                     aria-label="Description"
                     placeholder="Add description…"
                     references={references}

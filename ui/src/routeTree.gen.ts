@@ -19,6 +19,7 @@ import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as WorkspaceIndexRouteImport } from './routes/$workspace/index'
 import { Route as WorkspaceConnectRouteImport } from './routes/$workspace/connect'
 import { Route as WorkspaceInboxRouteImport } from './routes/$workspace/inbox'
+import { Route as WorkspaceMoreRouteImport } from './routes/$workspace/more'
 import { Route as WorkspaceSettingsRouteRouteImport } from './routes/$workspace/settings/route'
 import { Route as GithubCallbackRouteImport } from './routes/github.callback'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
@@ -44,6 +45,7 @@ import { Route as WorkspaceSettingsProfileRouteImport } from './routes/$workspac
 import { Route as WorkspaceSettingsRunnersRouteImport } from './routes/$workspace/settings/runners'
 import { Route as WorkspaceSettingsWorkspaceRouteImport } from './routes/$workspace/settings/workspace'
 import { Route as WorkspaceWikiIndexRouteImport } from './routes/$workspace/wiki.index'
+import { Route as WorkspaceProjectsKeyIndexRouteImport } from './routes/$workspace/projects.$key.index'
 import { Route as WorkspaceProjectsKeySectionRouteImport } from './routes/$workspace/projects.$key.$section'
 import { Route as WorkspaceProjectsKeyOverviewRouteImport } from './routes/$workspace/projects.$key.overview'
 import { Route as WorkspaceSettingsIntegrationsGithubRouteImport } from './routes/$workspace/settings/integrations.github'
@@ -109,6 +111,11 @@ const WorkspaceConnectRoute = WorkspaceConnectRouteImport.update({
 const WorkspaceInboxRoute = WorkspaceInboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
+  getParentRoute: () => WorkspaceRouteRoute,
+} as any)
+const WorkspaceMoreRoute = WorkspaceMoreRouteImport.update({
+  id: '/more',
+  path: '/more',
   getParentRoute: () => WorkspaceRouteRoute,
 } as any)
 const WorkspaceSettingsRouteRoute = WorkspaceSettingsRouteRouteImport.update({
@@ -245,6 +252,12 @@ const WorkspaceWikiIndexRoute = WorkspaceWikiIndexRouteImport.update({
   path: '/wiki/',
   getParentRoute: () => WorkspaceRouteRoute,
 } as any)
+const WorkspaceProjectsKeyIndexRoute =
+  WorkspaceProjectsKeyIndexRouteImport.update({
+    id: '/projects/$key/',
+    path: '/projects/$key/',
+    getParentRoute: () => WorkspaceRouteRoute,
+  } as any)
 const WorkspaceProjectsKeySectionRoute =
   WorkspaceProjectsKeySectionRouteImport.update({
     id: '/projects/$key/$section',
@@ -353,6 +366,7 @@ export interface FileRoutesByFullPath {
   '/$workspace/settings': typeof WorkspaceSettingsRouteRouteWithChildren
   '/$workspace/connect': typeof WorkspaceConnectRoute
   '/$workspace/inbox': typeof WorkspaceInboxRoute
+  '/$workspace/more': typeof WorkspaceMoreRoute
   '/github/callback': typeof GithubCallbackRoute
   '/invite/$token': typeof InviteTokenRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -384,6 +398,7 @@ export interface FileRoutesByFullPath {
   '/$workspace/settings/mcp-servers/$mcp_server_id': typeof WorkspaceSettingsMcpServersMcp_server_idRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRouteWithChildren
   '/settings/mcp-servers/oauth/callback': typeof SettingsMcpServersOauthCallbackRoute
+  '/$workspace/projects/$key/': typeof WorkspaceProjectsKeyIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   '/$workspace/projects/$key/releases/$release_id': typeof WorkspaceProjectsKeyReleasesRelease_idRoute
   '/$workspace/settings/projects/$key/apps': typeof WorkspaceSettingsProjectsKeyAppsRoute
@@ -404,6 +419,7 @@ export interface FileRoutesByTo {
   '/sign-up': typeof SignUpRoute
   '/$workspace/connect': typeof WorkspaceConnectRoute
   '/$workspace/inbox': typeof WorkspaceInboxRoute
+  '/$workspace/more': typeof WorkspaceMoreRoute
   '/github/callback': typeof GithubCallbackRoute
   '/invite/$token': typeof InviteTokenRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -435,6 +451,7 @@ export interface FileRoutesByTo {
   '/$workspace/settings/mcp-servers/$mcp_server_id': typeof WorkspaceSettingsMcpServersMcp_server_idRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRouteWithChildren
   '/settings/mcp-servers/oauth/callback': typeof SettingsMcpServersOauthCallbackRoute
+  '/$workspace/projects/$key': typeof WorkspaceProjectsKeyIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   '/$workspace/projects/$key/releases/$release_id': typeof WorkspaceProjectsKeyReleasesRelease_idRoute
   '/$workspace/settings/projects/$key/apps': typeof WorkspaceSettingsProjectsKeyAppsRoute
@@ -458,6 +475,7 @@ export interface FileRoutesById {
   '/$workspace/settings': typeof WorkspaceSettingsRouteRouteWithChildren
   '/$workspace/connect': typeof WorkspaceConnectRoute
   '/$workspace/inbox': typeof WorkspaceInboxRoute
+  '/$workspace/more': typeof WorkspaceMoreRoute
   '/github/callback': typeof GithubCallbackRoute
   '/invite/$token': typeof InviteTokenRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -489,6 +507,7 @@ export interface FileRoutesById {
   '/$workspace/settings/mcp-servers/$mcp_server_id': typeof WorkspaceSettingsMcpServersMcp_server_idRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRouteWithChildren
   '/settings/mcp-servers/oauth/callback': typeof SettingsMcpServersOauthCallbackRoute
+  '/$workspace/projects/$key/': typeof WorkspaceProjectsKeyIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   '/$workspace/projects/$key/releases/$release_id': typeof WorkspaceProjectsKeyReleasesRelease_idRoute
   '/$workspace/settings/projects/$key/apps': typeof WorkspaceSettingsProjectsKeyAppsRoute
@@ -513,6 +532,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings'
     | '/$workspace/connect'
     | '/$workspace/inbox'
+    | '/$workspace/more'
     | '/github/callback'
     | '/invite/$token'
     | '/oauth/authorize'
@@ -544,6 +564,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/mcp-servers/$mcp_server_id'
     | '/$workspace/settings/projects/$key'
     | '/settings/mcp-servers/oauth/callback'
+    | '/$workspace/projects/$key/'
     | '/$workspace/projects/$key/epics/$epic_id'
     | '/$workspace/projects/$key/releases/$release_id'
     | '/$workspace/settings/projects/$key/apps'
@@ -564,6 +585,7 @@ export interface FileRouteTypes {
     | '/sign-up'
     | '/$workspace/connect'
     | '/$workspace/inbox'
+    | '/$workspace/more'
     | '/github/callback'
     | '/invite/$token'
     | '/oauth/authorize'
@@ -595,6 +617,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/mcp-servers/$mcp_server_id'
     | '/$workspace/settings/projects/$key'
     | '/settings/mcp-servers/oauth/callback'
+    | '/$workspace/projects/$key'
     | '/$workspace/projects/$key/epics/$epic_id'
     | '/$workspace/projects/$key/releases/$release_id'
     | '/$workspace/settings/projects/$key/apps'
@@ -617,6 +640,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings'
     | '/$workspace/connect'
     | '/$workspace/inbox'
+    | '/$workspace/more'
     | '/github/callback'
     | '/invite/$token'
     | '/oauth/authorize'
@@ -648,6 +672,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/mcp-servers/$mcp_server_id'
     | '/$workspace/settings/projects/$key'
     | '/settings/mcp-servers/oauth/callback'
+    | '/$workspace/projects/$key/'
     | '/$workspace/projects/$key/epics/$epic_id'
     | '/$workspace/projects/$key/releases/$release_id'
     | '/$workspace/settings/projects/$key/apps'
@@ -745,6 +770,13 @@ declare module '@tanstack/react-router' {
       path: '/inbox'
       fullPath: '/$workspace/inbox'
       preLoaderRoute: typeof WorkspaceInboxRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
+    '/$workspace/more': {
+      id: '/$workspace/more'
+      path: '/more'
+      fullPath: '/$workspace/more'
+      preLoaderRoute: typeof WorkspaceMoreRouteImport
       parentRoute: typeof WorkspaceRouteRoute
     }
     '/$workspace/settings': {
@@ -920,6 +952,13 @@ declare module '@tanstack/react-router' {
       path: '/wiki'
       fullPath: '/$workspace/wiki/'
       preLoaderRoute: typeof WorkspaceWikiIndexRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
+    '/$workspace/projects/$key/': {
+      id: '/$workspace/projects/$key/'
+      path: '/projects/$key'
+      fullPath: '/$workspace/projects/$key/'
+      preLoaderRoute: typeof WorkspaceProjectsKeyIndexRouteImport
       parentRoute: typeof WorkspaceRouteRoute
     }
     '/$workspace/projects/$key/$section': {
@@ -1132,6 +1171,7 @@ interface WorkspaceRouteRouteChildren {
   WorkspaceSettingsRouteRoute: typeof WorkspaceSettingsRouteRouteWithChildren
   WorkspaceConnectRoute: typeof WorkspaceConnectRoute
   WorkspaceInboxRoute: typeof WorkspaceInboxRoute
+  WorkspaceMoreRoute: typeof WorkspaceMoreRoute
   WorkspaceIndexRoute: typeof WorkspaceIndexRoute
   WorkspaceAssistantSession_idRoute: typeof WorkspaceAssistantSession_idRoute
   WorkspaceIssueKeyRoute: typeof WorkspaceIssueKeyRoute
@@ -1145,6 +1185,7 @@ interface WorkspaceRouteRouteChildren {
   WorkspaceWikiIndexRoute: typeof WorkspaceWikiIndexRoute
   WorkspaceProjectsKeySectionRoute: typeof WorkspaceProjectsKeySectionRoute
   WorkspaceProjectsKeyOverviewRoute: typeof WorkspaceProjectsKeyOverviewRoute
+  WorkspaceProjectsKeyIndexRoute: typeof WorkspaceProjectsKeyIndexRoute
   WorkspaceProjectsKeyEpicsEpic_idRoute: typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   WorkspaceProjectsKeyReleasesRelease_idRoute: typeof WorkspaceProjectsKeyReleasesRelease_idRoute
   WorkspaceProjectsKeyEpicsIndexRoute: typeof WorkspaceProjectsKeyEpicsIndexRoute
@@ -1157,6 +1198,7 @@ const WorkspaceRouteRouteChildren: WorkspaceRouteRouteChildren = {
   WorkspaceSettingsRouteRoute: WorkspaceSettingsRouteRouteWithChildren,
   WorkspaceConnectRoute: WorkspaceConnectRoute,
   WorkspaceInboxRoute: WorkspaceInboxRoute,
+  WorkspaceMoreRoute: WorkspaceMoreRoute,
   WorkspaceIndexRoute: WorkspaceIndexRoute,
   WorkspaceAssistantSession_idRoute: WorkspaceAssistantSession_idRoute,
   WorkspaceIssueKeyRoute: WorkspaceIssueKeyRoute,
@@ -1170,6 +1212,7 @@ const WorkspaceRouteRouteChildren: WorkspaceRouteRouteChildren = {
   WorkspaceWikiIndexRoute: WorkspaceWikiIndexRoute,
   WorkspaceProjectsKeySectionRoute: WorkspaceProjectsKeySectionRoute,
   WorkspaceProjectsKeyOverviewRoute: WorkspaceProjectsKeyOverviewRoute,
+  WorkspaceProjectsKeyIndexRoute: WorkspaceProjectsKeyIndexRoute,
   WorkspaceProjectsKeyEpicsEpic_idRoute: WorkspaceProjectsKeyEpicsEpic_idRoute,
   WorkspaceProjectsKeyReleasesRelease_idRoute:
     WorkspaceProjectsKeyReleasesRelease_idRoute,

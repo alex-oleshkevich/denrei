@@ -38,7 +38,7 @@ function InviteRoute() {
             returnTo={`/invite/${encodeURIComponent(token)}`}
             onAccept={async () => {
                 const workspace = await accept.mutateAsync()
-                await router.navigate({ to: "/$workspace", params: { workspace } })
+                await router.navigate({ to: "/$workspace/", params: { workspace } })
             }}
             onSignOut={() => signOut.mutate()}
         />

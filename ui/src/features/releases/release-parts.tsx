@@ -87,7 +87,7 @@ export function IssueRefs({ issues }: IssueRefsProps) {
     return (
         <ul>
             {issues.map((issue) => (
-                <li key={issue.issue_id} className="flex">
+                <li key={issue.issue_id} className="flex max-md:min-h-touch max-md:[&_a]:py-3">
                     <IssueRef issue={issue} />
                 </li>
             ))}
@@ -116,7 +116,7 @@ export function UnfinishedIssues({ issues }: UnfinishedIssuesProps) {
         <div className="mb-1 flex flex-col">
             <ShowMoreItems items={issues} limit={MAX_SHOWN_ISSUES}>
                 {(shown) => (
-                    <div className="wrap-anywhere max-h-36 overflow-y-auto text-fg-secondary text-ui">
+                    <div className="wrap-anywhere max-h-36 overflow-y-auto text-fg-secondary text-ui max-md:max-h-none">
                         <IssueRefs issues={shown} />
                     </div>
                 )}

@@ -3,11 +3,14 @@ import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { positionStyle } from "@denrei/kit/components/app/list"
 import type { PersonData } from "@denrei/kit/components/app/people"
 import { Pill } from "@denrei/kit/components/app/pills"
-import { SettingsBox, SettingsRow, SettingsTitle } from "@denrei/kit/components/app/settings/layout"
+import { RowMenu } from "@denrei/kit/components/app/row-menu"
+import { SettingsBox, SettingsRow, SettingsTitle, SettingsToolbar } from "@denrei/kit/components/app/settings/layout"
 import { Button } from "@denrei/kit/components/ui/button"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { formatDay } from "@denrei/kit/lib/dates"
 import { History, ListChecks, Pencil, Plus } from "lucide-react"
 import { useCallback } from "react"
+import { commandActions } from "@/commands"
 import { usePageVirtualizer } from "@/lib/use-page-virtualizer"
 
 const ROW_ESTIMATE_PX = 75
@@ -43,28 +46,49 @@ export function AppVersionHistory({
     onSetVersion,
     onOpenDeliveryStatuses,
 }: AppVersionHistoryProps) {
+    const isMobile = useIsMobile()
+    const setLiveVersion = (
+        <Button onClick={onSetVersion}>
+            <Plus />
+            Set live version
+        </Button>
+    )
     return (
         <>
             <SettingsTitle
                 title={name}
                 description="Version history"
                 actions={
-                    <>
-                        <Button variant="ghost" onClick={onOpenDeliveryStatuses}>
-                            <ListChecks />
-                            Delivery statuses
-                        </Button>
-                        <Button variant="ghost" onClick={onRename}>
-                            <Pencil />
-                            Rename
-                        </Button>
-                        <Button onClick={onSetVersion}>
-                            <Plus />
-                            Set live version
-                        </Button>
-                    </>
+                    isMobile ? (
+                        <RowMenu
+                            label={`Actions for ${name}`}
+                            getActions={() =>
+                                commandActions(["app-delivery-statuses", "rename-app"], {
+                                    app: {
+                                        title: name,
+                                        rename: onRename,
+                                        setVersion: onSetVersion,
+                                        openDeliveryStatuses: onOpenDeliveryStatuses,
+                                    },
+                                })
+                            }
+                        />
+                    ) : (
+                        <>
+                            <Button variant="ghost" onClick={onOpenDeliveryStatuses}>
+                                <ListChecks />
+                                Delivery statuses
+                            </Button>
+                            <Button variant="ghost" onClick={onRename}>
+                                <Pencil />
+                                Rename
+                            </Button>
+                            {setLiveVersion}
+                        </>
+                    )
                 }
             />
+            {isMobile && <SettingsToolbar actions={setLiveVersion} />}
             <SettingsBox>
                 <BlockState
                     error={error}
@@ -104,17 +128,21 @@ function VersionRows({ versions }: VersionRowsProps) {
             {virtualizer.getVirtualItems().map((virtualItem) => {
                 const row = versions[virtualItem.index]
                 if (!row) return null
+                const rowProps = {
+                    ref: virtualizer.measureElement,
+                    "data-index": virtualItem.index,
+                    style: positionStyle(virtualItem.start - scrollMargin),
+                    className: virtualItem.index > 0 ? "border-settings-line border-t" : undefined,
+                }
+                const isLive = virtualItem.index === 0
                 return (
                     <SettingsRow
                         key={virtualItem.key}
-                        ref={virtualizer.measureElement}
-                        data-index={virtualItem.index}
-                        style={positionStyle(virtualItem.start - scrollMargin)}
-                        className={virtualItem.index > 0 ? "border-settings-line border-t" : undefined}
+                        {...rowProps}
                         title={
                             <span className="flex flex-wrap items-center gap-x-2">
                                 <span className="tabular">{row.version}</span>
-                                {virtualItem.index === 0 && <Pill tone="brand">Live</Pill>}
+                                {isLive && <Pill tone="brand">Live</Pill>}
                             </span>
                         }
                         description={
@@ -123,7 +151,7 @@ function VersionRows({ versions }: VersionRowsProps) {
                                 {row.actor.agent && <span className="sr-only"> · agent</span>}
                             </>
                         }
-                        control={
+                        meta={
                             <time dateTime={row.released_on} className="tabular text-fg-secondary text-ui">
                                 {formatDay(row.released_on)}
                             </time>

@@ -22,6 +22,7 @@ export function LabelsChip({ workspace, labels, picked, onChange, open, onOpenCh
             onCreate={useCreateLabel(workspace, labels, label_ids, onChange)}
             open={open}
             onOpenChange={onOpenChange}
+            title="Labels"
         >
             {picked.length > 0 ? (
                 <Chip

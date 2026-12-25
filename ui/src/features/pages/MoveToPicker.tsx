@@ -34,6 +34,7 @@ export const MoveToPicker = memo(function MoveToPicker({
     hotkey,
     align,
     side,
+    title,
 }: MoveToPickerProps) {
     const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
     const options = useMemo<PickerOption[]>(
@@ -50,7 +51,7 @@ export const MoveToPicker = memo(function MoveToPicker({
     )
     const current = parent_id ? PAGE_PREFIX + parent_id : (value ?? WIKI_VALUE)
     return (
-        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} side={side}>
+        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} side={side} title={title}>
             <PickerList
                 options={options}
                 isSelected={(option) => option === current}

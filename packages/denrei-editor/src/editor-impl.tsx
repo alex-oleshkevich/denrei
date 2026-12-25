@@ -162,7 +162,7 @@ export default function EditorImpl({
             ref={wrapper}
             data-slot="rich-editor"
             data-variant={variant}
-            className={`group/editor relative min-w-0 flex-1 ${showsHandle ? "pointer-coarse:pl-6" : ""}`}
+            className={`group/editor relative min-w-0 flex-1 ${showsHandle ? "md:pointer-coarse:pl-6" : ""}`}
             style={{ minHeight }}
             onMouseDown={(event) => {
                 if (event.target !== event.currentTarget || !editor.isEditable) return
