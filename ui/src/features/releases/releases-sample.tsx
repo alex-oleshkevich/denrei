@@ -1,9 +1,10 @@
 import type { PersonData } from "@denrei/kit/components/app/people"
 import type { IssueType, StatusIconData } from "@/features/issues"
-import { daysFromToday, sampleApps, samplePeople } from "@/test/sample-data"
+import { daysFromToday, sampleApps, samplePeople, sampleReleaseStatuses } from "@/test/sample-data"
 import type { ReleaseIssueData } from "./ReleaseIssues"
 import type { ListedRelease } from "./ReleasesList"
-import type { IssueRefData, ReadinessReason, ReleaseStage } from "./release-parts"
+import type { IssueRefData, ReadinessReason, ReleaseStatusData } from "./release-parts"
+import { releaseStatusData } from "./release-statuses-data"
 
 // biome-ignore lint/a11y/useAnchorContent: the block renders the anchor's text
 export const sampleLink = (id: string) => <a href={`#${id}`} />
@@ -11,31 +12,35 @@ export const sampleLink = (id: string) => <a href={`#${id}`} />
 export const LONG_TEXT =
     "Platform consolidation covering offline sync recovery, regional API routing and the mobile cold-start fixes"
 
+const statuses = releaseStatusData(sampleReleaseStatuses)
+const statusOf = (status_id: string) => statuses.find(({ id }) => id === status_id) as ReleaseStatusData
+
 const release = (
     release_id: string,
     version: string,
     name: string | null,
-    stage: ReleaseStage,
+    status_id: string,
     target: number | null,
     released: number | null = null,
 ): ListedRelease => ({
     release_id,
     version,
     name,
-    stage,
+    stage: statusOf(status_id).stage,
+    status: statusOf(status_id),
     target_date: target === null ? null : daysFromToday(target),
     released_on: released === null ? null : daysFromToday(released),
     link: sampleLink(release_id),
 })
 
-export const inProgressRelease = release("r1", "3.2", "December", "in_progress", 2)
+export const inProgressRelease = release("r1", "3.2", "December", "code-freeze", 2)
 export const plannedRelease = release("r2", "3.3", null, "planned", 30)
 export const releasedRelease = release("r4", "3.1", "November", "released", -22, -21)
 export const canceledRelease = release("r5", "3.0.1", null, "canceled", null)
 
 export const sampleReleases = [
     inProgressRelease,
-    release("r6", "3.1.1", "Hotfix", "in_progress", -3),
+    release("r6", "3.1.1", "Hotfix", "staging", -3),
     plannedRelease,
     release("r3", "4.0", "Spring", "planned", null),
     releasedRelease,

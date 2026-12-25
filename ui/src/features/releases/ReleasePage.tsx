@@ -19,17 +19,12 @@ import { compactAgo } from "@/lib/dates"
 import { ReleaseActivityFeed } from "./ReleaseActivityFeed"
 import { ReleaseApps } from "./ReleaseApps"
 import { ReleaseEpics } from "./ReleaseEpics"
-import { ReleaseHeader } from "./ReleaseHeader"
+import { ReleaseHeader, type ReleaseHeaderProps } from "./ReleaseHeader"
 import { ReleaseIssues } from "./ReleaseIssues"
 import { ReleaseReadiness } from "./ReleaseReadiness"
+import { isOpenRelease } from "./release-parts"
 import { toIssueRef, toReadinessReason } from "./release-refs"
-import {
-    type ReleaseChange,
-    type ReleaseDetail,
-    useProjectReleases,
-    useRelease,
-    useReleaseActivity,
-} from "./releases-data"
+import { type ReleaseChange, useProjectReleases, useRelease, useReleaseActivity } from "./releases-data"
 import { useReleaseCommands } from "./use-release-commands"
 
 const RELEASE_COMMAND_IDS = commandIdsOf("release")
@@ -66,8 +61,8 @@ function ProjectReleasePage({ workspace, project, release_id }: ProjectReleasePa
         () => void navigate({ to: "/$workspace/projects/$key/releases", params: { workspace, key: project.key } }),
         [navigate, workspace, project.key],
     )
-    const { releaseCommands, dialogs } = useReleaseCommands(workspace, project, leave)
-    const commands = detail && releaseCommands(detail.release)
+    const { releaseCommands, statusPicker, dialogs } = useReleaseCommands(workspace, project, leave)
+    const commands = detail && { ...releaseCommands(detail.release), isSubject: true as const }
     usePageCommandContext({ release: commands })
 
     if (!detail || !commands) {
@@ -87,7 +82,7 @@ function ProjectReleasePage({ workspace, project, release_id }: ProjectReleasePa
     }
     if (areAppsLoading) return <DetailLoading label="Loading release" />
 
-    const canShip = !commands.isTrashed && (commands.stage === "planned" || commands.stage === "in_progress")
+    const canShip = !commands.isTrashed && isOpenRelease(commands)
 
     return (
         <>
@@ -137,15 +132,27 @@ function ProjectReleasePage({ workspace, project, release_id }: ProjectReleasePa
                     />
                 }
             />
-            <ReleaseBody workspace={workspace} project={project} detail={detail} onRestore={commands.restore} />
+            <ReleaseBody
+                workspace={workspace}
+                project={project}
+                detail={detail}
+                wrapStatus={commands.isTrashed ? undefined : (trigger) => statusPicker(detail.release, trigger)}
+                onRestore={commands.restore}
+            />
             {dialogs}
         </>
     )
 }
 
-type ReleaseBodyProps = { workspace: string; project: ProjectData; detail: ReleaseDetail; onRestore: () => void }
+type ReleaseBodyProps = {
+    workspace: string
+    project: ProjectData
+    detail: NonNullable<ReturnType<typeof useRelease>["detail"]>
+    wrapStatus: ReleaseHeaderProps["wrapStatus"]
+    onRestore: () => void
+}
 
-function ReleaseBody({ workspace, project, detail, onRestore }: ReleaseBodyProps) {
+function ReleaseBody({ workspace, project, detail, wrapStatus, onRestore }: ReleaseBodyProps) {
     const { release, readiness, epics, issues } = detail
     const { release_id } = release
     const { project_id } = project
@@ -186,7 +193,7 @@ function ReleaseBody({ workspace, project, detail, onRestore }: ReleaseBodyProps
     return (
         <div className="@container/main min-h-0 flex-1 overflow-auto">
             <article className="doc-column flex flex-col gap-3 pt-8 pb-12 max-md:pt-4">
-                <ReleaseHeader release={release} />
+                <ReleaseHeader release={release} wrapStatus={wrapStatus} />
                 {isTrashed && (
                     <div className="flex flex-wrap items-center gap-3 rounded-lg bg-band p-3 text-fg-secondary text-ui">
                         <Trash2 aria-hidden className="size-3.5 shrink-0 text-fg-tertiary" />

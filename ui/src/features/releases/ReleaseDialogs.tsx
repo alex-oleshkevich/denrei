@@ -8,7 +8,7 @@ import { releaseLabel } from "./release-parts"
 import { toReadinessReason } from "./release-refs"
 import { type ReleaseChange, type ReleaseView, useProjectReleases, useRelease } from "./releases-data"
 
-export type ReleaseDialogState = { kind: ReleaseDialogKind; release: ReleaseView }
+export type ReleaseDialogState = { kind: Exclude<ReleaseDialogKind, "status">; release: ReleaseView }
 
 export type ReleaseDialogsProps = {
     workspace: string
