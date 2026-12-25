@@ -43,6 +43,11 @@ function toApiError({ status, headers }: Response, body: ErrorBody | null): ApiE
     )
 }
 
+let hasReachedServer = false
+
+/** False while every answer so far was a copy of the service worker. */
+export const isOnlineStart = () => hasReachedServer
+
 export type ApiMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 
 export type ApiOptions = { keepalive?: boolean }
@@ -74,6 +79,11 @@ export async function api<T>(
     }).catch((cause: unknown) => {
         throw new Error(NETWORK_ERROR_MESSAGE, { cause })
     })
+    // A window that was online has newer data on the screen than the service worker, so only an offline start may use its copies.
+    const isOfflineCopy = response.headers.has("x-offline-copy")
+    if (isOfflineCopy && hasReachedServer) throw new Error(NETWORK_ERROR_MESSAGE)
+    hasReachedServer ||= !isOfflineCopy
+
     if (!response.ok) throw toApiError(response, await response.json().catch(() => null))
     return response.status === 204 ? (undefined as T) : response.json()
 }

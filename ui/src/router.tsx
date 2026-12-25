@@ -53,6 +53,8 @@ export const router = createRouter({
     routeTree,
     context: { queryClient, auth: sessionAdapter },
     defaultPreload: "intent",
+    // The home of a workspace is `/acme/`: an installed app covers only the addresses that start with it.
+    trailingSlash: "preserve",
     defaultErrorComponent: RouteError,
     defaultNotFoundComponent: RouteNotFound,
 })

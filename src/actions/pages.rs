@@ -907,7 +907,14 @@ fn search_tsquery(query: &str) -> Option<String> {
         .split(|character: char| !character.is_alphanumeric())
         .filter(|word| word.chars().count() >= SEARCH_MIN_WORD_CHARS)
         .take(SEARCH_TERMS)
-        .map(|word| format!("{word}:*"))
+        .map(|word| {
+            // Postgres reads the "-168" in "DEN-168" as a signed number.
+            if word.chars().all(|character| character.is_ascii_digit()) {
+                format!("({word}:* | '-{word}':*)")
+            } else {
+                format!("{word}:*")
+            }
+        })
         .collect();
 
     (!terms.is_empty()).then(|| terms.join(" & "))

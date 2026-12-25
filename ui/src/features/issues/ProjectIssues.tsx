@@ -32,6 +32,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
         statuses,
         isLoading,
         error,
+        retry,
         updateIssue,
         deleteIssue,
         restoreIssue,
@@ -108,6 +109,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     search={search}
                     isLoading={isLoading || isLoadingGroups}
                     error={error?.message}
+                    onRetry={retry}
                     hasSubIssues={(issue_id) => projectIssues.some((issue) => issue.parent_id === issue_id)}
                     onChange={onChange}
                     onOpen={openIssue}
@@ -132,6 +134,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     search={search}
                     isLoading={isLoading || isLoadingGroups || (search?.groupBy === "assignee" && isLoadingPeople)}
                     error={error?.message}
+                    onRetry={retry}
                     onChange={onChange}
                     onOpen={openIssue}
                     onPeek={peekIssue}

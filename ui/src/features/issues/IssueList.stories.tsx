@@ -132,7 +132,7 @@ export const SpacePeeksAfterAPickerCloses = meta.story({})
 export const LoadingRows = meta.story({ render: () => <IssueListLoading /> })
 
 export const LoadFailed = meta.story({
-    render: () => <IssueListError message="Server exploded" />,
+    render: () => <IssueListError message="Server exploded" onRetry={() => {}} />,
 })
 
 const baseIssue = sampleIssues[0] as IssueData

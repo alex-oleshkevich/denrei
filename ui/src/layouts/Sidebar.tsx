@@ -1,5 +1,6 @@
 import { hueFor } from "@denrei/kit/components/app/initial-mark"
 import { Person } from "@denrei/kit/components/app/people"
+import { RowMenuItems } from "@denrei/kit/components/app/row-menu"
 import { Button, buttonVariants } from "@denrei/kit/components/ui/button"
 import {
     DropdownMenu,
@@ -15,7 +16,8 @@ import { useTheme } from "@denrei/kit/theme"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { Check, ChevronDown, LogOut, Moon, PanelLeftClose, Plug, Search, Settings, Sun, UserRound } from "lucide-react"
 import { memo, type ReactNode } from "react"
-import { openOverlay } from "@/commands"
+import { commandActions, openOverlay } from "@/commands"
+import { useInstallApp } from "@/pwa/install"
 import { NavLink, navItemClass, primaryLinks } from "./sidebar-nav"
 
 const iconButtonClass = "size-control text-fg-tertiary hover:text-fg-primary"
@@ -100,6 +102,7 @@ type WorkspaceMenuProps = Pick<SidebarProps, "workspace" | "workspaces" | "onSig
 
 function WorkspaceMenu({ workspace, workspaces, onSignOut }: WorkspaceMenuProps) {
     const navigate = useNavigate()
+    const installApp = useInstallApp()
     return (
         <DropdownMenu>
             <DropdownMenuTrigger
@@ -131,13 +134,14 @@ function WorkspaceMenu({ workspace, workspaces, onSignOut }: WorkspaceMenuProps)
                 >
                     Members
                 </DropdownMenuItem>
+                <RowMenuItems actions={commandActions(["install-app"], { installApp })} onChoose={() => undefined} />
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
                     <DropdownMenuLabel>Switch workspace</DropdownMenuLabel>
                     {workspaces.map((w) => (
                         <DropdownMenuItem
                             key={w.slug}
-                            onClick={() => navigate({ to: "/$workspace", params: { workspace: w.slug } })}
+                            onClick={() => navigate({ to: "/$workspace/", params: { workspace: w.slug } })}
                         >
                             <span className="grid size-4 place-items-center rounded-sm bg-brand font-bold text-brand-foreground text-glyph-xs">
                                 {w.name.charAt(0).toUpperCase()}

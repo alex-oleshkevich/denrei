@@ -32,7 +32,7 @@ export function useLeaveDeletedProject(workspace: string, projects: readonly Pro
             void navigate({ to: ".", params: (previous) => ({ ...previous, key: nextKey }), replace: true })
         } else if (openProjectId.current) {
             openProjectId.current = undefined
-            void navigate({ to: "/$workspace", params: { workspace } })
+            void navigate({ to: "/$workspace/", params: { workspace } })
         }
     }, [key, projectKey, projects, workspace, navigate])
 }

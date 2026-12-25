@@ -3,6 +3,7 @@ use laravel::http::{Created, NoContent};
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::validation::ValidRequest;
 use serde::Deserialize;
 
 use crate::actions::members::lock_workspace;
@@ -11,7 +12,7 @@ use crate::actions::projects::{
 };
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::http::principal::Principal;
-use crate::models::{Hue, MemberPolicy, Project, Status, StatusCategory, User};
+use crate::models::{Hue, MemberPolicy, Project, ReleaseStage, ReleaseStatus, Status, StatusCategory, User};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
@@ -24,6 +25,14 @@ const SEEDED_STATUSES: [(&str, StatusCategory, f64); 8] = [
     ("Done", StatusCategory::Completed, 1.0),
     ("Canceled", StatusCategory::Canceled, 1.0),
     ("Duplicate", StatusCategory::Duplicate, 1.0),
+];
+
+const SEEDED_RELEASE_STATUSES: [(&str, ReleaseStage, f64); 5] = [
+    ("Planned", ReleaseStage::Planning, 1.0),
+    ("Code freeze", ReleaseStage::Stabilizing, 1.0),
+    ("Staging", ReleaseStage::Stabilizing, 2.0),
+    ("Released", ReleaseStage::Released, 1.0),
+    ("Canceled", ReleaseStage::Canceled, 1.0),
 ];
 
 #[laravel::input]
@@ -84,6 +93,15 @@ pub async fn store(
             })
             .await?;
         }
+        for (name, category, sort_order) in SEEDED_RELEASE_STATUSES {
+            create!(ReleaseStatus {
+                project_id: project.id,
+                name,
+                category,
+                sort_order,
+            })
+            .await?;
+        }
         let change = Change {
             model: "projects",
             id: project.id,
@@ -104,11 +122,16 @@ pub async fn update(
         slug: SlugParam(slug),
         project_id,
     }): Params<ProjectParams>,
-    Valid(change): Valid<ProjectChange>,
+    input: ValidRequest<ProjectChange>,
 ) -> laravel::Result<Json<ProjectView>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
+    let (change, request) = input.into_parts();
+    // An agent holding a key must not switch on its own unattended runs.
+    if change.wake_on_ci_errors.present().is_some() && request.extension::<Principal>().is_some() {
+        return Err(laravel::abort(403));
+    }
 
     Ok(Json(update_project(workspace.id, project_id, &change).await?))
 }

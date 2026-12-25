@@ -87,7 +87,12 @@ export const ItemRow = memo(function ItemRow({
             ) : (
                 <span className="grid h-prop w-4 shrink-0 place-items-center">{indicator}</span>
             )}
-            <div className={cn("wrap-anywhere min-w-0 flex-1 py-1", muted ? "text-fg-tertiary" : "text-fg-secondary")}>
+            <div
+                className={cn(
+                    "wrap-anywhere min-w-0 flex-1 py-[calc((var(--spacing-prop)-1lh)/2)]",
+                    muted ? "text-fg-tertiary" : "text-fg-secondary",
+                )}
+            >
                 {text}
             </div>
             {meta && (
