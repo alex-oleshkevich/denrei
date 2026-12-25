@@ -59,6 +59,11 @@ only. A new term goes here before a schema or code uses it.
 **Late fix**
 : An issue that a person adds to a locked release after confirming it, with an optional reason.
 
+**Delivery status**
+: Where one app of a release stands, with a name each app owns. Its category is Pending, Active,
+  Live or Failed. A new app has the web preset or the app store preset. Releasing a release moves
+  its apps to Live, and a changed app version returns that app to Pending.
+
 **Live version**
 : The version of an app that is live now: the version row with the latest release date, then the
   latest creation time. Each release that is released adds one for each app it covers.

@@ -6,6 +6,8 @@ use crate::common::mcp;
 
 use app::models::User;
 use http::{a_project, an_api_key};
+use laravel::db;
+use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 use roster::{a_user, a_workspace};
 use serde_json::Value;
@@ -702,5 +704,141 @@ async fn the_issue_list_filters_by_a_release_of_its_project(app: Application) {
             .map(|issue| issue["title"].as_str().expect("title"))
             .collect();
         assert_eq!(titles, expected);
+    }
+}
+
+async fn an_app(app: &Application, owner: &User, project: &str, input: Value) -> String {
+    let row = app
+        .post(format!("{project}/apps"))
+        .json(input)
+        .acting_as(owner)
+        .await
+        .assert_created()
+        .json();
+    row["app_id"].as_str().expect("app id").to_owned()
+}
+
+async fn set_delivery(app_id: &str, status: &str) {
+    let app_id: Uuid = app_id.parse().expect("an app id");
+    db::query!(
+        "UPDATE release_apps SET delivery_url = 'https://ci.example.com/1', delivery_status_id =
+             (SELECT id FROM delivery_statuses WHERE app_id = {app_id} AND name = {status})
+         WHERE app_id = {app_id}"
+    )
+    .statement()
+    .await
+    .expect("a delivery");
+}
+
+// The status name and link of an app in the release of this reply.
+async fn delivery(detail: &Value, app_id: &str) -> (String, Value) {
+    let apps = detail["release"]["apps"].as_array().expect("apps");
+    let row = apps.iter().find(|row| row["app_id"] == app_id).expect("the app");
+    let status_id: Uuid = row["delivery_status_id"]
+        .as_str()
+        .and_then(|id| id.parse().ok())
+        .expect("a status id");
+    let name = db::query!("SELECT name FROM delivery_statuses WHERE id = {status_id}")
+        .scalar::<String>()
+        .await
+        .expect("a query")
+        .expect("a status");
+    (name, row["delivery_url"].clone())
+}
+
+// An app edit keeps the delivery of every app whose version did not change.
+// GIVEN release 2.0 with Web deployed and iOS in review, each with a link
+// WHEN Android is added, and then Web gets version 2.1
+// THEN Android starts Pending and the others keep their status and link
+// AND the version change returns only Web to Pending
+#[laravel::test]
+async fn an_app_edit_resets_only_the_apps_whose_version_changed(app: Application) {
+    let (owner, project) = project(&app).await;
+    let web = an_app(&app, &owner, &project, json!({ "name": "Web" })).await;
+    let ios = an_app(
+        &app,
+        &owner,
+        &project,
+        json!({ "name": "iOS", "delivery_preset": "store" }),
+    )
+    .await;
+    let android = an_app(&app, &owner, &project, json!({ "name": "Android" })).await;
+    let apps = json!([{ "app_id": web }, { "app_id": ios }]);
+    let path = create(&app, &owner, &project, json!({ "version": "2.0", "apps": apps })).await;
+    set_delivery(&web, "Deployed").await;
+    set_delivery(&ios, "In review").await;
+    let link = json!("https://ci.example.com/1");
+
+    let added = app
+        .patch(&path)
+        .json(json!({ "apps": [{ "app_id": web }, { "app_id": ios }, { "app_id": android }] }))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(delivery(&added, &web).await, ("Deployed".into(), link.clone()));
+    assert_eq!(delivery(&added, &ios).await, ("In review".into(), link.clone()));
+    assert_eq!(delivery(&added, &android).await, ("Pending".into(), Value::Null));
+
+    let apps = json!([{ "app_id": web, "version": "2.1" }, { "app_id": ios }, { "app_id": android }]);
+    let changed = app
+        .patch(&path)
+        .json(json!({ "apps": apps }))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(delivery(&changed, &web).await, ("Pending".into(), Value::Null));
+    assert_eq!(delivery(&changed, &ios).await, ("In review".into(), link));
+}
+
+// Releasing marks the remaining apps live and gives each app one version row.
+// GIVEN a release where Web is already live with its version row, and iOS is pending
+// WHEN the CI ship call with {} runs twice
+// THEN both apps are live with one version row each
+#[laravel::test]
+async fn shipping_marks_the_remaining_apps_live_once(app: Application) {
+    let (owner, project) = project(&app).await;
+    let web = an_app(&app, &owner, &project, json!({ "name": "Web" })).await;
+    let ios = an_app(
+        &app,
+        &owner,
+        &project,
+        json!({ "name": "iOS", "delivery_preset": "store" }),
+    )
+    .await;
+    let apps = json!([{ "app_id": web }, { "app_id": ios }]);
+    let path = create(&app, &owner, &project, json!({ "version": "2.0", "apps": apps })).await;
+    set_delivery(&web, "Deployed").await;
+    let (web_id, owner_id) = (web.parse::<Uuid>().expect("an app id"), owner.id);
+    db::query!(
+        "INSERT INTO app_versions (id, project_id, app_id, version, released_on, release_id, actor_id, created_at)
+         SELECT gen_random_uuid(), project_id, app_id, version, current_date, release_id, {owner_id}, now()
+         FROM release_apps WHERE app_id = {web_id}"
+    )
+    .statement()
+    .await
+    .expect("the version of a live app");
+
+    for _ in 0..2 {
+        let shipped = app
+            .post(format!("{path}/ship"))
+            .json(json!({}))
+            .acting_as(&owner)
+            .await
+            .assert_ok()
+            .json();
+        assert_eq!(delivery(&shipped, &web).await.0, "Deployed");
+        assert_eq!(delivery(&shipped, &ios).await.0, "Released");
+    }
+
+    for app_id in [web, ios] {
+        let history = app
+            .get(format!("{project}/apps/{app_id}/versions"))
+            .acting_as(&owner)
+            .await
+            .assert_ok()
+            .json();
+        assert_eq!(history.as_array().expect("version history").len(), 1);
     }
 }
