@@ -9,6 +9,7 @@ use super::apps::{finish_page, page_offset, parse_date, scoped_project};
 use super::{
     Caller, Denrei, ToolError, ToolResult, clearable, not_found, page_limit, parse_enum, parse_id, pick, present, reply,
 };
+use crate::actions::deliveries::{DeliveryReport, report_delivery};
 use crate::actions::release_statuses::{ReleaseStatusView, release_status_rows};
 use crate::actions::releases::{
     NewRelease, ReleaseAppInput, ReleaseChange, ReleaseTrash, ShipRelease, create_release, release_detail,
@@ -130,6 +131,23 @@ struct ReleaseShip {
     move_unfinished_to: Option<String>,
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Delivery {
+    /// A project key.
+    project: String,
+    /// An app name.
+    app: String,
+    /// The app's version in the release.
+    version: String,
+    /// A delivery status name of the app, or pending, active, live or failed.
+    status: String,
+    /// An http or https link to the run. Without it the stored link stays.
+    url: Option<String>,
+    /// The release version. Needed when several open releases have this app version.
+    release: Option<String>,
+}
+
 #[tool_router(router = release_router, vis = "pub(super)")]
 impl Denrei {
     #[tool(
@@ -221,6 +239,21 @@ impl Denrei {
         )
         .await?;
         reply_detail(release.project_id, detail).await
+    }
+
+    #[tool(description = "Report where an app version stands. The release is released when all its apps are live.")]
+    async fn delivery_report(&self, Parameters(params): Parameters<Delivery>, caller: Caller) -> ToolResult {
+        let project = scoped_project(&caller, &params.project).await?;
+        let report = DeliveryReport {
+            app: params.app,
+            version: params.version,
+            status: params.status,
+            url: params.url,
+            release: params.release,
+        };
+        report.validate().await?;
+        let delivery = report_delivery(caller.workspace_id, project.id, caller.user_id, report).await?;
+        reply(json!(delivery))
     }
 
     #[tool(description = "Mark a release as released and record the versions of its apps.")]
