@@ -19,6 +19,7 @@ pub mod mcp_servers;
 pub mod members;
 pub mod oauth;
 pub mod pages;
+pub mod plans;
 pub mod projects;
 pub mod pull_requests;
 pub mod recurrence;

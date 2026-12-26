@@ -14,6 +14,7 @@ use app::actions::connections::{
 };
 use app::actions::members::lock_workspace;
 use app::actions::oauth::{CLI_CLIENT_ID, RUNNER_CLIENT_ID};
+use app::actions::plans::{NewPlan, create_plan};
 use app::actions::runner_sessions::{accept_prompt, apply_state, fail_prompt, released_sessions};
 use app::actions::runners::{
     delete_runner, release_dispatched, runner_view, sweep_runners, update_options, update_quota,
@@ -837,6 +838,7 @@ async fn queued_in(
             effort: None,
             title: None,
             loop_id: None,
+            plan_id: None,
         },
     )
     .await
@@ -935,6 +937,7 @@ async fn runner_choices_reach_the_composer_and_return_on_the_prompt(app: Applica
             effort: Some("low".into()),
             title: None,
             loop_id: None,
+            plan_id: None,
         },
     )
     .await
@@ -942,6 +945,48 @@ async fn runner_choices_reach_the_composer_and_return_on_the_prompt(app: Applica
     let frame = next_prompt(&mut runner).await;
     assert_eq!(frame["params"]["model"], "sonnet");
     assert_eq!(frame["params"]["effort"], "low");
+}
+
+// The agent of a plan's chat is told which plan it works on.
+// GIVEN a plan "Offline" and an online runner
+// WHEN a person starts the plan's chat with "Draft it"
+// THEN the runner gets the plan's title and id before the text
+// AND the chat still shows only "Draft it"
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_plan_chat_names_its_plan_to_the_agent_only(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = NewSession {
+        project_id: None,
+        agent_id: agent.id,
+        text: "Draft it".into(),
+        file_ids: Vec::new(),
+        model: None,
+        effort: None,
+        title: Some("Offline".into()),
+        loop_id: None,
+        plan_id: None,
+    };
+    let plan = NewPlan {
+        project_id: None,
+        session: Some(session),
+    };
+
+    let view = create_plan(world.workspace.id, world.owner_id, plan)
+        .await
+        .expect("a plan");
+    let view = serde_json::to_value(view).expect("JSON");
+
+    let frame = next_prompt(&mut runner).await;
+    let sent = frame["params"]["text"].as_str().expect("a text");
+    assert!(sent.contains(view["plan_id"].as_str().expect("a plan id")), "{sent}");
+    assert!(
+        sent.contains("plan \"Draft it\"") && sent.ends_with("\n\nDraft it"),
+        "{sent}"
+    );
+    let session_id: Uuid = view["session_id"].as_str().expect("a session").parse().expect("a uuid");
+    assert_eq!(timeline(session_id).await[0]["text"], "Draft it");
 }
 
 // Session choices do not replace another session's choices or the new-session defaults.
@@ -1825,6 +1870,7 @@ async fn releasing_an_agents_prompts_leaves_other_agents_and_workspaces_alone(ap
             effort: None,
             title: None,
             loop_id: None,
+            plan_id: None,
         },
     )
     .await

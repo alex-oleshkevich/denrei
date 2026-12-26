@@ -163,6 +163,7 @@ pub struct NewSession {
     pub effort: Option<String>,
     pub title: Option<String>,
     pub loop_id: Option<Uuid>,
+    pub plan_id: Option<Uuid>,
 }
 
 pub async fn find_session(workspace_id: Uuid, session_id: Uuid) -> laravel::Result<Option<AgentSession>> {
@@ -342,6 +343,7 @@ pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession)
             agent_id: input.agent_id,
             project_id: input.project_id,
             loop_id: input.loop_id,
+            plan_id: input.plan_id,
             started_by_id: user_id,
             title,
             status: SessionStatus::Idle,

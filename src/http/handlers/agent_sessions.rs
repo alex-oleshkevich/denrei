@@ -118,6 +118,7 @@ pub async fn store(
             effort: input.effort,
             title: None,
             loop_id: None,
+            plan_id: None,
         },
     )
     .await?;

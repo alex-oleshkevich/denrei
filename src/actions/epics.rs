@@ -74,7 +74,7 @@ struct EpicRow {
 
 #[derive(Serialize)]
 pub struct EpicView {
-    epic_id: Uuid,
+    pub epic_id: Uuid,
     project_id: Uuid,
     title: String,
     description: String,

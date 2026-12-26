@@ -1,0 +1,410 @@
+pub mod create;
+pub mod items;
+
+use std::collections::{HashMap, HashSet};
+
+use laravel::db::{self, Transaction};
+use laravel::model::{create, update};
+use laravel::str::Uuid;
+use laravel::time::Timestamp;
+use serde::Serialize;
+
+use crate::actions::agent_sessions::{MemberRef, NewSession, start_session};
+use crate::actions::members::lock_workspace;
+use crate::actions::projects::{ProjectScope, ProjectView, ensure_project, projects_by_id};
+use crate::models::{
+    AgentSession, Epic, Hue, Issue, Plan, PlanItem, PlanItemKind, Project, Status, StatusCategory, User,
+};
+use crate::rules::strip_hidden_characters;
+use crate::sync::{Action, Change, record_change};
+
+const MAX_LISTED_PLANS: u64 = 500;
+const PROMPT_TITLE_CHARS: usize = 60;
+const UNTITLED: &str = "New plan";
+
+#[derive(Serialize)]
+pub struct PlanSummary {
+    plan_id: Uuid,
+    title: String,
+    project: Option<ProjectView>,
+    owner: MemberRef,
+    is_created: bool,
+    updated_at: Timestamp,
+}
+
+#[derive(Serialize)]
+pub struct PlanView {
+    #[serde(flatten)]
+    summary: PlanSummary,
+    session_id: Option<Uuid>,
+    epics: Vec<PlanEpicView>,
+    issues: Vec<PlanIssueView>,
+}
+
+#[derive(Serialize)]
+struct PlanEpicView {
+    plan_item_id: Uuid,
+    title: String,
+    description: String,
+    epic: Option<LinkedEpic>,
+}
+
+#[derive(Serialize)]
+struct LinkedEpic {
+    epic_id: Uuid,
+    project_key: String,
+    hue: Hue,
+}
+
+#[derive(Serialize)]
+struct PlanIssueView {
+    plan_item_id: Uuid,
+    epic_item_id: Uuid,
+    title: String,
+    description: String,
+    criteria: Vec<String>,
+    is_later: bool,
+    blocked_by: Vec<Uuid>,
+    issue: Option<LinkedIssue>,
+}
+
+#[derive(Clone, Serialize)]
+struct LinkedIssue {
+    issue_id: Uuid,
+    key: String,
+    status: LinkedStatus,
+}
+
+#[derive(Clone, Serialize)]
+struct LinkedStatus {
+    name: String,
+    category: StatusCategory,
+}
+
+/// A plan the key may not see answers like one that does not exist.
+pub async fn find_plan(
+    workspace_id: Uuid,
+    plan_id: Uuid,
+    scope: &ProjectScope,
+    is_trashed: bool,
+) -> laravel::Result<Plan> {
+    Plan::first_where(Plan::workspace_id.eq(workspace_id) & Plan::id.eq(plan_id))
+        .await?
+        .filter(|plan| plan.deleted_at.is_some() == is_trashed && scope.allows_home(plan.project_id))
+        .ok_or_else(|| laravel::abort(404))
+}
+
+/// Epics, drafts and blocker arrows, the trashed rows too, in outline order.
+async fn plan_rows(plan: &Plan) -> laravel::Result<Vec<PlanItem>> {
+    PlanItem::query()
+        .filter(
+            PlanItem::workspace_id.eq(plan.workspace_id)
+                & PlanItem::plan_id.eq(plan.id)
+                & PlanItem::kind.is_in([PlanItemKind::Epic, PlanItemKind::Draft, PlanItemKind::Arrow]),
+        )
+        .order_by(PlanItem::sort_order.asc())
+        .order_by(PlanItem::created_at.asc())
+        .order_by(PlanItem::id.asc())
+        .get()
+        .await
+}
+
+async fn plan_summaries(workspace_id: Uuid, plans: Vec<Plan>) -> laravel::Result<Vec<PlanSummary>> {
+    let project_ids: Vec<Uuid> = plans.iter().filter_map(|plan| plan.project_id).collect();
+    let projects = projects_by_id(workspace_id, project_ids).await?;
+    let owners: HashMap<Uuid, String> = User::query()
+        .filter(User::id.is_in(plans.iter().map(|plan| plan.created_by).collect::<Vec<_>>()))
+        .get()
+        .await?
+        .into_iter()
+        .map(|user| (user.id, user.name))
+        .collect();
+    let created: HashSet<Uuid> = PlanItem::query()
+        .filter(
+            PlanItem::plan_id.is_in(plans.iter().map(|plan| plan.id).collect::<Vec<_>>())
+                & PlanItem::issue_id.is_not_null(),
+        )
+        .distinct()
+        .pluck(PlanItem::plan_id)
+        .await?
+        .into_iter()
+        .collect();
+
+    Ok(plans
+        .into_iter()
+        .map(|plan| PlanSummary {
+            plan_id: plan.id,
+            title: plan.title,
+            project: plan.project_id.and_then(|id| projects.get(&id)).map(ProjectView::from),
+            owner: MemberRef {
+                user_id: plan.created_by,
+                name: owners.get(&plan.created_by).cloned().unwrap_or_default(),
+            },
+            is_created: created.contains(&plan.id),
+            updated_at: plan.updated_at,
+        })
+        .collect())
+}
+
+pub async fn list_plans(workspace_id: Uuid, scope: &ProjectScope) -> laravel::Result<Vec<PlanSummary>> {
+    let plans = Plan::query()
+        .filter(Plan::workspace_id.eq(workspace_id) & Plan::deleted_at.is_null())
+        .filter(scope.project_ids().map(|ids| Plan::project_id.is_in(ids)))
+        .order_by(Plan::updated_at.desc())
+        .order_by(Plan::id.desc())
+        .limit(MAX_LISTED_PLANS)
+        .get()
+        .await?;
+
+    plan_summaries(workspace_id, plans).await
+}
+
+async fn linked_epics(rows: &[PlanItem]) -> laravel::Result<HashMap<Uuid, (Uuid, Hue)>> {
+    let ids: Vec<Uuid> = rows.iter().filter_map(|row| row.epic_id).collect();
+    let epics = Epic::query().filter(Epic::id.is_in(ids)).get().await?;
+
+    Ok(epics
+        .into_iter()
+        .map(|epic| (epic.id, (epic.project_id, epic.hue)))
+        .collect())
+}
+
+async fn linked_issues(workspace_id: Uuid, rows: &[PlanItem]) -> laravel::Result<HashMap<Uuid, LinkedIssue>> {
+    let ids: Vec<Uuid> = rows.iter().filter_map(|row| row.issue_id).collect();
+    let issues = Issue::query().filter(Issue::id.is_in(ids)).get().await?;
+    let statuses: HashMap<Uuid, Status> = Status::query()
+        .filter(Status::id.is_in(issues.iter().map(|issue| issue.status_id).collect::<Vec<_>>()))
+        .get()
+        .await?
+        .into_iter()
+        .map(|status| (status.id, status))
+        .collect();
+    let projects: HashMap<Uuid, Project> =
+        projects_by_id(workspace_id, issues.iter().map(|issue| issue.project_id).collect()).await?;
+
+    Ok(issues
+        .into_iter()
+        .filter_map(|issue| {
+            let status = statuses.get(&issue.status_id)?;
+            let project = projects.get(&issue.project_id)?;
+            let linked = LinkedIssue {
+                issue_id: issue.id,
+                key: format!("{}-{}", project.key, issue.number),
+                status: LinkedStatus {
+                    name: status.name.clone(),
+                    category: status.category,
+                },
+            };
+
+            Some((issue.id, linked))
+        })
+        .collect())
+}
+
+pub async fn plan_view(plan: Plan) -> laravel::Result<PlanView> {
+    let workspace_id = plan.workspace_id;
+    let rows = plan_rows(&plan).await?;
+    let epics = linked_epics(&rows).await?;
+    let issues = linked_issues(workspace_id, &rows).await?;
+    let projects = projects_by_id(
+        workspace_id,
+        epics.values().map(|(project_id, _)| *project_id).collect(),
+    )
+    .await?;
+    let session_id = AgentSession::query()
+        .filter(AgentSession::workspace_id.eq(workspace_id) & AgentSession::plan_id.eq(plan.id))
+        .order_by(AgentSession::started_at.desc())
+        .value(AgentSession::id)
+        .await?;
+
+    let live: Vec<&PlanItem> = rows.iter().filter(|row| row.deleted_at.is_none()).collect();
+    let ids_of = |kind: PlanItemKind| -> HashSet<Uuid> {
+        live.iter().filter(|row| row.kind == kind).map(|row| row.id).collect()
+    };
+    let (epic_item_ids, draft_ids) = (ids_of(PlanItemKind::Epic), ids_of(PlanItemKind::Draft));
+    let mut blockers: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+    for arrow in live.iter().filter(|row| row.kind == PlanItemKind::Arrow) {
+        if let (Some(from_id), Some(to_id)) = (arrow.from_id, arrow.to_id)
+            && draft_ids.contains(&from_id)
+        {
+            blockers.entry(to_id).or_default().push(from_id);
+        }
+    }
+
+    let epic_views = live
+        .iter()
+        .filter(|row| row.kind == PlanItemKind::Epic)
+        .map(|row| PlanEpicView {
+            plan_item_id: row.id,
+            title: row.body.title.clone(),
+            description: row.body.description.clone(),
+            epic: row.epic_id.and_then(|epic_id| {
+                let (project_id, hue) = epics.get(&epic_id)?;
+                let project = projects.get(project_id)?;
+
+                Some(LinkedEpic {
+                    epic_id,
+                    project_key: project.key.clone(),
+                    hue: *hue,
+                })
+            }),
+        })
+        .collect();
+    // A draft whose epic was purged has no place in the outline.
+    let issue_views = live
+        .iter()
+        .filter(|row| row.kind == PlanItemKind::Draft)
+        .filter_map(|row| {
+            let epic_item_id = row.epic_item_id.filter(|id| epic_item_ids.contains(id))?;
+
+            Some(PlanIssueView {
+                plan_item_id: row.id,
+                epic_item_id,
+                title: row.body.title.clone(),
+                description: row.body.description.clone(),
+                criteria: row.body.criteria.clone(),
+                is_later: row.body.is_later,
+                blocked_by: blockers.remove(&row.id).unwrap_or_default(),
+                issue: row.issue_id.and_then(|id| issues.get(&id).cloned()),
+            })
+        })
+        .collect();
+    let summary = plan_summaries(workspace_id, vec![plan]).await?.remove(0);
+
+    Ok(PlanView {
+        summary,
+        session_id,
+        epics: epic_views,
+        issues: issue_views,
+    })
+}
+
+fn plan_change(plan_id: Uuid, action: Action) -> Change {
+    Change {
+        model: "plans",
+        id: plan_id,
+        action,
+    }
+}
+
+/// The last step of every write: the plan counts as changed and open tabs hear about it.
+async fn save(tx: &mut Transaction<'_>, plan: &mut Plan, action: Action) -> laravel::Result<()> {
+    update!(plan {
+        updated_at: laravel::now()
+    })
+    .await?;
+    record_change(tx, plan.workspace_id, &[plan_change(plan.id, action)]).await?;
+
+    Ok(())
+}
+
+pub struct NewPlan {
+    pub project_id: Option<Uuid>,
+    /// The plan's chat starts with it; without one the plan has no session.
+    pub session: Option<NewSession>,
+}
+
+pub async fn create_plan(workspace_id: Uuid, user_id: Uuid, input: NewPlan) -> laravel::Result<PlanView> {
+    let first_line = input
+        .session
+        .as_ref()
+        .and_then(|session| session.text.lines().map(str::trim).find(|line| !line.is_empty()));
+    let title: String = first_line
+        .map(|line| strip_hidden_characters(line).chars().take(PROMPT_TITLE_CHARS).collect())
+        .filter(|title: &String| !title.is_empty())
+        .unwrap_or_else(|| UNTITLED.to_owned());
+
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        if let Some(project_id) = input.project_id {
+            ensure_project(workspace_id, project_id).await?;
+        }
+        let mut plan = create!(Plan {
+            workspace_id,
+            project_id: input.project_id,
+            title,
+            created_by: user_id,
+        })
+        .await?;
+        if let Some(session) = input.session {
+            let session = NewSession {
+                plan_id: Some(plan.id),
+                ..session
+            };
+            start_session(workspace_id, user_id, session).await?;
+        }
+        save(tx, &mut plan, Action::Insert).await?;
+
+        plan_view(plan).await
+    })
+    .await
+}
+
+pub async fn start_plan_session(
+    workspace_id: Uuid,
+    user_id: Uuid,
+    plan_id: Uuid,
+    session: NewSession,
+) -> laravel::Result<PlanView> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let mut plan = find_plan(workspace_id, plan_id, &ProjectScope::All, false).await?;
+        let has_chat = AgentSession::query()
+            .filter(
+                AgentSession::workspace_id.eq(workspace_id)
+                    & AgentSession::plan_id.eq(plan.id)
+                    & AgentSession::closed_at.is_null(),
+            )
+            .exists()
+            .await?;
+        if has_chat {
+            return Err(laravel::abort_with(409, "This plan already has a chat."));
+        }
+        let session = NewSession {
+            plan_id: Some(plan.id),
+            project_id: session.project_id.or(plan.project_id),
+            ..session
+        };
+        start_session(workspace_id, user_id, session).await?;
+        save(tx, &mut plan, Action::Update).await?;
+
+        plan_view(plan).await
+    })
+    .await
+}
+
+pub async fn rename_plan(
+    workspace_id: Uuid,
+    plan_id: Uuid,
+    title: String,
+    scope: &ProjectScope,
+) -> laravel::Result<PlanView> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let mut plan = find_plan(workspace_id, plan_id, scope, false).await?;
+        update!(plan { title }).await?;
+        save(tx, &mut plan, Action::Update).await?;
+
+        plan_view(plan).await
+    })
+    .await
+}
+
+pub async fn set_plan_deleted(
+    workspace_id: Uuid,
+    plan_id: Uuid,
+    is_deleted: bool,
+    scope: &ProjectScope,
+) -> laravel::Result<PlanView> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let mut plan = find_plan(workspace_id, plan_id, scope, !is_deleted).await?;
+        let deleted_at: Option<Timestamp> = is_deleted.then(|| laravel::now().into());
+        update!(plan { deleted_at }).await?;
+        let action = if is_deleted { Action::Delete } else { Action::Insert };
+        save(tx, &mut plan, action).await?;
+
+        plan_view(plan).await
+    })
+    .await
+}

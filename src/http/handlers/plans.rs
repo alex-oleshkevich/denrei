@@ -1,0 +1,283 @@
+use laravel::http::{Created, NoContent};
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use serde::Deserialize;
+
+use super::apps::workspace_id;
+use super::workspaces::{SlugParam, human_workspace};
+use crate::actions::agent_sessions::NewSession;
+use crate::actions::plans::create::{create_from_plan, undo_create};
+use crate::actions::plans::items::{NewPlanItem, PlanItemChange, add_item, change_item, remove_item, restore_item};
+use crate::actions::plans::{
+    NewPlan, PlanSummary, PlanView, create_plan, find_plan, list_plans, plan_view, rename_plan, set_plan_deleted,
+    start_plan_session,
+};
+use crate::actions::projects::ProjectScope;
+use crate::models::User;
+use crate::rules::NoHiddenCharacters;
+
+#[derive(Deserialize)]
+pub struct PlanParams {
+    slug: SlugParam,
+    plan_id: Uuid,
+}
+
+#[derive(Deserialize)]
+pub struct PlanItemParams {
+    slug: SlugParam,
+    plan_id: Uuid,
+    plan_item_id: Uuid,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewPlanInput {
+    project_id: Option<Uuid>,
+    prompt: Option<String>,
+    file_ids: Option<Vec<Uuid>>,
+    #[validate(min_length(1), max_length(100))]
+    model: Option<String>,
+    #[validate(min_length(1), max_length(100))]
+    effort: Option<String>,
+    agent_id: Option<Uuid>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct PlanSessionInput {
+    #[validate(required)]
+    text: String,
+    file_ids: Option<Vec<Uuid>>,
+    #[validate(min_length(1), max_length(100))]
+    model: Option<String>,
+    #[validate(min_length(1), max_length(100))]
+    effort: Option<String>,
+    project_id: Option<Uuid>,
+    #[validate(required)]
+    agent_id: Uuid,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct PlanRename {
+    #[validate(required, max_length(255), NoHiddenCharacters)]
+    title: String,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct CreateFromPlanInput {
+    #[validate(required)]
+    project_id: Uuid,
+    release_id: Option<Uuid>,
+}
+
+// A chat's agent reaches more than a project-limited key does, so such a key starts none, as on /sessions.
+fn ensure_can_chat(scope: &ProjectScope) -> laravel::Result<()> {
+    if *scope != ProjectScope::All {
+        return Err(laravel::abort(404));
+    }
+
+    Ok(())
+}
+
+pub async fn index(
+    Authenticated(user): Authenticated<User>,
+    Params(SlugParam(slug)): Params<SlugParam>,
+    scope: ProjectScope,
+) -> laravel::Result<Json<Vec<PlanSummary>>> {
+    let workspace_id = workspace_id(&SlugParam(slug), user.id).await?;
+
+    Ok(Json(list_plans(workspace_id, &scope).await?))
+}
+
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    Params(SlugParam(slug)): Params<SlugParam>,
+    scope: ProjectScope,
+    Valid(input): Valid<NewPlanInput>,
+) -> laravel::Result<Created<PlanView>> {
+    let workspace_id = workspace_id(&SlugParam(slug), user.id).await?;
+    if !scope.allows_home(input.project_id) {
+        return Err(laravel::abort(404));
+    }
+    let session = match input.prompt {
+        Some(prompt) => {
+            ensure_can_chat(&scope)?;
+            let Some(agent_id) = input.agent_id else {
+                laravel::validation::invalid!(agent_id => "Choose an agent.");
+            };
+
+            Some(NewSession {
+                project_id: input.project_id,
+                agent_id,
+                text: prompt,
+                file_ids: input.file_ids.unwrap_or_default(),
+                model: input.model,
+                effort: input.effort,
+                title: None,
+                loop_id: None,
+                plan_id: None,
+            })
+        }
+        None => None,
+    };
+    let plan = NewPlan {
+        project_id: input.project_id,
+        session,
+    };
+
+    Ok(Created(create_plan(workspace_id, user.id, plan).await?))
+}
+
+pub async fn show(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<PlanParams>,
+    scope: ProjectScope,
+) -> laravel::Result<Json<PlanView>> {
+    let workspace_id = workspace_id(&params.slug, user.id).await?;
+    let plan = find_plan(workspace_id, params.plan_id, &scope, false).await?;
+
+    Ok(Json(plan_view(plan).await?))
+}
+
+pub async fn update(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<PlanParams>,
+    scope: ProjectScope,
+    Valid(input): Valid<PlanRename>,
+) -> laravel::Result<Json<PlanView>> {
+    let workspace_id = workspace_id(&params.slug, user.id).await?;
+
+    Ok(Json(
+        rename_plan(workspace_id, params.plan_id, input.title, &scope).await?,
+    ))
+}
+
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<PlanParams>,
+    scope: ProjectScope,
+) -> laravel::Result<NoContent> {
+    let workspace_id = workspace_id(&params.slug, user.id).await?;
+    set_plan_deleted(workspace_id, params.plan_id, true, &scope).await?;
+
+    Ok(NoContent)
+}
+
+pub async fn restore(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<PlanParams>,
+    scope: ProjectScope,
+) -> laravel::Result<Json<PlanView>> {
+    let workspace_id = workspace_id(&params.slug, user.id).await?;
+
+    Ok(Json(
+        set_plan_deleted(workspace_id, params.plan_id, false, &scope).await?,
+    ))
+}
+
+pub async fn session(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<PlanParams>,
+    scope: ProjectScope,
+    Valid(input): Valid<PlanSessionInput>,
+) -> laravel::Result<Json<PlanView>> {
+    let workspace_id = workspace_id(&params.slug, user.id).await?;
+    ensure_can_chat(&scope)?;
+    let session = NewSession {
+        project_id: input.project_id,
+        agent_id: input.agent_id,
+        text: input.text,
+        file_ids: input.file_ids.unwrap_or_default(),
+        model: input.model,
+        effort: input.effort,
+        title: None,
+        loop_id: None,
+        plan_id: None,
+    };
+
+    Ok(Json(
+        start_plan_session(workspace_id, user.id, params.plan_id, session).await?,
+    ))
+}
+
+pub async fn store_item(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<PlanParams>,
+    scope: ProjectScope,
+    Valid(input): Valid<NewPlanItem>,
+) -> laravel::Result<Json<PlanView>> {
+    let workspace_id = workspace_id(&params.slug, user.id).await?;
+
+    Ok(Json(add_item(workspace_id, params.plan_id, input, &scope).await?))
+}
+
+pub async fn update_item(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<PlanItemParams>,
+    scope: ProjectScope,
+    Valid(change): Valid<PlanItemChange>,
+) -> laravel::Result<Json<PlanView>> {
+    let workspace_id = workspace_id(&params.slug, user.id).await?;
+
+    Ok(Json(
+        change_item(workspace_id, params.plan_id, params.plan_item_id, change, &scope).await?,
+    ))
+}
+
+pub async fn destroy_item(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<PlanItemParams>,
+    scope: ProjectScope,
+) -> laravel::Result<Json<PlanView>> {
+    let workspace_id = workspace_id(&params.slug, user.id).await?;
+
+    Ok(Json(
+        remove_item(workspace_id, params.plan_id, params.plan_item_id, &scope).await?,
+    ))
+}
+
+pub async fn restore_removed_item(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<PlanItemParams>,
+    scope: ProjectScope,
+) -> laravel::Result<Json<PlanView>> {
+    let workspace_id = workspace_id(&params.slug, user.id).await?;
+
+    Ok(Json(
+        restore_item(workspace_id, params.plan_id, params.plan_item_id, &scope).await?,
+    ))
+}
+
+// Only a person presses Create.
+pub async fn create(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<PlanParams>,
+    scope: ProjectScope,
+    Valid(input): Valid<CreateFromPlanInput>,
+) -> laravel::Result<Json<PlanView>> {
+    let workspace = human_workspace(&user, &params.slug.0).await?;
+
+    Ok(Json(
+        create_from_plan(
+            workspace.id,
+            user.id,
+            params.plan_id,
+            input.project_id,
+            input.release_id,
+            &scope,
+        )
+        .await?,
+    ))
+}
+
+pub async fn undo(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<PlanParams>,
+    scope: ProjectScope,
+) -> laravel::Result<Json<PlanView>> {
+    let workspace = human_workspace(&user, &params.slug.0).await?;
+
+    Ok(Json(undo_create(workspace.id, user.id, params.plan_id, &scope).await?))
+}

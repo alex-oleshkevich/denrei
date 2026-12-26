@@ -507,6 +507,7 @@ async fn start_run(loop_: Loop) -> laravel::Result<Uuid> {
             effort: None,
             title: Some(loop_.title),
             loop_id: Some(loop_.id),
+            plan_id: None,
         },
     )
     .await

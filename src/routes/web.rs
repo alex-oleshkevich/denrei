@@ -10,7 +10,7 @@ use crate::http::handlers::{
     activity, agent_sessions, agents, comment_reactions, comments, config, connections, criteria, epic_activity,
     epic_comments, epic_pages, epics, favorites, files, github, invitations, issue_labels, issue_mentions,
     issue_relations, issue_restores, issues, label_merges, labels, link_targets, live, loops, mcp_servers, me, members,
-    memories, oauth, pages, password_resets, projects, references, registrations, repositories, runners, search,
+    memories, oauth, pages, password_resets, plans, projects, references, registrations, repositories, runners, search,
     sessions, spa, uploads, workspaces,
 };
 use crate::http::middleware::reject_nul_bytes;
@@ -303,6 +303,28 @@ fn loop_routes(route: &mut Router) {
     route.post("/workspaces/{slug}/loops/{loop_id}/runs", loops::run);
 }
 
+fn plan_routes(route: &mut Router) {
+    let plans_path = "/workspaces/{slug}/plans";
+    let plan_path = "/workspaces/{slug}/plans/{plan_id}";
+    let item_path = "/workspaces/{slug}/plans/{plan_id}/items/{plan_item_id}";
+    route.get(plans_path, plans::index);
+    route.post(plans_path, plans::store);
+    route.get(plan_path, plans::show);
+    route.patch(plan_path, plans::update);
+    route.delete(plan_path, plans::destroy);
+    route.post("/workspaces/{slug}/plans/{plan_id}/restore", plans::restore);
+    route.post("/workspaces/{slug}/plans/{plan_id}/session", plans::session);
+    route.post("/workspaces/{slug}/plans/{plan_id}/items", plans::store_item);
+    route.patch(item_path, plans::update_item);
+    route.delete(item_path, plans::destroy_item);
+    route.post(
+        "/workspaces/{slug}/plans/{plan_id}/items/{plan_item_id}/restore",
+        plans::restore_removed_item,
+    );
+    route.post("/workspaces/{slug}/plans/{plan_id}/create", plans::create);
+    route.post("/workspaces/{slug}/plans/{plan_id}/create/undo", plans::undo);
+}
+
 fn consent_routes(route: &mut Router) {
     route.get("/oauth/clients/{client_id}", oauth::client);
     route
@@ -387,6 +409,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                     workspace_routes(route);
                     session_routes(route);
                     loop_routes(route);
+                    plan_routes(route);
                     route.post(
                         "/workspaces/{slug}/invitations/{invitation_id}/resend",
                         invitations::resend,

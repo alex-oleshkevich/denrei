@@ -10,7 +10,7 @@ use laravel::str::Uuid;
 use crate::actions::connections::{TOKEN_PREFIX, TokenKind, parse_token, secret_matches};
 use crate::actions::oauth::{RUNNER_CLIENT_ID, app_url, project_key_of};
 use crate::actions::projects::{ProjectScope, find_project_by_key};
-use crate::models::{Connection, User, UserKind, Workspace, WorkspaceMember};
+use crate::models::{Connection, Plan, User, UserKind, Workspace, WorkspaceMember};
 
 const UNAUTHORIZED_CHALLENGE: &str = r#"Bearer error="invalid_token""#;
 const MCP_PATH: &str = "/mcp";
@@ -131,8 +131,28 @@ fn is_open_to_limited(project_ids: &[Uuid], method: &Method, path: &str, workspa
     match segments.as_slice() {
         [] | ["members"] | ["projects"] | ["issues", _] | ["issues", _, "pull-requests"] => is_read,
         ["projects", project_id, _, ..] => project_id.parse::<Uuid>().is_ok_and(|id| project_ids.contains(&id)),
+        // The list and the new plan check the project in their handlers.
+        ["plans"] => true,
         _ => false,
     }
+}
+
+// A plan's path does not name its project, and this must answer before validation can.
+async fn is_plan_of(project_ids: &[Uuid], path: &str, workspace: &Workspace) -> laravel::Result<bool> {
+    let plan_id = path
+        .strip_prefix(&format!("/api/workspaces/{}/plans/", workspace.slug))
+        .and_then(|rest| rest.split('/').next())
+        .and_then(|segment| segment.parse::<Uuid>().ok());
+    let Some(plan_id) = plan_id else {
+        return Ok(false);
+    };
+
+    Plan::query()
+        .filter(
+            Plan::workspace_id.eq(workspace.id) & Plan::id.eq(plan_id) & Plan::project_id.is_in(project_ids.to_vec()),
+        )
+        .exists()
+        .await
 }
 
 pub fn unauthorized(is_mcp: bool) -> Response {
@@ -207,6 +227,7 @@ pub async fn authenticate_token(mut request: Request, next: Next) -> laravel::Re
     if let ProjectScope::Only(project_ids) = &principal.projects
         && !is_mcp
         && !is_open_to_limited(project_ids, request.method(), request.path(), &workspace)
+        && !is_plan_of(project_ids, request.path(), &workspace).await?
     {
         return Err(laravel::abort(404));
     }
