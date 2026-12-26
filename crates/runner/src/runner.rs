@@ -476,11 +476,28 @@ impl Agents {
     }
 }
 
+// Even ls-remote creates a bare copy. Only a working tree with remote refs indicates a clone.
+async fn has_checkout(session: &Path) -> io::Result<bool> {
+    let remote_refs = ".git/refs/remotes";
+    if fs::try_exists(session.join(remote_refs)).await? {
+        return Ok(true);
+    }
+
+    let mut entries = fs::read_dir(session).await?;
+    while let Some(entry) = entries.next_entry().await? {
+        if entry.file_type().await?.is_dir() && fs::try_exists(entry.path().join(remote_refs)).await? {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
+}
+
 async fn delete_checkouts(workspace: &Path, session_id: &str) {
     let git = workspace.join("git").join(session_id);
-    // Without a copy the runner served no repository, so the session's folder may hold the only work there is.
+    let session = workspace.join("sessions").join(session_id);
     let has_copies = fs::try_exists(git.join("copies")).await.unwrap_or(false);
-    let session = has_copies.then(|| workspace.join("sessions").join(session_id));
+    let session = (has_copies && has_checkout(&session).await.unwrap_or(false)).then_some(session);
 
     // `git` goes last: hello lists it, so an interrupted delete is asked for again.
     for folder in session.into_iter().chain([git]) {

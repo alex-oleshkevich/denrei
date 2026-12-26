@@ -48,7 +48,7 @@ RUN chmod 400 /etc/shadow \
     && chmod 440 /etc/sudoers.d/agent \
     && install -d -o agent -g agent /opt/agents /opt/agents/bin /opt/android
 
-# Agents and the phone live in /opt: Docker copies /home/agent of the image into the home volume of every session.
+# Agents and the phone live in /opt so they stay out of the home volume.
 # brr has no sign-in without a key file: it stays on its default loopback address, never publish it.
 # brr is not used through its mise shim, which fails in a repository with an untrusted mise.toml.
 ENV ANDROID_HOME=/opt/android \
@@ -83,5 +83,7 @@ COPY instructions.md /etc/claude-code/CLAUDE.md
 
 # Under Sysbox the runner starts the entrypoint as root, which then becomes agent.
 USER root
+RUN tar -cf /opt/agent-home.tar -C /home/agent . \
+    && rm -rf /home/agent && install -d -m 1777 /home/agent
 
 ENTRYPOINT ["workbench"]
