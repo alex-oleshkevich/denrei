@@ -278,10 +278,19 @@ pub async fn start_mcp_oauth(
         .filter(|(key, _)| key != "state")
         .map(|(key, value)| (key.into_owned(), value.into_owned()))
         .collect();
+    let has_offline_scope = query
+        .iter()
+        .any(|(key, value)| key == "scope" && value.split(' ').any(|scope| scope == "offline_access"));
     url.query_pairs_mut()
         .clear()
         .extend_pairs(query)
         .append_pair("state", &crypt::encrypt(&state)?);
+    // rmcp adds `offline_access` where it is advertised. Google needs these instead, and providers ignore unknown ones.
+    if !has_offline_scope {
+        url.query_pairs_mut()
+            .append_pair("access_type", "offline")
+            .append_pair("prompt", "consent");
+    }
 
     db::transaction(async |_| {
         lock_workspace(workspace_id).await?;

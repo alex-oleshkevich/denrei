@@ -465,6 +465,24 @@ async fn a_reconnect_keeps_the_tokens_and_only_its_latest_link_works(app: Applic
     assert!(pending.is_none());
 }
 
+// GIVEN a connected server whose provider does not advertise the `offline_access` scope
+// WHEN a member reconnects it with another client
+// THEN the sign-in link carries the new client, not the stored one
+// AND it asks for offline access and a new consent, so the provider returns a refresh token
+#[laravel::test(app = app_allowing_private_urls)]
+async fn a_sign_in_without_the_offline_scope_asks_for_a_refresh_token(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let (base, _) = fake_authorization_server(false, false).await;
+    let server = a_connected_server(&workspace, &member, &base, &format!("{base}/token")).await;
+
+    let authorization_url = start(&app, &member, &server, json!({ "client_id": "new-client" })).await;
+
+    let value = |key| query_value(&authorization_url, key);
+    assert_eq!(value("client_id").as_deref(), Some("new-client"));
+    assert_eq!(value("access_type").as_deref(), Some("offline"));
+    assert_eq!(value("prompt").as_deref(), Some("consent"));
+}
+
 // GIVEN a connected server whose stored client came from another authorization server, and a provider without
 //   Dynamic Client Registration
 // WHEN a member starts a reconnect
