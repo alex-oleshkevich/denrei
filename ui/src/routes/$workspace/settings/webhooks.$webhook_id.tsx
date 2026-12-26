@@ -129,7 +129,10 @@ type DeliveryLevelProps = { workspace: string; webhook: Webhook; webhooks: Webho
 
 function DeliveryLevel({ workspace, webhook, webhooks, delivery_id }: DeliveryLevelProps) {
     const detail = useWebhookDelivery(workspace, webhook.webhook_id, delivery_id)
-    const resend = () => webhooks.resend(webhook, delivery_id)
-    usePageCommandContext({ webhookDelivery: detail.delivery && canResend(detail.delivery) ? { resend } : undefined })
+    const resend =
+        webhook.is_enabled && detail.delivery && canResend(detail.delivery)
+            ? () => webhooks.resend(webhook, delivery_id)
+            : undefined
+    usePageCommandContext({ webhookDelivery: resend && { resend } })
     return <WebhookDeliveryView {...detail} onResend={resend} />
 }

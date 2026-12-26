@@ -6,6 +6,9 @@ use crate::actions::webhook_deliveries::{give_up, send_delivery};
 #[derive(Queueable)]
 pub struct SendWebhook {
     pub delivery_id: Uuid,
+    /// Send again starts a new job, which counts on from the attempts made before it.
+    #[serde(default)]
+    pub earlier_attempts: u32,
 }
 
 #[job(
@@ -16,7 +19,7 @@ pub struct SendWebhook {
 )]
 impl SendWebhook {
     async fn handle(self, attempt: &Attempt) -> laravel::Result<()> {
-        send_delivery(self.delivery_id, attempt.number()).await
+        send_delivery(self.delivery_id, self.earlier_attempts, attempt.number()).await
     }
 
     async fn failed(self, _error: &laravel::Error) -> laravel::Result<()> {

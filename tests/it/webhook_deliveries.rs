@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use app::actions::pages::{NewPage, create_page};
 use app::actions::projects::ProjectScope;
-use app::actions::webhook_deliveries::{delete_old_deliveries, requeue_lost_deliveries};
+use app::actions::webhook_deliveries::{delete_old_deliveries, requeue_lost_deliveries, resend};
 use app::jobs::send_webhook::SendWebhook;
 use app::models::{User, Webhook, WebhookDelivery, WebhookDeliveryState, Workspace};
 use axum::Router;
@@ -133,7 +133,10 @@ async fn a_change_arrives_signed_and_a_retry_repeats_it(app: Application) {
         .assert_ok();
     queue.assert_pushed_times::<SendWebhook>(1);
     let delivery = deliveries().await.pop().expect("a delivery");
-    let job = |delivery_id| SendWebhook { delivery_id };
+    let job = |delivery_id| SendWebhook {
+        delivery_id,
+        earlier_attempts: 0,
+    };
     app.job(job(delivery.id)).attempt(1).await.assert_failed();
     assert!(the_webhook().await.failing_since.is_some());
     app.job(job(delivery.id)).attempt(2).await.assert_succeeded();
@@ -280,6 +283,7 @@ async fn a_dead_server_ends_the_delivery_and_then_the_webhook(app: Application) 
     let ids: Vec<Uuid> = deliveries().await.iter().map(|delivery| delivery.id).collect();
     let job = |index: usize| SendWebhook {
         delivery_id: ids[index],
+        earlier_attempts: 0,
     };
 
     app.job(job(0)).attempt(ATTEMPTS).await.assert_succeeded();
@@ -319,14 +323,53 @@ async fn a_private_address_is_refused_at_every_send(app: Application) {
     an_issue(&app, "acme", &project, &member, "Pay").await;
     let delivery_id = deliveries().await[0].id;
 
-    app.job(SendWebhook { delivery_id }).attempt(1).await.assert_failed();
+    let job = || SendWebhook {
+        delivery_id,
+        earlier_attempts: 0,
+    };
+    app.job(job()).attempt(1).await.assert_failed();
     let mut webhook = the_webhook().await;
     update!(webhook { url: localhost }).await.expect("an update");
-    app.job(SendWebhook { delivery_id }).attempt(2).await.assert_failed();
+    app.job(job()).attempt(2).await.assert_failed();
 
     assert!(receiver.requests().is_empty());
     let error = deliveries().await[0].error.clone().expect("an error");
     assert!(!error.contains("127.0.0.1") && !error.contains("localhost"));
+}
+
+// GIVEN a delivery whose first attempt failed, with its retry waiting
+// WHEN it is sent again and fails, and then the old retry and the new one run
+// THEN the old retry sends nothing, and the new one goes on to deliver
+#[laravel::test(app = app_allowing_private_urls)]
+async fn sending_again_replaces_the_waiting_retry(app: Application) {
+    let queue = queue::fake();
+    let (workspace, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "PAY").await;
+    let receiver = Receiver::answering(&[500, 500]).await;
+    let webhook = a_webhook(&workspace, &member, &receiver.url, &["issue.created"]).await;
+    an_issue(&app, "acme", &project, &member, "Pay").await;
+    let delivery_id = deliveries().await[0].id;
+    let job = |earlier_attempts| SendWebhook {
+        delivery_id,
+        earlier_attempts,
+    };
+
+    app.job(job(0)).attempt(1).await.assert_failed();
+    resend(workspace.id, webhook.id, delivery_id, member.id)
+        .await
+        .expect("a second job");
+    queue.assert_pushed_where::<SendWebhook>(|job| job.earlier_attempts == 1);
+    app.job(job(1)).attempt(1).await.assert_failed();
+    app.job(job(0)).attempt(2).await.assert_succeeded();
+    assert_eq!(receiver.requests().len(), 2);
+    app.job(job(1)).attempt(2).await.assert_succeeded();
+
+    assert_eq!(receiver.requests().len(), 3);
+    let delivery = deliveries().await.pop().expect("a delivery");
+    assert_eq!(
+        (delivery.state, delivery.attempts),
+        (WebhookDeliveryState::Delivered, 3)
+    );
 }
 
 // GIVEN a delivered comment event

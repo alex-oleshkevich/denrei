@@ -114,13 +114,18 @@ async fn merge_text_edit(
 
     let window_start = laravel::now().minus(TEXT_EDIT_WINDOW_MINUTES.minutes()).timestamp();
     let recent = Activity::query()
-        .filter(
-            subject & Activity::actor_id.eq(actor_id) & Activity::kind.eq(kind) & Activity::created_at.gt(window_start),
-        )
+        .filter(subject & Activity::kind.eq(kind) & Activity::created_at.gt(window_start))
         .order_by(Activity::created_at.desc())
         .get()
         .await?;
-    let Some(mut activity) = recent.into_iter().find(|row| row.data["field"] == data["field"]) else {
+    // A row with the old and new text must not reach past another person's edit, or the last row would hold an old text.
+    let has_text = data.get("to").is_some();
+    let Some(mut activity) = recent
+        .into_iter()
+        .filter(|row| row.data["field"] == data["field"])
+        .find(|row| has_text || row.actor_id == actor_id)
+        .filter(|row| row.actor_id == actor_id)
+    else {
         return Ok(None);
     };
 

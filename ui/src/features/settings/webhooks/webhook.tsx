@@ -43,13 +43,14 @@ const eventsText = (events: readonly string[]) =>
             : eventGroup.events.filter((event) => events.includes(event.name)).map((event) => event.label),
     ).join(", ")
 
-const projectsText = (webhook: WebhookData, projects: readonly ProjectData[]) =>
-    webhook.project_ids === null
-        ? "All projects"
-        : projects
-              .filter((project) => webhook.project_ids?.includes(project.project_id))
-              .map((project) => project.name)
-              .join(", ")
+const projectsText = (webhook: WebhookData, projects: readonly ProjectData[]) => {
+    if (webhook.project_ids === null) return "All projects"
+    if (webhook.project_ids.length === 0) return "The picked projects were deleted, so no events are sent."
+    return projects
+        .filter((project) => webhook.project_ids?.includes(project.project_id))
+        .map((project) => project.name)
+        .join(", ")
+}
 
 export function WebhooksRefused() {
     return <NotFoundState line="Only owners and admins can manage webhooks." home={<Link to="/" />} />
@@ -119,7 +120,7 @@ export function WebhookDetail({
                                 <Pencil />
                                 Edit
                             </Button>
-                            <Button variant="outline" size="sm" onClick={onSendTest}>
+                            <Button variant="outline" size="sm" disabled={!webhook.is_enabled} onClick={onSendTest}>
                                 <Send />
                                 Send test
                             </Button>
