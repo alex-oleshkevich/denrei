@@ -1,4 +1,5 @@
 use app::config::mcp::Mcp;
+use app::config::webhooks::Webhooks;
 use app::models::{File, User, Workspace};
 use laravel::db;
 use laravel::model::create;
@@ -150,13 +151,20 @@ pub async fn a_file_row(workspace: &Workspace, uploader: &User, name: &str, mime
 
 pub fn app_allowing_private_urls() -> Application {
     app::testing::configure()
-        .with_config(|config, _| config.section_mut::<Mcp>().allow_private_urls = true)
+        .with_config(|config, _| {
+            config.section_mut::<Mcp>().allow_private_urls = true;
+            config.section_mut::<Webhooks>().allow_private_urls = true;
+        })
         .create()
 }
 
-/// The url check wants https, and the fakes speak plain http. Every test starts with a fresh database.
+/// The url checks want https, and the fakes speak plain http. Every test starts with a fresh database.
 pub async fn allow_http_urls() {
     db::query!("ALTER TABLE mcp_servers DROP CONSTRAINT mcp_servers_url_check")
+        .statement()
+        .await
+        .expect("a dropped check");
+    db::query!("ALTER TABLE webhooks DROP CONSTRAINT webhooks_url_check")
         .statement()
         .await
         .expect("a dropped check");

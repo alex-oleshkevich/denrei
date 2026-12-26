@@ -48,4 +48,5 @@ pub mod search;
 pub mod sessions;
 pub mod spa;
 pub mod uploads;
+pub mod webhooks;
 pub mod workspaces;

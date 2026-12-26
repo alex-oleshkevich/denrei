@@ -48,7 +48,7 @@ pub async fn update(
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    attach_epic_page(workspace.id, project_id, epic_id, page_id, &scope).await?;
+    attach_epic_page(workspace.id, user.id, project_id, epic_id, page_id, &scope).await?;
 
     Ok(NoContent)
 }
@@ -66,7 +66,7 @@ pub async fn destroy(
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    detach_epic_page(workspace.id, project_id, epic_id, page_id, &scope).await?;
+    detach_epic_page(workspace.id, user.id, project_id, epic_id, page_id, &scope).await?;
 
     Ok(NoContent)
 }

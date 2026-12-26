@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query"
 import type { TokenGetter } from "@/lib/api"
+import { queryClient as appQueryClient } from "@/lib/query-client"
 import { type Change, parseFrame } from "./frames"
 import { openLiveSocket, type SocketState } from "./socket"
 
@@ -229,3 +230,5 @@ export function createLiveSync({
 
     return { register, connect, confirmed, waitFor }
 }
+
+export const liveSync = createLiveSync({ queryClient: appQueryClient })

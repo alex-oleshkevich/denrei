@@ -617,7 +617,12 @@ async fn wake_on_ci_errors(is_on: bool) {
 }
 
 // The first fetch puts the head in `head_repository_id`, later ones in the base repository.
-async fn a_pull_with_failed_ci(app: &Application, head_repository_id: i64, annotation: &str) -> FailedCi {
+async fn a_pull_with_failed_ci(
+    app: &Application,
+    head_repository_id: i64,
+    head_branch: &str,
+    annotation: &str,
+) -> FailedCi {
     let owner = a_user("owner@example.test").await;
     let workspace = a_workspace(&owner, "acme").await;
     let host = code_host(workspace.id).await;
@@ -646,6 +651,9 @@ async fn a_pull_with_failed_ci(app: &Application, head_repository_id: i64, annot
 
     let mut same_repository = github_pull(1, "DEN-1 Retry webhooks");
     same_repository["head"]["repo"] = json!({"id": 201, "full_name": "acme/api"});
+    same_repository["head"]["ref"] = json!(head_branch);
+    same_repository["base"]["ref"] = json!("release");
+    same_repository["base"]["repo"]["default_branch"] = json!("main");
     let mut first = same_repository.clone();
     first["head"]["repo"]["id"] = json!(head_repository_id);
     let expires_at = laravel::now().plus(1.hour()).timestamp();
@@ -689,11 +697,11 @@ async fn ci_activity() -> u64 {
 // GIVEN a closed newest session on DEN-1 and a pull request with a failed check run
 // AND that session holds a GitHub prompt that was never sent
 // WHEN the pull request syncs twice
-// THEN that session reopens and gets one new prompt
+// THEN that session reopens and gets one new prompt, which names the branch to push
 // AND the older session gets none.
 #[laravel::test(app = configured_app)]
 async fn a_ci_failure_prompts_the_newest_session_once(app: Application) {
-    let ci = a_pull_with_failed_ci(&app, 201, "Process completed with exit code 1.").await;
+    let ci = a_pull_with_failed_ci(&app, 201, "fix", "Process completed with exit code 1.").await;
 
     let github = User::first_where(User::email.eq("github@service.invalid"))
         .await
@@ -721,9 +729,27 @@ async fn a_ci_failure_prompts_the_newest_session_once(app: Application) {
     let prompts = SessionEntry::query().get().await.unwrap();
     assert_eq!(prompts.len(), 2);
     assert!(prompts.iter().all(|prompt| prompt.session_id == ci.newest_session_id));
+    assert!(prompts.iter().any(|prompt| {
+        prompt.body["pull_request"] == json!({ "host_repository_id": 201, "number": 1, "branch": "fix" })
+    }));
     let session = AgentSession::find_or_fail(ci.newest_session_id).await.unwrap();
     assert_eq!(session.status, SessionStatus::Idle);
     assert_eq!(ci_activity().await, 1);
+}
+
+// The prompt's branch is what the runner lets the agent push.
+// GIVEN a pull request from the default branch "main" into "release" with a failed check run
+// WHEN it syncs
+// THEN the prompt names no branch
+#[laravel::test(app = configured_app)]
+async fn a_ci_prompt_never_names_the_default_branch(app: Application) {
+    let ci = a_pull_with_failed_ci(&app, 201, "main", "Process completed with exit code 1.").await;
+
+    ci.sync(&app).await;
+
+    let prompts = SessionEntry::query().get().await.unwrap();
+    assert_eq!(prompts.len(), 1);
+    assert!(prompts[0].body.get("pull_request").is_none());
 }
 
 // GIVEN a failed check run that GitHub did not start because of billing
@@ -733,7 +759,7 @@ async fn a_ci_failure_prompts_the_newest_session_once(app: Application) {
 #[laravel::test(app = configured_app)]
 async fn a_billing_failure_wakes_nobody(app: Application) {
     let annotation = "The job was not started because recent account payments have failed.";
-    let ci = a_pull_with_failed_ci(&app, 201, annotation).await;
+    let ci = a_pull_with_failed_ci(&app, 201, "fix", annotation).await;
 
     ci.sync(&app).await;
 
@@ -746,7 +772,7 @@ async fn a_billing_failure_wakes_nobody(app: Application) {
 // THEN no session gets a prompt.
 #[laravel::test(app = configured_app)]
 async fn a_fork_or_a_switched_off_project_wakes_nobody(app: Application) {
-    let ci = a_pull_with_failed_ci(&app, 999, "Process completed with exit code 1.").await;
+    let ci = a_pull_with_failed_ci(&app, 999, "fix", "Process completed with exit code 1.").await;
 
     ci.sync(&app).await;
     wake_on_ci_errors(false).await;

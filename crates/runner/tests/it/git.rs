@@ -76,7 +76,13 @@ impl Fixture {
         );
         std::fs::write(&owner_config, rewrite).unwrap();
         let agent = root.join("agent");
-        std::fs::write(&agent, HOST_AGENT).unwrap();
+        // A turn lasts while its folder has a "hold" file.
+        let held = HOST_AGENT.replacen(
+            "quota='",
+            "while [ -e hold ]; do /bin/sleep 0.05; done\n            quota='",
+            1,
+        );
+        std::fs::write(&agent, held).unwrap();
         std::fs::set_permissions(&agent, std::fs::Permissions::from_mode(HOST_AGENT_MODE)).unwrap();
         let workspace = root.join("ws");
         for folder in stale {
@@ -169,23 +175,41 @@ impl Fixture {
 
     // A push without git, so that ref names and commit ids are whatever an attacker sends.
     async fn raw_push(&self, old: &str, new: &str, reference: &str) -> String {
+        finish_push(self.open_push().await, old, new, reference).await
+    }
+
+    // Git's side of a push up to the refs that receive-pack lists.
+    async fn open_push(&self) -> UnixStream {
         let socket = self.workspace().join("git").join(SESSION_ID).join("run/sock");
         let mut stream = UnixStream::connect(socket).await.unwrap();
         let request = packet("git-receive-pack /acme/api\0host=github.com\0");
-        let update = packet(&format!("{old} {new} {reference}\0report-status"));
         stream.write_all(request.as_bytes()).await.unwrap();
-        stream.write_all(format!("{update}0000").as_bytes()).await.unwrap();
-        stream.write_all(EMPTY_PACK).await.unwrap();
-        stream.shutdown().await.unwrap();
+        let mut refs = Vec::new();
+        while !refs.ends_with(b"0000") {
+            assert_ne!(timeout(LIMIT, stream.read_buf(&mut refs)).await.unwrap().unwrap(), 0);
+        }
 
-        let mut answer = Vec::new();
-        timeout(LIMIT, stream.read_to_end(&mut answer)).await.unwrap().unwrap();
-        String::from_utf8_lossy(&answer).into_owned()
+        stream
+    }
+
+    async fn until_state(&mut self, state: &str) {
+        while timeout(LIMIT, answer_of(&mut self.socket)).await.unwrap()["params"]["state"] != state {}
     }
 
     async fn upstream(&self, arguments: &[&str]) -> String {
         run(&self.scratch.root.join("upstream/acme/api.git"), arguments).await
     }
+}
+
+async fn finish_push(mut stream: UnixStream, old: &str, new: &str, reference: &str) -> String {
+    let update = packet(&format!("{old} {new} {reference}\0report-status"));
+    stream.write_all(format!("{update}0000").as_bytes()).await.unwrap();
+    stream.write_all(EMPTY_PACK).await.unwrap();
+    stream.shutdown().await.unwrap();
+
+    let mut answer = Vec::new();
+    timeout(LIMIT, stream.read_to_end(&mut answer)).await.unwrap().unwrap();
+    String::from_utf8_lossy(&answer).into_owned()
 }
 
 fn packet(line: &str) -> String {
@@ -438,6 +462,65 @@ async fn a_repository_outside_the_project_is_refused_by_name() {
         stderr.contains("denrei: github.com/acme/api is not a repository of this project"),
         "{stderr}"
     );
+    stop_runner_of(fixture).await;
+}
+
+// A woken agent can add commits to a pull request's branch, only while that turn runs.
+// GIVEN upstream branches "theirs" and "other" that the session did not create
+// WHEN a prompt allows "theirs" and the agent pushes a commit, a force push and a commit to "other"
+// THEN only the first push reaches upstream
+// AND a push to "theirs" opened during the turn and sent after it is refused
+#[tokio::test]
+async fn an_allowed_branch_takes_new_commits_during_its_turn_only() {
+    let mut fixture = Fixture::start("git-allowed", &[], &[]).await;
+    fixture.until_state("idle").await;
+    let seed = fixture.scratch.root.join("seed");
+    run(&seed, &["push", "--quiet", "origin", "HEAD:other"]).await;
+    let hold = fixture.workspace().join("sessions").join(SESSION_ID).join("hold");
+    std::fs::write(&hold, "").unwrap();
+    let prompt = json!({
+        "session_id": SESSION_ID, "prompt_id": NEXT_PROMPT_ID, "text": "hi", "files": [],
+        "repositories": [{ "url": REPOSITORY, "branches": ["theirs"] }],
+    });
+    fixture
+        .socket
+        .send(Message::text(request(11, "session/prompt", &prompt)))
+        .await
+        .unwrap();
+    fixture.until_state("running").await;
+    fixture.agent("", &["clone", "--quiet", REPOSITORY, "work"]).await;
+    let work = fixture.scratch.root.join("work");
+    run(&work, &["switch", "--quiet", "theirs"]).await;
+    commit(&work, "fix").await;
+
+    fixture.agent("work", &["push", "--quiet", "origin", "theirs"]).await;
+    run(
+        &work,
+        &["commit", "--quiet", "--amend", "--allow-empty", "-m", "forced"],
+    )
+    .await;
+    let (is_forced, forced) = fixture
+        .try_agent("work", &["push", "--force", "origin", "theirs"])
+        .await;
+    let (is_elsewhere, elsewhere) = fixture.try_agent("work", &["push", "origin", "HEAD:other"]).await;
+    run(&work, &["reset", "--quiet", "--hard", "origin/theirs"]).await;
+    commit(&work, "late").await;
+    fixture
+        .agent("work", &["push", "--quiet", "origin", "HEAD:staging"])
+        .await;
+    let allowed_tip = run(&work, &["rev-parse", "origin/theirs"]).await;
+    let late_commit = run(&work, &["rev-parse", "HEAD"]).await;
+    let before = fixture.upstream(&["for-each-ref"]).await;
+    let opened = fixture.open_push().await;
+    std::fs::remove_file(&hold).unwrap();
+    fixture.until_state("idle").await;
+    let late = finish_push(opened, &allowed_tip, &late_commit, "refs/heads/theirs").await;
+
+    assert!(!is_forced && forced.contains("denrei: "), "{forced}");
+    assert!(!is_elsewhere && elsewhere.contains("denrei: "), "{elsewhere}");
+    assert!(late.contains("pre-receive hook declined"), "{late}");
+    assert_eq!(fixture.upstream(&["for-each-ref"]).await, before);
+    assert_eq!(fixture.upstream(&["log", "--format=%s", "theirs"]).await, "fix\nfirst");
     stop_runner_of(fixture).await;
 }
 

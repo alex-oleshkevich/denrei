@@ -16,6 +16,7 @@ import type { ProjectData } from "@/features/projects"
 import type { ReleaseActivity, ReleaseDetail, ReleaseView } from "@/features/releases"
 import type { RunnerData, WorkspaceMemberData } from "@/features/settings"
 import type { McpServer, McpTool } from "@/features/settings/mcp/mcp-servers-data"
+import { WEBHOOK_EVENT_GROUPS, type Webhook, type WebhookDelivery } from "@/features/settings/webhooks/webhooks-data"
 
 export const sampleWorkspaces: WorkspaceMembership[] = [
     { workspace_id: "01900000-0000-7000-8000-000000000001", name: "Acme Studio", slug: "acme", role: "owner" },
@@ -538,3 +539,168 @@ export const sampleReleasedIssues: IssueData[] = sampleIssues.map((issue, index)
     release_id: [null, "r1", "r2", "r4"][index % 4] ?? null,
     app_ids: [appIds("Web"), appIds("Web", "iOS"), appIds(), appIds("Android")][index % 4] ?? [],
 }))
+
+const MINUTES_PER_DAY = 1440
+const eventsOf = (label: string) =>
+    WEBHOOK_EVENT_GROUPS.find((eventGroup) => eventGroup.label === label)?.events.map(({ name }) => name) ?? []
+
+const webhook = (index: number, fields: Partial<Webhook>): Webhook => ({
+    webhook_id: `01900000-0000-7000-8000-0000000007a${index}`,
+    name: "Deploy bot",
+    url: "https://hooks.acme.dev/denrei",
+    events: [...eventsOf("Issues"), "pull_request.merged"],
+    project_ids: null,
+    is_enabled: true,
+    failing_since: null,
+    disabled_reason: null,
+    ...fields,
+})
+
+export const sampleWebhooks = [
+    webhook(1, {}),
+    webhook(2, {
+        name: "Release notes",
+        url: "https://notes.acme.dev/hooks/releases",
+        events: eventsOf("Releases"),
+        project_ids: [MOB],
+        is_enabled: false,
+    }),
+    webhook(3, {
+        name: "Data warehouse",
+        url: "https://ingest.acme.dev/v2/events",
+        events: ["issue.created", "issue.status_changed", "comment.created"],
+        failing_since: minutesAgo(180),
+    }),
+    webhook(4, {
+        name: "Old chat relay",
+        url: "https://chat-relay.acme.dev/in",
+        events: eventsOf("Comments"),
+        is_enabled: false,
+        failing_since: minutesAgo(4 * MINUTES_PER_DAY),
+        disabled_reason: "The last answer was HTTP 410 Gone.",
+    }),
+] as const
+
+export const sampleLongWebhook = webhook(5, {
+    name: "Featherstonehaugh-Wolcott interplanetary logistics status relay for the night shift",
+    url: "https://very-long-subdomain-for-the-freight-forwarding-cooperative.example-integrations.acme.dev/hooks/denrei/v3",
+    events: WEBHOOK_EVENT_GROUPS.flatMap((eventGroup) => eventGroup.events.map(({ name }) => name)),
+    project_ids: [MOB, PAY],
+})
+
+const delivery = (
+    index: number,
+    event: string,
+    state: WebhookDelivery["state"],
+    attempts: number,
+    http_status: number | null,
+    error: string | null,
+    minutes: number,
+): WebhookDelivery => ({
+    delivery_id: `01900000-0000-7000-8000-0000000008a${index}`,
+    event,
+    state,
+    attempts,
+    http_status,
+    error,
+    created_at: minutesAgo(minutes),
+    last_attempt_at: attempts > 0 ? minutesAgo(minutes - 1) : null,
+})
+
+const [deployBot, , dataWarehouse, oldChatRelay] = sampleWebhooks
+
+/** Each webhook's deliveries, newest first, in pages of the deliveries API. */
+export const sampleWebhookDeliveries: Record<string, WebhookDelivery[][]> = {
+    [deployBot.webhook_id]: [
+        [
+            delivery(1, "pull_request.merged", "queued", 0, null, null, 1),
+            delivery(
+                2,
+                "issue.assignee_changed",
+                "queued",
+                2,
+                503,
+                "The address answered HTTP 503 Service Unavailable.",
+                9,
+            ),
+            delivery(3, "issue.status_changed", "delivered", 1, 200, null, 40),
+            delivery(
+                4,
+                "issue.created",
+                "failed",
+                7,
+                null,
+                "The connection timed out after 10 seconds.",
+                MINUTES_PER_DAY,
+            ),
+        ],
+        [
+            delivery(5, "webhook.test", "delivered", 1, 204, null, 2 * MINUTES_PER_DAY),
+            delivery(6, "issue.priority_changed", "delivered", 1, 204, null, 3 * MINUTES_PER_DAY),
+        ],
+    ],
+    [dataWarehouse.webhook_id]: [
+        [
+            delivery(
+                7,
+                "issue.status_changed",
+                "queued",
+                3,
+                500,
+                "The address answered HTTP 500 Internal Server Error.",
+                12,
+            ),
+            delivery(
+                8,
+                "comment.created",
+                "queued",
+                4,
+                500,
+                "The address answered HTTP 500 Internal Server Error.",
+                50,
+            ),
+            delivery(9, "issue.created", "delivered", 1, 200, null, 240),
+        ],
+    ],
+    [oldChatRelay.webhook_id]: [
+        [
+            delivery(
+                10,
+                "comment.created",
+                "failed",
+                7,
+                410,
+                "The address answered HTTP 410 Gone.",
+                2 * MINUTES_PER_DAY,
+            ),
+            delivery(
+                11,
+                "comment.edited",
+                "failed",
+                7,
+                410,
+                "The address answered HTTP 410 Gone.",
+                3 * MINUTES_PER_DAY,
+            ),
+            delivery(12, "comment.created", "delivered", 1, 200, null, 4 * MINUTES_PER_DAY),
+        ],
+    ],
+}
+
+export const sampleDeliveryBody = (event: string, created_at: string) =>
+    JSON.stringify({
+        id: "01900000-0000-7000-8000-0000000009a1",
+        event,
+        created_at,
+        workspace: { id: "01900000-0000-7000-8000-000000000001", slug: "acme" },
+        project: { id: MOB, key: "MOB" },
+        actor: { id: GRACE, name: "Grace Hopper", kind: "human" },
+        ...(event === "issue.assignee_changed" && {
+            change: { field: "assignee", from: null, to: { id: GRACE, name: "Grace Hopper" } },
+        }),
+        issue: {
+            key: "MOB-142",
+            title: "Offline mode drops queued edits",
+            url: "https://denrei.dev/acme/issue/MOB-142",
+        },
+    })

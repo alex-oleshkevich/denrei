@@ -75,7 +75,9 @@ pub async fn update(
         return Err(laravel::abort(403));
     }
 
-    Ok(Json(edit_epic_comment(workspace.id, comment.id, &input.body).await?))
+    Ok(Json(
+        edit_epic_comment(workspace.id, user.id, comment.id, &input.body).await?,
+    ))
 }
 
 pub async fn destroy(

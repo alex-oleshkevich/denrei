@@ -24,8 +24,8 @@ const meta = preview.meta({
     args: {
         workspace: { name: "Acme Studio", slug: "acme" },
         workspaces: [
-            { name: "Acme Studio", slug: "acme" },
-            { name: "Globex", slug: "globex" },
+            { name: "Acme Studio", slug: "acme", role: "owner" },
+            { name: "Globex", slug: "globex", role: "member" },
         ],
         user: { user_id: "user-alex", name: "Alex Rivera" },
         onSignOut: () => {},

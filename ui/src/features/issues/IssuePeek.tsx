@@ -4,18 +4,20 @@ import { Sheet, SheetClose, SheetContent, SheetTitle } from "@denrei/kit/compone
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { useNavigate } from "@tanstack/react-router"
 import { SearchX, X } from "lucide-react"
-import { useCallback, useState } from "react"
+import { Suspense, useCallback, useState } from "react"
 import type { AppView } from "@/features/apps"
 import type { ProjectData } from "@/features/projects"
 import type { ReleaseView } from "@/features/releases/releases-data"
+import { lazyPart } from "@/lib/lazy-part"
 import type { EpicData } from "./epics-data"
-import { IssuePeekBody } from "./IssuePeekBody"
 import { issueKey, reportIssueError } from "./issue-format"
 import { useWorkspacePeople } from "./issue-people"
 import { useReferenceChips } from "./issue-references"
 import { type IssueChange, useProjectIssues } from "./issues-data"
 import { useWorkspaceLabels } from "./labels-data"
 import { useIssueRemoval } from "./use-issue-removal"
+
+const IssuePeekBody = lazyPart(() => import("./IssuePeekBody"), "IssuePeekBody")
 
 export type IssuePeekProps = {
     workspace: string
@@ -56,34 +58,38 @@ export function IssuePeek({ workspace, project, issueId, epics, releases, apps, 
                 className="max-w-full gap-0 border-line-primary border-l bg-panel p-0 text-fg-secondary shadow-high data-[side=right]:w-full data-[side=right]:sm:max-w-full data-[side=right]:md:w-[600px] data-[side=right]:md:max-w-[600px]"
             >
                 {issue ? (
-                    <IssuePeekBody
-                        key={issue.issue_id}
-                        workspace={workspace}
-                        projectKey={project.key}
-                        issueKey={issueKey(project, issue)}
-                        issue={issue}
-                        epics={epics}
-                        releases={releases}
-                        apps={apps}
-                        statuses={statuses}
-                        people={people}
-                        assignable={assignable}
-                        agents={agents}
-                        labels={labels}
-                        onChange={onChange}
-                        renderReference={renderLinkedReference}
-                        onDelete={() => {
-                            onClose()
-                            remove(issue.issue_id, issueKey(project, issue))
-                        }}
-                        onExpand={() => {
-                            onClose()
-                            navigate({
-                                to: "/$workspace/issue/$key",
-                                params: { workspace, key: issueKey(project, issue) },
-                            })
-                        }}
-                    />
+                    <Suspense
+                        fallback={<Skeleton role="status" aria-label="Loading issue" className="m-6 h-8 w-2/3" />}
+                    >
+                        <IssuePeekBody
+                            key={issue.issue_id}
+                            workspace={workspace}
+                            projectKey={project.key}
+                            issueKey={issueKey(project, issue)}
+                            issue={issue}
+                            epics={epics}
+                            releases={releases}
+                            apps={apps}
+                            statuses={statuses}
+                            people={people}
+                            assignable={assignable}
+                            agents={agents}
+                            labels={labels}
+                            onChange={onChange}
+                            renderReference={renderLinkedReference}
+                            onDelete={() => {
+                                onClose()
+                                remove(issue.issue_id, issueKey(project, issue))
+                            }}
+                            onExpand={() => {
+                                onClose()
+                                navigate({
+                                    to: "/$workspace/issue/$key",
+                                    params: { workspace, key: issueKey(project, issue) },
+                                })
+                            }}
+                        />
+                    </Suspense>
                 ) : (
                     <>
                         <SheetTitle className="sr-only">Issue</SheetTitle>

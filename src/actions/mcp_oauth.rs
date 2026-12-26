@@ -84,7 +84,7 @@ fn refused() -> InvalidInput {
     InvalidInput::new().with("state", "This sign-in link is not valid. Start again.")
 }
 
-fn allow_private_urls() -> bool {
+pub fn allow_private_urls() -> bool {
     laravel::config().section::<Mcp>().allow_private_urls
 }
 

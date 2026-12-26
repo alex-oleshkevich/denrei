@@ -1,10 +1,12 @@
+import { AppShellSkeleton } from "@denrei/kit/components/app/app-shell-skeleton"
 import { focusManager, QueryClientProvider } from "@tanstack/react-query"
-import { RouterProvider } from "@tanstack/react-router"
+import { RouterProvider, useRouterState } from "@tanstack/react-router"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { AuthProvider, useAuthAdapter } from "./auth/adapter"
 import "./index.css"
 import { ThemeProvider } from "@denrei/kit/theme"
+import { whenIdle } from "./lib/lazy-part"
 import { queryClient, setOnSessionEnded } from "./lib/query-client"
 import { followLaunches } from "./pwa/launch"
 import { offerUpdates } from "./pwa/offer-updates"
@@ -24,12 +26,26 @@ window.addEventListener("pageshow", (event) => {
 followLaunches((href) => router.history.push(href))
 
 if (import.meta.env.PROD) {
-    window.addEventListener("load", registerServiceWorker)
+    // The worker downloads the code of every screen, so it waits for the first one.
+    const stopWaiting = router.subscribe("onRendered", () => {
+        stopWaiting()
+        whenIdle(registerServiceWorker)
+    })
     offerUpdates(new URL(import.meta.url).pathname)
 }
 
+// The code of the opened screen loads while the session check still waits for the server.
+const [openedRoutes] = router.getMatchedRoutes(location.pathname)
+for (const route of openedRoutes) void router.loadRouteChunk(route)
+
 function App() {
-    return <RouterProvider router={router} context={{ auth: useAuthAdapter() }} />
+    const isFirstScreenReady = useRouterState({ router, select: (state) => state.matches.length > 0 })
+    return (
+        <>
+            {!isFirstScreenReady && <AppShellSkeleton />}
+            <RouterProvider router={router} context={{ auth: useAuthAdapter() }} />
+        </>
+    )
 }
 
 const root = document.getElementById("root")

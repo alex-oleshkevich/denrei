@@ -239,7 +239,15 @@ impl Denrei {
         let epic = epic_in_scope(&caller, &params.epic_id).await?;
         let page_id = parse_id("page", &params.page)?;
 
-        attach_epic_page(caller.workspace_id, epic.project_id, epic.id, page_id, &caller.projects).await?;
+        attach_epic_page(
+            caller.workspace_id,
+            caller.user_id,
+            epic.project_id,
+            epic.id,
+            page_id,
+            &caller.projects,
+        )
+        .await?;
 
         epic_pages_reply(&caller, epic.id).await
     }
@@ -249,7 +257,15 @@ impl Denrei {
         let epic = epic_in_scope(&caller, &params.epic_id).await?;
         let page_id = parse_id("page", &params.page)?;
 
-        detach_epic_page(caller.workspace_id, epic.project_id, epic.id, page_id, &caller.projects).await?;
+        detach_epic_page(
+            caller.workspace_id,
+            caller.user_id,
+            epic.project_id,
+            epic.id,
+            page_id,
+            &caller.projects,
+        )
+        .await?;
 
         epic_pages_reply(&caller, epic.id).await
     }

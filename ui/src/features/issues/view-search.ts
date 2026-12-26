@@ -1,6 +1,9 @@
 import type { TabItem } from "@denrei/kit/components/app/responsive"
-import { NO_APP, NO_RELEASE, UNASSIGNED } from "./issue-groups"
 import type { IssueData, StatusCategory, StatusData } from "./issues-data"
+
+export const UNASSIGNED = "unassigned"
+export const NO_RELEASE = "no-release"
+export const NO_APP = "no-app"
 
 export const LAYOUTS = ["list", "board"] as const
 export const GROUP_BY = ["status", "assignee", "priority", "label", "epic", "release", "app", "none"] as const

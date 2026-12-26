@@ -6,10 +6,17 @@ import { memo } from "react"
 import type { AppView } from "@/features/apps"
 import { releaseLabel } from "@/features/releases/release-parts"
 import type { ReleaseView } from "@/features/releases/releases-data"
-import { NO_APP, NO_RELEASE, UNASSIGNED } from "./issue-groups"
 import { PRIORITY_LABELS } from "./issue-icons"
 import type { WorkspaceLabel } from "./labels-data"
-import { hasIssueFilters, ISSUE_TAB_ITEMS, type IssueTab, type IssueViewSearch } from "./view-search"
+import {
+    hasIssueFilters,
+    ISSUE_TAB_ITEMS,
+    type IssueTab,
+    type IssueViewSearch,
+    NO_APP,
+    NO_RELEASE,
+    UNASSIGNED,
+} from "./view-search"
 
 export type IssueFiltersProps = {
     search: IssueViewSearch

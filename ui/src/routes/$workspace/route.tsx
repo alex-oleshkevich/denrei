@@ -1,29 +1,26 @@
 import { createFileRoute, Outlet, useMatch, useRouter } from "@tanstack/react-router"
-import { useState } from "react"
+import { Suspense, useEffect, useState } from "react"
 import { homeRedirect, requireUser } from "@/auth/guards"
 import { useSignOut } from "@/auth/mutations"
-import { closeOverlay, openOverlay, usePageCommandContext } from "@/commands"
-import { CreateAppHost } from "@/features/apps"
-import { CreateEnvironmentHost } from "@/features/environments"
-import { CreateEpicHost } from "@/features/epics"
-import { CreateIssueHost } from "@/features/issues"
-import { CreateLoopHost } from "@/features/loops"
+import { closeOverlay, openOverlay, useOverlayRequest, usePageCommandContext } from "@/commands"
 import { FavoritePages, useFavoritePages, useNewPage } from "@/features/pages"
 import {
-    CreateProjectDialog,
     ProjectNavLink,
     SidebarProjects,
     useLeaveDeletedProject,
     useRouteProjectKey,
     useWorkspaceProjects,
 } from "@/features/projects"
-import { CreateReleaseHost } from "@/features/releases"
 import { AppShell, MobileNav } from "@/layouts/AppShell"
 import { PanelLayout } from "@/layouts/PanelLayout"
 import { SettingsNav } from "@/layouts/SettingsLayout"
 import { WorkspaceNav } from "@/layouts/Sidebar"
+import { lazyPart } from "@/lib/lazy-part"
 import { MANAGER_ROLES } from "@/lib/roles"
+import type { CreateDialogsProps } from "@/overlays/CreateDialogs"
 import { WorkspaceApp } from "@/pwa/WorkspaceApp"
+
+const CreateDialogs = lazyPart(() => import("@/overlays/CreateDialogs"), "CreateDialogs")
 
 export const Route = createFileRoute("/$workspace")({
     beforeLoad: async ({ context, params, location }) => {
@@ -116,6 +113,7 @@ function WorkspaceShell() {
                 isSettings ? (
                     <SettingsNav
                         workspace={workspace.slug}
+                        canManage={canManage}
                         projectLinks={(query) =>
                             projects
                                 .filter((project) => project.name.toLowerCase().includes(query))
@@ -154,18 +152,27 @@ function WorkspaceShell() {
                 </PanelLayout>
             )}
             <WorkspaceApp slug={workspace.slug} name={workspace.name} />
-            <CreateIssueHost
+            <LazyCreateDialogs
                 workspace={workspace.slug}
                 projects={projects}
                 routeProjectKey={routeProjectKey}
                 issueTab={issueTab}
+                viewerId={user.user_id}
+                canManage={canManage}
+                projectDialog={{ open: isCreatingProject, onOpenChange: setIsCreatingProject, onCreate: create }}
             />
-            <CreateEpicHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
-            <CreateLoopHost workspace={workspace.slug} viewerId={user.user_id} canManage={canManage} />
-            <CreateReleaseHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
-            <CreateEnvironmentHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
-            <CreateAppHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
-            <CreateProjectDialog open={isCreatingProject} onOpenChange={setIsCreatingProject} onCreate={create} />
         </AppShell>
+    )
+}
+
+function LazyCreateDialogs(props: CreateDialogsProps) {
+    const { name } = useOverlayRequest()
+    useEffect(() => closeOverlay, [])
+    if (!name?.startsWith("create") && !props.projectDialog.open) return null
+
+    return (
+        <Suspense fallback={null}>
+            <CreateDialogs {...props} />
+        </Suspense>
     )
 }

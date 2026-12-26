@@ -24,7 +24,11 @@ pub async fn index(
     let issue = find_issue_in_project(workspace.id, project_id, issue_id).await?;
 
     let mut activity = Activity::query()
-        .filter(Activity::workspace_id.eq(workspace.id) & Activity::issue_id.eq(issue.id))
+        .filter(
+            Activity::workspace_id.eq(workspace.id)
+                & Activity::issue_id.eq(issue.id)
+                & !Activity::kind.starts_with("comment."),
+        )
         .order_by(Activity::created_at.desc())
         .order_by(Activity::id.desc())
         .limit(ACTIVITY_PER_ISSUE)

@@ -19,6 +19,12 @@ export function parseLoopsSearch(search: Record<string, unknown>): LoopsSearch {
     }
 }
 
+export type LoopSearch = { tab?: "runs" }
+
+export const parseLoopSearch = (search: Record<string, unknown>): LoopSearch => ({
+    tab: search.tab === "runs" ? "runs" : undefined,
+})
+
 export const tabOf = (search: LoopsSearch): LoopsTab => search.owner ?? "mine"
 
 export const withTab = (search: LoopsSearch, tab: LoopsTab): LoopsSearch => ({

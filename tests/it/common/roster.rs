@@ -1,5 +1,5 @@
 use app::actions::workspaces::create_with_owner;
-use app::models::{User, UserKind, Workspace, WorkspaceInvitation, WorkspaceMember};
+use app::models::{Activity, User, UserKind, Workspace, WorkspaceInvitation, WorkspaceMember};
 use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -67,4 +67,19 @@ pub async fn last_sync_id(workspace: &Workspace) -> i64 {
         .await
         .expect("a sync id")
         .expect("a workspace row")
+}
+
+pub async fn logged(workspace: &Workspace, subject: &str) -> Vec<Activity> {
+    Activity::query()
+        .filter(Activity::workspace_id.eq(workspace.id) & Activity::kind.starts_with(subject))
+        .order_by(Activity::created_at.asc())
+        .get()
+        .await
+        .expect("the activity")
+}
+
+pub async fn logged_kinds(workspace: &Workspace, subject: &str) -> Vec<String> {
+    let rows = logged(workspace, subject).await;
+
+    rows.into_iter().map(|row| row.kind).collect()
 }

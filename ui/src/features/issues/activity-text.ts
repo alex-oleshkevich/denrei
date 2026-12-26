@@ -21,7 +21,6 @@ export type ActivityLookups = {
 
 const FIELD_NAMES: Record<string, string> = {
     title: "the title",
-    description: "the description",
     reporter_id: "the reporter",
     parent_id: "the parent issue",
     epic_id: "the epic",
@@ -57,8 +56,15 @@ export function describeActivity({ kind, data }: Pick<ActivityData, "kind" | "da
             return `marked “${String(data.text)}” ${String(data.to)}`
         case "criterion.removed":
             return `removed the criterion “${String(data.text)}”`
+        case "attachment.added":
+            return `attached ${String(data.name)}`
+        case "attachment.changed":
+            return `edited the attachment ${String(data.name)}`
+        case "attachment.removed":
+            return `removed the attachment ${String(data.name)}`
         case "issue.changed": {
             const field = String(data.field)
+            if (field === "description") return "updated the description"
             if (field === "status_id")
                 return `moved to ${statuses.find((status) => status.status_id === data.to)?.name ?? "another status"}`
             if (field === "priority") return `set priority to ${PRIORITY_LABELS[Number(data.to)] ?? "none"}`

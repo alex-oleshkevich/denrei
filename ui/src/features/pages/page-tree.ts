@@ -1,4 +1,3 @@
-import { arrayMove } from "@dnd-kit/sortable"
 import type { PageSummaryData } from "./pages-data"
 
 export type PageTreeRow = {
@@ -74,8 +73,8 @@ export function moveTargetsOf(page_id: string, pages: readonly PageSummaryData[]
 }
 
 export function afterPageIdAt(row: PageTreeRow, toIndex: number): string | null {
-    const order = arrayMove([...row.siblings], row.index, toIndex)
-    return order[toIndex - 1]?.page_id ?? null
+    const others = row.siblings.filter((_, index) => index !== row.index)
+    return others[toIndex - 1]?.page_id ?? null
 }
 
 export type DropZone = "before" | "inside" | "after"

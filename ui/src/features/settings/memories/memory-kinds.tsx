@@ -1,4 +1,4 @@
-import type { MemoryKind } from "./memories-data"
+import type { MemoryKind } from "./memory-search"
 
 export const MEMORY_KIND_NAME: Record<MemoryKind, string> = {
     decision: "Decision",

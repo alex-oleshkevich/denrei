@@ -18,10 +18,9 @@ use rmcp::model::Tool;
 use rmcp::{ServiceError, ServiceExt};
 use serde::Serialize;
 
-use crate::actions::mcp_oauth::{oauth_grants, queue_revocation, queue_token_refresh};
+use crate::actions::mcp_oauth::{allow_private_urls, oauth_grants, queue_revocation, queue_token_refresh};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::checked_project_ids;
-use crate::config::mcp::Mcp;
 use crate::models::{McpAuthKind, McpCredentials, McpServer, McpServerStatus, McpServerTool};
 use crate::rules::{NoHiddenCharacters, is_hidden};
 use crate::sync::{Action, mcp_change, record_change};
@@ -178,14 +177,13 @@ async fn views(mut servers: Vec<McpServer>) -> laravel::Result<Vec<McpServerView
         .collect())
 }
 
-fn check_url(url: &str) -> laravel::Result<()> {
+pub fn check_url(url: &str, allow_private_urls: bool) -> laravel::Result<()> {
     if !url.starts_with("https://") {
         return Err(InvalidInput::new()
             .with("url", "The URL must start with https://.")
             .into());
     }
 
-    let allow_private_urls = laravel::config().section::<Mcp>().allow_private_urls;
     check_guarded_url(url, allow_private_urls).map_err(|refused| {
         let message = match refused {
             UrlRefused::Invalid => "Enter a valid URL.",
@@ -226,7 +224,7 @@ pub async fn create_mcp_server(
     user_id: Uuid,
     input: NewMcpServer,
 ) -> laravel::Result<McpServerView> {
-    check_url(&input.url)?;
+    check_url(&input.url, allow_private_urls())?;
     let credentials = credentials_for(input.auth_kind, input.headers.as_deref())?;
 
     let mcp_server_id = db::transaction(async |tx| {
@@ -281,7 +279,7 @@ pub async fn update_mcp_server(
     change: McpServerChange,
 ) -> laravel::Result<McpServerView> {
     if let Some(url) = change.url.present() {
-        check_url(url)?;
+        check_url(url, allow_private_urls())?;
     }
 
     db::transaction(async |tx| {
@@ -496,7 +494,7 @@ impl ListingFailure {
 
 /// A guarded client for `url`, or none when the URL fails the guarded check.
 fn guarded_client_for(url: &str) -> Option<Client> {
-    let allow_private_urls = laravel::config().section::<Mcp>().allow_private_urls;
+    let allow_private_urls = allow_private_urls();
     check_guarded_url(url, allow_private_urls).ok()?;
 
     guarded_client(allow_private_urls).ok()

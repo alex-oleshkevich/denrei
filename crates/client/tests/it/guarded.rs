@@ -24,7 +24,28 @@ async fn only_public_https_urls_pass() {
             "{literal}"
         );
     }
-    assert!(is_private("::ffff:10.0.0.1".parse().unwrap()));
+    for address in [
+        "::ffff:10.0.0.1",
+        "100.64.0.1",
+        "192.0.0.8",
+        "198.19.0.1",
+        "224.0.0.1",
+        "255.255.255.255",
+        "ff02::1",
+        "64:ff9b::a00:1",
+        "64:ff9b:1::1",
+        "0.0.0.1",
+        "::7f00:1",
+        "::ffff:0:7f00:1",
+        "2001::1",
+        "2002:7f00:1::",
+        "fec0::1",
+    ] {
+        assert!(is_private(address.parse().unwrap()), "{address}");
+    }
+    for address in ["100.128.0.1", "198.20.0.1", "64:ff9b::5db8:d822"] {
+        assert!(!is_private(address.parse().unwrap()), "{address}");
+    }
 
     #[expect(deprecated, reason = "the only ring provider rustls 0.23.48 offers")]
     let _ = rustls::crypto::ring::default_provider().install_default();

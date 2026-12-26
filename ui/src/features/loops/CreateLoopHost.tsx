@@ -1,6 +1,6 @@
 import { localToday } from "@denrei/kit/lib/dates"
 import { defaultRecurrence, todayIn, toRRule } from "@denrei/kit/lib/recurrence"
-import { useEffect, useMemo } from "react"
+import { useMemo } from "react"
 import { closeOverlay, useOverlayRequest } from "@/commands"
 import { useWorkspacePeople } from "@/features/issues"
 import { useWorkspaceProjects } from "@/features/projects"
@@ -13,7 +13,6 @@ export type CreateLoopHostProps = { workspace: string; viewerId: string; canMana
 
 export function CreateLoopHost({ workspace, viewerId, canManage }: CreateLoopHostProps) {
     const { name, seq } = useOverlayRequest()
-    useEffect(() => closeOverlay, [])
     if (name !== "createLoop") return null
 
     return <CreateLoopSession key={seq} workspace={workspace} viewerId={viewerId} canManage={canManage} />

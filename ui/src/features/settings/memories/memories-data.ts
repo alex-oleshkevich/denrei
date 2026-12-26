@@ -5,12 +5,9 @@ import { api, type TokenGetter } from "@/lib/api"
 import { collectionCache, createWorkspaceCollection } from "@/lib/live"
 import { workspaceQueryKey } from "@/lib/live/sync"
 import { queryClient } from "@/lib/query-client"
+import type { MemoryKind } from "./memory-search"
 
 const MEMORIES_MODEL = "agent_memories"
-
-export const MEMORY_KINDS = ["decision", "constraint", "user", "metric", "risk", "question"] as const
-
-export type MemoryKind = (typeof MEMORY_KINDS)[number]
 
 export type MemorySource =
     | { kind: "issue"; issue_id: string; key: string; title: string }

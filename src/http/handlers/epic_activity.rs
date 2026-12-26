@@ -22,7 +22,11 @@ pub async fn index(
     let epic = find_epic_in_project(workspace.id, project_id, epic_id).await?;
 
     let mut activity = Activity::query()
-        .filter(Activity::workspace_id.eq(workspace.id) & Activity::epic_id.eq(epic.id))
+        .filter(
+            Activity::workspace_id.eq(workspace.id)
+                & Activity::epic_id.eq(epic.id)
+                & !Activity::kind.starts_with("comment."),
+        )
         .order_by(Activity::created_at.desc())
         .order_by(Activity::id.desc())
         .limit(ACTIVITY_PER_EPIC)
