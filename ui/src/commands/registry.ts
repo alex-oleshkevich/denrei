@@ -1,7 +1,7 @@
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
 import type { Hotkey } from "@tanstack/react-hotkeys"
 import type { UseNavigateResult } from "@tanstack/react-router"
-import { hasWorkspace, navigationCommands } from "./navigation"
+import { canManageWorkspace, hasWorkspace, navigationCommands } from "./navigation"
 import { type CreateIssueEpic, openOverlay, toggleOverlay } from "./overlay-store"
 
 export type CommandSection =
@@ -16,6 +16,7 @@ export type CommandSection =
     | "Release"
     | "Page"
     | "MCP server"
+    | "Webhook"
     | "Loop"
     | "App"
 export type CommandScope =
@@ -44,6 +45,8 @@ export type CommandScope =
     | "labels"
     | "mcpServers"
     | "mcpServer"
+    | "webhook"
+    | "webhookDelivery"
     | "shell"
     | "github"
     | "codeHost"
@@ -82,7 +85,7 @@ export type CriterionStatus = "open" | "passed" | "failed"
 
 export type PaletteProject = { key: string; name: string }
 
-export type PaletteWorkspace = { slug: string; name: string }
+export type PaletteWorkspace = { slug: string; name: string; role: string }
 
 export type CommandContext = {
     members?: { invite(): void }
@@ -105,6 +108,15 @@ export type CommandContext = {
         setAllTools(all_tools: boolean): void
         remove(): void
     }
+    webhook?: {
+        isEnabled: boolean
+        edit(): void
+        sendTest(): void
+        setEnabled(is_enabled: boolean): void
+        replaceSecret(): void
+        remove(): void
+    }
+    webhookDelivery?: { resend(): void }
     loops?: { create(): void }
     loopsPage?: { isShown: true }
     loopList?: { moveCursor(step: 1 | -1): void; open(): void }
@@ -662,6 +674,80 @@ export const commands: readonly Command[] = [
         startsGroup: true,
         movesFocus: true,
         run: ({ mcpServer }) => mcpServer.remove(),
+    },
+    {
+        id: "new-webhook",
+        title: "New webhook",
+        section: "General",
+        keywords: ["create", "add", "integration", "events"],
+        scope: "global",
+        when: canManageWorkspace,
+        run: ({ navigate, workspace }) => navigate({ to: "/$workspace/settings/webhooks/new", params: { workspace } }),
+    },
+    {
+        id: "webhook-edit",
+        title: "Edit",
+        section: "Webhook",
+        hotkey: "E",
+        keywords: ["rename", "address", "url", "webhook"],
+        scope: "webhook",
+        run: ({ webhook }) => webhook.edit(),
+    },
+    {
+        id: "webhook-send-test",
+        title: "Send test event",
+        section: "Webhook",
+        hotkey: "T",
+        keywords: ["ping", "try", "webhook"],
+        scope: "webhook",
+        run: ({ webhook }) => webhook.sendTest(),
+    },
+    {
+        id: "webhook-turn-on",
+        title: "Turn on",
+        section: "Webhook",
+        keywords: ["enable", "resume", "webhook"],
+        scope: "webhook",
+        when: ({ webhook }) => webhook?.isEnabled === false,
+        run: ({ webhook }) => webhook.setEnabled(true),
+    },
+    {
+        id: "webhook-turn-off",
+        title: "Turn off",
+        section: "Webhook",
+        keywords: ["disable", "pause", "webhook"],
+        scope: "webhook",
+        when: ({ webhook }) => webhook?.isEnabled === true,
+        run: ({ webhook }) => webhook.setEnabled(false),
+    },
+    {
+        id: "webhook-replace-secret",
+        title: "Replace signing secret…",
+        section: "Webhook",
+        keywords: ["rotate", "key", "signature", "webhook"],
+        scope: "webhook",
+        run: ({ webhook }) => webhook.replaceSecret(),
+    },
+    {
+        id: "webhook-remove",
+        title: "Delete webhook",
+        section: "Webhook",
+        hotkey: "Mod+Backspace",
+        keywords: ["remove", "webhook"],
+        scope: "webhook",
+        destructive: true,
+        startsGroup: true,
+        movesFocus: true,
+        run: ({ webhook }) => webhook.remove(),
+    },
+    {
+        id: "webhook-delivery-resend",
+        title: "Send again",
+        section: "Webhook",
+        hotkey: "Shift+R",
+        keywords: ["retry", "resend", "delivery", "webhook"],
+        scope: "webhookDelivery",
+        run: ({ webhookDelivery }) => webhookDelivery.resend(),
     },
     {
         id: "new-session",

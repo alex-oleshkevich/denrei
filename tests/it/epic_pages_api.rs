@@ -6,7 +6,7 @@ use app::models::User;
 use http::{a_project, a_workspace_with_member, an_api_key};
 use laravel::str::uuid;
 use laravel::testing::prelude::*;
-use roster::{a_user, a_workspace, last_sync_id};
+use roster::{a_user, a_workspace, last_sync_id, logged_kinds};
 use serde_json::{Value, json};
 
 fn id(value: &Value, key: &str) -> String {
@@ -100,7 +100,7 @@ async fn page_epic_titles(app: &Application, user: &User, page: &Value) -> Vec<S
 // AND the trashed page stays listed with deleted_at
 #[laravel::test]
 async fn a_member_attaches_pages_of_any_home_to_an_epic(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
+    let (workspace, member) = a_workspace_with_member().await;
     let mobile = a_project(&app, "acme", &member, "MOB").await;
     let payments = a_project(&app, "acme", &member, "PAY").await;
     let epic = an_epic(&app, &member, &mobile, "Offline sync").await;
@@ -118,6 +118,10 @@ async fn a_member_attaches_pages_of_any_home_to_an_epic(app: Application) {
     assert_eq!(page_epic_titles(&app, &member, &wiki_page).await, ["Offline sync"]);
     assert_eq!(page_epic_titles(&app, &member, &payments_page).await, ["Offline sync"]);
     app.assert_database_count("epic_pages", 2).await;
+    assert_eq!(
+        logged_kinds(&workspace, "epic.page").await,
+        ["epic.page_added", "epic.page_added"]
+    );
 
     app.delete(format!("/api/workspaces/acme/pages/{}", id(&payments_page, "page_id")))
         .acting_as(&member)
@@ -150,6 +154,8 @@ async fn detaching_keeps_the_page_and_deleting_the_epic_clears_its_pages(app: Ap
     attach(&app, &member, &mobile, &epic, &mobile_page).await;
 
     detach(&app, &member, &mobile, &epic, &wiki_page).await;
+    detach(&app, &member, &mobile, &epic, &wiki_page).await;
+    assert_eq!(logged_kinds(&workspace, "epic.page_removed").await.len(), 1);
 
     assert_eq!(attached_titles(&app, &member, &mobile, &epic).await, ["Ledger"]);
     assert!(page_epic_titles(&app, &member, &wiki_page).await.is_empty());

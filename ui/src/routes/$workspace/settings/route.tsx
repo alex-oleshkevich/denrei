@@ -18,8 +18,12 @@ function SettingsLayout() {
     const isList = page?.routeId === "/$workspace/settings/"
     const project = useWorkspaceProjects(workspace).projects.find((candidate) => candidate.key === key)
     const title = page?.staticData.title?.replace(" · Settings", "") ?? ""
+    // A subpage outside its parent's layout, such as webhooks_/new, goes back to that parent.
+    const parent = page?.routeId.includes("_/") ? page.pathname.replace(/\/[^/]+$/, "") : undefined
     const back = isList ? (
         <Link to="/$workspace/more" params={{ workspace }} />
+    ) : parent ? (
+        <Link to={parent} />
     ) : (
         <Link to="/$workspace/settings" params={{ workspace }} />
     )

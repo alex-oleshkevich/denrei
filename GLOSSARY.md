@@ -293,3 +293,14 @@ only. A new term goes here before a schema or code uses it.
 **Recurrence**
 : When a loop runs: an RRULE (RFC 5545) with a start date, in the workspace timezone. The shortest
   gap between runs is one hour.
+
+**Webhook**
+: An https address of another service, set up by an owner or admin, that Denrei sends chosen events to
+  as signed JSON. It belongs to a workspace and covers all or picked projects. Webhooks that Denrei
+  receives, such as GitHub's, are called incoming webhooks.
+
+**Event**
+: The public name of an activity, such as `issue.status_changed`, that a webhook subscribes to.
+
+**Delivery**
+: One event sent to one webhook, with its attempts and result. It is kept for 7 days.

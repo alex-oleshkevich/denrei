@@ -113,6 +113,7 @@ Full parameters, enums, limits and errors are in `references/tools.md`.
 - **Epics**: `epic_get {epic_id}` (the 100 newest issues), `epic_create {project, title, description?, lead?, start_date?, target_date?, hue?}`, `epic_update`, `epic_page_add` and `epic_page_remove {epic_id, page}`. Put an issue in an epic with `issue_update {epic}`.
 - **Pages**: `page_search {query, home?}` (no body), `page_get {page}`, `page_create {home | parent, title, body?, icon?}`, `page_update {page, base_version (required with body), body?, title?}`, `page_move`, `page_duplicate`. A page id is the last 36 characters of its URL.
 - **Memory**: `memory_record {project, text, kind, pinned?, supersedes?, source_issue?, source_comment_id?, source_epic_id?}`, `memory_forget {memory_id}`
+- **Webhooks**: `webhook_list`, `webhook_create {name, url, events, projects?}`, `webhook_update`, `webhook_test {webhook_id}` and `webhook_deliveries {webhook_id}`. They need an owner or admin. Use them only if your user asks.
 - **Errors**: a failed call returns `isError` with one line of text. Read it, fix the input and retry once. An unknown name lists the valid ones.
 - **Page conflict**: if the page changed under you, `page_update` returns `{message, version, body}`. Merge your edit into that body. Retry with the new version.
 

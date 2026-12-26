@@ -28,6 +28,8 @@ const SCOPE_RANK: Record<CommandScope, number> = {
     sessionEdit: 0,
     waitingMessage: 0,
     mcpServer: 0,
+    webhook: 0,
+    webhookDelivery: 0,
     issueList: 1,
     shell: 1,
     loops: 1,

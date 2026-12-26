@@ -6,7 +6,9 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
+use serde_json::json;
 
+use crate::actions::activity::record_activity;
 use crate::actions::agent_sessions::continue_mentioned_sessions;
 use crate::actions::files::{FileView, claim_comment_files};
 use crate::actions::issues::find_live_issue_in_project;
@@ -14,10 +16,16 @@ use crate::actions::links::{LinkSource, link_page_titles, write_links};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::ProjectScope;
 use crate::models::{Comment, CommentReaction, File};
-use crate::sync::{Action, Change, record_change};
+use crate::sync::{Action, Change, record_change, trash_action};
 
 const MAX_BODY_CHARS: usize = 100_000;
 const COMMENTS_PER_ISSUE: u64 = 1000;
+
+async fn comment_activity(comment: &Comment, actor_id: Uuid, kind: &str) -> laravel::Result<Option<Change>> {
+    let data = json!({ "comment_id": comment.id, "parent_id": comment.parent_id });
+
+    record_activity(comment.workspace_id, comment.issue_id, actor_id, None, kind, data, None).await
+}
 
 #[derive(Serialize)]
 pub struct CommentView {
@@ -183,6 +191,7 @@ pub async fn create_comment(
             id: comment.id,
             action: Action::Insert,
         }];
+        changes.extend(comment_activity(&comment, user_id, "comment.created").await?);
         changes.extend(continue_mentioned_sessions(workspace_id, user_id, &issue, &comment.body).await?);
         record_change(tx, workspace_id, &changes).await?;
 
@@ -202,6 +211,7 @@ pub struct EditedComment {
 
 pub async fn edit_comment(
     workspace_id: Uuid,
+    actor_id: Uuid,
     comment_id: Uuid,
     body: &str,
     scope: &ProjectScope,
@@ -216,13 +226,17 @@ pub async fn edit_comment(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
         let body = link_page_titles(workspace_id, body, scope, "body").await?;
+        let is_changed = body != comment.body;
         update!(comment { body }).await?;
         write_links(workspace_id, LinkSource::Comment(comment.id), &comment.body).await?;
-        let changes = [Change {
+        let mut changes = vec![Change {
             model: "comments",
             id: comment.id,
             action: Action::Update,
         }];
+        if is_changed {
+            changes.extend(comment_activity(&comment, actor_id, "comment.edited").await?);
+        }
         record_change(tx, workspace_id, &changes).await?;
 
         Ok(comment)
@@ -269,12 +283,9 @@ pub async fn set_comment_deleted_at(
             .deleted_by(deleted_at.map(|_| actor))
             .await?;
         // Clients drop a row on a delete and the live loader skips trashed rows, so a trash is a delete and a restore an insert.
-        let action = if deleted_at.is_some() {
-            Action::Delete
-        } else {
-            Action::Insert
-        };
-        let changes: Vec<Change> = changed
+        let is_trashed = deleted_at.is_some();
+        let action = trash_action(is_trashed);
+        let mut changes: Vec<Change> = changed
             .into_iter()
             .map(|id| Change {
                 model: "comments",
@@ -282,6 +293,12 @@ pub async fn set_comment_deleted_at(
                 action,
             })
             .collect();
+        let kind = if is_trashed {
+            "comment.deleted"
+        } else {
+            "comment.restored"
+        };
+        changes.extend(comment_activity(&comment, actor, kind).await?);
         record_change(tx, workspace_id, &changes).await?;
 
         Ok(())

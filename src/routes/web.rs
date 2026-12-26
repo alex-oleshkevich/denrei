@@ -11,7 +11,7 @@ use crate::http::handlers::{
     epic_comments, epic_pages, epics, favorites, files, github, invitations, issue_labels, issue_mentions,
     issue_relations, issue_restores, issues, label_merges, labels, link_targets, live, loops, mcp_servers, me, members,
     memories, oauth, pages, password_resets, projects, references, registrations, repositories, runners, search,
-    sessions, spa, uploads, workspaces,
+    sessions, spa, uploads, webhooks, workspaces,
 };
 use crate::http::middleware::reject_nul_bytes;
 use crate::http::principal::authenticate_token;
@@ -63,6 +63,29 @@ fn connection_routes(route: &mut Router) {
     route.post("/workspaces/{slug}/connections", connections::store);
     route.patch("/workspaces/{slug}/connections/{connection_id}", connections::update);
     route.delete("/workspaces/{slug}/connections/{connection_id}", connections::destroy);
+}
+
+fn webhook_routes(route: &mut Router) {
+    route.get("/workspaces/{slug}/webhooks", webhooks::index);
+    route.post("/workspaces/{slug}/webhooks", webhooks::store);
+    let webhook_path = "/workspaces/{slug}/webhooks/{webhook_id}";
+    route.get(webhook_path, webhooks::show);
+    route.patch(webhook_path, webhooks::update);
+    route.delete(webhook_path, webhooks::destroy);
+    route.post("/workspaces/{slug}/webhooks/{webhook_id}/secret", webhooks::secret);
+    route.post("/workspaces/{slug}/webhooks/{webhook_id}/test", webhooks::test);
+    route.get(
+        "/workspaces/{slug}/webhooks/{webhook_id}/deliveries",
+        webhooks::deliveries,
+    );
+    route.get(
+        "/workspaces/{slug}/webhooks/{webhook_id}/deliveries/{delivery_id}",
+        webhooks::delivery,
+    );
+    route.post(
+        "/workspaces/{slug}/webhooks/{webhook_id}/deliveries/{delivery_id}/resend",
+        webhooks::resend_delivery,
+    );
 }
 
 fn mcp_server_routes(route: &mut Router) {
@@ -410,6 +433,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                     reference_routes(route);
                     criteria_routes(route);
                     label_routes(route);
+                    webhook_routes(route);
                     route.patch(
                         "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}",
                         issues::update,

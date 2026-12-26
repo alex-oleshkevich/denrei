@@ -2,6 +2,7 @@ import { MOBILE_QUERY } from "@denrei/kit/hooks/use-is-mobile"
 import { createFileRoute, redirect } from "@tanstack/react-router"
 import { useWorkspaceProjects } from "@/features/projects"
 import { SettingsMenu } from "@/layouts/SettingsLayout"
+import { MANAGER_ROLES } from "@/lib/roles"
 
 export const Route = createFileRoute("/$workspace/settings/")({
     staticData: { title: "Settings" },
@@ -13,7 +14,8 @@ export const Route = createFileRoute("/$workspace/settings/")({
 
 function SettingsIndex() {
     const { workspace } = Route.useParams()
+    const { role } = Route.useRouteContext().workspace
     const { projects } = useWorkspaceProjects(workspace)
 
-    return <SettingsMenu workspace={workspace} projects={projects} />
+    return <SettingsMenu workspace={workspace} canManage={MANAGER_ROLES.includes(role)} projects={projects} />
 }

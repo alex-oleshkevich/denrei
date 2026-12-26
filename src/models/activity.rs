@@ -9,6 +9,7 @@ pub struct Activity {
     pub issue_id: Option<Uuid>,
     pub epic_id: Option<Uuid>,
     pub release_id: Option<Uuid>,
+    pub page_id: Option<Uuid>,
     pub actor_id: Uuid,
     pub on_behalf_of: Option<Uuid>,
     pub kind: String,

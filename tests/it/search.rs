@@ -150,7 +150,9 @@ async fn trashed_items_are_not_listed(app: Application) {
         .await
         .assert_ok();
     let page = a_page(&workspace, &member, "Refund trashed", "").await;
-    trash_page(workspace.id, page.id).await.expect("a trashed page");
+    trash_page(workspace.id, member.id, page.id)
+        .await
+        .expect("a trashed page");
     let mut epic = an_epic(&workspace, &pay, "Refund deleted").await;
     let deleted_at = Some(laravel::now().timestamp());
     update!(epic { deleted_at }).await.expect("a deleted epic");

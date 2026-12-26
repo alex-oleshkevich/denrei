@@ -20,10 +20,10 @@ const meta = preview.meta({
     title: "Blocks/Shell/Settings",
     args: {
         workspace: { name: "Acme Studio", slug: "acme" },
-        workspaces: [{ name: "Acme Studio", slug: "acme" }],
+        workspaces: [{ name: "Acme Studio", slug: "acme", role: "owner" }],
         user: { user_id: "user-alex", name: "Alex Rivera" },
         panelClassName: "bg-settings-panel",
-        sidebarNav: <SettingsNav workspace="acme" projectLinks={() => []} />,
+        sidebarNav: <SettingsNav workspace="acme" canManage projectLinks={() => []} />,
         children: page,
     },
     parameters: { bare: true, docs: { story: { inline: false, iframeHeight: "600px" } } },

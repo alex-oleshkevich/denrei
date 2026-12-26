@@ -32,4 +32,7 @@ pub mod runner_sessions;
 pub mod runners;
 pub mod search;
 pub mod trash;
+pub mod webhook_deliveries;
+pub mod webhook_messages;
+pub mod webhooks;
 pub mod workspaces;

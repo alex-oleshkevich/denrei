@@ -1,8 +1,6 @@
-import { RowTitleLink } from "@denrei/kit/components/app/list"
-import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { SettingsRow } from "@denrei/kit/components/app/settings/layout"
+import { StatusLabel } from "@denrei/kit/components/app/status-label"
 import { Button } from "@denrei/kit/components/ui/button"
-import { cn } from "@denrei/kit/lib/utils"
 import {
     CheckCircle2,
     CircleAlert,
@@ -13,12 +11,10 @@ import {
     Server,
     TriangleAlert,
 } from "lucide-react"
-import { type ComponentType, type ReactElement, type ReactNode, useState } from "react"
-import { OVERLAY_SELECTOR } from "@/commands"
+import { type ComponentType, type ReactNode, useState } from "react"
 import { type ProjectAccess, ProjectAccessField, type ProjectData } from "@/features/projects"
+import { SettingsLinkRow, type SettingsLinkRowProps, urlHost } from "../SettingsLinkRow"
 import type { McpServer, McpServerStatus } from "./mcp-servers-data"
-
-const serverHost = (url: string) => (URL.canParse(url) ? new URL(url).host : url)
 
 const STATUS_META: Record<
     McpServerStatus,
@@ -36,47 +32,21 @@ export type McpStatusLabelProps = {
 
 export function McpStatusLabel({ status }: McpStatusLabelProps) {
     const { Icon, label, iconClass } = STATUS_META[status]
-    return (
-        <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-fg-secondary text-ui">
-            <Icon aria-hidden className={cn("size-3.5 shrink-0", iconClass)} />
-            <span>{label}</span>
-        </span>
-    )
+    return <StatusLabel icon={Icon} label={label} iconClassName={iconClass} />
 }
 
-export type McpServerRowProps = {
+export type McpServerRowProps = Pick<SettingsLinkRowProps, "link" | "getActions" | "onFocusChange"> & {
     server: McpServer
-    link: ReactElement
-    getActions: () => readonly RowMenuAction[]
-    /** Tells when focus enters or leaves the row, so its commands act on it. */
-    onFocusChange?: (isFocused: boolean) => void
 }
 
-export function McpServerRow({ server, link, getActions, onFocusChange }: McpServerRowProps) {
-    const host = serverHost(server.url)
-
+export function McpServerRow({ server, ...props }: McpServerRowProps) {
     return (
-        <SettingsRow
-            className="relative transition-colors duration-150 hover:bg-band hover:duration-0"
-            onFocus={() => onFocusChange?.(true)}
-            onBlur={(event) => {
-                // Focus that moves into a menu, dialog or ⌘K still acts on this row.
-                const next = event.relatedTarget as Element | null
-                if (!event.currentTarget.contains(next) && !next?.closest(OVERLAY_SELECTOR)) onFocusChange?.(false)
-            }}
+        <SettingsLinkRow
+            {...props}
             icon={<Server aria-hidden />}
-            title={
-                <RowTitleLink link={link} className="block truncate text-fg-primary">
-                    <span title={server.name}>{server.name}</span>
-                </RowTitleLink>
-            }
-            description={
-                <span className="block truncate" title={host}>
-                    {host}
-                </span>
-            }
-            meta={<McpStatusLabel status={server.status} />}
-            menu={<RowMenu className="relative" label={`Actions for ${server.name}`} getActions={getActions} />}
+            title={server.name}
+            description={urlHost(server.url)}
+            status={<McpStatusLabel status={server.status} />}
         />
     )
 }
@@ -106,7 +76,7 @@ export function McpServerDetail({
 }: McpServerDetailProps) {
     // An empty choice is not saved: it stays here with the field's hint until a project is picked.
     const [isChoiceEmpty, setChoiceEmpty] = useState(false)
-    const host = serverHost(server.url)
+    const host = urlHost(server.url)
 
     return (
         <>

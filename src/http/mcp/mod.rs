@@ -10,6 +10,7 @@ mod references;
 mod relations;
 mod releases;
 mod skill;
+mod webhooks;
 
 use std::sync::{Arc, OnceLock};
 
@@ -341,7 +342,8 @@ impl Denrei {
                 + Self::relation_router()
                 + Self::reference_router()
                 + Self::memory_router()
-                + Self::criteria_router(),
+                + Self::criteria_router()
+                + Self::webhook_router(),
             context: Context::current().ok_or_else(|| std::io::Error::other("outside a request"))?,
         })
     }

@@ -260,6 +260,7 @@ fn outside_calls(
     calls.extend(reference_outside_calls());
     calls.extend(app_outside_calls(epic_id));
     calls.extend(release_outside_calls(epic_id));
+    calls.extend(webhook_outside_calls());
     calls.extend([
         ("project_get", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
         (
@@ -348,6 +349,37 @@ fn outside_calls(
         ),
     ]);
     calls
+}
+
+fn webhook_outside_calls() -> Vec<(&'static str, Value, &'static str)> {
+    let webhook = json!({ "webhook_id": "00000000-0000-4000-8000-000000000000" });
+    let delivery = json!({
+        "webhook_id": "00000000-0000-4000-8000-000000000000",
+        "delivery_id": "00000000-0000-4000-8000-000000000000",
+    });
+
+    [
+        ("webhook_list", json!({})),
+        (
+            "webhook_create",
+            json!({ "name": "Copy", "url": "https://hooks.example.com", "events": ["issue.created"], "projects": ["PAY"] }),
+        ),
+        ("webhook_update", webhook.clone()),
+        ("webhook_delete", webhook.clone()),
+        ("webhook_replace_secret", webhook.clone()),
+        ("webhook_test", webhook.clone()),
+        ("webhook_deliveries", webhook),
+        ("webhook_delivery_get", delivery.clone()),
+        ("webhook_resend", delivery),
+    ]
+    .map(|(name, arguments)| {
+        (
+            name,
+            arguments,
+            "This connection works in some projects only. Webhooks belong to the whole workspace.",
+        )
+    })
+    .into()
 }
 
 fn app_outside_calls(app_id: &str) -> [(&'static str, Value, &'static str); 5] {

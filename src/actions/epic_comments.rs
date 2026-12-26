@@ -4,15 +4,24 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
+use serde_json::json;
 
+use crate::actions::activity::{Subject, record_subject_activity};
 use crate::actions::comments::author_may_change_trash;
 use crate::actions::epics::find_epic_in_project;
 use crate::actions::members::lock_workspace;
 use crate::models::EpicComment;
-use crate::sync::{Action, Change, record_change};
+use crate::sync::{Action, Change, record_change, trash_action};
 
 const MAX_BODY_CHARS: usize = 100_000;
 const COMMENTS_PER_EPIC: u64 = 500;
+
+async fn comment_activity(comment: &EpicComment, actor_id: Uuid, kind: &str) -> laravel::Result<Change> {
+    let subject = Subject::Epic(comment.epic_id);
+    let data = json!({ "comment_id": comment.id, "parent_id": null });
+
+    record_subject_activity(comment.workspace_id, subject, actor_id, kind, data).await
+}
 
 #[derive(Serialize)]
 pub struct EpicCommentView {
@@ -116,11 +125,14 @@ pub async fn create_epic_comment(
             body: body,
         })
         .await?;
-        let changes = [Change {
-            model: "epic_comments",
-            id: comment.id,
-            action: Action::Insert,
-        }];
+        let changes = [
+            Change {
+                model: "epic_comments",
+                id: comment.id,
+                action: Action::Insert,
+            },
+            comment_activity(&comment, user_id, "comment.created").await?,
+        ];
         record_change(tx, workspace_id, &changes).await?;
 
         Ok(comment)
@@ -130,7 +142,12 @@ pub async fn create_epic_comment(
     Ok(comment.into())
 }
 
-pub async fn edit_epic_comment(workspace_id: Uuid, comment_id: Uuid, body: &str) -> laravel::Result<EpicCommentView> {
+pub async fn edit_epic_comment(
+    workspace_id: Uuid,
+    actor_id: Uuid,
+    comment_id: Uuid,
+    body: &str,
+) -> laravel::Result<EpicCommentView> {
     let body = checked_body(body)?;
 
     let comment = db::transaction(async |tx| {
@@ -142,12 +159,16 @@ pub async fn edit_epic_comment(workspace_id: Uuid, comment_id: Uuid, body: &str)
         )
         .await?
         .ok_or_else(|| laravel::abort(404))?;
+        let is_changed = body != comment.body;
         update!(comment { body }).await?;
-        let changes = [Change {
+        let mut changes = vec![Change {
             model: "epic_comments",
             id: comment.id,
             action: Action::Update,
         }];
+        if is_changed {
+            changes.push(comment_activity(&comment, actor_id, "comment.edited").await?);
+        }
         record_change(tx, workspace_id, &changes).await?;
 
         Ok(comment)
@@ -180,16 +201,20 @@ pub async fn set_epic_comment_deleted_at(
         let deleted_by = deleted_at.map(|_| actor);
         update!(comment { deleted_at, deleted_by }).await?;
         // Clients drop a row on a delete and the live loader skips trashed rows, so a trash is a delete and a restore an insert.
-        let action = if deleted_at.is_some() {
-            Action::Delete
+        let is_trashed = deleted_at.is_some();
+        let kind = if is_trashed {
+            "comment.deleted"
         } else {
-            Action::Insert
+            "comment.restored"
         };
-        let changes = [Change {
-            model: "epic_comments",
-            id: comment.id,
-            action,
-        }];
+        let changes = [
+            Change {
+                model: "epic_comments",
+                id: comment.id,
+                action: trash_action(is_trashed),
+            },
+            comment_activity(&comment, actor, kind).await?,
+        ];
         record_change(tx, workspace_id, &changes).await?;
 
         Ok(())

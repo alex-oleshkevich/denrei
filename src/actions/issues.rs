@@ -9,7 +9,7 @@ use laravel::validation::{InvalidInput, Sometimes};
 use serde::Serialize;
 use serde_json::json;
 
-use crate::actions::activity::record_activity;
+use crate::actions::activity::{field_changes, record_activity};
 use crate::actions::agent_sessions::start_delegated_session;
 use crate::actions::epics::{epic_changes, epic_write_changes};
 use crate::actions::files::claim_body_files;
@@ -1066,7 +1066,7 @@ pub async fn update_issue(
         let mut changes = change_issue_release_and_apps(tx, &issue, user_id, release_id, change.app_ids).await?;
         let is_description_changed = description != issue.description;
         let is_shown_in_relations_changed = title != issue.title || status_id != issue.status_id;
-        let fields = [
+        let mut edits = field_changes([
             ("title", json!(issue.title), json!(title)),
             ("type", json!(issue.r#type), json!(r#type)),
             ("status_id", json!(issue.status_id), json!(status_id)),
@@ -1076,7 +1076,7 @@ pub async fn update_issue(
             ("reporter_id", json!(issue.reporter_id), json!(reporter_id)),
             ("parent_id", json!(issue.parent_id), json!(parent_id)),
             ("epic_id", json!(issue.epic_id), json!(epic_id)),
-        ];
+        ]);
         update!(issue {
             title,
             description,
@@ -1093,14 +1093,14 @@ pub async fn update_issue(
         .await?;
         if is_description_changed {
             sync_issue_body(workspace_id, user_id, &issue).await?;
+            edits.push(json!({ "field": "description" }));
         }
         changes.push(Change {
             model: "issues",
             id: issue.id,
             action: Action::Update,
         });
-        for (field, from, to) in fields.into_iter().filter(|(_, from, to)| from != to) {
-            let data = json!({ "field": field, "from": from, "to": to });
+        for data in edits {
             changes.extend(record_activity(workspace_id, issue.id, user_id, None, "issue.changed", data, None).await?);
         }
         if is_shown_in_relations_changed {

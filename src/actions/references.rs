@@ -4,7 +4,9 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::{InvalidInput, Sometimes};
 use serde::Serialize;
+use serde_json::json;
 
+use crate::actions::activity::record_activity;
 use crate::actions::issues::find_live_issue_in_project;
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::ProjectScope;
@@ -137,13 +139,17 @@ pub async fn attach_reference(
             }
         };
         let (reference_id, issue_id) = (reference.id, issue.id);
-        db::query!(
+        let attached = db::query!(
             tx,
-            "INSERT INTO reference_targets (reference_id, issue_id, created_at) VALUES ({reference_id}, {issue_id}, now()) ON CONFLICT DO NOTHING"
+            "INSERT INTO reference_targets (reference_id, issue_id, created_at) VALUES ({reference_id}, {issue_id}, now()) ON CONFLICT DO NOTHING RETURNING reference_id"
         )
-        .statement()
+        .insert_returning_as::<Uuid>()
         .await?;
-        record_change(tx, workspace_id, &[issue_change(issue.id)]).await?;
+        let mut changes = vec![issue_change(issue.id)];
+        if attached.is_some() {
+            changes.extend(attachment_activity(&reference, issue.id, user_id, "attachment.added").await?);
+        }
+        record_change(tx, workspace_id, &changes).await?;
 
         Ok(reference)
     })
@@ -152,6 +158,7 @@ pub async fn attach_reference(
 
 pub async fn remove_reference(
     workspace_id: Uuid,
+    actor_id: Uuid,
     project_id: Uuid,
     issue_id: Uuid,
     reference_id: Uuid,
@@ -185,7 +192,9 @@ pub async fn remove_reference(
             let updated_at: Timestamp = laravel::now().into();
             update!(reference { updated_at }).await?;
         }
-        record_change(tx, workspace_id, &[issue_change(issue.id)]).await?;
+        let mut changes = vec![issue_change(issue.id)];
+        changes.extend(attachment_activity(&reference, issue.id, actor_id, "attachment.removed").await?);
+        record_change(tx, workspace_id, &changes).await?;
 
         Ok(())
     })
@@ -227,6 +236,17 @@ pub async fn targets_within(scope: &ProjectScope, reference_id: Uuid) -> laravel
     );
 
     Ok(project_ids.into_iter().all(|project_id| scope.allows(project_id)))
+}
+
+pub async fn attachment_activity(
+    reference: &Reference,
+    issue_id: Uuid,
+    actor_id: Uuid,
+    kind: &str,
+) -> laravel::Result<Option<Change>> {
+    let data = json!({ "reference_id": reference.id, "name": reference.name });
+
+    record_activity(reference.workspace_id, issue_id, actor_id, None, kind, data, None).await
 }
 
 pub fn issue_change(issue_id: Uuid) -> Change {

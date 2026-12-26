@@ -3,9 +3,9 @@ use crate::common::roster;
 use crate::common::http;
 
 use app::models::User;
-use http::{a_project, a_workspace_with_member, an_issue, issue_url, statuses_url};
+use http::{a_comment, a_project, a_workspace_with_member, an_issue, comments_url, issue_url, statuses_url};
 use laravel::testing::prelude::*;
-use roster::{a_user, a_workspace};
+use roster::{a_user, a_workspace, join, logged};
 use serde_json::Value;
 
 fn feed_url(slug: &str, project: &Value, issue: &Value) -> String {
@@ -100,4 +100,78 @@ async fn the_feed_is_invisible_outside_its_workspace(app: Application) {
         .acting_as(&stranger)
         .await
         .assert_not_found();
+}
+
+// GIVEN an issue titled A
+// WHEN its author renames it to B, five minutes later to C, and eleven minutes later to D
+// THEN the feed has one change from A to C and one from C to D
+#[laravel::test]
+async fn quick_edits_of_one_text_are_one_row(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &member, "A").await;
+
+    for (title, minutes) in [("B", 0), ("C", 5), ("D", 11)] {
+        app.travel(minutes.minutes());
+        app.patch(issue_url("acme", &project, &issue))
+            .json(json!({ "title": title }))
+            .acting_as(&member)
+            .await
+            .assert_ok();
+    }
+
+    let changes: Vec<Value> = feed(&app, feed_url("acme", &project, &issue), &member)
+        .await
+        .into_iter()
+        .filter(|row| row["kind"] == "issue.changed")
+        .map(|row| row["data"].clone())
+        .collect();
+    assert_eq!(
+        changes,
+        [
+            json!({ "field": "title", "from": "A", "to": "C" }),
+            json!({ "field": "title", "from": "C", "to": "D" }),
+        ]
+    );
+}
+
+// GIVEN a member's comment on an issue
+// WHEN the member edits it, and an admin deletes and restores it
+// THEN the log has one row for each step with the person who did it, and the feed shows none of them
+#[laravel::test]
+async fn comment_steps_are_logged_but_not_shown_in_the_feed(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let admin = a_user("admin@example.com").await;
+    join(&workspace, &admin, "admin").await;
+    let project = a_project(&app, "acme", &member, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
+    let comment = a_comment(&app, "acme", &project, &issue, &member, json!({ "body": "First" })).await;
+    let comment_id = comment["comment_id"].as_str().expect("a comment id");
+    let url = format!("{}/{comment_id}", comments_url("acme", &project, &issue));
+
+    app.patch(url.clone())
+        .json(json!({ "body": "Second" }))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+    app.delete(url.clone()).acting_as(&admin).await.assert_no_content();
+    app.post(format!("{url}/restore"))
+        .acting_as(&admin)
+        .await
+        .assert_no_content();
+
+    let rows = logged(&workspace, "comment.").await;
+    let steps: Vec<_> = rows.iter().map(|row| (row.kind.as_str(), row.actor_id)).collect();
+    assert_eq!(
+        steps,
+        [
+            ("comment.created", member.id),
+            ("comment.edited", member.id),
+            ("comment.deleted", admin.id),
+            ("comment.restored", admin.id),
+        ]
+    );
+    assert!(rows.iter().all(|row| row.data["comment_id"] == comment_id));
+    let shown = feed(&app, feed_url("acme", &project, &issue), &member).await;
+    assert_eq!(shown.len(), 1);
 }
