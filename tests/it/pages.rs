@@ -67,7 +67,15 @@ impl Site {
     }
 
     async fn update(&self, page: &Page, change: PageChange) -> laravel::Result<PageWrite> {
-        update_page(self.workspace.id, self.member.id, page.id, change, &ProjectScope::All).await
+        update_page(
+            self.workspace.id,
+            self.member.id,
+            page.id,
+            change,
+            &[],
+            &ProjectScope::All,
+        )
+        .await
     }
 
     async fn trashed_at(&self, page: &Page) -> Option<Timestamp> {
@@ -90,14 +98,12 @@ impl Site {
         titles(favorite_pages(self.workspace.id, self.member.id).await.expect("a list"))
     }
 
-    async fn detail(&self, page: &Page, known_version: Option<i32>) -> Value {
+    async fn detail(&self, page: &Page) -> Value {
         let page = find_page(self.workspace.id, page.id)
             .await
             .expect("a query")
             .expect("the page");
-        let detail = page_detail(self.workspace.id, &page, known_version)
-            .await
-            .expect("a detail");
+        let detail = page_detail(self.workspace.id, &page).await.expect("a detail");
 
         serde_json::to_value(detail).expect("json")
     }
@@ -190,7 +196,7 @@ async fn moving_a_page_changes_only_its_home(app: Application) {
     assert_eq!((moved.id, moved.project_id), (page.id, None));
     app.assert_database_count("page_favorites", 1).await;
     app.assert_database_count("epic_pages", 1).await;
-    let detail = site.detail(&page, None).await;
+    let detail = site.detail(&page).await;
     assert_eq!(detail["home"], "wiki");
     assert_eq!(
         detail["epics"],
@@ -250,7 +256,7 @@ async fn a_page_goes_only_to_a_project_of_its_workspace(_app: Application) {
         rejected_on(error, "project_id", "This project does not exist.");
     }
 
-    assert_eq!(site.detail(&page, None).await["home"], "wiki");
+    assert_eq!(site.detail(&page).await["home"], "wiki");
 }
 
 fn titles(list: Vec<impl serde::Serialize>) -> Vec<String> {
@@ -658,7 +664,7 @@ async fn a_parent_must_be_a_live_page_of_the_workspace(_app: Application) {
         rejected_on(error, "parent_id", "Pick a page in this workspace.");
     }
 
-    assert_eq!(site.detail(&page, None).await["parent_id"], Value::Null);
+    assert_eq!(site.detail(&page).await["parent_id"], Value::Null);
     assert_eq!(last_sync_id(&site.workspace).await, before);
 }
 

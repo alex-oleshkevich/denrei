@@ -33,6 +33,7 @@ pub mod me;
 pub mod members;
 pub mod memories;
 pub mod oauth;
+pub mod page_socket;
 pub mod pages;
 pub mod password_resets;
 pub mod projects;

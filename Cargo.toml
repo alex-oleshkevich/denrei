@@ -14,6 +14,7 @@ name = "app"
 
 [dependencies]
 denrei-client = { path = "crates/client" }
+denrei-document = { path = "crates/document" }
 denrei-protocol = { path = "crates/protocol" }
 laravel-rust = { version = "=0.3", default-features = false, features = ["database-postgres", "minijinja", "opentelemetry"] }
 axum = { version = "0.8", default-features = false, features = ["ws"] }
@@ -35,6 +36,7 @@ tokio = { version = "1", features = ["fs", "io-util", "macros", "sync", "time"] 
 tokio-postgres = { version = "=0.7.19", default-features = false, features = ["runtime"] }
 tracing = "0.1"
 unicode-segmentation = "1.13.3"
+yrs = { version = "=0.28.2", features = ["sync"] }
 
 [dev-dependencies]
 denrei-client = { path = "crates/client", features = ["allow-http-for-tests"] }

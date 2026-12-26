@@ -6,6 +6,7 @@ use laravel::config::database::Source;
 use laravel::container::singleton;
 use laravel::db;
 use laravel::str::Uuid;
+use laravel::task;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::OnceCell;
@@ -33,12 +34,19 @@ use crate::actions::release_statuses::release_status_view;
 use crate::actions::releases::release_view;
 use crate::actions::runners::runner_view;
 use crate::models::{Comment, EpicComment, Project, Workspace, WorkspaceInvitation};
+use crate::page_rooms::Rooms;
 use crate::runner::{RunnerKey, RunnerRegistry};
 
 const WORKSPACE_BUFFER: usize = 256;
 const LISTENER_RETRY: Duration = Duration::from_secs(1);
 const RUNNER_WAKE_CHANNEL: &str = "runner_wake";
 pub const SOCKETS_PER_USER: usize = 20;
+
+#[derive(Deserialize)]
+struct PageDocumentNotification {
+    page_id: Uuid,
+    revision: Option<i64>,
+}
 
 #[derive(Serialize, Deserialize)]
 pub struct Change {
@@ -97,6 +105,10 @@ async fn listen(hub: Hub, mut listener: Listener) {
                     wake_runners(Some(workspace_id)).await;
                 }
             }
+            // A room may merge or save here, which every other notification would wait for.
+            Some(Ok(AsyncMessage::Notification(notification))) if notification.channel() == "page_document" => {
+                task::spawn(refresh_room(notification.payload().to_owned()));
+            }
             Some(Ok(AsyncMessage::Notification(notification))) => {
                 handle_notification(&hub, notification.channel(), notification.payload()).await;
             }
@@ -107,6 +119,7 @@ async fn listen(hub: Hub, mut listener: Listener) {
                 }
                 listener = reconnect().await;
                 hub.resync_everyone("reconnected");
+                task::spawn(refresh_rooms());
                 wake_every_runner().await;
                 wake_runners(None).await;
             }
@@ -135,12 +148,12 @@ async fn reconnect() -> Listener {
 }
 
 async fn handle_notification(hub: &Hub, channel: &str, payload: &str) {
-    if channel == RUNNER_WAKE_CHANNEL {
-        if let Err(error) = wake_runner(payload).await {
-            tracing::error!(%error, "could not wake a runner");
-        }
-    } else if let Err(error) = hub.publish(payload).await {
-        tracing::error!(%error, "could not publish a sync notification");
+    let (failure, handled) = match channel {
+        RUNNER_WAKE_CHANNEL => ("could not wake a runner", wake_runner(payload).await),
+        _ => ("could not publish a sync notification", hub.publish(payload).await),
+    };
+    if let Err(error) = handled {
+        tracing::error!(channel, failure, error = %format_args!("{error:#}"), "a notification failed");
     }
 }
 
@@ -159,6 +172,26 @@ async fn wake_runner(payload: &str) -> laravel::Result<()> {
     Ok(())
 }
 
+async fn refresh_room(payload: String) {
+    let refreshed: laravel::Result<()> = async {
+        let PageDocumentNotification { page_id, revision } = serde_json::from_str(&payload)?;
+
+        laravel::resolve::<Rooms>().await?.changed(page_id, revision).await
+    }
+    .await;
+    if let Err(error) = refreshed {
+        tracing::error!(error = %format_args!("{error:#}"), "could not refresh a page room");
+    }
+}
+
+// A change sent while the listener was down is lost, so every room reads its document again.
+async fn refresh_rooms() {
+    match laravel::resolve::<Rooms>().await {
+        Ok(rooms) => rooms.refresh_all().await,
+        Err(error) => tracing::error!(%error, "could not refresh the page rooms after reconnecting"),
+    }
+}
+
 // A wake sent while the listener was down is lost, so every runner looks for work again.
 async fn wake_every_runner() {
     match laravel::resolve::<RunnerRegistry>().await {
@@ -172,7 +205,7 @@ impl Hub {
         self.0
             .listening
             .get_or_try_init(|| async {
-                laravel::task::spawn(listen(self.clone(), connect().await?));
+                task::spawn(listen(self.clone(), connect().await?));
 
                 Ok(())
             })
@@ -266,7 +299,9 @@ async fn connect() -> laravel::Result<Listener> {
 
     let (client, mut connection) = config.connect(NoTls).await?;
     {
-        let mut listening = std::pin::pin!(client.batch_execute("LISTEN sync; LISTEN runner_wake; LISTEN runner_mcp"));
+        let mut listening = std::pin::pin!(
+            client.batch_execute("LISTEN sync; LISTEN runner_wake; LISTEN runner_mcp; LISTEN page_document")
+        );
         loop {
             tokio::select! {
                 result = &mut listening => {
@@ -389,6 +424,6 @@ async fn load_comment(workspace_id: Uuid, comment_id: Uuid) -> laravel::Result<O
     })
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }

@@ -80,7 +80,7 @@ async fn add_item(message: &mut Value, workspace: &Workspace, activity: &Activit
         if let Some(project_id) = page.project_id {
             add_project(message, project_id).await?;
         }
-        let mut item = json!(page_detail(workspace.id, &page, None).await?);
+        let mut item = json!(page_detail(workspace.id, &page).await?);
         item["url"] = json!(format!("{base}/pages/{page_id}"));
         message["page"] = item;
     }

@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use app::actions::connections::{TokenKind, format_token, hash_secret};
 use app::sync::{Action, Change, record_change};
+use common::ws::{APP_URL, FIN_TEXT_FRAME, Socket, closed_with, next_frame, send_frame, serving, upgrade};
 use common::{CommittedRow, a_committed_workspace, committing, slug_for};
 use hmac::{Hmac, KeyInit, Mac};
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode, get_current_timestamp};
@@ -15,14 +16,8 @@ use laravel::stream::StreamExt;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use sha2::Sha256;
-use tokio::io::AsyncWriteExt;
-use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-use tokio_tungstenite::{WebSocketStream, client_async};
 
-const APP_URL: &str = "http://localhost:8040";
-const WAIT: Duration = Duration::from_secs(10);
 const QUIET: Duration = Duration::from_millis(300);
 const SOCKETS_PER_USER: usize = 20;
 const REFUSED: u16 = 4429;
@@ -35,13 +30,7 @@ const KEY_ID: &str = "ins_test";
 const SUBJECT: &str = "user_2abc";
 const AN_HOUR: u64 = 3600;
 
-const FIN_TEXT_FRAME: u8 = 0x81;
-const MASK_BIT: u8 = 0x80;
-const SIXTEEN_BIT_LENGTH: u8 = 126;
-const ZERO_MASK_KEY: [u8; 4] = [0; 4];
 const GITHUB_WEBHOOK_KEY: &str = "github-live-test-key";
-
-type Socket = WebSocketStream<TcpStream>;
 
 fn app_in_mode(mode: &str) -> Application {
     app::testing::configure()
@@ -67,40 +56,18 @@ fn app_in_clerk_mode() -> Application {
     app_in_mode("clerk")
 }
 
-async fn serving(app: Application) -> SocketAddr {
-    app.boot().await.expect("a booted application");
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a listener");
-    let address = listener.local_addr().expect("an address");
-    laravel::task::spawn(async move { axum::serve(listener, app.into_router()).await });
-
-    address
-}
-
 async fn connect_with_origin(
     address: SocketAddr,
     slug: &str,
     origin: &str,
 ) -> Result<Socket, tokio_tungstenite::tungstenite::Error> {
-    let mut request = format!("ws://localhost:8040/api/workspaces/{slug}/ws").into_client_request()?;
-    request
-        .headers_mut()
-        .insert("origin", origin.parse().expect("a header value"));
-    let stream = TcpStream::connect(address).await.expect("a connection");
-
-    client_async(request, stream).await.map(|(socket, _)| socket)
+    upgrade(address, &format!("/api/workspaces/{slug}/ws"), ("origin", origin)).await
 }
 
 async fn connect(address: SocketAddr, slug: &str) -> Socket {
     connect_with_origin(address, slug, APP_URL)
         .await
         .expect("an upgraded socket")
-}
-
-async fn next_frame(socket: &mut Socket) -> Option<Message> {
-    tokio::time::timeout(WAIT, socket.next())
-        .await
-        .expect("a frame in time")
-        .and_then(Result::ok)
 }
 
 async fn next_json(socket: &mut Socket) -> Value {
@@ -113,37 +80,11 @@ async fn next_json(socket: &mut Socket) -> Value {
     }
 }
 
-async fn closed_with(socket: &mut Socket) -> Option<(u16, String)> {
-    loop {
-        match next_frame(socket).await {
-            Some(Message::Close(frame)) => return frame.map(|frame| (u16::from(frame.code), frame.reason.to_string())),
-            Some(Message::Text(text)) => panic!("expected a close, got {text}"),
-            Some(_) => {}
-            None => return None,
-        }
-    }
-}
-
 async fn hello(socket: &mut Socket) -> Value {
     let frame = next_json(socket).await;
     assert_eq!(frame["type"], "hello");
 
     frame
-}
-
-async fn send_text(socket: &mut Socket, text: &str) {
-    let length = text.len();
-    let mut frame = vec![FIN_TEXT_FRAME];
-    if length < usize::from(SIXTEEN_BIT_LENGTH) {
-        frame.push(MASK_BIT | u8::try_from(length).expect("a short length"));
-    } else {
-        frame.push(MASK_BIT | SIXTEEN_BIT_LENGTH);
-        frame.extend(u16::try_from(length).expect("a 16-bit length").to_be_bytes());
-    }
-    frame.extend(ZERO_MASK_KEY);
-    frame.extend(text.as_bytes());
-
-    socket.get_mut().write_all(&frame).await.expect("a written frame");
 }
 
 async fn a_committed_user(connection: &Connection, url: &str, email: &str, external_id: Option<&str>) -> CommittedRow {
@@ -874,20 +815,26 @@ async fn a_clerk_socket_authenticates_with_its_first_frame(app: Application) {
     let address = serving(app).await;
 
     let mut valid = connect(address, &slug_for(workspace.id)).await;
-    send_text(&mut valid, &auth_frame(&token_for(SUBJECT, APP_URL))).await;
+    send_frame(
+        &mut valid,
+        FIN_TEXT_FRAME,
+        auth_frame(&token_for(SUBJECT, APP_URL)).as_bytes(),
+    )
+    .await;
     assert_eq!(hello(&mut valid).await["type"], "hello");
 
     let mut invalid = connect(address, &slug_for(workspace.id)).await;
-    send_text(&mut invalid, &auth_frame("not-a-token")).await;
+    send_frame(&mut invalid, FIN_TEXT_FRAME, auth_frame("not-a-token").as_bytes()).await;
     assert_eq!(
         closed_with(&mut invalid).await.map(|(code, _)| code),
         Some(UNAUTHENTICATED)
     );
 
     let mut wrong_audience = connect(address, &slug_for(workspace.id)).await;
-    send_text(
+    send_frame(
         &mut wrong_audience,
-        &auth_frame(&token_for(SUBJECT, "http://evil.example")),
+        FIN_TEXT_FRAME,
+        auth_frame(&token_for(SUBJECT, "http://evil.example")).as_bytes(),
     )
     .await;
     assert_eq!(
@@ -944,18 +891,10 @@ async fn a_connection_token_cannot_open_the_live_socket(app: Application) {
     let token = format_token(TokenKind::Key, connection_id, &secret);
     let address = serving(app).await;
 
-    let mut request = format!("ws://localhost:8040/api/workspaces/{}/ws", slug_for(workspace.id))
-        .into_client_request()
-        .expect("a request");
-    request
-        .headers_mut()
-        .insert("origin", APP_URL.parse().expect("a header value"));
-    request.headers_mut().insert(
-        "authorization",
-        format!("Bearer {token}").parse().expect("a header value"),
-    );
-    let stream = TcpStream::connect(address).await.expect("a connection");
-    let (mut socket, _) = client_async(request, stream).await.expect("an upgraded socket");
+    let path = format!("/api/workspaces/{}/ws", slug_for(workspace.id));
+    let mut socket = upgrade(address, &path, ("authorization", &format!("Bearer {token}")))
+        .await
+        .expect("an upgraded socket");
 
     assert_eq!(
         closed_with(&mut socket).await.map(|(code, _)| code),

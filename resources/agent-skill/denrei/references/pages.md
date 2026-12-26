@@ -214,7 +214,7 @@ Keep one page titled "Glossary" at the root of each project home for that projec
 - Add a sentence with an example, a term it is often confused with, or a link, only when it holds a fact.
 - Write a synonym as one line: "Album link: see Shared link." Write a retired term as "Do not use. Use Moment."
 - Add a term when a word has a team meaning in two or more issues or pages, or when a person asks what it means.
-- To edit, call `page_get`, insert the entry in A to Z order, then call `page_update` with the version you read.
+- To edit, call `page_get`, then `page_update` with `edits` that insert the entry in A to Z order.
 - Define team vocabulary only here. A reference page defines its own entity in its first sentence.
 - To rename a term, change the heading and keep the old name as a "see" line. Remove a term only when `page_search` finds no page that uses it.
 

@@ -58,6 +58,7 @@ mod members;
 mod memories;
 mod mentions;
 mod oauth;
+mod page_socket;
 mod pages;
 mod pages_api;
 mod password;
