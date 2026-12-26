@@ -39,7 +39,7 @@ services:
 
   denrei-pr-__PR__-worker:
     <<: *app
-    command: ["queue:work"]
+    command: ["queue:work", "--queue=default,webhooks"]
     depends_on:
       - denrei-pr-__PR__
 
