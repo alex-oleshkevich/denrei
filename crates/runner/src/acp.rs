@@ -27,6 +27,7 @@ use tokio::sync::mpsc;
 use tokio::time::{Instant, error::Elapsed, sleep_until, timeout};
 use tracing::{Instrument, info, info_span, warn};
 
+use crate::git::TurnBranches;
 use crate::mcp::{Declared, Forwarder};
 use crate::sandbox::{self, Backend, Sandbox, SandboxSpec};
 use crate::text::{rfc3339, strip_invisible};
@@ -100,6 +101,7 @@ pub struct Channels<'a> {
     pub stops: &'a mut mpsc::UnboundedReceiver<()>,
     pub outbound: &'a mpsc::Sender<Outbound>,
     pub forwarder: &'a Forwarder,
+    pub branches: &'a TurnBranches,
 }
 
 impl Channels<'_> {
@@ -170,6 +172,7 @@ pub async fn run_session(
     mut stops: mpsc::UnboundedReceiver<()>,
     outbound: mpsc::Sender<Outbound>,
     forwarder: Forwarder,
+    branches: TurnBranches,
 ) {
     let session_id = &spec.session_id;
     let mut channels = Channels {
@@ -178,6 +181,7 @@ pub async fn run_session(
         stops: &mut stops,
         outbound: &outbound,
         forwarder: &forwarder,
+        branches: &branches,
     };
     let Sandbox {
         mut child,
@@ -391,6 +395,7 @@ async fn run_turns(
             send(outbound, Outbound::State(idle_state(session_id, StopReason::EndTurn))).await;
         } else {
             *phase = Phase::Turn;
+            let _permit = channels.branches.permit(&prompt.repositories).await;
             fold.start(&prompt.prompt_id);
 
             // Apply queued session/set_mode updates before a model change replaces the effort choices.
