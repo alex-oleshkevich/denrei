@@ -56,6 +56,7 @@ mod me;
 mod members;
 mod memories;
 mod mentions;
+mod mockups;
 mod oauth;
 mod pages;
 mod pages_api;

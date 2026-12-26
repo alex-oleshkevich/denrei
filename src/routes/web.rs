@@ -10,8 +10,8 @@ use crate::http::handlers::{
     activity, agent_sessions, agents, comment_reactions, comments, config, connections, criteria, epic_activity,
     epic_comments, epic_pages, epics, favorites, files, github, invitations, issue_labels, issue_mentions,
     issue_relations, issue_restores, issues, label_merges, labels, link_targets, live, loops, mcp_servers, me, members,
-    memories, oauth, pages, password_resets, plan_board, plan_content, plans, projects, references, registrations,
-    repositories, runners, search, sessions, spa, uploads, workspaces,
+    memories, mockups, oauth, pages, password_resets, plan_board, plan_content, plans, projects, references,
+    registrations, repositories, runners, search, sessions, spa, uploads, workspaces,
 };
 use crate::http::middleware::reject_nul_bytes;
 use crate::http::principal::authenticate_token;
@@ -355,6 +355,50 @@ fn plan_tab_routes(route: &mut Router) {
     route.delete(reference_path, plan_content::destroy_reference);
 }
 
+fn mockup_routes(route: &mut Router) {
+    let mockups_path = "/workspaces/{slug}/mockups";
+    let plan_path = "/workspaces/{slug}/plans/{plan_id}/mockups";
+    let mockup_path = "/workspaces/{slug}/mockups/{mockup_ref}";
+    let comment_path = "/workspaces/{slug}/mockups/{mockup_ref}/comments/{comment_id}";
+    route.get(mockups_path, mockups::index);
+    route.post(mockups_path, mockups::store);
+    route.get(plan_path, mockups::plan_index);
+    route.post(plan_path, mockups::plan_store);
+    route.get(mockup_path, mockups::show);
+    route.patch(mockup_path, mockups::update);
+    route.delete(mockup_path, mockups::destroy);
+    route.post("/workspaces/{slug}/mockups/{mockup_ref}/restore", mockups::restore);
+    route.post("/workspaces/{slug}/mockups/{mockup_ref}/edits", mockups::edits);
+    route.post("/workspaces/{slug}/mockups/{mockup_ref}/duplicate", mockups::duplicate);
+    route.post("/workspaces/{slug}/mockups/{mockup_ref}/variants", mockups::variant);
+    route.post("/workspaces/{slug}/mockups/{mockup_ref}/use", mockups::use_this);
+    route.get("/workspaces/{slug}/mockups/{mockup_ref}/versions", mockups::versions);
+    route.post(
+        "/workspaces/{slug}/mockups/{mockup_ref}/versions",
+        mockups::store_version,
+    );
+    route.get(
+        "/workspaces/{slug}/mockups/{mockup_ref}/versions/{number}",
+        mockups::version,
+    );
+    route.post(
+        "/workspaces/{slug}/mockups/{mockup_ref}/versions/{number}/restore",
+        mockups::use_version,
+    );
+    route.post("/workspaces/{slug}/mockups/{mockup_ref}/approve", mockups::approve);
+    route.post("/workspaces/{slug}/mockups/{mockup_ref}/unapprove", mockups::unapprove);
+    route.post(
+        "/workspaces/{slug}/mockups/{mockup_ref}/comments",
+        mockups::store_comment,
+    );
+    route.patch(comment_path, mockups::update_comment);
+    route.delete(comment_path, mockups::destroy_comment);
+    route.post(
+        "/workspaces/{slug}/mockups/{mockup_ref}/comments/{comment_id}/restore",
+        mockups::restore_comment,
+    );
+}
+
 fn consent_routes(route: &mut Router) {
     route.get("/oauth/clients/{client_id}", oauth::client);
     route
@@ -440,6 +484,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                     session_routes(route);
                     loop_routes(route);
                     plan_routes(route);
+                    mockup_routes(route);
                     route.post(
                         "/workspaces/{slug}/invitations/{invitation_id}/resend",
                         invitations::resend,

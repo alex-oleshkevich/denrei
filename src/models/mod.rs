@@ -14,6 +14,7 @@ mod issue_relation;
 mod label;
 mod loop_;
 mod mcp_server;
+mod mockup;
 mod oauth;
 mod page;
 mod plan;
@@ -48,6 +49,7 @@ pub use mcp_server::{
     McpAuthKind, McpCredentials, McpOauthClient, McpOauthTokens, McpPendingOauth, McpServer, McpServerStatus,
     McpServerTool,
 };
+pub use mockup::{Device, Mockup, MockupComment, MockupHead, MockupKind, Part, PartPlace, PartValue, Parts};
 pub use oauth::{Connection, OauthClient, OauthCode};
 pub use page::Page;
 pub use plan::{BoardBody, CardKind, CardRef, FactBody, FactKind, Plan, PlanItem, PlanItemBody, PlanItemKind};

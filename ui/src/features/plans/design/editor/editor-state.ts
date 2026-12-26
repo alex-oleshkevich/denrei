@@ -39,7 +39,7 @@ let copied: Piece | null = null
 export type EditorHost = {
     /** The screens of the plan and the components of its project, as they are now. */
     mockups: () => readonly Mockup[]
-    actions: Pick<MockupActions, "edit" | "rename" | "setDevice">
+    actions: Pick<MockupActions, "edit" | "moveEdits" | "rename" | "setDevice">
     root: RefObject<HTMLElement | null>
     selectScreen: (mockup_id: string | null) => void
     /** Takes the focus after an action, so the keys go on working. */
@@ -114,11 +114,17 @@ export function createDesignEditor({ mockups, actions, root, selectScreen, focus
         doStep(to_id, {
             run: async () => {
                 select({ mockup_id: to_id, part_id: piece.root_id })
-                return (await edit(to_id, adds)) && edit(from.mockup_id, removes)
+                return actions.moveEdits(
+                    { mockup_id: to_id, edits: adds },
+                    { mockup_id: from.mockup_id, edits: removes },
+                )
             },
             back: async () => {
                 select({ mockup_id: from.mockup_id, part_id: from.part_id })
-                return (await edit(from.mockup_id, unremove)) && edit(to_id, unadd)
+                return actions.moveEdits(
+                    { mockup_id: from.mockup_id, edits: unremove },
+                    { mockup_id: to_id, edits: unadd },
+                )
             },
         })
     }

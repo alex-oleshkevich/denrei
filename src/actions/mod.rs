@@ -17,6 +17,7 @@ pub mod mcp_oauth;
 pub mod mcp_runner;
 pub mod mcp_servers;
 pub mod members;
+pub mod mockups;
 pub mod oauth;
 pub mod pages;
 pub mod plans;

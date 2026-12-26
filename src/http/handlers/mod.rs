@@ -30,6 +30,7 @@ pub mod mcp_servers;
 pub mod me;
 pub mod members;
 pub mod memories;
+pub mod mockups;
 pub mod oauth;
 pub mod pages;
 pub mod password_resets;

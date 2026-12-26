@@ -8,6 +8,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 
 use crate::actions::connections::{TOKEN_PREFIX, TokenKind, parse_token, secret_matches};
+use crate::actions::mockups::mockup_by_ref;
 use crate::actions::oauth::{RUNNER_CLIENT_ID, app_url, project_key_of};
 use crate::actions::projects::{ProjectScope, find_project_by_key};
 use crate::models::{Connection, Plan, User, UserKind, Workspace, WorkspaceMember};
@@ -133,6 +134,7 @@ fn is_open_to_limited(project_ids: &[Uuid], method: &Method, path: &str, workspa
         ["projects", project_id, _, ..] => project_id.parse::<Uuid>().is_ok_and(|id| project_ids.contains(&id)),
         // The list and the new plan check the project in their handlers.
         ["plans"] => true,
+        ["mockups"] => is_read,
         _ => false,
     }
 }
@@ -153,6 +155,21 @@ async fn is_plan_of(project_ids: &[Uuid], path: &str, workspace: &Workspace) -> 
         )
         .exists()
         .await
+}
+
+// Nor does a mockup's path.
+async fn is_mockup_of(project_ids: &[Uuid], path: &str, workspace: &Workspace) -> laravel::Result<bool> {
+    let mockup_ref = path
+        .strip_prefix(&format!("/api/workspaces/{}/mockups/", workspace.slug))
+        .and_then(|rest| rest.split('/').next());
+    let Some(mockup_ref) = mockup_ref else {
+        return Ok(false);
+    };
+    let mockup = mockup_by_ref(workspace.id, mockup_ref).await?;
+
+    Ok(mockup
+        .and_then(|mockup| mockup.project_id)
+        .is_some_and(|id| project_ids.contains(&id)))
 }
 
 pub fn unauthorized(is_mcp: bool) -> Response {
@@ -228,6 +245,7 @@ pub async fn authenticate_token(mut request: Request, next: Next) -> laravel::Re
         && !is_mcp
         && !is_open_to_limited(project_ids, request.method(), request.path(), &workspace)
         && !is_plan_of(project_ids, request.path(), &workspace).await?
+        && !is_mockup_of(project_ids, request.path(), &workspace).await?
     {
         return Err(laravel::abort(404));
     }

@@ -65,7 +65,7 @@ async fn create_mockups(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.check("mockups_name_check", db::raw!("char_length(name) between 1 and 255"));
             table.check(
                 "mockups_device_check",
-                db::raw!("device is null or (kind = 'screen' and device in ('phone', 'tablet', 'desktop'))"),
+                db::raw!("device is null or device in ('phone', 'tablet', 'desktop')"),
             );
             table.check("mockups_parts_check", db::raw!("octet_length(parts::text) <= 1048576"));
             table.check("mockups_html_check", db::raw!("octet_length(html) <= 512000"));

@@ -40,6 +40,8 @@ export function useOpenMockup(workspace: string) {
     )
 }
 
+type ScreenEdits = { mockup_id: string; edits: readonly PartEdit[] }
+
 export type MockupActions = ReturnType<typeof useMockupActions>
 
 export function useMockupActions(slug: string) {
@@ -93,11 +95,19 @@ export function useMockupActions(slug: string) {
             return isLoading
         }
 
+        const edited =
+            (edits: readonly PartEdit[]) =>
+            ({ content, approved_version }: Mockup) => ({
+                content: content.parts ? { parts: applyEdits(content.parts, edits), html: null } : content,
+                is_changed_since_approval: approved_version !== null,
+            })
+
         // Resolves to nothing after a toast when the change did not go through.
         const save = async <Reply extends Mockup>(
             mockup_id: string,
             request: () => Promise<Reply>,
             expected?: (mockup: Mockup) => Partial<Mockup>,
+            onFailure: (failure: unknown) => void = report,
         ) => {
             const key = queueKey(mockup_id)
             const before = shownMockup(mockup_id)
@@ -123,7 +133,7 @@ export function useMockupActions(slug: string) {
                 return reply
             } catch (failure) {
                 settle()
-                report(failure)
+                onFailure(failure)
                 return undefined
             }
         }
@@ -204,14 +214,24 @@ export function useMockupActions(slug: string) {
                     plan_id,
                 ),
             edit: (mockup_id: string, edits: readonly PartEdit[]) =>
-                save(
-                    mockup_id,
-                    () => send("POST", `${mockupPath(slug, mockup_id)}/edits`, { edits }),
-                    ({ content, approved_version }) => ({
-                        content: content.parts ? { parts: applyEdits(content.parts, edits), html: null } : content,
-                        is_changed_since_approval: approved_version !== null,
+                save(mockup_id, () => send("POST", `${mockupPath(slug, mockup_id)}/edits`, { edits }), edited(edits)),
+            /** A part goes to another screen in one request, so a failure leaves both as they were. */
+            moveEdits: async (to: ScreenEdits, from: ScreenEdits) => {
+                const sent = Promise.all(
+                    [to, from].map(({ mockup_id }) => mockupRequests.settled(queueKey(mockup_id))),
+                ).then(() =>
+                    send<Mockup & { from: Mockup }>("POST", `${mockupPath(slug, to.mockup_id)}/edits`, {
+                        edits: to.edits,
+                        from,
                     }),
-                ),
+                )
+                const [reply] = await Promise.all([
+                    save(to.mockup_id, () => sent.then(({ from: _, ...mockup }) => mockup), edited(to.edits)),
+                    // The first one has told the person already.
+                    save(from.mockup_id, () => sent.then((moved) => moved.from), edited(from.edits), reload),
+                ])
+                return reply !== undefined
+            },
             rename: (mockup_id: string, name: string) => change(mockup_id, { name }),
             setDevice: (mockup_id: string, device: Device) => change(mockup_id, { device }),
             duplicate: (mockup: Pick<Mockup, "mockup_id">) => copy(mockup, "duplicate"),

@@ -72,6 +72,16 @@ export function mockPlanDesign({
         return mockup ? HttpResponse.json(put({ ...mockup, ...next(mockup), updated_at: now() })) : missing()
     }
 
+    const edited =
+        (edits: PartEdit[]) =>
+        ({ content, approved_version }: Mockup): Partial<Mockup> =>
+            content.parts
+                ? {
+                      content: { parts: applyEdits(content.parts, edits), html: null },
+                      is_changed_since_approval: approved_version !== null,
+                  }
+                : {}
+
     const isSameContent = (a: Mockup["content"] | undefined, b: Mockup["content"]) =>
         JSON.stringify(a) === JSON.stringify(b)
 
@@ -194,15 +204,14 @@ export function mockPlanDesign({
             return HttpResponse.json(mockup)
         }),
         http.post(`${MOCKUP_PATH}/edits`, async ({ params, request }) => {
-            const { edits } = (await request.json()) as { edits: PartEdit[] }
-            return change(params.mockup_ref, ({ content, approved_version }) =>
-                content.parts
-                    ? {
-                          content: { parts: applyEdits(content.parts, edits), html: null },
-                          is_changed_since_approval: approved_version !== null,
-                      }
-                    : {},
-            )
+            const { edits, from } = (await request.json()) as {
+                edits: PartEdit[]
+                from?: { mockup_id: string; edits: PartEdit[] }
+            }
+            const moved = change(params.mockup_ref, edited(edits))
+            if (!from || !moved.ok) return moved
+            const source = change(from.mockup_id, edited(from.edits))
+            return source.ok ? HttpResponse.json({ ...(await moved.json()), from: await source.json() }) : source
         }),
         http.post(`${MOCKUP_PATH}/duplicate`, ({ params }) =>
             copy(params.mockup_ref, ({ name }) => ({ name: `${name} copy`, variant_of_id: null })),
