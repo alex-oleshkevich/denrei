@@ -197,6 +197,61 @@ async fn a_webhook_gets_only_events_of_its_projects(app: Application) {
     );
 }
 
+// GIVEN a webhook for PAY and a page in PAY
+// WHEN the page moves to MOB before delivery and an issue in PAY links to one in MOB
+// THEN the receiver gets only the new PAY issue
+#[laravel::test(app = app_allowing_private_urls)]
+async fn moved_pages_and_linked_issues_stay_in_scope(app: Application) {
+    let _queue = queue::fake();
+    let (workspace, member) = a_workspace_with_member().await;
+    let pay = a_project(&app, "acme", &member, "PAY").await;
+    let mob = a_project(&app, "acme", &member, "MOB").await;
+    let receiver = Receiver::answering(&[]).await;
+    let events = ["issue.created", "page.created", "relation.added"];
+    let mut webhook = a_webhook(&workspace, &member, &receiver.url, &events).await;
+    update!(webhook { all_projects: false }).await.unwrap();
+    let project_id: Uuid = pay["project_id"].as_str().unwrap().parse().unwrap();
+    webhook.projects().sync([project_id].as_slice()).await.unwrap();
+
+    let pages = "/api/workspaces/acme/pages";
+    let page: Value = app
+        .post(pages)
+        .json(json!({ "title": "Plan", "project_id": project_id }))
+        .acting_as(&member)
+        .await
+        .assert_created()
+        .json();
+    app.patch(format!("{pages}/{}", page["page_id"].as_str().unwrap()))
+        .json(json!({ "project_id": mob["project_id"] }))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+
+    let ours = an_issue(&app, "acme", &pay, &member, "Ours").await;
+    let other = an_issue(&app, "acme", &mob, &member, "Theirs").await;
+    let url = issue_url("acme", &pay, &ours);
+    app.put(format!(
+        "{url}/relations/related/{}",
+        other["issue_id"].as_str().unwrap()
+    ))
+    .json(json!({}))
+    .acting_as(&member)
+    .await
+    .assert_ok();
+
+    for delivery in deliveries().await {
+        app.job(SendWebhook {
+            delivery_id: delivery.id,
+            earlier_attempts: 0,
+        })
+        .await
+        .assert_succeeded();
+    }
+    let requests = receiver.requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].0["denrei-event"], "issue.created");
+}
+
 async fn a_second_webhook(workspace: &Workspace, user: &User, events: &[&str]) -> Webhook {
     create!(Webhook {
         workspace_id: workspace.id,
