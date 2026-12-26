@@ -1,22 +1,29 @@
-import type { Editor, JSONContent } from "@tiptap/core"
+import type { AnyExtension, Editor, EditorOptions, JSONContent } from "@tiptap/core"
 import type { EditorProps } from "@tiptap/pm/view"
 import { EditorContent, useEditor } from "@tiptap/react"
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react"
-import BlockHandle from "./block-handle"
+import BlockHandle, { type TrackBlock } from "./block-handle"
 import { documentExtensions } from "./extensions"
 import { headingAnchors, scrollToHash } from "./heading-anchors"
 import { MediaContext } from "./media-node"
-import { ReferenceContext } from "./reference-node"
+import { ReferenceContext, referencePicker } from "./reference-node"
 import { isPickerOpen } from "./suggestions"
 import { isTooNested } from "./syntax"
 import type { DocumentEditorProps } from "./types"
 
 const COMMIT_DELAY_MS = 1000
 
+export type SharedEditing = {
+    extensions: AnyExtension[]
+    onContentError: EditorOptions["onContentError"]
+    trackBlock: TrackBlock
+}
+
 export type EditorImplProps = DocumentEditorProps & {
     variant?: "doc" | "compact"
     autoFocus?: boolean
     onSubmit?: (markdown: string) => void
+    shared?: SharedEditing
 }
 
 function plainText(text: string): JSONContent {
@@ -55,11 +62,13 @@ export default function EditorImpl({
     minHeight,
     autoFocus = false,
     variant = "doc",
+    shared,
     "aria-label": ariaLabel,
 }: EditorImplProps) {
     const onCommitRef = useRef(onCommit)
     const onSubmitRef = useRef(onSubmit)
     const referencesRef = useRef(references)
+    const pickers = useRef(new Set(references?.map((source) => source.trigger)))
     const filesRef = useRef({ upload, resolveFile })
     const isEditable = useRef(editable)
     const isFallback = useRef(false)
@@ -68,8 +77,9 @@ export default function EditorImpl({
     const lastCommitted = useRef(value)
     const wrapper = useRef<HTMLDivElement>(null)
     const [extensions] = useState(() => [
-        ...documentExtensions(placeholder, referencesRef, filesRef),
+        ...documentExtensions(placeholder, referencesRef, filesRef, Boolean(shared)),
         ...(variant === "doc" ? [headingAnchors] : []),
+        ...(shared?.extensions ?? []),
     ])
 
     const [editorProps] = useState<EditorProps>(() => ({
@@ -117,13 +127,18 @@ export default function EditorImpl({
         extensions,
         editorProps,
         autofocus: autoFocus ? "end" : false,
+        enableContentCheck: Boolean(shared),
+        onContentError: shared?.onContentError,
         onBeforeCreate: ({ editor: created }) => {
+            // The shared document fills the editor, so the markdown never does.
+            if (shared) return
             created.options.content = load(created, value, isFallback)
             created.options.editable = editable && !isFallback.current
         },
         onCreate: () => variant === "doc" && scrollToHash(),
         shouldRerenderOnTransaction: false,
         onUpdate: () => {
+            if (shared) return
             isDirty.current = true
             window.clearTimeout(commitTimer.current)
             if (variant === "compact") emit()
@@ -142,6 +157,21 @@ export default function EditorImpl({
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: flush pending edits once, on unmount
     useEffect(() => commit, [])
+
+    // A page that moves to a project gains its issue picker in place: a new editor would lose caret, focus and undo.
+    useEffect(() => {
+        const triggers = new Set(references?.map((source) => source.trigger))
+        for (const trigger of pickers.current)
+            if (!triggers.has(trigger)) editor.unregisterPlugin(`suggestion-reference-${trigger}`)
+        for (const source of references ?? [])
+            if (!pickers.current.has(source.trigger))
+                // First, so that Enter and the arrows reach the open picker before the editor's own keys.
+                editor.registerPlugin(referencePicker(editor, source, referencesRef), (picker, plugins) => [
+                    picker,
+                    ...plugins,
+                ])
+        pickers.current = triggers
+    }, [editor, references])
 
     useEffect(() => {
         // The server trims what it stores, and that must not reset the text or the cursor.
@@ -175,7 +205,9 @@ export default function EditorImpl({
                     <EditorContent editor={editor} />
                 </MediaContext>
             </ReferenceContext>
-            {showsHandle && <BlockHandle editor={editor} container={wrapper} commit={commit} />}
+            {showsHandle && (
+                <BlockHandle editor={editor} container={wrapper} commit={commit} trackBlock={shared?.trackBlock} />
+            )}
         </div>
     )
 }

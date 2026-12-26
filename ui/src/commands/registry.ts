@@ -229,6 +229,7 @@ export type CommandContext = {
         duplicate?(): void
         openPicker?(kind: PagePickerKind): void
         copyLink?(): void
+        copyText?(): void
         toggleFullWidth?(): void
         trash?(): void
         moveUp?(): void
@@ -1351,6 +1352,15 @@ export const commands: readonly Command[] = [
         scope: "page",
         when: ({ page }) => page?.copyLink !== undefined,
         run: ({ page }) => page.copyLink?.(),
+    },
+    {
+        id: "copy-page-text",
+        title: "Copy my text",
+        section: "Page",
+        keywords: ["markdown", "sync", "save"],
+        scope: "page",
+        when: ({ page }) => page?.copyText !== undefined,
+        run: ({ page }) => page.copyText?.(),
     },
     {
         id: "page-full-width",

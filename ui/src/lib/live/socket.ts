@@ -17,6 +17,7 @@ export type LiveSocketOptions = {
     onState: (state: SocketState) => void
     onSessionEnded: () => void
     createSocket?: (url: string) => WebSocket
+    reconnects?: (code: number, reason: string) => boolean
 }
 
 /** Full jitter: a crowd of tabs that lost the same server spreads out instead of retrying together. */
@@ -31,7 +32,8 @@ export function openLiveSocket({
     onState,
     onSessionEnded,
     createSocket = (target) => new WebSocket(target),
-}: LiveSocketOptions): () => void {
+    reconnects = () => true,
+}: LiveSocketOptions): { close: () => void; reconnect: () => void } {
     let socket: WebSocket | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     let stableTimer: ReturnType<typeof setTimeout> | undefined
@@ -52,23 +54,34 @@ export function openLiveSocket({
                 attempt = 0
             }, STABLE_OPEN_MS)
         }
-        current.onmessage = (event) => onMessage(event.data)
+        current.onmessage = (event) => socket === current && onMessage(event.data)
         current.onclose = (event) => {
+            if (stopped || socket !== current) return
             clearTimeout(stableTimer)
-            if (stopped) return
             if (event.code === CLOSE_FORBIDDEN) return onState("forbidden")
             onState("closed")
             if (event.code === CLOSE_UNAUTHENTICATED) onSessionEnded()
-            timer = setTimeout(connect, backoffDelay(attempt++))
+            if (reconnects(event.code, event.reason)) timer = setTimeout(connect, backoffDelay(attempt++))
         }
     }
 
     connect()
 
-    return () => {
-        stopped = true
-        clearTimeout(timer)
-        clearTimeout(stableTimer)
-        socket?.close()
+    return {
+        close: () => {
+            stopped = true
+            clearTimeout(timer)
+            clearTimeout(stableTimer)
+            socket?.close()
+        },
+        // Drops a socket that stopped answering without waiting for its close, which may never come.
+        reconnect: () => {
+            const dead = socket
+            socket = undefined
+            dead?.close()
+            clearTimeout(stableTimer)
+            onState("closed")
+            timer = setTimeout(connect, backoffDelay(attempt++))
+        },
     }
 }

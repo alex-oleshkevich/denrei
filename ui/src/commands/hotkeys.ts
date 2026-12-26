@@ -12,6 +12,22 @@ export const isOverlayOpen = () =>
 
 const isShellDrawerOpen = () => document.querySelector("[data-shell-drawer]") !== null
 
+let isHeld = false
+
+/** Keeps single-key shortcuts from running until the next click, Escape or focus change: the keys typed meanwhile were meant for text that stopped taking them. */
+export function holdKeys() {
+    if (isHeld) return
+    isHeld = true
+    const release = (event: Event) => {
+        if (event instanceof KeyboardEvent && event.key !== "Escape") return
+        isHeld = false
+        for (const type of ["pointerdown", "keydown", "focusin"]) window.removeEventListener(type, release, true)
+    }
+    for (const type of ["pointerdown", "keydown", "focusin"]) window.addEventListener(type, release, true)
+}
+
+const isHeldKey = (event: KeyboardEvent) => isHeld && !event.metaKey && !event.ctrlKey && !event.altKey
+
 export function useCommandHotkeys(env: CommandEnv) {
     useBoundCommandIds(env)
     useHotkeys(
@@ -21,7 +37,7 @@ export function useCommandHotkeys(env: CommandEnv) {
                       {
                           hotkey: command.hotkey,
                           callback: (event: KeyboardEvent) => {
-                              if (command.ignoresRepeat && event.repeat) return
+                              if ((command.ignoresRepeat && event.repeat) || isHeldKey(event)) return
                               if (
                                   (!isOverlayOpen() && !isOverlayRequestPending()) ||
                                   (command.inOverlay && (isOverlayActive("command") || isShellDrawerOpen()))

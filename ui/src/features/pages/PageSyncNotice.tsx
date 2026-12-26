@@ -3,7 +3,7 @@ import { cn } from "@denrei/kit/lib/utils"
 import { CircleAlert, LoaderCircle, Lock, WifiOff } from "lucide-react"
 import { memo } from "react"
 
-export type PageSyncState = "connecting" | "reconnecting" | "too_long" | "no_access"
+export type PageSyncState = "connecting" | "reconnecting" | "too_long" | "no_access" | "failed"
 
 export type PageSyncNoticeProps = { state: PageSyncState; onCopyMine: () => void }
 
@@ -32,23 +32,32 @@ const notices = {
         role: "alert",
         text: "You no longer have access to this page. Your latest changes may not be saved.",
     },
+    failed: {
+        Icon: CircleAlert,
+        tone: "text-error",
+        role: "alert",
+        text: "This page stopped syncing. Copy your text, then reload the page to keep editing.",
+    },
 } as const
 
 export const PageSyncNotice = memo(function PageSyncNotice({ state, onCopyMine }: PageSyncNoticeProps) {
     const { Icon, tone, role, text } = notices[state]
 
+    // Sticky, so a person typing far down still sees it; the panel color keeps the text below from showing through.
     return (
-        <div
-            role={role}
-            className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-band px-3 py-2 text-fg-secondary text-ui"
-        >
-            <Icon aria-hidden className={cn("size-4 shrink-0", tone)} />
-            <span className="min-w-0 flex-1">{text}</span>
-            {state === "no_access" && (
-                <Button variant="outline" size="sm" className="w-full @md/main:w-auto" onClick={onCopyMine}>
-                    Copy my text
-                </Button>
-            )}
+        <div className="sticky top-0 z-10 mb-2 bg-panel py-2 max-md:top-[calc(var(--spacing-header)+env(safe-area-inset-top))]">
+            <div
+                role={role}
+                className="flex flex-wrap items-center gap-2 rounded-lg bg-band px-3 py-2 text-fg-secondary text-ui"
+            >
+                <Icon aria-hidden className={cn("size-4 shrink-0", tone)} />
+                <span className="min-w-0 flex-1">{text}</span>
+                {(state === "no_access" || state === "failed") && (
+                    <Button variant="outline" size="sm" className="w-full @md/main:w-auto" onClick={onCopyMine}>
+                        Copy my text
+                    </Button>
+                )}
+            </div>
         </div>
     )
 })

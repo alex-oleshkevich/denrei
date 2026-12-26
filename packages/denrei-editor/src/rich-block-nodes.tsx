@@ -188,7 +188,6 @@ export const callout = Node.create({
 
 export const toggle = [
     Details.configure({
-        persist: true,
         renderToggleButton: ({ element, isOpen }) => {
             element.setAttribute("aria-label", isOpen ? "Collapse details content" : "Expand details content")
             if (!element.firstElementChild) element.innerHTML = CHEVRON_SVG
@@ -223,7 +222,7 @@ export const toggle = [
 
         parseMarkdown: (token, helpers) => {
             const children = helpers.parseChildren(token.tokens ?? [])
-            return helpers.createNode("details", { open: false }, [
+            return helpers.createNode("details", undefined, [
                 helpers.createNode(
                     "detailsSummary",
                     undefined,

@@ -256,8 +256,10 @@
 .remote-caret:hover .remote-caret-label {
     animation: none;
 }
+/* A hidden label leaves the layout: an anchored one is laid out again on every keystroke. */
 @keyframes remote-caret-idle {
     to {
+        display: none;
         opacity: 0;
     }
 }
@@ -274,6 +276,9 @@
         bottom: 100%;
         left: 3px;
     }
+}
+[data-elsewhere="true"] {
+    display: none;
 }
 .remote-selection {
     background: color-mix(in oklch, var(--remote-hue) 22%, transparent);

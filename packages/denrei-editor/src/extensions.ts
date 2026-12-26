@@ -104,9 +104,11 @@ export function documentExtensions(
     placeholder: string,
     references: RefObject<readonly ReferenceSource[]>,
     files: RefObject<MediaFiles>,
+    isShared = false,
 ) {
     return [
         Starter.configure({
+            undoRedo: isShared ? false : undefined,
             heading: { levels: [1, 2, 3] },
             underline: false,
             codeBlock: false,

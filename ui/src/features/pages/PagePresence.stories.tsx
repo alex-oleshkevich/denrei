@@ -19,8 +19,6 @@ export const Several = meta.story({})
 
 export const One = meta.story({ args: { people: samplePresence.slice(0, 1) } })
 
-export const Nobody = meta.story({ args: { people: [] } })
-
 export const LongNames = meta.story({
     name: "Long names",
     args: {

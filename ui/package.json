@@ -25,7 +25,9 @@
     "@tanstack/react-virtual": "3.14.26",
     "lucide-react": "1.87.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "y-protocols": "1.0.7",
+    "yjs": "13.6.33"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

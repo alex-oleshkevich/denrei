@@ -12,7 +12,7 @@ function PageRoute() {
     const page_id = pageIdFromRef(page_ref)
     return (
         <>
-            {page_id && <PageTitle workspace={workspace} page_id={page_id} />}
+            {page_id && <PageTitle key={page_id} workspace={workspace} page_id={page_id} />}
             <PageScreen workspace={workspace} pageRef={page_ref} />
         </>
     )

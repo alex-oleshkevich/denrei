@@ -18,7 +18,6 @@ export const samplePage = (index: number, change: Partial<PageSummaryData> = {})
     sort_order: 1,
     title: `Page ${index}`,
     icon: null,
-    version: 1,
     author_id: ANA_ID,
     created_at: minutesAgo(index * 60 + 600),
     updated_at: minutesAgo(index * 60),
@@ -58,7 +57,7 @@ export const sampleHomes = [
 ]
 
 export const samplePageDetail = (change: Partial<PageDetailData> = {}): PageDetailData => ({
-    ...samplePage(1, { title: "Release checklist", icon: "📦", version: 3 }),
+    ...samplePage(1, { title: "Release checklist", icon: "📦" }),
     body: "## Before the freeze\n\nAsk the team to merge.",
     discardable: false,
     full_width: false,

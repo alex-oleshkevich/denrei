@@ -3,7 +3,6 @@ import { Person, type PersonData } from "./people"
 
 export type AvatarStackProps = { people: readonly (PersonData & { id: string })[]; max: number }
 
-/** Overlapping avatars; the people past `max` collapse into a "+N" avatar. */
 export const AvatarStack = memo(function AvatarStack({ people, max }: AvatarStackProps) {
     const shown = people.slice(0, max)
     const rest = people.length - shown.length

@@ -36,22 +36,13 @@ type EditorElement = HTMLElement & { editor?: Editor }
 
 export type RemoteCaretsProps = { carets: readonly SampleCaret[]; children: ReactNode }
 
-/** Adds the carets to the editor inside, once its lazy chunk has mounted. */
+/** Adds the carets to the editor inside, which has mounted by the time this effect runs. */
 export function RemoteCarets({ carets, children }: RemoteCaretsProps) {
     const root = useRef<HTMLDivElement>(null)
 
     useEffect(() => {
         const plugin = new Plugin({ props: { decorations: (state) => decorations(state.doc, carets) } })
-        const attach = () => {
-            const editor = root.current?.querySelector<EditorElement>(".ProseMirror")?.editor
-            if (!editor) return false
-            editor.registerPlugin(plugin)
-            return true
-        }
-        if (attach() || !root.current) return
-        const observer = new MutationObserver(() => attach() && observer.disconnect())
-        observer.observe(root.current, { childList: true, subtree: true })
-        return () => observer.disconnect()
+        root.current?.querySelector<EditorElement>(".ProseMirror")?.editor?.registerPlugin(plugin)
     }, [carets])
 
     return (

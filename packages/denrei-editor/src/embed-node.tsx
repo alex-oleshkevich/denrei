@@ -1,6 +1,7 @@
 import { mergeAttributes, Node } from "@tiptap/core"
-import { closeHistory, isHistoryTransaction } from "@tiptap/pm/history"
-import { Plugin, PluginKey } from "@tiptap/pm/state"
+import { closeHistory } from "@tiptap/pm/history"
+import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state"
+import { Decoration, DecorationSet } from "@tiptap/pm/view"
 import {
     type NodeViewProps,
     NodeViewWrapper,
@@ -14,28 +15,34 @@ import { parseEmbed } from "./embed"
 import { embedTokenizer } from "./syntax"
 
 const PASTED = "embedPasted"
-const CLEARED = "embedCleared"
-const freshKey = new PluginKey<boolean>("embedFresh")
+export const NEW_UNDO_STEP = "newUndoStep"
+const freshKey = new PluginKey<DecorationSet>("embedFresh")
+
+const newUndoStep = (tr: Transaction) => closeHistory(tr).setMeta(NEW_UNDO_STEP, true)
+
+const isFresh = (decorations: readonly Decoration[]) => decorations.some((decoration) => decoration.spec.isFresh)
 
 const renderOnAttrsChange: NonNullable<ReactNodeViewRendererOptions["update"]> = ({
     oldNode,
     newNode,
+    oldDecorations,
+    newDecorations,
     updateProps,
 }) => {
     if (oldNode.type !== newNode.type) return false
-    if (oldNode.attrs.url !== newNode.attrs.url || oldNode.attrs.isFresh !== newNode.attrs.isFresh) updateProps()
+    if (oldNode.attrs.url !== newNode.attrs.url || isFresh(oldDecorations) !== isFresh(newDecorations)) updateProps()
     return true
 }
 
-function EmbedView({ node, editor, getPos, deleteNode, updateAttributes }: NodeViewProps) {
-    const { url, isFresh } = node.attrs
+function EmbedView({ node, decorations, editor, getPos, deleteNode, updateAttributes }: NodeViewProps) {
+    const { url } = node.attrs
     const keepLink = useCallback(() => {
         const from = getPos()
         if (from === undefined) return
         editor
             .chain()
             .command(({ tr }) => {
-                closeHistory(tr)
+                newUndoStep(tr)
                 return true
             })
             .insertContentAt(
@@ -54,7 +61,7 @@ function EmbedView({ node, editor, getPos, deleteNode, updateAttributes }: NodeV
             {url ? (
                 <EmbedBlock
                     url={url}
-                    isFresh={isFresh}
+                    isFresh={isFresh(decorations)}
                     onKeepLink={keepLink}
                     onRemove={editor.isEditable ? deleteNode : undefined}
                 />
@@ -75,7 +82,6 @@ export const embed = Node.create({
     addAttributes() {
         return {
             url: { default: "", rendered: false },
-            isFresh: { default: false, rendered: false },
         }
     },
 
@@ -106,11 +112,20 @@ export const embed = Node.create({
             new Plugin({
                 key: freshKey,
                 state: {
-                    init: () => false,
-                    apply: (tr, hasFresh) =>
-                        tr.getMeta(PASTED) || isHistoryTransaction(tr) ? true : tr.getMeta(CLEARED) ? false : hasFresh,
+                    init: () => DecorationSet.empty,
+                    apply: (tr, fresh) => {
+                        const pasted: number | undefined = tr.getMeta(PASTED)
+                        if (pasted !== undefined)
+                            return DecorationSet.create(tr.doc, [
+                                Decoration.node(pasted, pasted + 1, {}, { isFresh: true }),
+                            ])
+                        // Other people's changes arrive outside the history and keep the person's own embed fresh.
+                        if (tr.docChanged && tr.getMeta("addToHistory") !== false) return DecorationSet.empty
+                        return fresh.map(tr.mapping, tr.doc)
+                    },
                 },
                 props: {
+                    decorations: (state) => freshKey.getState(state),
                     handlePaste: (view, event) => {
                         const text = event.clipboardData?.getData("text/plain").trim() ?? ""
                         const { selection } = view.state
@@ -126,25 +141,10 @@ export const embed = Node.create({
                         )
                             return false
 
-                        const block = type.create({ url: text, isFresh: true })
-                        const tr = view.state.tr.replaceWith($from.before(), $from.after(), block)
-                        view.dispatch(closeHistory(tr.setMeta(PASTED, true)).scrollIntoView())
+                        const tr = view.state.tr.replaceWith($from.before(), $from.after(), type.create({ url: text }))
+                        view.dispatch(newUndoStep(tr.setMeta(PASTED, $from.before())).scrollIntoView())
                         return true
                     },
-                },
-                appendTransaction: (transactions, _before, state) => {
-                    if (
-                        !freshKey.getState(state) ||
-                        !transactions.some((tr) => tr.docChanged) ||
-                        transactions.some((tr) => tr.getMeta(PASTED))
-                    )
-                        return null
-                    let cleared = state.tr.setMeta("addToHistory", false).setMeta(CLEARED, true)
-                    state.doc.descendants((node, pos) => {
-                        if (node.type === type && node.attrs.isFresh)
-                            cleared = cleared.setNodeMarkup(pos, undefined, { ...node.attrs, isFresh: false })
-                    })
-                    return cleared
                 },
             }),
         ]

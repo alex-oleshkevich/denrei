@@ -204,7 +204,7 @@ export function createLiveSync({
                 void queryClient.refetchQueries({ queryKey: query.queryKey, exact: true })
             }
         })
-        const close = openLiveSocket({
+        const { close } = openLiveSocket({
             url: `/api/workspaces/${encodeURIComponent(slug)}/ws`,
             getToken,
             createSocket,

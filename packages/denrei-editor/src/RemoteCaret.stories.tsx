@@ -1,7 +1,8 @@
 import preview from "../.storybook/preview"
-import { DocumentEditor } from "./DocumentEditor"
+import EditorImpl from "./editor-impl"
 import { RemoteCarets, type SampleCaret } from "./test/remote-carets"
 import { resolveSampleFile, uploadSampleFile } from "./test/sample-files"
+import type { DocumentEditorProps } from "./types"
 
 const DOC = `## Rollout plan
 
@@ -26,35 +27,26 @@ const ben = { name: "Ben Ito", hue: "orange" } as const
 const sara = { name: "Sara Lind", hue: "purple" } as const
 const longName = { name: "Maximiliana Alexandrova-Featherstonehaugh", hue: "pink" } as const
 
-const IN_PARAGRAPH: SampleCaret[] = [{ person: ana, at: "new check" }]
-const IN_HEADING: SampleCaret[] = [{ person: ben, at: "Rollout" }]
-const IN_LIST: SampleCaret[] = [{ person: sara, at: "release com" }]
-const IN_TABLE: SampleCaret[] = [{ person: ana, at: "Smoke" }]
-const IN_CODE: SampleCaret[] = [{ person: ben, at: "deploy-dev" }]
-const ONE_WORD: SampleCaret[] = [
+// Two people in one word, a selection over blocks, a long name, and two more.
+const ALL: SampleCaret[] = [
     { person: ana, at: "Wat" },
     { person: ben, at: "Watch" },
-]
-const SELECTION: SampleCaret[] = [{ person: sara, at: "Roll out to ten", selects: "support has" }]
-const LONG_NAME: SampleCaret[] = [{ person: longName, at: "freeze" }]
-const ALL: SampleCaret[] = [
-    { person: ben, at: "Rollout" },
-    { person: ana, at: "new check" },
-    { person: sara, at: "ten percent", selects: "release commit" },
+    { person: sara, at: "Roll out to ten", selects: "support has" },
+    { person: longName, at: "freeze" },
     { person: { name: "Lea Novak", hue: "teal" }, at: "Smoke" },
     { person: { name: "Omar Haddad", hue: "red" }, at: "--canary" },
 ]
 
 const withCarets = (carets: readonly SampleCaret[]) => ({
-    render: (args: Parameters<typeof DocumentEditor>[0]) => (
+    render: (args: DocumentEditorProps) => (
         <RemoteCarets carets={carets}>
-            <DocumentEditor {...args} />
+            <EditorImpl {...args} />
         </RemoteCarets>
     ),
 })
 
 const meta = preview.meta({
-    component: DocumentEditor,
+    component: EditorImpl,
     title: "Components/Remote caret",
     args: {
         value: DOC,
@@ -73,20 +65,6 @@ const meta = preview.meta({
 
 export const Gallery = meta.story(withCarets(ALL))
 
-export const Paragraph = meta.story(withCarets(IN_PARAGRAPH))
-
-export const HeadingAtFirstLine = meta.story({ ...withCarets(IN_HEADING), name: "Heading at the first line" })
-
-export const ListItem = meta.story({ ...withCarets(IN_LIST), name: "List item" })
-
-export const TableCell = meta.story({ ...withCarets(IN_TABLE), name: "Table cell" })
-
-export const CodeBlock = meta.story({ ...withCarets(IN_CODE), name: "Code block" })
-
-export const TwoPeopleInOneWord = meta.story({ ...withCarets(ONE_WORD), name: "Two people in one word" })
-
-export const SelectionOverBlocks = meta.story({ ...withCarets(SELECTION), name: "Selection over blocks" })
-
 export const RightEdge = meta.story({
     ...withCarets([{ person: ana, at: "an hour before" }]),
     name: "Right edge",
@@ -98,5 +76,3 @@ export const RightEdge = meta.story({
         ),
     ],
 })
-
-export const LongName = meta.story({ ...withCarets(LONG_NAME), name: "Long name" })
