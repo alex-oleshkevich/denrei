@@ -1,4 +1,4 @@
-export { CreateProjectDialog } from "./CreateProjectDialog"
+export { CreateProjectDialog, type CreateProjectDialogProps } from "./CreateProjectDialog"
 export { type ProjectAccess, ProjectAccessField } from "./ProjectAccessField"
 export { ProjectDangerZone } from "./ProjectDangerZone"
 export { ProjectGeneralSettings } from "./ProjectGeneralSettings"

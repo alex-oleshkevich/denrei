@@ -54,11 +54,11 @@ import { IssueCard } from "./IssueCard"
 import { IssueListError, IssueListLoading } from "./IssueList"
 import { issueCommandContext } from "./issue-command-context"
 import { issueKey } from "./issue-format"
-import { groupIssues, NO_APP, NO_EPIC, NO_LABEL, NO_RELEASE, UNASSIGNED } from "./issue-groups"
+import { groupIssues, NO_EPIC, NO_LABEL } from "./issue-groups"
 import type { IssueChange, IssueData, StatusData } from "./issues-data"
 import { labelMap, labelsOf, type WorkspaceLabel } from "./labels-data"
 import { isOpenRelease } from "./ReleasePicker"
-import type { GroupBy, IssueViewSearch } from "./view-search"
+import { type GroupBy, type IssueViewSearch, NO_APP, NO_RELEASE, UNASSIGNED } from "./view-search"
 
 const CARD_ESTIMATE_PX = 120
 const CARD_GAP_PX = 8

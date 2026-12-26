@@ -24,6 +24,7 @@ import { LoopOverview } from "./LoopOverview"
 import type { LoopFieldErrors } from "./LoopProperties"
 import type { LoopViewer } from "./LoopsPage"
 import { isRefusal, type LoopChange, type LoopView, useLoop } from "./loops-data"
+import type { LoopSearch } from "./loops-search"
 import { type LoopCommands, loopMenuActions, reportFailure, useLoopCommands } from "./use-loop-commands"
 
 type LoopTab = "overview" | "runs"
@@ -32,12 +33,6 @@ const LOOP_TAB_ITEMS: readonly TabItem<LoopTab>[] = [
     { value: "overview", label: "Overview" },
     { value: "runs", label: "Run history" },
 ]
-
-export type LoopSearch = { tab?: "runs" }
-
-export const parseLoopSearch = (search: Record<string, unknown>): LoopSearch => ({
-    tab: search.tab === "runs" ? "runs" : undefined,
-})
 
 export type LoopPageProps = {
     workspace: string

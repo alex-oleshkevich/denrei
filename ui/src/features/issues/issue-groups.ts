@@ -1,11 +1,8 @@
 import { CLOSED_CATEGORIES, type IssueData, priorityRank, type StatusData } from "./issues-data"
-import type { GroupBy, OrderBy } from "./view-search"
+import { type GroupBy, NO_APP, NO_RELEASE, type OrderBy, UNASSIGNED } from "./view-search"
 
-export const UNASSIGNED = "unassigned"
 export const NO_LABEL = "no-label"
 export const NO_EPIC = "no-epic"
-export const NO_RELEASE = "no-release"
-export const NO_APP = "no-app"
 const NO_GROUP = "all"
 const PRIORITY_GROUP_ORDER = [1, 2, 3, 4, 0]
 

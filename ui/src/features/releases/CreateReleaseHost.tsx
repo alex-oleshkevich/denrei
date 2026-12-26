@@ -1,7 +1,7 @@
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useMutation } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { closeOverlay, useOverlayRequest } from "@/commands"
 import { useProjectApps } from "@/features/apps"
 import type { ProjectData } from "@/features/projects"
@@ -17,7 +17,6 @@ export type CreateReleaseHostProps = {
 
 export function CreateReleaseHost({ workspace, projects, routeProjectKey }: CreateReleaseHostProps) {
     const { name, seq } = useOverlayRequest()
-    useEffect(() => closeOverlay, [])
     const defaultProject = projects.find((project) => project.key === routeProjectKey) ?? projects[0]
     if (name !== "createRelease" || !defaultProject) return null
 
