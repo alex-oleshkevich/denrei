@@ -107,7 +107,8 @@ export type WebhookDeliveryViewProps = {
     isLoading?: boolean
     error?: string
     onRetry?: () => void
-    onResend: () => void
+    /** Absent while the delivery cannot be sent again. */
+    onResend?: () => void
 }
 
 export function WebhookDeliveryView({ delivery, isLoading, error, onRetry, onResend }: WebhookDeliveryViewProps) {
@@ -125,7 +126,7 @@ export function WebhookDeliveryView({ delivery, isLoading, error, onRetry, onRes
                         title={eventLabel(delivery.event)}
                         description={ago(delivery.created_at)}
                         actions={
-                            canResend(delivery) && (
+                            onResend && (
                                 <Button onClick={onResend}>
                                     <RotateCw />
                                     Send again

@@ -104,18 +104,27 @@ async fn the_feed_is_invisible_outside_its_workspace(app: Application) {
 
 // GIVEN an issue titled A
 // WHEN its author renames it to B, five minutes later to C, and eleven minutes later to D
-// THEN the feed has one change from A to C and one from C to D
+// AND a colleague renames it to E and the author to F, a minute apart
+// THEN the feed has one change from A to C, and then one for each step
 #[laravel::test]
 async fn quick_edits_of_one_text_are_one_row(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
+    let (workspace, member) = a_workspace_with_member().await;
+    let colleague = a_user("colleague@example.com").await;
+    join(&workspace, &colleague, "member").await;
     let project = a_project(&app, "acme", &member, "PAY").await;
     let issue = an_issue(&app, "acme", &project, &member, "A").await;
 
-    for (title, minutes) in [("B", 0), ("C", 5), ("D", 11)] {
+    for (title, minutes, author) in [
+        ("B", 0, &member),
+        ("C", 5, &member),
+        ("D", 11, &member),
+        ("E", 1, &colleague),
+        ("F", 1, &member),
+    ] {
         app.travel(minutes.minutes());
         app.patch(issue_url("acme", &project, &issue))
             .json(json!({ "title": title }))
-            .acting_as(&member)
+            .acting_as(author)
             .await
             .assert_ok();
     }
@@ -131,6 +140,8 @@ async fn quick_edits_of_one_text_are_one_row(app: Application) {
         [
             json!({ "field": "title", "from": "A", "to": "C" }),
             json!({ "field": "title", "from": "C", "to": "D" }),
+            json!({ "field": "title", "from": "D", "to": "E" }),
+            json!({ "field": "title", "from": "E", "to": "F" }),
         ]
     );
 }

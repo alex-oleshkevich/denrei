@@ -805,6 +805,7 @@ export const commands: readonly Command[] = [
         hotkey: "T",
         keywords: ["ping", "try", "webhook"],
         scope: "webhook",
+        when: ({ webhook }) => webhook?.isEnabled === true,
         run: ({ webhook }) => webhook.sendTest(),
     },
     {

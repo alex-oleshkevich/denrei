@@ -176,9 +176,13 @@ export function useWebhooks(slug: string) {
         onRetry: () => void query.refetch(),
         // The secret goes back to the caller only, never into the query cache.
         create: async (input: NewWebhook) => {
-            const { webhook_id, secret } = await api<Webhook & { secret: string }>("POST", base, input, getToken)
+            const { secret, ...webhook } = await api<Webhook & { secret: string }>("POST", base, input, getToken)
+            setWebhooks((webhooks) => [
+                ...webhooks.filter((current) => current.webhook_id !== webhook.webhook_id),
+                webhook,
+            ])
             void queryClient.invalidateQueries({ queryKey })
-            return { webhook_id, secret }
+            return { webhook_id: webhook.webhook_id, secret }
         },
         edit: async (webhook: Webhook, input: NewWebhook) =>
             setWebhook(await api<Webhook>("PATCH", `${base}/${webhook.webhook_id}`, input, getToken)),

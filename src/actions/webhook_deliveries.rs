@@ -118,11 +118,13 @@ async fn dispatch(deliveries: Vec<QueuedDelivery>) -> laravel::Result<()> {
 
     queue::bulk(others.into_iter().map(|delivery| SendWebhook {
         delivery_id: delivery.id,
+        earlier_attempts: 0,
     }))
     .await?;
     for delivery in text_edits {
         SendWebhook {
             delivery_id: delivery.id,
+            earlier_attempts: 0,
         }
         .dispatch()
         .delay(TEXT_EDIT_WINDOW_MINUTES.minutes().seconds(TEXT_SAVE_SECONDS))
@@ -155,7 +157,11 @@ pub async fn requeue_lost_deliveries() -> laravel::Result<()> {
     .select_as::<Uuid>()
     .await?;
 
-    queue::bulk(delivery_ids.into_iter().map(|delivery_id| SendWebhook { delivery_id })).await?;
+    queue::bulk(delivery_ids.into_iter().map(|delivery_id| SendWebhook {
+        delivery_id,
+        earlier_attempts: 0,
+    }))
+    .await?;
 
     Ok(())
 }
@@ -178,8 +184,8 @@ fn attempt_limit(event: &str) -> u32 {
 }
 
 /// An error makes the queue try again later. The last attempt ends without one, or a dead receiver fills `failed_jobs`.
-pub async fn send_delivery(delivery_id: Uuid, attempt: u32) -> laravel::Result<()> {
-    let Some(mut delivery) = claim(delivery_id, attempt).await? else {
+pub async fn send_delivery(delivery_id: Uuid, earlier_attempts: u32, attempt: u32) -> laravel::Result<()> {
+    let Some(mut delivery) = claim(delivery_id, earlier_attempts + attempt).await? else {
         return Ok(());
     };
     let webhook = Webhook::find_or_fail(delivery.webhook_id).await?;
@@ -404,6 +410,7 @@ pub async fn send_test(workspace_id: Uuid, webhook_id: Uuid, user_id: Uuid) -> l
     .await?;
     SendWebhook {
         delivery_id: delivery.id,
+        earlier_attempts: 0,
     }
     .dispatch()
     .await?;
@@ -419,13 +426,17 @@ pub async fn resend(workspace_id: Uuid, webhook_id: Uuid, delivery_id: Uuid, use
     let tried = WebhookDelivery::query().filter(WebhookDelivery::id.eq(delivery.id) & WebhookDelivery::attempts.gt(0));
     let restarted = update!(tried {
         state: WebhookDeliveryState::Queued,
-        attempts: 0,
         http_status: None,
         error: None
     })
     .await?;
     if restarted > 0 {
-        SendWebhook { delivery_id }.dispatch().await?;
+        SendWebhook {
+            delivery_id,
+            earlier_attempts: u32::try_from(delivery.attempts)?,
+        }
+        .dispatch()
+        .await?;
     }
 
     Ok(())

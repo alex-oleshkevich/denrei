@@ -816,7 +816,7 @@ pub async fn trash_page(workspace_id: Uuid, actor_id: Uuid, page_id: Uuid) -> la
         .await?;
 
         let mut changes = page_changes(&page_ids, Action::Update);
-        if !is_unannounced(&page).await? {
+        if page_ids.len() > 1 || !is_unannounced(&page).await? {
             let subject = Subject::Page(page.id);
             changes.push(record_subject_activity(workspace_id, subject, actor_id, "page.deleted", json!({})).await?);
         }
