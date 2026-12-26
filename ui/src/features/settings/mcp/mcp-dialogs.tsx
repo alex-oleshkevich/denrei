@@ -323,6 +323,7 @@ export function useMcpServerDialogs(mcp: McpServers, onRemove?: () => void) {
     const commandsFor = (server: McpServer): NonNullable<CommandContext["mcpServer"]> => ({
         allTools: server.all_tools,
         canReconnect: server.auth_kind !== "none",
+        canChangeClient: server.auth_kind === "oauth",
         refresh: () => mcp.refresh(server),
         reconnect: () =>
             server.auth_kind === "headers"
@@ -330,6 +331,7 @@ export function useMcpServerDialogs(mcp: McpServers, onRemove?: () => void) {
                 : void mcp
                       .connect(server)
                       .catch((error) => (needsClient(error) ? open("client", server) : showError(error))),
+        changeClient: () => open("client", server),
         setAllTools: (all_tools) => mcp.setAllTools(server, all_tools),
         remove: () => open("remove", server),
     })
