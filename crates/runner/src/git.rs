@@ -23,9 +23,7 @@ use tokio::time::{sleep, timeout};
 use tracing::{Instrument, info_span, warn};
 
 use crate::acp::capped;
-use crate::sandbox::{Backend, create_private_dir};
-
-pub const DOCKER_RUN_DIR: &str = "/run/denrei";
+use crate::workspace::create_private_dir;
 
 const MAX_CONNECTIONS: usize = 8;
 const MAX_REQUEST_BYTES: usize = 4096;
@@ -44,31 +42,6 @@ const COPY_CONFIG: [&str; 5] = [
     "gc.auto=0",
     "receive.autogc=false",
 ];
-
-// Debian images always have Perl, but no nc or socat. Git hangs if a child keeps its pipes open.
-const DOCKER_CONNECT: &str = r#"#!/usr/bin/perl
-use Socket;
-socket(my $socket, PF_UNIX, SOCK_STREAM, 0) or die "denrei: $!\n";
-connect($socket, sockaddr_un($0 =~ s/connect$/sock/r)) or die "denrei: cannot reach the runner: $!\n";
-sub pump {
-    my ($from, $to) = @_;
-    while (sysread($from, my $buffer, 65536)) {
-        my $sent = 0;
-        while ($sent < length $buffer) {
-            $sent += syswrite($to, $buffer, length($buffer) - $sent, $sent) // return;
-        }
-    }
-}
-my $child = fork() // die "denrei: $!\n";
-if (!$child) {
-    pump(\*STDIN, $socket);
-    shutdown($socket, 1);
-    exit;
-}
-pump($socket, \*STDOUT);
-kill 'TERM', $child;
-waitpid $child, 0;
-"#;
 
 // Git checks ref names only after this hook, and it takes a push that changes nothing as a success. So the hook
 // refuses odd names, and a commit becomes the session's own only when the push changed the branch upstream.
@@ -173,7 +146,6 @@ pub struct Service {
 
 struct Session {
     run_dir: PathBuf,
-    agent_run_dir: PathBuf,
     copies: PathBuf,
     caches: PathBuf,
     repositories: watch::Receiver<Vec<String>>,
@@ -252,7 +224,6 @@ pub fn socket_path(workspace: &Path, session_id: &str) -> PathBuf {
 pub async fn serve(
     workspace: &Path,
     session_id: &str,
-    backend: &Backend,
     runner: &Path,
     mut repositories: watch::Receiver<Vec<String>>,
 ) -> io::Result<Service> {
@@ -261,17 +232,11 @@ pub async fn serve(
     create_private_dir(&run_dir, true).await?;
 
     let socket = socket_path(workspace, session_id);
-    let (agent_run_dir, connect) = match backend {
-        Backend::Docker(_) => (PathBuf::from(DOCKER_RUN_DIR), DOCKER_CONNECT.to_owned()),
-        Backend::Host(_) => {
-            let script = format!(
-                "#!/bin/sh\nexec {} git-connect {}\n",
-                single_quoted(&runner.display().to_string()),
-                single_quoted(&socket.display().to_string()),
-            );
-            (run_dir.clone(), script)
-        }
-    };
+    let connect = format!(
+        "#!/bin/sh\nexec {} git-connect {}\n",
+        single_quoted(&runner.display().to_string()),
+        single_quoted(&socket.display().to_string()),
+    );
     write_executable(&run_dir.join("connect"), &connect).await?;
 
     // A killed runner leaves both behind.
@@ -287,7 +252,6 @@ pub async fn serve(
     let names = repositories.borrow_and_update().clone();
     let session = Arc::new(Session {
         run_dir: run_dir.clone(),
-        agent_run_dir,
         copies: folder.join("copies"),
         caches: workspace.join("repositories"),
         repositories,
@@ -349,7 +313,7 @@ async fn accept(session: Arc<Session>, listener: UnixListener) {
 impl Session {
     async fn write_config(&self, names: &[String]) -> io::Result<()> {
         let names = &self.remember(names).await?;
-        let connect = self.agent_run_dir.join("connect").display().to_string();
+        let connect = self.run_dir.join("connect").display().to_string();
         let mut config = format!(
             "[core]\n\tgitProxy = \"{}\"\n",
             connect.replace('\\', r"\\").replace('"', "\\\"")

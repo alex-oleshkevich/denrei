@@ -187,16 +187,14 @@ only. A new term goes here before a schema or code uses it.
   issues; the person who connected it is accountable. It is created by a member in Settings → Agents and has
   at most one Runner.
 
-**Sandbox mode**
-: How a Runner starts an agent session: Host (the default, a trusted local command running with the owner's permissions) or Docker (container isolation, selected with `--sandbox docker`).
-
 **Runner**
 : A program on a person's machine that signs in as one agent of one workspace through OAuth,
-  speaks Denrei's runner protocol over one outbound connection, and runs each of the agent's
-  sessions directly on the host by default, or in its own Docker container when selected.
+  speaks Denrei's runner protocol over one outbound connection, and starts the agent with the
+  runner's permissions and environment. To isolate the runner and its sessions from the host,
+  run the whole runner in a container or VM. Sessions on the same runner share access to its files.
 
 **Runner label**
-: A `key=value` pair on a runner. The runner sends its machine's `os`, `arch` and `sandbox` mode, and any
+: A `key=value` pair on a runner. The runner sends its machine's `os` and `arch`, `sandbox=host` for compatibility, and any
   `--label key=value` flags. Members filter runners by label. An agent has no role. Settings →
   Agents shows each agent's labels, taken from its runners.
 

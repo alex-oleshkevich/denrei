@@ -22,14 +22,13 @@ use denrei_protocol::{
 use futures_util::{FutureExt, Sink, Stream, sink, stream};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
-use tokio::process::Child;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, error::Elapsed, sleep_until, timeout};
 use tracing::{Instrument, info, info_span, warn};
 
+use crate::agent::{self, AgentProcess, AgentSpec, Host};
 use crate::git::TurnBranches;
 use crate::mcp::{Declared, Forwarder};
-use crate::sandbox::{self, Backend, Sandbox, SandboxSpec};
 use crate::text::{rfc3339, strip_invisible};
 
 pub const FLUSH_EVERY: Duration = Duration::from_millis(500);
@@ -166,7 +165,7 @@ struct Run {
 }
 
 pub async fn run_session(
-    spec: SandboxSpec,
+    spec: AgentSpec,
     mut turns: mpsc::UnboundedReceiver<Prompt>,
     mut steers: mpsc::UnboundedReceiver<Steer>,
     mut stops: mpsc::UnboundedReceiver<()>,
@@ -183,12 +182,12 @@ pub async fn run_session(
         forwarder: &forwarder,
         branches: &branches,
     };
-    let Sandbox {
+    let AgentProcess {
         mut child,
         stdin,
         stdout,
-    } = match sandbox::start(&spec) {
-        Ok(sandbox) => sandbox,
+    } = match agent::start(&spec) {
+        Ok(process) => process,
         Err(error) => {
             warn!(session_id, error = %capped(&error.to_string()), "cannot start the agent process");
             channels.close();
@@ -198,14 +197,14 @@ pub async fn run_session(
     };
 
     let (ending, mut failure) = spec
-        .backend
+        .host
         .until_shutdown(drive_until_exit(
             stdout,
             stdin,
             session_id,
-            spec.cwd(),
+            spec.work_dir.as_path(),
             &mut channels,
-            spec.backend.wait_for_exit(&child),
+            Host::wait_for_exit(&child),
         ))
         .await
         .unwrap_or((Ending::Abandoned, None));
@@ -214,40 +213,14 @@ pub async fn run_session(
 
     let cancelled =
         (ending == Ending::Abandoned).then(|| failure.take().unwrap_or_else(|| cancelled_state(session_id)));
-    finish_process(&spec, &mut child, &ending, failure, &outbound).await;
+    if let Err(error) = spec.host.finish(&mut child, ending != Ending::TurnsClosed).await {
+        warn!(%session_id, error = %capped(&error.to_string()), "cannot clean up the agent process");
+    }
+    // A retry can start as soon as the server sees the failure.
+    report_failure(&outbound, failure).await;
     channels.fail_leftovers().await;
     if let Some(state) = cancelled {
         send(&outbound, Outbound::State(state)).await;
-    }
-}
-
-async fn finish_process(
-    spec: &SandboxSpec,
-    child: &mut Child,
-    ending: &Ending,
-    failure: Option<SessionState>,
-    outbound: &mpsc::Sender<Outbound>,
-) {
-    let session_id = &spec.session_id;
-    let is_host = matches!(spec.backend.as_ref(), Backend::Host(_));
-    let cleanup = async {
-        let force = match ending {
-            Ending::Abandoned => true,
-            Ending::SetupFailed | Ending::Crashed => is_host,
-            Ending::TurnsClosed => false,
-        };
-        if let Err(error) = spec.finish(child, force).await {
-            warn!(%session_id, error = %capped(&error.to_string()), "cannot clean up the agent process");
-        }
-    };
-    let report = report_failure(outbound, failure);
-    if is_host {
-        // A retry can start as soon as the server sees the failure.
-        cleanup.await;
-        report.await;
-    } else {
-        report.await;
-        cleanup.await;
     }
 }
 
@@ -629,13 +602,13 @@ fn offered(select: &schema::SessionConfigSelect) -> impl Iterator<Item = &schema
     flat.iter().chain(grouped.iter().flat_map(|group| &group.options))
 }
 
-pub async fn discover_options(spec: SandboxSpec, outbound: &mpsc::Sender<Outbound>) {
-    let Sandbox {
+pub async fn discover_options(spec: AgentSpec, outbound: &mpsc::Sender<Outbound>) {
+    let AgentProcess {
         mut child,
         stdin,
         stdout,
-    } = match sandbox::start(&spec) {
-        Ok(sandbox) => sandbox,
+    } = match agent::start(&spec) {
+        Ok(process) => process,
         Err(error) => {
             warn!(error = %capped(&error.to_string()), "cannot start the options query");
             return;
@@ -648,7 +621,7 @@ pub async fn discover_options(spec: SandboxSpec, outbound: &mpsc::Sender<Outboun
             .block_task()
             .await?;
         if agent.agent_capabilities.session_capabilities.options.is_some() {
-            let request = schema::SessionOptionsRequest::new(spec.cwd());
+            let request = schema::SessionOptionsRequest::new(spec.work_dir.as_path());
             let response = cx.send_request(request).block_task().await?;
             if let Some(config) = response.config_options {
                 report_options(None, &config, outbound).await;
@@ -656,8 +629,8 @@ pub async fn discover_options(spec: SandboxSpec, outbound: &mpsc::Sender<Outboun
         }
         Ok(())
     });
-    log_query_failure(spec.backend.until_shutdown(timeout(DISCOVERY_TIMEOUT, query)).await);
-    if let Err(error) = spec.finish(&mut child, true).await {
+    log_query_failure(spec.host.until_shutdown(timeout(DISCOVERY_TIMEOUT, query)).await);
+    if let Err(error) = spec.host.finish(&mut child, true).await {
         warn!(error = %capped(&error.to_string()), "cannot clean up the options query");
     }
 }

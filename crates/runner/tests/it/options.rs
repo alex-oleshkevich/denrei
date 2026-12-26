@@ -1,8 +1,6 @@
 use clap::Parser;
 use denrei_runner::options::{Cli, Command, RunOptions};
 
-const IMAGE: &str = "denrei-agent-claude:0.117.1";
-
 fn parse_run(arguments: &[&str]) -> Result<RunOptions, clap::Error> {
     let cli = Cli::try_parse_from(["denrei-runner", "run"].into_iter().chain(arguments.iter().copied()))?;
 
@@ -24,14 +22,8 @@ fn parse(url: &str) -> Result<RunOptions, clap::Error> {
         "os=linux",
         "--workspace",
         "/tmp/app",
-        "--sandbox",
-        "docker",
-        "--env",
-        "A",
-        "--env",
-        "B",
         "--",
-        IMAGE,
+        "agent",
     ])
 }
 
