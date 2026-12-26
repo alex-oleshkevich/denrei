@@ -213,14 +213,17 @@ pub async fn run_session(
 
     let cancelled =
         (ending == Ending::Abandoned).then(|| failure.take().unwrap_or_else(|| cancelled_state(session_id)));
-    if let Err(error) = spec.host.finish(&mut child, ending != Ending::TurnsClosed).await {
-        warn!(%session_id, error = %capped(&error.to_string()), "cannot clean up the agent process");
-    }
+    finish_process(&spec, &mut child, ending != Ending::TurnsClosed).await;
+
     // A retry can start as soon as the server sees the failure.
     report_failure(&outbound, failure).await;
     channels.fail_leftovers().await;
-    if let Some(state) = cancelled {
-        send(&outbound, Outbound::State(state)).await;
+    report_failure(&outbound, cancelled).await;
+}
+
+async fn finish_process(spec: &AgentSpec, child: &mut tokio::process::Child, force: bool) {
+    if let Err(error) = spec.host.finish(child, force).await {
+        warn!(session_id = %spec.session_id, error = %capped(&error.to_string()), "cannot clean up the agent process");
     }
 }
 
@@ -630,9 +633,7 @@ pub async fn discover_options(spec: AgentSpec, outbound: &mpsc::Sender<Outbound>
         Ok(())
     });
     log_query_failure(spec.host.until_shutdown(timeout(DISCOVERY_TIMEOUT, query)).await);
-    if let Err(error) = spec.host.finish(&mut child, true).await {
-        warn!(error = %capped(&error.to_string()), "cannot clean up the options query");
-    }
+    finish_process(&spec, &mut child, true).await;
 }
 
 fn log_query_failure(result: Option<Result<Result<(), Error>, Elapsed>>) {
