@@ -283,6 +283,7 @@ fn outside_calls(
     calls.extend(release_outside_calls(epic_id));
     calls.extend(environment_outside_calls(epic_id));
     calls.extend(webhook_outside_calls());
+    calls.extend(overview_outside_calls());
     calls.extend([
         ("project_get", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
         (
@@ -343,12 +344,6 @@ fn outside_calls(
             "Unknown project 'WEB'.",
         ),
         ("memory_list", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
-        ("overview_get", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
-        (
-            "overview_write",
-            json!({ "project": "WEB", "title": "New", "blocks": [] }),
-            "Unknown project 'WEB'.",
-        ),
         (
             "relation_remove",
             json!({ "key": "PAY-1", "kind": "blocks", "other": "WEB-1" }),
@@ -377,6 +372,17 @@ fn outside_calls(
         ),
     ]);
     calls
+}
+
+fn overview_outside_calls() -> [(&'static str, Value, &'static str); 2] {
+    [
+        ("overview_get", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
+        (
+            "overview_write",
+            json!({ "project": "WEB", "title": "New", "blocks": [] }),
+            "Unknown project 'WEB'.",
+        ),
+    ]
 }
 
 fn webhook_outside_calls() -> Vec<(&'static str, Value, &'static str)> {

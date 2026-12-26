@@ -324,15 +324,15 @@ The address must be public and use https. A workspace holds at most 20 webhooks.
 
 ## Overview
 
-A page an agent writes for a busy owner: one for the workspace and one for each project. Leave out `project` for the workspace one, which needs an API key for all projects. Call `overview_get` first, then `overview_write` once.
+A page an agent writes for a busy owner: one for the workspace and one for each project. Leave out `project` for the workspace one, which needs an API key for all projects. Call `overview_get` first, then `overview_write` once, also when nothing changed: the page shows when it was last written.
 
-- **`overview_get {project?}`** returns `{title, blocks, written_at, since, finished_issues, epics, pull_requests, releases, waiting}`. `since` is `written_at`, at most 7 days back. `waiting` is what waits for the person who set up the Overview.
-- **`overview_write {project?, title, blocks}`** replaces the page and returns `{written: true}`. Only the agent chosen on the Overview page may write.
+- **`overview_get {project?}`** returns `{title, blocks, written_at, since, finished_issues, issues_in_progress, epics, pull_requests, releases, waiting}`, and `projects: [{key, name}]` for the workspace one. `since` is `written_at`, at most 7 days back. `waiting` is what waits for the person who set up the Overview. `projects` names the projects without a writer of their own, whose page you also write: after the workspace page, call `overview_get` and `overview_write` once with `project` for each of them.
+- **`overview_write {project?, title, blocks}`** replaces the page and returns `{written: true}`. Only the agent chosen on the Overview page may write. A project without its own writer takes the workspace Overview's.
   - `title`: one sentence, up to 256 characters.
   - `blocks`: up to 30. `{type: "text", text}` (4,000 characters), `{type: "news", heading?, items: [{text, at?}]}` (20 items of 300 characters), `{type: "goals", heading?, epic_ids}`, `{type: "pull_requests", heading?, pull_request_ids}` and `{type: "releases", heading?, release_ids}`. A heading has up to 80 characters and a list up to 50 ids. `aside: true` puts a block in the side column.
   - Links in `text`: `[label](issue:ABC-12)`, `(epic:<id>)`, `(release:<id>)` or `(pull_request:<id>)`. No web addresses.
   - Every id and link must name a live thing, in that project for a project Overview.
-- **Write** plain words, only what changed or matters now. Start with one to three short text blocks, and write little on a quiet day. Say each thing once: news adds only what the text leaves out. Finished work is not live until its release is out. Do not list what waits for the reader: Denrei shows it.
+- **Write** short, plain US English, only what changed or matters now. A project page opens with where the project stands now (what is live, what is being worked on, what comes next), then what changed. Start with one to three short text blocks, and write little on a quiet day. Say each thing once: news adds only what the text leaves out. Finished work is not live until its release is out. Do not list what waits for the reader: Denrei shows it.
 
 ## Errors
 

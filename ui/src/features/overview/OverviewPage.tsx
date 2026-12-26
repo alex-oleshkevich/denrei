@@ -40,9 +40,12 @@ const WEEKDAYS_AT_EIGHT = toRRule({
     hour: WRITE_HOUR,
 })
 
-const defaultInstructions = (project: string) =>
-    `Write the Denrei Overview of ${project}. ` +
-    "Say in plain words what changed and what matters now, for a busy owner. No technical detail. " +
+const defaultInstructions = (place: string, isWorkspace: boolean) =>
+    `Write the Denrei Overview of ${place}, for a busy owner, in plain words with no technical detail. ` +
+    "Open with where things stand now: what is live, what is being worked on, what comes next. Then say what changed. " +
+    (isWorkspace
+        ? "Do this across all projects, then write the page of each project that has no agent of its own. "
+        : "") +
     "Say each thing once: the opening text gives the meaning, and the news adds only what the text leaves out. " +
     "Finished work is not live until its release is out, so do not write that customers have it. " +
     "Keep it short: a title of one short sentence, one to three short texts, then the news, goals, pull requests " +
@@ -76,14 +79,15 @@ export function OverviewPage({ workspace, project_key, viewer }: OverviewPagePro
 type OverviewContentProps = OverviewPageProps & { overview: OverviewView }
 
 function OverviewContent({ workspace, project_key, viewer, overview }: OverviewContentProps) {
-    const { loop } = overview
+    const { loop, is_workspace_writer } = overview
+    const ownLoop = is_workspace_writer ? null : loop
     const agent = loop?.agent
     const [isChoosing, setIsChoosing] = useState(false)
     const [isStarting, setIsStarting] = useState(false)
     const actions = useOverviewActions(workspace, project_key)
     const { projects } = useWorkspaceProjects(workspace)
-    const canEdit = !loop || MANAGER_ROLES.includes(viewer.role) || loop.owner.user_id === viewer.user_id
-    const canWrite = canEdit && Boolean(agent) && !loop?.is_in_flight && !isStarting
+    const canEdit = !ownLoop || MANAGER_ROLES.includes(viewer.role) || ownLoop.owner.user_id === viewer.user_id
+    const canWrite = canEdit && Boolean(ownLoop?.agent) && !ownLoop?.is_in_flight && !isStarting
     const projectNames = project_key ? undefined : Object.fromEntries(projects.map(({ key, name }) => [key, name]))
 
     const startWriting = (loop_id: string) => {
@@ -93,13 +97,13 @@ function OverviewContent({ workspace, project_key, viewer, overview }: OverviewC
             .catch(reportFailure)
             .finally(() => setIsStarting(false))
     }
-    const write = () => loop && startWriting(loop.loop_id)
+    const write = () => ownLoop && startWriting(ownLoop.loop_id)
     const chooseWriter = () => setIsChoosing(true)
     usePageCommandContext({ overview: { canEdit, canWrite, write, chooseWriter } })
 
     const save = async (writer: OverviewWriter) => {
         const saved = await actions.save(writer)
-        if (!agent && saved.loop) startWriting(saved.loop.loop_id)
+        if (!ownLoop?.agent && saved.loop) startWriting(saved.loop.loop_id)
     }
 
     const renderLink: RenderLink = (label, target) => {
@@ -210,17 +214,32 @@ function OverviewContent({ workspace, project_key, viewer, overview }: OverviewC
     return (
         <>
             {(loop && agent) || overview.written_at ? (
-                <Briefing title={overview.title} texts={opening} renderLink={renderLink}>
+                <Briefing
+                    title={overview.title}
+                    placeholder={
+                        is_workspace_writer && agent && loop.enabled && !loop.is_in_flight
+                            ? `${agent.name} writes this page on its next run.`
+                            : undefined
+                    }
+                    texts={opening}
+                    renderLink={renderLink}
+                >
                     <WriterLine
                         workspace={workspace}
                         authorName={overview.author?.name}
                         writtenAt={overview.written_at}
                         agent={
                             loop && agent
-                                ? { name: agent.name, schedule: describeRecurrence(fromRRule(loop.recurrence)) }
+                                ? {
+                                      name: agent.name,
+                                      schedule: loop.enabled
+                                          ? describeRecurrence(fromRRule(loop.recurrence))
+                                          : "Paused",
+                                  }
                                 : undefined
                         }
                         canEdit={canEdit}
+                        isWorkspaceWriter={is_workspace_writer && Boolean(agent)}
                         isStarting={isStarting}
                         writingSessionId={loop?.is_in_flight ? lastRun?.session_id : undefined}
                         problem={
@@ -238,7 +257,12 @@ function OverviewContent({ workspace, project_key, viewer, overview }: OverviewC
                     />
                 </Briefing>
             ) : (
-                <NoWriter canEdit={canEdit} onChoose={chooseWriter} />
+                <NoWriter
+                    workspace={workspace}
+                    isProject={Boolean(project_key) && !ownLoop}
+                    canEdit={canEdit}
+                    onChoose={chooseWriter}
+                />
             )}
             <div className="grid gap-7 @3xl/panel:grid-cols-[minmax(0,1fr)_14rem] @3xl/panel:gap-10">
                 <div className="flex min-w-0 flex-col gap-7">
@@ -251,7 +275,7 @@ function OverviewContent({ workspace, project_key, viewer, overview }: OverviewC
                 <WriterDialog
                     workspace={workspace}
                     project_key={project_key}
-                    loop={loop}
+                    loop={ownLoop}
                     onSave={save}
                     onOpenChange={setIsChoosing}
                 />
@@ -281,9 +305,9 @@ function WriterDialog({ workspace, project_key, loop, onSave, onOpenChange }: Wr
             agent_id: loop?.agent?.user_id ?? firstOnlineAgentId,
             recurrence: loop?.recurrence ?? WEEKDAYS_AT_EIGHT,
             starts_on: loop?.starts_on ?? (timezone ? todayIn(timezone) : localToday()),
-            instructions: loop?.instructions ?? defaultInstructions(place),
+            instructions: loop?.instructions ?? defaultInstructions(place, !project_key),
         }),
-        [loop, firstOnlineAgentId, timezone, place],
+        [loop, firstOnlineAgentId, timezone, place, project_key],
     )
 
     return (
@@ -292,6 +316,7 @@ function WriterDialog({ workspace, project_key, loop, onSave, onOpenChange }: Wr
             timeZone={timezone}
             defaults={defaults}
             isFirst={!loop?.agent}
+            isWorkspace={!project_key}
             agents={agents}
             agentsState={agentsState}
             onRetryAgents={retry}
