@@ -3,7 +3,10 @@ use laravel::model::model;
 use laravel::prelude::Enum;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
+use laravel::validation::Validate;
 use serde::{Deserialize, Serialize};
+
+use crate::models::Hue;
 
 #[model]
 pub struct Plan {
@@ -22,7 +25,17 @@ pub struct Plan {
 pub enum PlanItemKind {
     Epic,
     Draft,
+    Fact,
+    Page,
+    Sticky,
+    Shape,
+    Text,
     Arrow,
+    Frame,
+    Screen,
+    Ink,
+    Image,
+    Card,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -34,6 +47,132 @@ pub struct PlanItemBody {
     pub is_later: bool,
     /// Set on what Create made, to the time of that press, so Undo takes back one press and nothing else.
     pub made_at: Option<i64>,
+    pub fact: Option<FactBody>,
+    /// The look and the content of a board item.
+    pub board: Option<BoardBody>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "lowercase")]
+pub enum FactKind {
+    Decision,
+    Constraint,
+    User,
+    Metric,
+    Risk,
+    Question,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct FactBody {
+    pub kind: FactKind,
+    pub text: String,
+    pub is_pinned: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "lowercase")]
+pub enum BoardShape {
+    Box,
+    Step,
+    Ellipse,
+    Decision,
+    Actor,
+    Triangle,
+    Io,
+    Data,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "lowercase")]
+pub enum TextSize {
+    Small,
+    Medium,
+    Large,
+    Title,
+    Display,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "lowercase")]
+pub enum TextAlign {
+    Left,
+    Center,
+    Right,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "lowercase")]
+pub enum LineStyle {
+    Straight,
+    Elbow,
+    Curved,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "lowercase")]
+pub enum ArrowHeads {
+    None,
+    End,
+    Both,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, Validate)]
+pub struct Point {
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, Validate)]
+pub struct Drawn {
+    pub w: f64,
+    pub h: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "lowercase")]
+pub enum CardKind {
+    Issue,
+    Epic,
+    Release,
+}
+
+/// Only which thing a card shows; how it is called is read each time.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Validate)]
+pub struct CardRef {
+    pub kind: CardKind,
+    pub target_id: Uuid,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, Validate)]
+#[serde(deny_unknown_fields)]
+pub struct BoardBody {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hue: Option<Hue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_locked: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shape: Option<BoardShape>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<TextSize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_bold: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub align: Option<TextAlign>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<LineStyle>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub heads: Option<ArrowHeads>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub points: Option<Vec<Point>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drawn: Option<Drawn>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pen_width: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<CardRef>,
 }
 
 #[model]
@@ -47,6 +186,15 @@ pub struct PlanItem {
     pub epic_item_id: Option<Uuid>,
     pub epic_id: Option<Uuid>,
     pub issue_id: Option<Uuid>,
+    pub x: Option<f64>,
+    pub y: Option<f64>,
+    pub w: Option<f64>,
+    pub h: Option<f64>,
+    pub z: Option<f64>,
+    pub page_id: Option<Uuid>,
+    pub frame_id: Option<Uuid>,
+    pub mockup_id: Option<Uuid>,
+    pub file_id: Option<Uuid>,
     pub from_id: Option<Uuid>,
     pub to_id: Option<Uuid>,
     pub deleted_at: Option<Timestamp>,

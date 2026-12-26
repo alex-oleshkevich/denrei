@@ -10,8 +10,8 @@ use crate::http::handlers::{
     activity, agent_sessions, agents, comment_reactions, comments, config, connections, criteria, epic_activity,
     epic_comments, epic_pages, epics, favorites, files, github, invitations, issue_labels, issue_mentions,
     issue_relations, issue_restores, issues, label_merges, labels, link_targets, live, loops, mcp_servers, me, members,
-    memories, oauth, pages, password_resets, plans, projects, references, registrations, repositories, runners, search,
-    sessions, spa, uploads, workspaces,
+    memories, oauth, pages, password_resets, plan_board, plan_content, plans, projects, references, registrations,
+    repositories, runners, search, sessions, spa, uploads, workspaces,
 };
 use crate::http::middleware::reject_nul_bytes;
 use crate::http::principal::authenticate_token;
@@ -323,6 +323,36 @@ fn plan_routes(route: &mut Router) {
     );
     route.post("/workspaces/{slug}/plans/{plan_id}/create", plans::create);
     route.post("/workspaces/{slug}/plans/{plan_id}/create/undo", plans::undo);
+    plan_tab_routes(route);
+}
+
+fn plan_tab_routes(route: &mut Router) {
+    let board_path = "/workspaces/{slug}/plans/{plan_id}/board";
+    let fact_path = "/workspaces/{slug}/plans/{plan_id}/facts/{plan_item_id}";
+    let scratchpad_path = "/workspaces/{slug}/plans/{plan_id}/scratchpad";
+    let reference_path = "/workspaces/{slug}/plans/{plan_id}/references/{reference_id}";
+    route.get(board_path, plan_board::show);
+    route.patch(board_path, plan_board::update);
+    route.get("/workspaces/{slug}/plans/{plan_id}/facts", plan_content::facts);
+    route.post("/workspaces/{slug}/plans/{plan_id}/facts", plan_content::store_fact);
+    route.patch(fact_path, plan_content::update_fact);
+    route.delete(fact_path, plan_content::destroy_fact);
+    route.post(
+        "/workspaces/{slug}/plans/{plan_id}/facts/{plan_item_id}/restore",
+        plan_content::restore_fact,
+    );
+    route.get(scratchpad_path, plan_content::scratchpad);
+    route.put(scratchpad_path, plan_content::update_scratchpad);
+    route.get(
+        "/workspaces/{slug}/plans/{plan_id}/references",
+        plan_content::references,
+    );
+    route.post(
+        "/workspaces/{slug}/plans/{plan_id}/references",
+        plan_content::store_reference,
+    );
+    route.patch(reference_path, plan_content::update_reference);
+    route.delete(reference_path, plan_content::destroy_reference);
 }
 
 fn consent_routes(route: &mut Router) {

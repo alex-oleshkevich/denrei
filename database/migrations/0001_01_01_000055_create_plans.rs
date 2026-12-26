@@ -204,7 +204,7 @@ async fn create_plan_items(tx: &mut Transaction<'_>) -> laravel::Result<()> {
                 "plan_items_kind_check",
                 db::raw!(
                     "kind in ('epic', 'draft', 'fact', 'page', 'sticky', 'shape', 'text', 'arrow', 'frame', 'screen', \
-                     'ink', 'image', 'ref', 'dot', 'rule', 'code')"
+                     'ink', 'image', 'card', 'dot', 'rule', 'code')"
                 ),
             );
             table.check("plan_items_body_check", db::raw!("octet_length(body::text) <= 262144"));

@@ -1,5 +1,5 @@
 import { cn } from "@denrei/kit/lib/utils"
-import { Layers, Rocket } from "lucide-react"
+import { Layers, Rocket, SearchX } from "lucide-react"
 import { StatusIcon } from "@/features/issues"
 import { FRAME_HEAD, inkPath } from "../geometry"
 import { InlineText } from "./InlineText"
@@ -29,17 +29,24 @@ export function InkItem({ item: { body, w, h }, isSelected }: BoardItemProps) {
     )
 }
 
-/** A real issue, epic or release. */
+/** A real issue, epic or release. One that is deleted, or that the person may not open, comes without a target. */
 export function LinkCard({ item: { body }, isSelected }: BoardItemProps) {
     const { target } = body
-    if (!target) return null
+    const card = cn(
+        "flex min-w-0 flex-1 flex-col gap-1.5 rounded-card border border-line-primary bg-card p-3 shadow-card",
+        isSelected && "ring-2 ring-focus",
+    )
+    if (!target)
+        return (
+            <div className={card}>
+                <span className="flex items-center gap-1.5 text-fg-tertiary text-ui">
+                    <SearchX aria-hidden className="size-3.5 shrink-0" />
+                    Not found
+                </span>
+            </div>
+        )
     return (
-        <div
-            className={cn(
-                "flex min-w-0 flex-1 flex-col gap-1.5 rounded-card border border-line-primary bg-card p-3 shadow-card",
-                isSelected && "ring-2 ring-focus",
-            )}
-        >
+        <div className={card}>
             <span className="flex items-center gap-1.5 text-fg-tertiary text-meta [&_svg]:size-3.5">
                 {target.kind === "issue" && <StatusIcon status={target.status} />}
                 {target.kind === "epic" && <Layers aria-hidden />}

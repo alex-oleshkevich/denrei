@@ -11,7 +11,8 @@ import { planPath } from "../plans-data"
 export const SCRATCHPAD_MAX_LENGTH = 100_000
 
 export type SaveState = "saved" | "saving" | "failed"
-type Scratchpad = { text: string; state: SaveState }
+/** `base` is the text the server has as far as this tab knows, which a save must start from. */
+type Scratchpad = { text: string; state: SaveState; base?: string }
 
 const scratchpadSaves = createSaveQueue<void>()
 
@@ -30,19 +31,24 @@ export function usePlanScratchpad(slug: string, planId: string) {
 
     const save = useMemo(() => {
         const read = () => queryClient.getQueryData<Scratchpad>(queryKey)
-        const show = (text: string, state: SaveState) => queryClient.setQueryData<Scratchpad>(queryKey, { text, state })
+        const show = (text: string, state: SaveState, base = read()?.base) =>
+            queryClient.setQueryData<Scratchpad>(queryKey, { text, state, base })
 
-        return async (text: string) => {
+        return async (text: string, startedFrom = read()?.text) => {
             void queryClient.cancelQueries({ queryKey, exact: true })
             if (text.length > SCRATCHPAD_MAX_LENGTH) {
                 show(text, "failed")
                 return
             }
-            show(text, "saving")
+            const isUnsaved = read()?.state !== "saved"
+            show(text, "saving", isUnsaved ? read()?.base : startedFrom)
 
             try {
-                await scratchpadSaves.saveInOrder(path, () => api<void>("PUT", path, { text }, getToken))
-                if (read()?.text === text) show(text, "saved")
+                await scratchpadSaves.saveInOrder(path, async () => {
+                    await api<void>("PUT", path, { text, base: read()?.base }, getToken)
+                    const now = read()
+                    if (now) show(now.text, now.text === text ? "saved" : now.state, text)
+                })
             } catch (failure) {
                 if (read()?.text !== text) return
                 show(text, "failed")

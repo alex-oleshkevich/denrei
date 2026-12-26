@@ -73,6 +73,18 @@ export const Images = meta.story({ args: { children: show(ImageItem, "image") } 
 
 export const Cards = meta.story({ args: { children: show(LinkCard, "card") } })
 
+export const CardNotFound = meta.story({
+    args: {
+        children: ofKind("card")
+            .slice(0, 1)
+            .map((item) => (
+                <Sized key={item.plan_item_id} item={item}>
+                    <LinkCard item={{ ...item, body: {} }} isSelected={false} />
+                </Sized>
+            )),
+    },
+})
+
 const frame = newItem("frame", { text: "On the phone" }, { x: 0, y: 0, w: 480, h: 240 }, 1)
 
 export const Frame = meta.story({

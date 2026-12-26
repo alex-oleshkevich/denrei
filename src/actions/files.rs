@@ -247,7 +247,15 @@ fn is_named_by_another_body() -> Condition {
         "issues.workspace_id = files.workspace_id AND issues.id IS DISTINCT FROM files.issue_id AND issues.description LIKE '%file:' || files.id::text || '%'"
     ))) | db::exists(db::table("pages").filter(db::raw!(
         "pages.workspace_id = files.workspace_id AND pages.id IS DISTINCT FROM files.page_id AND pages.body LIKE '%file:' || files.id::text || '%'"
-    )))
+    ))) | is_named_by_a_plan()
+}
+
+/// An image on a board or a file in the scratchpad, of a live or a trashed plan.
+fn is_named_by_a_plan() -> Condition {
+    db::exists(db::table("plan_items").filter(col("plan_items.file_id").eq(col("files.id"))))
+        | db::exists(db::table("plans").filter(db::raw!(
+            "plans.workspace_id = files.workspace_id AND plans.scratchpad LIKE '%file:' || files.id::text || '%'"
+        )))
 }
 
 fn is_named_by_its_owner() -> Condition {
@@ -422,6 +430,17 @@ pub async fn detach_files_from_entry(entry_id: Uuid, kept_ids: &[Uuid]) -> larav
     Ok(())
 }
 
+/// Keeps a file of the writer's own that the sweep marked while no text named it.
+pub async fn restore_named_files(workspace_id: Uuid, user_id: Uuid, text: &str) -> laravel::Result<()> {
+    File::query()
+        .filter(is_claimable_by(workspace_id, user_id, &body_file_ids(text)))
+        .update()
+        .deleted_at(None::<Timestamp>)
+        .await?;
+
+    Ok(())
+}
+
 pub async fn claim_body_files(workspace_id: Uuid, editor_id: Uuid, issue: &Issue) -> laravel::Result<()> {
     let file_ids = body_file_ids(&issue.description);
     let is_issues_own = File::workspace_id.eq(workspace_id)
@@ -568,7 +587,8 @@ pub async fn delete_orphan_reference(reference: &Reference, cutoff: Timestamp) -
                         & File::page_id.is_null()
                         & File::session_entry_id.is_null()
                         & File::deleted_at.is_null()
-                        & !is_referenced(),
+                        & !is_referenced()
+                        & !is_named_by_a_plan(),
                 )
                 .update()
                 .deleted_at(Some(laravel::now().timestamp()))

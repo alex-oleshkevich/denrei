@@ -14,7 +14,9 @@ use app::actions::connections::{
 };
 use app::actions::members::lock_workspace;
 use app::actions::oauth::{CLI_CLIENT_ID, RUNNER_CLIENT_ID};
-use app::actions::plans::{NewPlan, create_plan};
+use app::actions::plans::{NewPlan, create_plan, start_plan_session};
+use app::actions::projects::ProjectScope;
+use app::actions::references::{NewReference, attach_plan_reference};
 use app::actions::runner_sessions::{accept_prompt, apply_state, fail_prompt, released_sessions};
 use app::actions::runners::{
     delete_runner, release_dispatched, runner_view, sweep_runners, update_options, update_quota,
@@ -948,9 +950,9 @@ async fn runner_choices_reach_the_composer_and_return_on_the_prompt(app: Applica
 }
 
 // The agent of a plan's chat is told which plan it works on.
-// GIVEN a plan "Offline" and an online runner
-// WHEN a person starts the plan's chat with "Draft it"
-// THEN the runner gets the plan's title and id before the text
+// GIVEN a plan with a link as a reference, and an online runner
+// WHEN a person sends to the plan's chat
+// THEN the runner gets the plan's title, id and references before the text
 // AND the chat still shows only "Draft it"
 #[laravel::test(app = app_with_slow_pings)]
 async fn a_plan_chat_names_its_plan_to_the_agent_only(app: Application) {
@@ -970,21 +972,38 @@ async fn a_plan_chat_names_its_plan_to_the_agent_only(app: Application) {
     };
     let plan = NewPlan {
         project_id: None,
-        session: Some(session),
+        session: None,
     };
 
     let view = create_plan(world.workspace.id, world.owner_id, plan)
         .await
         .expect("a plan");
+    let plan_id: Uuid = serde_json::to_value(view).expect("JSON")["plan_id"]
+        .as_str()
+        .expect("a plan id")
+        .parse()
+        .expect("a uuid");
+    let link = NewReference {
+        file_id: None,
+        url: Some("https://example.com/map".into()),
+        name: Some("Map".into()),
+    };
+    attach_plan_reference(world.workspace.id, world.owner_id, plan_id, link, &ProjectScope::All)
+        .await
+        .expect("a reference");
+    let view = start_plan_session(world.workspace.id, world.owner_id, plan_id, session)
+        .await
+        .expect("a chat");
     let view = serde_json::to_value(view).expect("JSON");
 
     let frame = next_prompt(&mut runner).await;
     let sent = frame["params"]["text"].as_str().expect("a text");
     assert!(sent.contains(view["plan_id"].as_str().expect("a plan id")), "{sent}");
     assert!(
-        sent.contains("plan \"Draft it\"") && sent.ends_with("\n\nDraft it"),
+        sent.contains("plan \"New plan\"") && sent.ends_with("\n\nDraft it"),
         "{sent}"
     );
+    assert!(sent.contains("- \"Map\": \"https://example.com/map\""), "{sent}");
     let session_id: Uuid = view["session_id"].as_str().expect("a session").parse().expect("a uuid");
     assert_eq!(timeline(session_id).await[0]["text"], "Draft it");
 }

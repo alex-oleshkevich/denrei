@@ -1,5 +1,8 @@
+pub mod board;
 pub mod create;
+pub mod facts;
 pub mod items;
+pub mod scratchpad;
 
 use std::collections::{HashMap, HashSet};
 
@@ -73,6 +76,12 @@ struct LinkedIssue {
     issue_id: Uuid,
     key: String,
     status: LinkedStatus,
+    #[serde(skip)]
+    project_id: Uuid,
+    #[serde(skip)]
+    title: String,
+    #[serde(skip)]
+    is_trashed: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -169,9 +178,11 @@ async fn linked_epics(rows: &[PlanItem]) -> laravel::Result<HashMap<Uuid, (Uuid,
         .collect())
 }
 
-async fn linked_issues(workspace_id: Uuid, rows: &[PlanItem]) -> laravel::Result<HashMap<Uuid, LinkedIssue>> {
-    let ids: Vec<Uuid> = rows.iter().filter_map(|row| row.issue_id).collect();
-    let issues = Issue::query().filter(Issue::id.is_in(ids)).get().await?;
+async fn linked_issues(workspace_id: Uuid, ids: Vec<Uuid>) -> laravel::Result<HashMap<Uuid, LinkedIssue>> {
+    let issues = Issue::query()
+        .filter(Issue::workspace_id.eq(workspace_id) & Issue::id.is_in(ids))
+        .get()
+        .await?;
     let statuses: HashMap<Uuid, Status> = Status::query()
         .filter(Status::id.is_in(issues.iter().map(|issue| issue.status_id).collect::<Vec<_>>()))
         .get()
@@ -194,6 +205,9 @@ async fn linked_issues(workspace_id: Uuid, rows: &[PlanItem]) -> laravel::Result
                     name: status.name.clone(),
                     category: status.category,
                 },
+                project_id: issue.project_id,
+                title: issue.title,
+                is_trashed: issue.deleted_at.is_some(),
             };
 
             Some((issue.id, linked))
@@ -205,7 +219,7 @@ pub async fn plan_view(plan: Plan) -> laravel::Result<PlanView> {
     let workspace_id = plan.workspace_id;
     let rows = plan_rows(&plan).await?;
     let epics = linked_epics(&rows).await?;
-    let issues = linked_issues(workspace_id, &rows).await?;
+    let issues = linked_issues(workspace_id, rows.iter().filter_map(|row| row.issue_id).collect()).await?;
     let projects = projects_by_id(
         workspace_id,
         epics.values().map(|(project_id, _)| *project_id).collect(),
@@ -294,6 +308,23 @@ async fn save(tx: &mut Transaction<'_>, plan: &mut Plan, action: Action) -> lara
     })
     .await?;
     record_change(tx, plan.workspace_id, &[plan_change(plan.id, action)]).await?;
+
+    Ok(())
+}
+
+/// `save` for a write to one tab of a plan, whose open views listen to their own model.
+pub(crate) async fn save_content(
+    tx: &mut Transaction<'_>,
+    plan: &mut Plan,
+    model: &'static str,
+) -> laravel::Result<()> {
+    save(tx, plan, Action::Update).await?;
+    let change = Change {
+        model,
+        id: plan.id,
+        action: Action::Update,
+    };
+    record_change(tx, plan.workspace_id, &[change]).await?;
 
     Ok(())
 }

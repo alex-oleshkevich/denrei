@@ -1,7 +1,7 @@
 import { DocumentEditor } from "@denrei/editor"
 import { BlockState } from "@denrei/kit/components/app/block-state"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
-import { type FormEvent, useState } from "react"
+import { type FormEvent, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import {
     type IssueData,
@@ -24,6 +24,8 @@ const NO_STATUSES: readonly StatusData[] = []
 export default function ScratchpadPane({ workspace, plan, toolbar }: PlanPaneProps) {
     const { scratchpad, error, retry, save } = usePlanScratchpad(workspace, plan.plan_id)
     const [isTyping, setTyping] = useState(false)
+    // The editor keeps what is being typed when another person's text arrives, so the save names this one.
+    const startedFrom = useRef<string>(undefined)
 
     if (error && !scratchpad)
         return (
@@ -55,14 +57,20 @@ export default function ScratchpadPane({ workspace, plan, toolbar }: PlanPanePro
         text,
         onSave: (next: string) => {
             setTyping(false)
-            if (next !== text) void save(next)
+            const base = startedFrom.current
+            startedFrom.current = undefined
+            if (next !== text) void save(next, base)
         },
     }
 
     return (
         <div
             // The editor reports a change only after a pause.
-            onInput={(event: FormEvent) => event.target instanceof HTMLInputElement || setTyping(true)}
+            onInput={(event: FormEvent) => {
+                if (event.target instanceof HTMLInputElement) return
+                startedFrom.current ??= text
+                setTyping(true)
+            }}
             className="doc-column flex min-h-full shrink-0 flex-col pt-6 pb-12 max-md:pt-4"
         >
             {toolbar &&

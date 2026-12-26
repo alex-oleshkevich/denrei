@@ -12,6 +12,8 @@ import { hueStyle } from "./items/item-style"
 
 /** Points of a drawing that are closer than this say nothing new. */
 const MIN_POINT_GAP = 3
+/** The server refuses a longer drawing. */
+const MAX_POINTS = 3000
 const ERASER_REACH = 12
 
 type Sketch = { points: readonly Point[] } | { box: Box } | { erased: readonly string[] }
@@ -58,6 +60,7 @@ function DrawingLayer({ tool }: { tool: BoardTool }) {
         setSketch({ points })
         trackOnBoard(board, event, {
             onMove: (at) => {
+                if (points.length === MAX_POINTS) return
                 const last = points.at(-1) ?? first
                 if (Math.hypot(at.x - last.x, at.y - last.y) * board.rf.getZoom() < MIN_POINT_GAP) return
                 points = [...points, at]

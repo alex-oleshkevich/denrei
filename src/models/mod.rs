@@ -50,7 +50,7 @@ pub use mcp_server::{
 };
 pub use oauth::{Connection, OauthClient, OauthCode};
 pub use page::Page;
-pub use plan::{Plan, PlanItem, PlanItemBody, PlanItemKind};
+pub use plan::{BoardBody, CardKind, CardRef, FactBody, FactKind, Plan, PlanItem, PlanItemBody, PlanItemKind};
 pub use project::{Hue, Project, VersionScheme};
 pub use pull_request::{PullRequest, PullRequestChecks, PullRequestIssue, PullRequestState};
 pub use reference::{Reference, ReferenceKind};

@@ -18,15 +18,15 @@ use crate::rules::NoHiddenCharacters;
 
 #[derive(Deserialize)]
 pub struct PlanParams {
-    slug: SlugParam,
-    plan_id: Uuid,
+    pub(super) slug: SlugParam,
+    pub(super) plan_id: Uuid,
 }
 
 #[derive(Deserialize)]
 pub struct PlanItemParams {
-    slug: SlugParam,
-    plan_id: Uuid,
-    plan_item_id: Uuid,
+    pub(super) slug: SlugParam,
+    pub(super) plan_id: Uuid,
+    pub(super) plan_item_id: Uuid,
 }
 
 #[laravel::input]

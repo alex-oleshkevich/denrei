@@ -33,6 +33,8 @@ pub mod memories;
 pub mod oauth;
 pub mod pages;
 pub mod password_resets;
+pub mod plan_board;
+pub mod plan_content;
 pub mod plans;
 pub mod projects;
 pub mod pwa;

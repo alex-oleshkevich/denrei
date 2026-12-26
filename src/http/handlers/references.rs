@@ -1,22 +1,17 @@
-use laravel::db::{self, col};
 use laravel::http::{Created, NoContent};
-use laravel::model::update;
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use laravel::validation::Sometimes;
 use serde::Deserialize;
 
-use crate::actions::issues::{find_issue_in_project, find_live_issue_in_project};
-use crate::actions::members::lock_workspace;
+use crate::actions::issues::find_issue_in_project;
 use crate::actions::projects::ProjectScope;
 use crate::actions::references::{
-    NewReference, ReferenceChange, ReferenceView, ReferencesView, attach_reference, find_reference, issue_change,
-    references_view, remove_reference, targets_within,
+    NewReference, ReferenceChange, ReferenceView, ReferencesView, attach_reference, change_reference, references_view,
+    remove_reference,
 };
 use crate::http::handlers::issues::IssueParams;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::User;
-use crate::sync::{Change, record_change};
 
 #[derive(Deserialize)]
 pub struct ReferenceParams {
@@ -76,32 +71,7 @@ pub async fn update(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    let reference = db::transaction(async |tx| {
-        lock_workspace(workspace.id).await?;
-        let issue = find_live_issue_in_project(workspace.id, project_id, issue_id).await?;
-        let mut reference = find_reference(workspace.id, issue.id, reference_id)
-            .await?
-            .ok_or_else(|| laravel::abort(404))?;
-        if !targets_within(&scope, reference.id).await? {
-            return Err(laravel::abort(404));
-        }
-        let name = change.name.present().cloned().unwrap_or_else(|| reference.name.clone());
-        let summary = match &change.summary {
-            Sometimes::Present(summary) => summary.clone().unwrap_or_default(),
-            Sometimes::Missing => reference.summary.clone(),
-        };
-        update!(reference { name, summary }).await?;
-
-        let issue_ids = db::table("reference_targets")
-            .filter(col("reference_id").eq(reference.id) & col("issue_id").is_not_null())
-            .pluck::<Uuid>("issue_id")
-            .await?;
-        let changes: Vec<Change> = issue_ids.into_iter().map(issue_change).collect();
-        record_change(tx, workspace.id, &changes).await?;
-
-        Ok(reference)
-    })
-    .await?;
+    let reference = change_reference(workspace.id, project_id, issue_id, reference_id, change, &scope).await?;
 
     Ok(Json(ReferenceView::from(&reference)))
 }

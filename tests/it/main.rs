@@ -60,6 +60,7 @@ mod oauth;
 mod pages;
 mod pages_api;
 mod password;
+mod plan_board;
 mod plans;
 mod project_repositories;
 mod projects;
