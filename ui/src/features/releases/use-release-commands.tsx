@@ -29,7 +29,7 @@ export function useReleaseCommands(workspace: string, project: ProjectData, onDe
                         // A canceled release reopens to Planned only.
                         if (target === "canceled" && stage === "in_progress")
                             await updateRelease(release_id, { stage: "planned" })
-                        return updateRelease(release_id, { stage })
+                        return updateRelease(release_id, { status_id: release.status_id })
                     })
                 }, report)
             const restore = () =>

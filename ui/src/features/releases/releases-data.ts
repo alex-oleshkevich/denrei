@@ -17,6 +17,7 @@ export type ReleaseAppVersion = { app_id: string; version: string }
 
 export type ReleaseView = ReleaseData & {
     project_id: string
+    status_id: string
     apps: ReleaseAppVersion[]
     created_at: string
     updated_at: string
@@ -71,7 +72,7 @@ export type ReleaseInput = {
     apps?: { app_id: string; version?: string }[]
 }
 
-export type ReleaseChange = ReleaseInput & { stage?: Exclude<ReleaseStage, "released"> }
+export type ReleaseChange = ReleaseInput & { stage?: Exclude<ReleaseStage, "released">; status_id?: string }
 
 export type ReleaseActivity = Omit<ActivityData, "issue_id"> & { release_id: string }
 

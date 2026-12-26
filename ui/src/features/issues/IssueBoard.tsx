@@ -360,8 +360,6 @@ export function IssueBoard({
     const [dragged, setDragged] = useState<IssueData>()
     const [focusedId, setFocusedId] = useState<string>()
     const [keyPicker, setKeyPicker] = useState<{ issueId: string; kind: IssuePickerKind }>()
-    const focusedIssue = issues.find((issue) => issue.issue_id === focusedId)
-    const keyPickerIssue = keyPicker && issues.find((issue) => issue.issue_id === keyPicker.issueId)
     const focusCard = useCallback((issue: IssueData) => setFocusedId(issue.issue_id), [])
     const onDeleteRef = useRef(onDelete)
     useLayoutEffect(() => {
@@ -474,6 +472,9 @@ export function IssueBoard({
     }
 
     const activeGroup = groups.find((group) => group.group_id === activeGroupId) ?? groups[0]
+    const visibleIssues = isMobile ? activeGroup?.issues : issues
+    const focusedIssue = visibleIssues?.find((issue) => issue.issue_id === focusedId)
+    const keyPickerIssue = keyPicker && visibleIssues?.find((issue) => issue.issue_id === keyPicker.issueId)
 
     if (error) return <IssueListError message={error} onRetry={onRetry} />
     if (isLoading) return <IssueListLoading />

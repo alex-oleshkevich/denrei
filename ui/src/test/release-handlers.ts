@@ -145,6 +145,7 @@ export function mockReleases(
                 version,
                 name: input.name ?? null,
                 stage: "planned",
+                status_id: "planned",
                 target_date: input.target_date ?? null,
                 released_on: null,
                 apps: apps.map((app) => ({ app_id: app.app_id, version: app.version ?? version })),
@@ -159,6 +160,8 @@ export function mockReleases(
             const version = input.version ?? find(params.release_id)?.version ?? ""
             return change(params.release_id, {
                 ...input,
+                ...(input.stage && { status_id: input.stage }),
+                ...(input.status_id && { stage: input.status_id as ReleaseView["stage"] }),
                 ...(apps && { apps: apps.map((app) => ({ app_id: app.app_id, version: app.version ?? version })) }),
             })
         }),

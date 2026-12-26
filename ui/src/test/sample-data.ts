@@ -459,6 +459,7 @@ const sampleRelease = (
 ): ReleaseView => ({
     release_id,
     project_id: MOB,
+    status_id: stage,
     version,
     name,
     stage,
