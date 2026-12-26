@@ -295,9 +295,9 @@ Links in `body` and `description` fields: `[[page:Page title]]` and `[[page:<pag
 
 ## Overview
 
-A page an agent writes for a busy owner: one for the workspace and one for each project. Leave out `project` for the workspace one, which needs an API key for all projects. Call `overview_get` first, then `overview_write` once.
+A page an agent writes for a busy owner: one for the workspace and one for each project. Leave out `project` for the workspace one, which needs an API key for all projects. Call `overview_get` first, then `overview_write` once, also when nothing changed: the page shows when it was last written.
 
-- **`overview_get {project?}`** returns `{title, blocks, written_at, since, finished_issues, issues_in_progress, epics, pull_requests, releases, waiting}`, and `projects: [{key, name}]` for the workspace one. `since` is `written_at`, at most 7 days back. `waiting` is what waits for the person who set up the Overview. `projects` names the projects without a writer of their own, whose page you also write: after the workspace page, call `overview_get` and `overview_write` once with `project` for each of them. Of these, leave a page that still says what is true now.
+- **`overview_get {project?}`** returns `{title, blocks, written_at, since, finished_issues, issues_in_progress, epics, pull_requests, releases, waiting}`, and `projects: [{key, name}]` for the workspace one. `since` is `written_at`, at most 7 days back. `waiting` is what waits for the person who set up the Overview. `projects` names the projects without a writer of their own, whose page you also write: after the workspace page, call `overview_get` and `overview_write` once with `project` for each of them.
 - **`overview_write {project?, title, blocks}`** replaces the page and returns `{written: true}`. Only the agent chosen on the Overview page may write. A project without its own writer takes the workspace Overview's.
   - `title`: one sentence, up to 256 characters.
   - `blocks`: up to 30. `{type: "text", text}` (4,000 characters), `{type: "news", heading?, items: [{text, at?}]}` (20 items of 300 characters), `{type: "goals", heading?, epic_ids}`, `{type: "pull_requests", heading?, pull_request_ids}` and `{type: "releases", heading?, release_ids}`. A heading has up to 80 characters and a list up to 50 ids. `aside: true` puts a block in the side column.
