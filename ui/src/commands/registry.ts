@@ -106,8 +106,10 @@ export type CommandContext = {
     mcpServer?: {
         allTools: boolean
         canReconnect: boolean
+        canChangeClient: boolean
         refresh(): void
         reconnect(): void
+        changeClient(): void
         setAllTools(all_tools: boolean): void
         remove(): void
     }
@@ -747,6 +749,15 @@ export const commands: readonly Command[] = [
         scope: "mcpServer",
         when: ({ mcpServer }) => mcpServer?.canReconnect === true,
         run: ({ mcpServer }) => mcpServer.reconnect(),
+    },
+    {
+        id: "mcp-server-change-client",
+        title: "Change OAuth client",
+        section: "MCP server",
+        keywords: ["reconnect", "client id", "secret", "credentials", "mcp"],
+        scope: "mcpServer",
+        when: ({ mcpServer }) => mcpServer?.canChangeClient === true,
+        run: ({ mcpServer }) => mcpServer.changeClient(),
     },
     {
         id: "mcp-server-choose-tools",

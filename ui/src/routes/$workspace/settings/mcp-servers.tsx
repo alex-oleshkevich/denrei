@@ -21,7 +21,7 @@ import { type NewMcpServer, needsClient, showError, useMcpServers } from "@/feat
 import { SettingsPage } from "@/layouts/SettingsLayout"
 import { useWorkspaceAccess } from "@/layouts/use-live-sync"
 
-const ROW_COMMAND_IDS = ["mcp-server-refresh", "mcp-server-reconnect", "mcp-server-remove"]
+const ROW_COMMAND_IDS = ["mcp-server-refresh", "mcp-server-reconnect", "mcp-server-change-client", "mcp-server-remove"]
 
 export const Route = createFileRoute("/$workspace/settings/mcp-servers")({
     staticData: { title: "MCP servers · Settings" },
