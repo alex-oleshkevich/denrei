@@ -11,6 +11,7 @@ Parameters, enums, limits, return shapes and errors for the Denrei tools. A `?` 
 - References
 - Epics
 - Apps and releases
+- Environments and deployments
 - Labels
 - Pages
 - Memory
@@ -26,7 +27,7 @@ Parameters, enums, limits, return shapes and errors for the Denrei tools. A `?` 
 - **`none`** clears a field. It works where a parameter says so.
 - **Omitted fields** stay as they are in every `*_update` tool.
 - **Limits** hold for text fields: titles 255 characters, descriptions, bodies and comments 100,000 characters.
-- **Read-only API keys** list and run only read tools, including `app_list`, `app_versions`, `release_list` and `release_get`.
+- **Read-only API keys** list and run only read tools, including `app_list`, `app_versions`, `release_list`, `release_get`, `environment_list` and `deployment_get`.
 - **Replies** are structured JSON. Ids appear as `<entity>_id` fields, as `superseded_by` on a memory, and as `forgotten` in a `memory_forget` reply.
 - **Scoped API keys** reach only the projects the API key was given. Other projects answer "Unknown project" or "Not found."
 - **Paging** works on `project_list`, `issue_list`, `page_search`, `memory_list`, `app_list`, `app_versions` and `release_list`. Send `limit` (1 to 100, default 50). Pass the reply's `next_cursor` as `cursor` for the next page. A null `next_cursor` ends the list.
@@ -89,7 +90,7 @@ issue_list {delegate: "me", query: "ABC-12"}
 
 ### issue_get
 
-`issue_get {key}` returns `{issue, description, comments, relations, criteria, references}`. `references` holds at most 200, oldest first; see [References](#references). The description is raw Markdown. `criteria` is `{issue_id, criteria: [{criterion_id, text, status}]}`, in order. An issue holds at most 50 criteria. Status is `open`, `passed` or `failed`. `comments` holds the 1,000 newest, newest first. `relations` holds at most 500, oldest first. Comments carry `comment_id`, `parent_id`, `author_id`, `body` and `created_at`.
+`issue_get {key}` returns `{issue, description, comments, relations, criteria, references, environments}`. `environments` is `[{environment_id, project_key, name, url, pull_request_url, latest_deployment}]`: where the issue is deployed, and the previews of its pull requests. See [Environments and deployments](#environments-and-deployments). `references` holds at most 200, oldest first; see [References](#references). The description is raw Markdown. `criteria` is `{issue_id, criteria: [{criterion_id, text, status}]}`, in order. An issue holds at most 50 criteria. Status is `open`, `passed` or `failed`. `comments` holds the 1,000 newest, newest first. `relations` holds at most 500, oldest first. Comments carry `comment_id`, `parent_id`, `author_id`, `body` and `created_at`.
 
 ### issue_create
 
@@ -235,6 +236,16 @@ To put an issue in an epic, use `issue_update {key, epic}`.
 | `release_restore {release_id}` | Restored release detail. Restoring a release that occupies a version fails if that version is already in use. |
 
 `project` is the project key. Dates use `YYYY-MM-DD`. Release writes take `apps` as `[{app_id, version?}]`. Passing it replaces the set, and an omitted app version takes the release version. See [Plan and record a release](releases.md) for a workflow and CI example.
+
+## Environments and deployments
+
+| Tool | Reply and behavior |
+|---|---|
+| `environment_list {project}` | `{environments}`, permanent ones first. Each has `environment_id`, `name`, `url`, `pull_request_url` (previews only), `issue`, `latest_deployment` (the newest that is not canceled) and `live_deployment` (the newest succeeded). |
+| `deployment_get {deployment_id}` | `{deployment}` with `status` (`requested`, `running`, `succeeded`, `failed` or `canceled`), `ref`, `sha`, `error`, `log_url`, `actor_id`, `created_at`, `started_at`, `finished_at` and the `issues` that it brought. |
+| `deployment_report {project?, environment?, deployment_id?, pull_request?, status, url?, ref?, sha?, issues?, error?, log_url?}` | `{deployment}`, or `{removed: true}`. Give `deployment_id`, or `project` with `environment`. `status` is `running`, `succeeded`, `failed` or `removed`. |
+
+A report for a canceled deployment fails with "A newer deployment replaced this one." Stop that deploy. See [Report deploys and previews](deployments.md).
 
 ## Labels
 

@@ -149,6 +149,7 @@ fn content_routes(route: &mut Router) {
     route.post(versions_path, apps::set_version);
 
     release_routes(route);
+    environment_routes(route);
     epic_routes(route);
     memory_routes(route);
     page_routes(route);
@@ -188,6 +189,23 @@ fn release_routes(route: &mut Router) {
     );
 }
 
+fn environment_routes(route: &mut Router) {
+    use crate::http::handlers::{deployments, environments};
+
+    let environments_path = "/workspaces/{slug}/projects/{project_id}/environments";
+    let environment_path = "/workspaces/{slug}/projects/{project_id}/environments/{environment_id}";
+    route.get(environments_path, environments::index);
+    route.post(environments_path, environments::store);
+    route.patch(environment_path, environments::update);
+    route.delete(environment_path, environments::destroy);
+    let deployments_path = "/workspaces/{slug}/projects/{project_id}/deployments";
+    let deployment_path = "/workspaces/{slug}/projects/{project_id}/deployments/{deployment_id}";
+    route.get(deployments_path, deployments::index);
+    route.post(deployments_path, deployments::store);
+    route.get(deployment_path, deployments::show);
+    route.patch(deployment_path, deployments::update);
+}
+
 fn page_routes(route: &mut Router) {
     let pages_path = "/workspaces/{slug}/pages";
     let page_path = "/workspaces/{slug}/pages/{page_id}";
@@ -212,6 +230,7 @@ fn page_routes(route: &mut Router) {
 
 fn issue_link_routes(route: &mut Router) {
     route.get("/workspaces/{slug}/issues/{key}/pull-requests", issues::pull_requests);
+    route.get("/workspaces/{slug}/issues/{key}/environments", issues::environments);
     let path = "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/relations/{kind}/{other_issue_id}";
     route.put(path, issue_relations::update);
     route.delete(path, issue_relations::destroy);

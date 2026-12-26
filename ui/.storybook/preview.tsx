@@ -77,6 +77,7 @@ export default definePreview({
             http.get("/api/workspaces/:slug/issues/:key/pull-requests", () =>
                 HttpResponse.json({ issue_id: "", pull_requests: [] }),
             ),
+            http.get("/api/workspaces/:slug/issues/:key/environments", () => HttpResponse.json([])),
             http.get("/api/workspaces/:slug/pages/:pageId/linked-from", () =>
                 HttpResponse.json({ pages: [], issues: [], epics: [] }),
             ),

@@ -1,4 +1,5 @@
 import { CreateAppHost } from "@/features/apps"
+import { CreateEnvironmentHost } from "@/features/environments"
 import { CreateEpicHost } from "@/features/epics"
 import { CreateIssueHost, type CreateIssueHostProps } from "@/features/issues"
 import { CreateLoopHost, type CreateLoopHostProps } from "@/features/loops"
@@ -24,6 +25,7 @@ export function CreateDialogs({
             <CreateEpicHost {...project} />
             <CreateLoopHost workspace={workspace} viewerId={viewerId} canManage={canManage} />
             <CreateReleaseHost {...project} />
+            <CreateEnvironmentHost {...project} />
             <CreateAppHost {...project} />
             <CreateProjectDialog {...projectDialog} />
         </>

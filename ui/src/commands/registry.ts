@@ -14,6 +14,7 @@ export type CommandSection =
     | "Session"
     | "Epic"
     | "Release"
+    | "Environment"
     | "Page"
     | "MCP server"
     | "Webhook"
@@ -41,6 +42,8 @@ export type CommandScope =
     | "loops"
     | "loopList"
     | "release"
+    | "environments"
+    | "environment"
     | "app"
     | "labels"
     | "mcpServers"
@@ -199,6 +202,18 @@ export type CommandContext = {
         remove(): void
         restore(): void
     }
+    environments?: { create(): void }
+    environment?: {
+        environment_id: string
+        projectKey: string
+        title: string
+        url: string | null
+        pullRequestUrl: string | null
+        logUrl: string | null
+        open(): void
+        edit?(): void
+        remove?(): void
+    }
     page?: {
         title: string
         isTrashed: boolean
@@ -231,7 +246,14 @@ export type CommandEnv = {
 export type CommandRunContext = CommandEnv & CommandContext
 export type CommandRun = Required<CommandRunContext>
 
-export type CreateCommandId = "new-issue" | "new-epic" | "new-page" | "new-session" | "new-loop" | "new-release"
+export type CreateCommandId =
+    | "new-issue"
+    | "new-epic"
+    | "new-page"
+    | "new-session"
+    | "new-loop"
+    | "new-release"
+    | "new-environment"
 
 export type Command = {
     id: string
@@ -366,6 +388,89 @@ const releaseCommands: readonly Command[] = [
         scope: "release",
         when: (ctx) => isLiveRelease(ctx) && ctx.release?.wasReleased === false,
         run: ({ release }) => release.remove(),
+    },
+]
+
+const openInNewTab = (url: string | null) => {
+    if (url) window.open(url, "_blank", "noopener,noreferrer")
+}
+
+const environmentCommands: readonly Command[] = [
+    {
+        id: "new-environment",
+        title: "New environment",
+        section: "General",
+        keywords: ["create", "deploy", "preview", "staging"],
+        scope: "environments",
+        run: ({ environments }) => environments.create(),
+    },
+    {
+        id: "environment-open",
+        title: "Open environment",
+        section: "Environment",
+        keywords: ["deployments", "history"],
+        scope: "environment",
+        run: ({ environment }) => environment.open(),
+    },
+    {
+        id: "environment-open-url",
+        title: "Open URL",
+        section: "Environment",
+        keywords: ["address", "visit", "preview", "test"],
+        scope: "environment",
+        when: ({ environment }) => Boolean(environment?.url),
+        run: ({ environment }) => openInNewTab(environment.url),
+    },
+    {
+        id: "environment-open-pull-request",
+        title: "Open pull request",
+        section: "Environment",
+        keywords: ["github", "pr"],
+        scope: "environment",
+        when: ({ environment }) => Boolean(environment?.pullRequestUrl),
+        run: ({ environment }) => openInNewTab(environment.pullRequestUrl),
+    },
+    {
+        id: "environment-view-log",
+        title: "View log",
+        section: "Environment",
+        keywords: ["ci", "output", "error"],
+        scope: "environment",
+        when: ({ environment }) => Boolean(environment?.logUrl),
+        run: ({ environment }) => openInNewTab(environment.logUrl),
+    },
+    {
+        id: "environment-copy-link",
+        title: "Copy environment link",
+        section: "Environment",
+        keywords: ["url", "share"],
+        scope: "environment",
+        run: ({ environment, workspace }) =>
+            void copyToClipboard(
+                `${location.origin}/${workspace}/projects/${environment.projectKey}/environments?environment=${environment.environment_id}`,
+                "environment link",
+            ),
+    },
+    {
+        id: "environment-edit",
+        title: "Edit…",
+        section: "Environment",
+        keywords: ["rename", "address"],
+        scope: "environment",
+        startsGroup: true,
+        when: ({ environment }) => environment?.edit !== undefined,
+        run: ({ environment }) => environment.edit?.(),
+    },
+    {
+        id: "environment-delete",
+        title: "Delete environment",
+        section: "Environment",
+        keywords: ["remove"],
+        destructive: true,
+        scope: "environment",
+        startsGroup: true,
+        when: ({ environment }) => environment?.remove !== undefined,
+        run: ({ environment }) => environment.remove?.(),
     },
 ]
 
@@ -1148,6 +1253,7 @@ export const commands: readonly Command[] = [
         run: ({ pages }) => pages.create(),
     },
     ...releaseCommands,
+    ...environmentCommands,
     ...epicPickerCommands,
     {
         id: "epic-copy-link",
@@ -1362,7 +1468,10 @@ export const commands: readonly Command[] = [
 
 export const subjectLabel = (ctx: CommandContext): string | undefined => {
     if (ctx.issue) return `${ctx.issue.key} ${ctx.issue.title}`
-    return ctx.epic?.issuePreset.title ?? (ctx.release ?? ctx.page ?? ctx.session ?? ctx.loop ?? ctx.app)?.title
+    return (
+        ctx.epic?.issuePreset.title ??
+        (ctx.release ?? ctx.environment ?? ctx.page ?? ctx.session ?? ctx.loop ?? ctx.app)?.title
+    )
 }
 
 export const commandIdsOf = (scope: CommandScope): string[] =>

@@ -3,6 +3,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Deserialize;
 
+use crate::actions::environments::{IssueEnvironment, issue_environments};
 use crate::actions::issues::{
     IssueChange, IssueView, NewIssue, StatusView, create_issue, find_issue_by_key, issue_view, issue_views,
     project_statuses, set_deleted_at, update_issue,
@@ -106,6 +107,15 @@ pub async fn pull_requests(
 ) -> laravel::Result<Json<IssuePullRequests>> {
     let issue = issue_by_key(user.id, params, &scope).await?;
     Ok(Json(pull_requests_view(issue.workspace_id, issue.id).await?))
+}
+
+pub async fn environments(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<KeyParams>,
+    scope: ProjectScope,
+) -> laravel::Result<Json<Vec<IssueEnvironment>>> {
+    let issue = issue_by_key(user.id, params, &scope).await?;
+    Ok(Json(issue_environments(issue.workspace_id, issue.id, &scope).await?))
 }
 
 async fn issue_by_key(

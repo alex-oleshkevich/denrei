@@ -39,5 +39,6 @@ export {
     isCommandAvailable,
     runCommand,
     useCommandEnv,
+    useIsCommandAvailable,
     usePageCommandContext,
 } from "./use-commands"

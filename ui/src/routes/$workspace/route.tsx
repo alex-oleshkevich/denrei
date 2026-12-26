@@ -74,7 +74,9 @@ function WorkspaceShell() {
             void goToSettings("mcp-servers").catch(closeOverlay)
         },
     }
-    const members = MANAGER_ROLES.includes(workspace.role)
+    const canManage = MANAGER_ROLES.includes(workspace.role)
+    const environments = canManage ? { create: () => openOverlay("createEnvironment") } : undefined
+    const members = canManage
         ? {
               invite: () => {
                   openOverlay("inviteMembers")
@@ -83,7 +85,7 @@ function WorkspaceShell() {
           }
         : undefined
     usePageCommandContext(
-        { projects: projectsContext, epics, pages, loops, labels, agents, mcpServers, members },
+        { projects: projectsContext, epics, pages, loops, labels, agents, mcpServers, members, environments },
         "shell",
     )
 
@@ -111,7 +113,7 @@ function WorkspaceShell() {
                 isSettings ? (
                     <SettingsNav
                         workspace={workspace.slug}
-                        canManage={MANAGER_ROLES.includes(workspace.role)}
+                        canManage={canManage}
                         projectLinks={(query) =>
                             projects
                                 .filter((project) => project.name.toLowerCase().includes(query))
@@ -156,7 +158,7 @@ function WorkspaceShell() {
                 routeProjectKey={routeProjectKey}
                 issueTab={issueTab}
                 viewerId={user.user_id}
-                canManage={MANAGER_ROLES.includes(workspace.role)}
+                canManage={canManage}
                 projectDialog={{ open: isCreatingProject, onOpenChange: setIsCreatingProject, onCreate: create }}
             />
         </AppShell>
