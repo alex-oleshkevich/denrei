@@ -699,13 +699,6 @@ pub(crate) async fn ci_wake_session(
         return Ok(None);
     }
 
-    let github_id = github_user_id().await?;
-    // A closed session sends nothing until it reopens, so its old prompt must not block the wake.
-    let is_prompt_waiting = session.status != SessionStatus::Closed
-        && SessionEntry::query()
-            .filter(is_waiting(workspace_id, session.id) & SessionEntry::author_id.eq(github_id))
-            .exists()
-            .await?;
     let event_key = ci_event_key(pull);
     let is_spent = db::query!(
         "SELECT count(*) FILTER (WHERE kind = 'pull_request.ci_failed' AND created_at > now() - interval '1 day') >= {MAX_WAKES_PER_DAY}
@@ -716,7 +709,7 @@ pub(crate) async fn ci_wake_session(
     .await?
     .unwrap_or_default();
 
-    Ok((!is_prompt_waiting && !is_spent).then_some(session))
+    Ok((!is_spent).then_some(session))
 }
 
 pub(crate) async fn wake_for_ci_failure(
@@ -749,9 +742,26 @@ pub(crate) async fn wake_for_ci_failure(
         return Ok(Vec::new());
     };
 
+    let mut held = None;
     if session.status == SessionStatus::Closed {
         // A stop that was pending at the close never ends by itself, and it blocks dispatch.
         clear_stop_flag(workspace_id, session.id, "is_pending").await?;
+        if SessionEntry::query()
+            .filter(is_waiting(workspace_id, session.id))
+            .exists()
+            .await?
+        {
+            let stop = create!(SessionEntry {
+                workspace_id,
+                session_id: session.id,
+                kind: SessionEntryKind::Stop,
+                author_id: github_id,
+                body: json!({ "holds_queue": true, "is_pending": false, "earlier_only": true }),
+                sent_at: laravel::now(),
+            })
+            .await?;
+            held = Some(entry_change(stop.id, Action::Insert));
+        }
         update!(session {
             status: SessionStatus::Idle,
             error_reason: None,
@@ -788,6 +798,7 @@ pub(crate) async fn wake_for_ci_failure(
         .statement()
         .await?;
     }
+    changes.extend(held);
     changes.push(recorded);
     notify_runner(tx, &key).await?;
 

@@ -9,7 +9,7 @@ use laravel::{cache, db};
 use crate::actions::agent_sessions::{ci_wake_session, wake_for_ci_failure};
 use crate::actions::members::lock_workspace;
 use crate::actions::pull_requests::{active_installation, matching_issue_ids, pull_request_title};
-use crate::http::github::{self, GithubCheckRun, GithubPullRequest, GithubRateLimit};
+use crate::http::github::{self, GithubCheckRun, GithubCommitStatus, GithubPullRequest, GithubRateLimit};
 use crate::models::PullRequestChecks;
 use crate::sync::{Action, Change, record_change};
 
@@ -105,8 +105,8 @@ impl SyncPullRequest {
                 .await?;
 
                 // After the commit, so a failed annotation request keeps the links and retries only the wake.
-                if let Some((issue_id, (runs, _))) = first_issue_id.zip(commit.as_ref())
-                    && self.is_ci_failed(&pull, issue_id, runs).await?
+                if let Some((issue_id, (runs, status))) = first_issue_id.zip(commit.as_ref())
+                    && self.is_ci_failed(&pull, issue_id, runs, status).await?
                 {
                     self.wake(&pull, &title, &keys).await?;
                 }
@@ -158,13 +158,22 @@ impl SyncPullRequest {
         pull: &GithubPullRequest,
         issue_id: Uuid,
         runs: &[GithubCheckRun],
+        status: &GithubCommitStatus,
     ) -> laravel::Result<bool> {
         let is_from_fork = pull.head.repo.as_ref().is_none_or(|repo| repo.id != pull.base.repo.id);
-        let is_unfinished = runs
-            .iter()
-            .any(|run| matches!(run.status.as_str(), "queued" | "in_progress"));
+        let is_unfinished = (status.total_count > 0 && status.state == "pending")
+            || runs.iter().any(|run| {
+                matches!(
+                    run.status.as_str(),
+                    "queued" | "in_progress" | "waiting" | "requested" | "pending"
+                )
+            });
         if pull.state != "open" || pull.draft || is_from_fork || is_unfinished {
             return Ok(false);
+        }
+
+        if status.total_count > 0 && matches!(status.state.as_str(), "failure" | "error") {
+            return Ok(true);
         }
 
         let failed_ids: Vec<i64> = runs
