@@ -80,6 +80,7 @@ export type OverviewView = {
     written_at: string | null
     author: { user_id: string; name: string } | null
     loop: LoopView | null
+    is_workspace_writer: boolean
     waiting: Waiting[]
     epics: OverviewEpic[]
     pull_requests: OverviewPullRequest[]

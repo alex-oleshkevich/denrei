@@ -52,6 +52,13 @@ export const NoPageYet = meta.story({
     parameters: { writer: { authorName: undefined, writtenAt: null } },
 })
 
+export const WorkspaceWriter = meta.story({ parameters: { writer: { isWorkspaceWriter: true } } })
+
+export const WorkspaceWriterNotYet = meta.story({
+    args: { title: null, texts: [], placeholder: "Claude writes this page on its next run." },
+    parameters: { writer: { isWorkspaceWriter: true, authorName: undefined, writtenAt: null } },
+})
+
 export const AgentGone = meta.story({ parameters: { writer: { agent: undefined } } })
 
 export const LongText = meta.story({
@@ -67,11 +74,15 @@ export const LongText = meta.story({
 })
 
 export const NoAgent = meta.story({
-    render: () => <NoWriter canEdit onChoose={fn()} />,
+    render: () => <NoWriter workspace="acme" isProject={false} canEdit onChoose={fn()} />,
+})
+
+export const NoAgentInProject = meta.story({
+    render: () => <NoWriter workspace="acme" isProject canEdit onChoose={fn()} />,
 })
 
 export const NoAgentReadOnly = meta.story({
-    render: () => <NoWriter canEdit={false} onChoose={fn()} />,
+    render: () => <NoWriter workspace="acme" isProject={false} canEdit={false} onChoose={fn()} />,
 })
 
 export const Dark = meta.story({ globals: { theme: "dark" } })

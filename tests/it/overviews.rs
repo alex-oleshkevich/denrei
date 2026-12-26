@@ -269,6 +269,8 @@ async fn the_chosen_agent_reads_the_facts_and_writes_the_page(app: Application) 
         "released_on": null,
     }]);
     let finished = json!([{ "key": "DEN-1", "title": "Ship refunds", "epic_title": "Payments", "done_at": LATER }]);
+    let in_progress = json!([{ "key": "DEN-2", "title": "Cap retries", "epic_title": null }]);
+    let covered = json!([{ "key": "DEN", "name": acme.project["name"] }]);
     let changed = json!([{
         "pull_request_id": pull_request_id, "number": 7, "title": "Cap retries", "state": "open",
         "issue_key": "DEN-2",
@@ -277,8 +279,8 @@ async fn the_chosen_agent_reads_the_facts_and_writes_the_page(app: Application) 
         facts["structuredContent"],
         json!({
             "title": null, "blocks": [], "written_at": null, "since": "2027-01-13T09:00:00Z",
-            "finished_issues": finished, "epics": epics, "pull_requests": changed, "releases": releases,
-            "waiting": waiting,
+            "finished_issues": finished, "issues_in_progress": in_progress, "projects": covered,
+            "epics": epics, "pull_requests": changed, "releases": releases, "waiting": waiting,
         })
     );
 
@@ -312,11 +314,38 @@ async fn the_chosen_agent_reads_the_facts_and_writes_the_page(app: Application) 
     assert_eq!(
         view,
         json!({
-            "title": "News", "blocks": blocks, "written_at": LATER,
+            "title": "News", "blocks": blocks, "written_at": LATER, "is_workspace_writer": false,
             "author": { "user_id": acme.agent.id, "name": "Builder" },
             "waiting": waiting, "epics": epics, "pull_requests": pull_requests, "releases": releases,
         })
     );
+}
+
+// The workspace agent writes the page of a project until that project has its own writer.
+// GIVEN an agent chosen for the workspace Overview only
+// WHEN it writes the page of DEN, then DEN gets another agent and it writes again
+// THEN the owner sees the first page, marked as written by the workspace writer
+// AND the second write is refused
+#[laravel::test]
+async fn the_workspace_agent_writes_a_project_without_its_own_writer(app: Application) {
+    let acme = acme(&app).await;
+    let other = an_agent(&acme.workspace, "Writer").await;
+    let url = format!("{OVERVIEW}?project=DEN");
+    set_up(&app, OVERVIEW, &acme.owner, &acme.agent).await;
+    let mut page = page_of(json!([]));
+    page["project"] = json!("DEN");
+
+    let written = tool(&app, &acme.agent_key, "overview_write", page.clone()).await;
+    assert_eq!(written["structuredContent"], json!({ "written": true }), "{written}");
+    let view = seen_by(&app, &url, &acme.owner).await;
+    assert_eq!(view["title"], "News");
+    assert_eq!(view["is_workspace_writer"], true);
+
+    let own = set_up(&app, &url, &acme.owner, &other).await;
+    assert_eq!(own["is_workspace_writer"], false);
+    assert_eq!(own["loop"]["agent"]["user_id"], other.id.to_string());
+    let refused = tool(&app, &acme.agent_key, "overview_write", page).await;
+    failure_text(&refused);
 }
 
 // A page that names nothing in its place, or is too long, is refused with the problem named.

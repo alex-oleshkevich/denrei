@@ -53,12 +53,13 @@ export function BlockText({ block, renderLink }: BlockTextProps) {
 
 export type BriefingProps = {
     title: string | null
+    placeholder?: string
     texts: TextBlock[]
     renderLink: RenderLink
     children: ReactNode
 }
 
-export function Briefing({ title, texts, renderLink, children }: BriefingProps) {
+export function Briefing({ title, placeholder = "No page yet.", texts, renderLink, children }: BriefingProps) {
     return (
         <section className="flex max-w-[62ch] flex-col gap-2">
             {title ? (
@@ -69,7 +70,7 @@ export function Briefing({ title, texts, renderLink, children }: BriefingProps) 
                     ))}
                 </>
             ) : (
-                <h2 className="text-body text-fg-tertiary">No page yet.</h2>
+                <h2 className="text-body text-fg-tertiary">{placeholder}</h2>
             )}
             {children}
         </section>
@@ -82,6 +83,7 @@ export type WriterLineProps = {
     writtenAt: string | null
     agent?: { name: string; schedule: string }
     canEdit: boolean
+    isWorkspaceWriter?: boolean
     isStarting?: boolean
     writingSessionId?: string
     problem?: { text: string; session_id: string }
@@ -95,6 +97,7 @@ export function WriterLine({
     writtenAt,
     agent,
     canEdit,
+    isWorkspaceWriter,
     isStarting,
     writingSessionId,
     problem,
@@ -125,12 +128,17 @@ export function WriterLine({
                       )
                     : writingSessionId
                       ? sessionLink(writingSessionId, `${agent.name} is writing…`)
-                      : canEdit && (
+                      : canEdit &&
+                        (isWorkspaceWriter ? (
+                            <Button variant="outline" size="sm" onClick={onChoose}>
+                                Choose another agent
+                            </Button>
+                        ) : (
                             <Button variant="outline" size="sm" disabled={isStarting} onClick={onWrite}>
                                 Write a new one
                             </Button>
-                        )}
-                {canEdit && agent ? (
+                        ))}
+                {canEdit && agent && !isWorkspaceWriter ? (
                     <button
                         type="button"
                         className="rounded-sm text-left outline-none hover:text-fg-secondary focus-visible:ring-2 focus-visible:ring-focus"
@@ -140,6 +148,11 @@ export function WriterLine({
                     </button>
                 ) : (
                     <span>{about}</span>
+                )}
+                {isWorkspaceWriter && (
+                    <Link to="/$workspace/" params={{ workspace }} className={linkClass}>
+                        Written with the workspace Overview
+                    </Link>
                 )}
             </div>
             {problem && (
@@ -151,9 +164,28 @@ export function WriterLine({
     )
 }
 
-export type NoWriterProps = { canEdit: boolean; onChoose: () => void }
+export type NoWriterProps = { workspace: string; isProject: boolean; canEdit: boolean; onChoose: () => void }
 
-export function NoWriter({ canEdit, onChoose }: NoWriterProps) {
+export function NoWriter({ workspace, isProject, canEdit, onChoose }: NoWriterProps) {
+    if (isProject && canEdit) {
+        return (
+            <section className="flex max-w-[62ch] flex-col items-start gap-2">
+                <h2 className="text-balance font-semibold text-fg-primary text-title">No agent writes this page yet</h2>
+                <p className="text-body text-fg-secondary">
+                    One agent chosen on the workspace Overview writes a page for every project, in plain words.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                    <Link to="/$workspace/" params={{ workspace }} className={buttonVariants()}>
+                        Go to the workspace Overview
+                    </Link>
+                    <Button variant="outline" onClick={onChoose}>
+                        Choose an agent only for this project
+                    </Button>
+                </div>
+            </section>
+        )
+    }
+
     return (
         <section className="flex max-w-[62ch] flex-col items-start gap-2">
             <h2 className="text-balance font-semibold text-fg-primary text-title">
@@ -161,7 +193,7 @@ export function NoWriter({ canEdit, onChoose }: NoWriterProps) {
             </h2>
             <p className="text-body text-fg-secondary">
                 {canEdit
-                    ? "An agent reads what changed and tells you here what matters, in plain words."
+                    ? "An agent reads what changed and tells you here what matters, in plain words. It also writes a page for every project."
                     : "Nobody chose an agent to write this page."}
             </p>
             {canEdit && <Button onClick={onChoose}>Choose an agent</Button>}

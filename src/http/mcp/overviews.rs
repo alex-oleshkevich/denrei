@@ -37,9 +37,11 @@ async fn overview_project(caller: &Caller, key: Option<&str>) -> Result<Option<U
 #[tool_router(router = overview_router, vis = "pub(super)")]
 impl Denrei {
     #[tool(
-        description = "Read all you need to write a Denrei Overview: the current page, what finished, epics, \
-                       pull requests, releases and what waits for the owner. Call this first, then \
-                       overview_write once.",
+        description = "Read all you need to write a Denrei Overview: the current page, what finished, what is in \
+                       progress, epics, pull requests, releases and what waits for the owner. Call this first, then \
+                       overview_write once. The workspace reply's `projects` names the projects whose page you \
+                       also write: after the workspace page, call overview_get and overview_write once with \
+                       `project` for each of them.",
         annotations(read_only_hint = true)
     )]
     async fn overview_get(&self, Parameters(params): Parameters<OverviewGetParams>, caller: Caller) -> ToolResult {
@@ -50,8 +52,11 @@ impl Denrei {
 
     #[tool(
         description = "Write a Denrei Overview: replaces the whole page. Call overview_get first, then this \
-                          once. Use plain words for a busy owner, only what changed or matters now, and link the \
-                          names of real things. Denrei itself lists what waits for the reader."
+                          once. Use plain US English for a busy owner, keep it short, only what changed or matters \
+                          now, and link the names of real things. A project page opens with where the project \
+                          stands now (what is live, what is being worked on, what comes next), then what changed; \
+                          if nothing changed since the last page, leave that project's page as it is. Denrei itself \
+                          lists what waits for the reader."
     )]
     async fn overview_write(&self, Parameters(params): Parameters<OverviewWriteParams>, caller: Caller) -> ToolResult {
         let project_id = overview_project(&caller, params.project.as_deref()).await?;

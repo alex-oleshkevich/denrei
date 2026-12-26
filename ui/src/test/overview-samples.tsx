@@ -63,6 +63,7 @@ export const sampleOverview = (overrides: Partial<OverviewView> = {}): OverviewV
     written_at: hoursAgo(2),
     author: { user_id: "agent-claude", name: "Claude" },
     loop: overviewLoop,
+    is_workspace_writer: false,
     waiting: [
         {
             kind: "review",

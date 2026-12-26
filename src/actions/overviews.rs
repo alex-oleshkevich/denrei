@@ -34,7 +34,7 @@ const DIGEST_DAYS: i64 = 7;
 #[laravel::input]
 #[validate(authenticated)]
 pub struct OverviewWriter {
-    pub agent_id: Uuid,
+    pub agent_id: Option<Uuid>,
     pub recurrence: String,
     pub starts_on: Date,
     pub instructions: String,
@@ -48,6 +48,7 @@ pub struct OverviewView {
     author: Option<MemberRef>,
     #[serde(rename = "loop")]
     loop_: Option<LoopView>,
+    is_workspace_writer: bool,
     waiting: Vec<Waiting>,
     epics: Vec<EpicSummary>,
     pull_requests: Vec<OverviewPullRequest>,
@@ -119,6 +120,25 @@ struct FinishedIssue {
     done_at: Timestamp,
 }
 
+#[derive(db::FromRow, Serialize)]
+struct InProgressIssue {
+    key: String,
+    title: String,
+    epic_title: Option<String>,
+}
+
+#[derive(db::FromRow, Serialize)]
+struct CoveredProject {
+    key: String,
+    name: String,
+}
+
+/// The loop that writes a place's page. A project without its own takes the workspace Overview's.
+struct PageWriter {
+    loop_id: Option<Uuid>,
+    is_workspace_writer: bool,
+}
+
 #[derive(Default)]
 struct Named<'a> {
     issue_keys: Vec<&'a str>,
@@ -138,7 +158,8 @@ pub async fn overview_view(
         .map(|overview| overview.blocks.0.clone())
         .unwrap_or_default();
     let named = check_blocks(&blocks)?;
-    let loop_ = match overview.as_ref().and_then(|overview| overview.loop_id) {
+    let writer = page_writer(workspace.id, project_id, overview.as_ref()).await?;
+    let loop_ = match writer.loop_id {
         Some(loop_id) => Some(loop_view(workspace, loop_id).await?),
         None => None,
     };
@@ -155,6 +176,7 @@ pub async fn overview_view(
         title: overview.and_then(|overview| overview.title),
         author,
         loop_,
+        is_workspace_writer: writer.is_workspace_writer,
         waiting: waiting(workspace.id, project_id, viewer_id).await?,
         epics: live_epics(workspace.id, project_id, Some(&named.epic_ids)).await?,
         pull_requests: pull_requests(workspace.id, project_id, Some(&named.pull_request_ids), None).await?,
@@ -171,7 +193,7 @@ pub async fn set_overview_writer(
 ) -> laravel::Result<()> {
     let change = LoopChange {
         instructions: Sometimes::Present(Some(writer.instructions)),
-        agent_id: Sometimes::Present(Some(writer.agent_id)),
+        agent_id: Sometimes::Present(writer.agent_id),
         recurrence: Sometimes::Present(writer.recurrence),
         starts_on: Sometimes::Present(writer.starts_on),
         enabled: Sometimes::Present(true),
@@ -237,11 +259,12 @@ pub async fn write_overview(
 ) -> laravel::Result<bool> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
-        let Some(mut overview) = find_overview(workspace_id, project_id).await? else {
-            return Ok(false);
-        };
-        let writer = find_loop_of(&overview).await?.and_then(|loop_| loop_.agent_id);
-        if writer != Some(agent_id) {
+        let overview = find_overview(workspace_id, project_id).await?;
+        let writer = page_writer(workspace_id, project_id, overview.as_ref()).await?;
+        let writer_agent_id = find_loop(workspace_id, writer.loop_id)
+            .await?
+            .and_then(|loop_| loop_.agent_id);
+        if writer_agent_id != Some(agent_id) {
             return Ok(false);
         }
 
@@ -251,6 +274,18 @@ pub async fn write_overview(
         }
         check_page(workspace_id, project_id, &blocks).await?;
 
+        let (mut overview, action) = match overview {
+            Some(overview) => (overview, Action::Update),
+            None => {
+                let overview = create!(Overview {
+                    workspace_id,
+                    project_id,
+                })
+                .await?;
+
+                (overview, Action::Insert)
+            }
+        };
         update!(overview {
             title: Some(title.to_owned()),
             blocks: Json(blocks),
@@ -258,7 +293,7 @@ pub async fn write_overview(
             written_at: Some(laravel::now().timestamp()),
         })
         .await?;
-        record_change(tx, workspace_id, &[overview_change(overview.id, Action::Update)]).await?;
+        record_change(tx, workspace_id, &[overview_change(overview.id, action)]).await?;
 
         Ok(true)
     })
@@ -271,10 +306,10 @@ pub async fn overview_digest(workspace_id: Uuid, project_id: Option<Uuid>) -> la
     let written_at = overview.as_ref().and_then(|overview| overview.written_at);
     let earliest = laravel::now().timestamp().checked_sub((DIGEST_DAYS * 24).hours())?;
     let since = written_at.map_or(earliest, |written_at| written_at.max(earliest));
-    let owner_id = match &overview {
-        Some(overview) => find_loop_of(overview).await?.map(|loop_| loop_.owner_id),
-        None => None,
-    };
+    let writer = page_writer(workspace_id, project_id, overview.as_ref()).await?;
+    let owner_id = find_loop(workspace_id, writer.loop_id)
+        .await?
+        .map(|loop_| loop_.owner_id);
     let waiting = match owner_id {
         Some(owner_id) => waiting(workspace_id, project_id, owner_id).await?,
         None => Vec::new(),
@@ -293,17 +328,23 @@ pub async fn overview_digest(workspace_id: Uuid, project_id: Option<Uuid>) -> la
         })
         .collect();
 
-    Ok(json!({
+    let mut digest = json!({
         "title": overview.as_ref().and_then(|overview| overview.title.as_deref()),
         "blocks": overview.as_ref().map_or(&[][..], |overview| &overview.blocks.0),
         "written_at": written_at,
         "since": since,
         "finished_issues": finished_issues(workspace_id, project_id, since).await?,
+        "issues_in_progress": issues_in_progress(workspace_id, project_id).await?,
         "epics": live_epics(workspace_id, project_id, None).await?,
         "pull_requests": pull_requests,
         "releases": releases(workspace_id, project_id, None, Some(since)).await?,
         "waiting": waiting,
-    }))
+    });
+    if project_id.is_none() {
+        digest["projects"] = json!(projects_without_writer(workspace_id).await?);
+    }
+
+    Ok(digest)
 }
 
 async fn find_overview(workspace_id: Uuid, project_id: Option<Uuid>) -> laravel::Result<Option<Overview>> {
@@ -315,12 +356,35 @@ async fn find_overview(workspace_id: Uuid, project_id: Option<Uuid>) -> laravel:
     Overview::first_where(Overview::workspace_id.eq(workspace_id) & place).await
 }
 
-async fn find_loop_of(overview: &Overview) -> laravel::Result<Option<Loop>> {
-    let Some(loop_id) = overview.loop_id else {
+async fn page_writer(
+    workspace_id: Uuid,
+    project_id: Option<Uuid>,
+    overview: Option<&Overview>,
+) -> laravel::Result<PageWriter> {
+    let own_loop_id = overview.and_then(|overview| overview.loop_id);
+    if own_loop_id.is_some() || project_id.is_none() {
+        return Ok(PageWriter {
+            loop_id: own_loop_id,
+            is_workspace_writer: false,
+        });
+    }
+
+    let loop_id = find_overview(workspace_id, None)
+        .await?
+        .and_then(|overview| overview.loop_id);
+
+    Ok(PageWriter {
+        loop_id,
+        is_workspace_writer: loop_id.is_some(),
+    })
+}
+
+async fn find_loop(workspace_id: Uuid, loop_id: Option<Uuid>) -> laravel::Result<Option<Loop>> {
+    let Some(loop_id) = loop_id else {
         return Ok(None);
     };
 
-    Loop::first_where(Loop::workspace_id.eq(overview.workspace_id) & Loop::id.eq(loop_id)).await
+    Loop::first_where(Loop::workspace_id.eq(workspace_id) & Loop::id.eq(loop_id)).await
 }
 
 async fn check_page(workspace_id: Uuid, project_id: Option<Uuid>, blocks: &[OverviewBlock]) -> laravel::Result<()> {
@@ -565,6 +629,32 @@ async fn finished_issues(
          ORDER BY moved.at DESC, i.id LIMIT {DIGEST_LIMIT}"
     )
     .select_as::<FinishedIssue>()
+    .await
+}
+
+async fn issues_in_progress(workspace_id: Uuid, project_id: Option<Uuid>) -> laravel::Result<Vec<InProgressIssue>> {
+    db::query!(
+        "SELECT p.key || '-' || i.number AS key, i.title, e.title AS epic_title \
+         FROM issues i \
+         JOIN statuses s ON s.id = i.status_id AND s.category = 'started' \
+         JOIN projects p ON p.id = i.project_id \
+         LEFT JOIN epics e ON e.id = i.epic_id AND e.deleted_at IS NULL \
+         WHERE i.workspace_id = {workspace_id} AND i.deleted_at IS NULL \
+           AND ({project_id}::uuid IS NULL OR i.project_id = {project_id}) \
+         ORDER BY i.updated_at DESC, i.id LIMIT {DIGEST_LIMIT}"
+    )
+    .select_as::<InProgressIssue>()
+    .await
+}
+
+async fn projects_without_writer(workspace_id: Uuid) -> laravel::Result<Vec<CoveredProject>> {
+    db::query!(
+        "SELECT p.key, p.name FROM projects p \
+         LEFT JOIN overviews o ON o.workspace_id = p.workspace_id AND o.project_id = p.id \
+         WHERE p.workspace_id = {workspace_id} AND o.loop_id IS NULL \
+         ORDER BY o.written_at NULLS FIRST, p.key LIMIT {DIGEST_LIMIT}"
+    )
+    .select_as::<CoveredProject>()
     .await
 }
 
