@@ -41,7 +41,7 @@ impl Denrei {
                        progress, epics, pull requests, releases and what waits for the owner. Call this first, then \
                        overview_write once. The workspace reply's `projects` names the projects whose page you \
                        also write: after the workspace page, call overview_get and overview_write once with \
-                       `project` for each of them.",
+                       `project` for each of them. Of these, leave a page that still says what is true now.",
         annotations(read_only_hint = true)
     )]
     async fn overview_get(&self, Parameters(params): Parameters<OverviewGetParams>, caller: Caller) -> ToolResult {
@@ -54,9 +54,8 @@ impl Denrei {
         description = "Write a Denrei Overview: replaces the whole page. Call overview_get first, then this \
                           once. Use plain US English for a busy owner, keep it short, only what changed or matters \
                           now, and link the names of real things. A project page opens with where the project \
-                          stands now (what is live, what is being worked on, what comes next), then what changed; \
-                          if nothing changed since the last page, leave that project's page as it is. Denrei itself \
-                          lists what waits for the reader."
+                          stands now (what is live, what is being worked on, what comes next), then what changed. \
+                          Denrei itself lists what waits for the reader."
     )]
     async fn overview_write(&self, Parameters(params): Parameters<OverviewWriteParams>, caller: Caller) -> ToolResult {
         let project_id = overview_project(&caller, params.project.as_deref()).await?;

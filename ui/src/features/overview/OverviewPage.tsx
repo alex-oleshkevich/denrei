@@ -217,7 +217,7 @@ function OverviewContent({ workspace, project_key, viewer, overview }: OverviewC
                 <Briefing
                     title={overview.title}
                     placeholder={
-                        is_workspace_writer && agent && loop.enabled
+                        is_workspace_writer && agent && loop.enabled && !loop.is_in_flight
                             ? `${agent.name} writes this page on its next run.`
                             : undefined
                     }
