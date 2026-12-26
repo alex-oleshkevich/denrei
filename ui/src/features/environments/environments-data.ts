@@ -1,8 +1,8 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { useRef, useState } from "react"
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { useEffect } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api } from "@/lib/api"
-import { useLiveFetch } from "@/lib/live"
+import { liveSync, useLiveFetch } from "@/lib/live"
 import { workspaceQueryKey } from "@/lib/live/sync"
 
 export type DeploymentStatus = "requested" | "running" | "succeeded" | "failed" | "canceled"
@@ -87,26 +87,44 @@ export function useProjectEnvironments(slug: string, project_id: string) {
 export function useEnvironmentDeployments(slug: string, project_id: string, environment_id: string) {
     const { getToken } = useAuthAdapter()
     const path = `${projectPath(slug, project_id)}/deployments?environment_id=${environment_id}`
-    const pageCountRef = useRef(1)
-    const [olderState, setOlderState] = useState<OlderState>("idle")
-    const history = useLiveFetch(slug, [ENVIRONMENTS, ISSUES], environment_id, async () => {
-        const page = await api<DeploymentsPage>("GET", path, undefined, getToken)
-        for (let count = 1; count < pageCountRef.current && page.next_cursor; count++) {
-            const older = await api<DeploymentsPage>("GET", `${path}&cursor=${page.next_cursor}`, undefined, getToken)
-            page.deployments.push(...older.deployments)
-            page.next_cursor = older.next_cursor
-        }
-        return page
+    const client = useQueryClient()
+    const history = useInfiniteQuery({
+        queryKey: workspaceQueryKey(slug, ENVIRONMENTS, environment_id),
+        queryFn: ({ pageParam }) =>
+            api<DeploymentsPage>(
+                "GET",
+                pageParam ? `${path}&cursor=${encodeURIComponent(pageParam)}` : path,
+                undefined,
+                getToken,
+            ),
+        initialPageParam: "",
+        getNextPageParam: (last) => last.next_cursor,
     })
-    const showOlder = async () => {
-        setOlderState("loading")
-        pageCountRef.current += 1
-        const { isError } = await history.refetch()
-        if (isError) pageCountRef.current -= 1
-        setOlderState(isError ? "failed" : "idle")
-    }
 
-    return { ...history, olderState, showOlder }
+    useEffect(() => {
+        const queryKey = workspaceQueryKey(slug, ENVIRONMENTS, environment_id)
+        const ids = new Set([environment_id])
+        for (const page of history.data?.pages ?? [])
+            for (const deployment of page.deployments) for (const issue of deployment.issues) ids.add(issue.issue_id)
+        const unregister = [ENVIRONMENTS, ISSUES].map((model) =>
+            liveSync.register(
+                slug,
+                model,
+                {
+                    queryKey,
+                    apply: async (changes) => {
+                        if (changes.some(({ id }) => ids.has(id))) await client.invalidateQueries({ queryKey })
+                    },
+                },
+                environment_id,
+            ),
+        )
+        return () => {
+            for (const stop of unregister) stop()
+        }
+    }, [slug, environment_id, history.data, client])
+
+    return history
 }
 
 export function useIssueEnvironments(slug: string, issueKey: string, issueId: string) {

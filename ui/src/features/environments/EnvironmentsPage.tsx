@@ -225,9 +225,9 @@ function EnvironmentHistory({ workspace, environment, ...props }: EnvironmentHis
         <EnvironmentDialog
             {...props}
             environment={environment}
-            deployments={history.data?.deployments ?? []}
-            onShowOlder={history.data?.next_cursor ? () => void history.showOlder() : undefined}
-            olderState={history.olderState}
+            deployments={history.data?.pages.flatMap((page) => page.deployments) ?? []}
+            onShowOlder={history.hasNextPage ? () => void history.fetchNextPage() : undefined}
+            olderState={history.isFetchingNextPage ? "loading" : history.isFetchNextPageError ? "failed" : "idle"}
             isLoading={history.isLoading}
             error={history.data ? undefined : history.error?.message}
             onRetry={() => void history.refetch()}
