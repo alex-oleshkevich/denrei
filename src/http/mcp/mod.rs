@@ -5,7 +5,9 @@ mod epics;
 mod issues;
 mod labels;
 mod memories;
+mod mockups;
 mod pages;
+mod plans;
 mod references;
 mod relations;
 mod releases;
@@ -341,7 +343,9 @@ impl Denrei {
                 + Self::relation_router()
                 + Self::reference_router()
                 + Self::memory_router()
-                + Self::criteria_router(),
+                + Self::criteria_router()
+                + Self::plan_router()
+                + Self::mockup_router(),
             context: Context::current().ok_or_else(|| std::io::Error::other("outside a request"))?,
         })
     }

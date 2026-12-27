@@ -11,6 +11,7 @@ use crate::actions::issues::find_live_issue_in_project;
 use crate::actions::members::lock_workspace;
 use crate::actions::plans::{find_plan, save_content};
 use crate::actions::projects::ProjectScope;
+use crate::http::handlers::files::download_url;
 use crate::models::{File, Issue, Plan, Reference, ReferenceKind};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
@@ -78,6 +79,14 @@ pub fn kind_of(mime: &str) -> ReferenceKind {
         _ if mime.starts_with("image/") => ReferenceKind::Image,
         _ if mime.starts_with("video/") => ReferenceKind::Video,
         _ => ReferenceKind::File,
+    }
+}
+
+/// Where an agent reads it: the link of a file lives an hour, so it is made each time.
+pub fn address_of(reference: &Reference) -> laravel::Result<String> {
+    match reference.file_id {
+        Some(file_id) => download_url(file_id),
+        None => Ok(reference.url.clone().unwrap_or_default()),
     }
 }
 

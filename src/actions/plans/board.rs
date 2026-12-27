@@ -23,8 +23,8 @@ const MAX_TEXT_CHARS: usize = 10_000;
 const MAX_POINTS: usize = 3000;
 const MAX_COORDINATE: f64 = 10_000_000.0;
 const MAX_PEN_WIDTH: f64 = 100.0;
-const ISSUE_CARD_WIDTH: f64 = 240.0;
-const ISSUE_CARD_HEIGHT: f64 = 96.0;
+pub(super) const ISSUE_CARD_WIDTH: f64 = 240.0;
+pub(super) const ISSUE_CARD_HEIGHT: f64 = 96.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "lowercase")]
@@ -44,7 +44,7 @@ pub enum BoardItemKind {
 }
 
 impl BoardItemKind {
-    fn stored(self) -> PlanItemKind {
+    pub(super) fn stored(self) -> PlanItemKind {
         match self {
             Self::Sticky => PlanItemKind::Sticky,
             Self::Shape => PlanItemKind::Shape,
@@ -60,7 +60,7 @@ impl BoardItemKind {
         }
     }
 
-    fn of(kind: PlanItemKind) -> Option<Self> {
+    pub(super) fn of(kind: PlanItemKind) -> Option<Self> {
         Some(match kind {
             PlanItemKind::Sticky => Self::Sticky,
             PlanItemKind::Shape => Self::Shape,
@@ -80,22 +80,22 @@ impl BoardItemKind {
 
 #[derive(Deserialize, Validate)]
 pub struct BoardItemInput {
-    plan_item_id: Uuid,
-    kind: BoardItemKind,
+    pub(super) plan_item_id: Uuid,
+    pub(super) kind: BoardItemKind,
     #[serde(default)]
-    body: BoardBody,
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
-    z: f64,
-    frame_id: Option<Uuid>,
-    from_id: Option<Uuid>,
-    to_id: Option<Uuid>,
-    file_id: Option<Uuid>,
-    mockup_id: Option<Uuid>,
-    page_id: Option<Uuid>,
-    sort_order: Option<f64>,
+    pub(super) body: BoardBody,
+    pub(super) x: f64,
+    pub(super) y: f64,
+    pub(super) w: f64,
+    pub(super) h: f64,
+    pub(super) z: f64,
+    pub(super) frame_id: Option<Uuid>,
+    pub(super) from_id: Option<Uuid>,
+    pub(super) to_id: Option<Uuid>,
+    pub(super) file_id: Option<Uuid>,
+    pub(super) mockup_id: Option<Uuid>,
+    pub(super) page_id: Option<Uuid>,
+    pub(super) sort_order: Option<f64>,
 }
 
 #[laravel::input]
@@ -124,8 +124,32 @@ pub struct BoardItemView {
     sort_order: Option<f64>,
 }
 
+impl BoardItemView {
+    /// What an item says and what it connects, without where it is.
+    pub fn outline(self) -> Value {
+        let mut outline = json!({
+            "id": self.plan_item_id,
+            "kind": self.kind,
+            "text": self.body.get("text"),
+            "shape": self.body.get("shape"),
+            "hue": self.body.get("hue"),
+            "target": self.body.get("target"),
+            "frame": self.frame_id,
+            "from": self.from_id,
+            "to": self.to_id,
+            "page": self.page_id,
+            "mockup_id": self.mockup_id,
+        });
+        if let Some(fields) = outline.as_object_mut() {
+            fields.retain(|_, value| !value.is_null());
+        }
+
+        outline
+    }
+}
+
 /// Everything of a plan the board can touch, drafts and blocker arrows included.
-async fn board_rows(plan: &Plan) -> laravel::Result<Vec<PlanItem>> {
+pub(super) async fn board_rows(plan: &Plan) -> laravel::Result<Vec<PlanItem>> {
     PlanItem::query()
         .filter(
             PlanItem::workspace_id.eq(plan.workspace_id)

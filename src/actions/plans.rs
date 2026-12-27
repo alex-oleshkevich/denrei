@@ -1,8 +1,11 @@
 pub mod board;
 pub mod create;
+pub mod draw;
 pub mod facts;
 pub mod items;
+mod placement;
 pub mod scratchpad;
+pub mod write;
 
 use std::collections::{HashMap, HashSet};
 

@@ -1,3 +1,4 @@
+pub mod catalog;
 pub mod comments;
 pub mod parts;
 pub mod versions;
@@ -18,6 +19,7 @@ use crate::actions::members::lock_workspace;
 use crate::actions::plans::find_plan;
 use crate::actions::projects::{ProjectScope, ensure_project, projects_by_id};
 use crate::models::{Device, Mockup, MockupHead, MockupKind, Parts, Plan};
+use crate::rules::is_hidden;
 use crate::sync::{Action, Change, record_change};
 
 const MAX_LISTED_MOCKUPS: u64 = 1000;
@@ -26,6 +28,7 @@ const MAX_HTML_BYTES: usize = 512_000;
 const MAX_PARTS_BYTES: i32 = 1_048_576;
 const MAX_VARIANTS: usize = 25;
 const MAX_NAME_CHARS: usize = 255;
+const MAX_SOURCE_PATH_CHARS: usize = 1024;
 const KEY_PREFIX: &str = "MCK-";
 
 #[derive(Serialize, Deserialize)]
@@ -69,6 +72,12 @@ pub struct MockupView {
     summary: MockupSummary,
     content: ScreenContent,
     comments: Vec<CommentView>,
+}
+
+impl MockupView {
+    pub fn mockup_id(&self) -> Uuid {
+        self.summary.mockup_id
+    }
 }
 
 /// One screen with the components it can use and the other screens of its group.
@@ -206,7 +215,7 @@ pub async fn find_mockup(
         .ok_or_else(|| laravel::abort(404))
 }
 
-async fn components_of(workspace_id: Uuid, project_id: Option<Uuid>) -> laravel::Result<Vec<Mockup>> {
+pub async fn components_of(workspace_id: Uuid, project_id: Option<Uuid>) -> laravel::Result<Vec<Mockup>> {
     let in_project = match project_id {
         Some(project_id) => Mockup::project_id.eq(project_id),
         None => Mockup::project_id.is_null(),
@@ -227,11 +236,25 @@ async fn components_of(workspace_id: Uuid, project_id: Option<Uuid>) -> laravel:
 }
 
 pub async fn list_mockups(workspace_id: Uuid, scope: &ProjectScope) -> laravel::Result<Vec<MockupSummary>> {
+    screen_list(workspace_id, scope, None).await
+}
+
+/// The screens of a plan without their parts.
+pub async fn plan_screens(plan: &Plan, scope: &ProjectScope) -> laravel::Result<Vec<MockupSummary>> {
+    screen_list(plan.workspace_id, scope, Some(plan.id)).await
+}
+
+async fn screen_list(
+    workspace_id: Uuid,
+    scope: &ProjectScope,
+    plan_id: Option<Uuid>,
+) -> laravel::Result<Vec<MockupSummary>> {
     let heads: Vec<MockupHead> = db::table("mockups")
         .filter(
             Mockup::workspace_id.eq(workspace_id) & Mockup::kind.eq(MockupKind::Screen) & Mockup::deleted_at.is_null(),
         )
         .filter(scope.project_ids().map(|ids| Mockup::project_id.is_in(ids)))
+        .filter(plan_id.map(|plan_id| Mockup::plan_id.eq(plan_id)))
         .select([
             "id",
             "project_id",
@@ -470,6 +493,23 @@ pub struct NewMockup {
     pub content: ScreenContent,
     pub project_id: Option<Uuid>,
     pub source_path: Option<String>,
+}
+
+impl NewMockup {
+    /// The name trimmed; a name or a path that is not allowed is refused.
+    pub fn checked(mut self) -> laravel::Result<Self> {
+        self.name = self.name.trim().to_owned();
+        if self.name.is_empty() || self.name.chars().count() > MAX_NAME_CHARS || self.name.chars().any(is_hidden) {
+            invalid!(name => "Give a name of at most 255 characters.");
+        }
+        if let Some(path) = &self.source_path
+            && (path.chars().count() > MAX_SOURCE_PATH_CHARS || path.chars().any(is_hidden))
+        {
+            invalid!(source_path => "The source path is not allowed.");
+        }
+
+        Ok(self)
+    }
 }
 
 pub async fn create_mockup(

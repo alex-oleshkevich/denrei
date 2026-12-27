@@ -88,37 +88,44 @@ pub async fn add_fact(
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut plan = find_plan(workspace_id, plan_id, scope, false).await?;
-        if fact_rows(&plan).await?.len() >= MAX_FACTS_PER_PLAN {
-            invalid!(text => "This plan has too many facts.");
-        }
-        if PlanItem::query()
-            .filter(PlanItem::id.eq(input.plan_item_id))
-            .exists()
-            .await?
-        {
-            invalid!(plan_item_id => "This id is already used.");
-        }
-        let fact = FactBody {
-            kind: input.kind,
-            text: input.text.clone(),
-            is_pinned: false,
-        };
-        create!(PlanItem {
-            id: input.plan_item_id,
-            workspace_id,
-            plan_id: plan.id,
-            kind: PlanItemKind::Fact,
-            body: db::Json(PlanItemBody {
-                fact: Some(fact),
-                ..PlanItemBody::default()
-            }),
-        })
-        .await?;
+        insert_fact(&plan, &input).await?;
         save_content(tx, &mut plan, MODEL).await?;
 
         facts_view(&plan).await
     })
     .await
+}
+
+/// The write of `add_fact`, for a caller that holds the workspace lock and records the change itself.
+pub(super) async fn insert_fact(plan: &Plan, input: &NewFact) -> laravel::Result<()> {
+    if fact_rows(plan).await?.len() >= MAX_FACTS_PER_PLAN {
+        invalid!(text => "This plan has too many facts.");
+    }
+    if PlanItem::query()
+        .filter(PlanItem::id.eq(input.plan_item_id))
+        .exists()
+        .await?
+    {
+        invalid!(plan_item_id => "This id is already used.");
+    }
+    let fact = FactBody {
+        kind: input.kind,
+        text: input.text.clone(),
+        is_pinned: false,
+    };
+    create!(PlanItem {
+        id: input.plan_item_id,
+        workspace_id: plan.workspace_id,
+        plan_id: plan.id,
+        kind: PlanItemKind::Fact,
+        body: db::Json(PlanItemBody {
+            fact: Some(fact),
+            ..PlanItemBody::default()
+        }),
+    })
+    .await?;
+
+    Ok(())
 }
 
 pub async fn change_fact(
@@ -131,25 +138,32 @@ pub async fn change_fact(
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut plan = find_plan(workspace_id, plan_id, scope, false).await?;
-        let mut row = fact_rows(&plan)
-            .await?
-            .into_iter()
-            .find(|row| row.id == item_id && row.deleted_at.is_none())
-            .ok_or_else(|| laravel::abort(404))?;
-        let mut body = row.body.clone();
-        if let Some(fact) = &mut body.0.fact {
-            fact.kind = change.kind.present().copied().unwrap_or(fact.kind);
-            if let Some(text) = change.text.present() {
-                fact.text = text.clone();
-            }
-            fact.is_pinned = change.is_pinned.present().copied().unwrap_or(fact.is_pinned);
-        }
-        update!(row { body }).await?;
+        update_fact(&plan, item_id, &change).await?;
         save_content(tx, &mut plan, MODEL).await?;
 
         facts_view(&plan).await
     })
     .await
+}
+
+/// The write of `change_fact`, for a caller that holds the workspace lock and records the change itself.
+pub(super) async fn update_fact(plan: &Plan, item_id: Uuid, change: &FactChange) -> laravel::Result<()> {
+    let mut row = fact_rows(plan)
+        .await?
+        .into_iter()
+        .find(|row| row.id == item_id && row.deleted_at.is_none())
+        .ok_or_else(|| laravel::abort(404))?;
+    let mut body = row.body.clone();
+    if let Some(fact) = &mut body.0.fact {
+        fact.kind = change.kind.present().copied().unwrap_or(fact.kind);
+        if let Some(text) = change.text.present() {
+            fact.text = text.clone();
+        }
+        fact.is_pinned = change.is_pinned.present().copied().unwrap_or(fact.is_pinned);
+    }
+    update!(row { body }).await?;
+
+    Ok(())
 }
 
 /// Deletes softly, or brings back what was deleted.
@@ -163,18 +177,27 @@ pub async fn set_fact_deleted(
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut plan = find_plan(workspace_id, plan_id, scope, false).await?;
-        let mut row = fact_rows(&plan)
-            .await?
-            .into_iter()
-            .find(|row| row.id == item_id)
-            .ok_or_else(|| laravel::abort(404))?;
-        if row.deleted_at.is_some() != is_deleted {
-            let deleted_at: Option<Timestamp> = is_deleted.then(|| laravel::now().into());
-            update!(row { deleted_at }).await?;
+        if set_fact_trashed(&plan, item_id, is_deleted).await? {
             save_content(tx, &mut plan, MODEL).await?;
         }
 
         facts_view(&plan).await
     })
     .await
+}
+
+/// Whether it changed anything.
+pub(super) async fn set_fact_trashed(plan: &Plan, item_id: Uuid, is_deleted: bool) -> laravel::Result<bool> {
+    let mut row = fact_rows(plan)
+        .await?
+        .into_iter()
+        .find(|row| row.id == item_id)
+        .ok_or_else(|| laravel::abort(404))?;
+    if row.deleted_at.is_some() == is_deleted {
+        return Ok(false);
+    }
+    let deleted_at: Option<Timestamp> = is_deleted.then(|| laravel::now().into());
+    update!(row { deleted_at }).await?;
+
+    Ok(true)
 }

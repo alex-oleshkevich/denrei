@@ -52,7 +52,10 @@ pub use mcp_server::{
 pub use mockup::{Device, Mockup, MockupComment, MockupHead, MockupKind, Part, PartPlace, PartValue, Parts};
 pub use oauth::{Connection, OauthClient, OauthCode};
 pub use page::Page;
-pub use plan::{BoardBody, CardKind, CardRef, FactBody, FactKind, Plan, PlanItem, PlanItemBody, PlanItemKind};
+pub use plan::{
+    ArrowHeads, BoardBody, BoardShape, CardKind, CardRef, FactBody, FactKind, LineStyle, Plan, PlanItem, PlanItemBody,
+    PlanItemKind,
+};
 pub use project::{Hue, Project, VersionScheme};
 pub use pull_request::{PullRequest, PullRequestChecks, PullRequestIssue, PullRequestState};
 pub use reference::{Reference, ReferenceKind};

@@ -244,45 +244,52 @@ pub async fn add_item(
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut plan = find_plan(workspace_id, plan_id, scope, false).await?;
-        let rows = plan_rows(&plan).await?;
-        if rows.iter().filter(|row| row.kind != PlanItemKind::Arrow).count() >= MAX_ITEMS_PER_PLAN {
-            invalid!(title => "This plan has too many epics and issues.");
-        }
-        if PlanItem::query()
-            .filter(PlanItem::id.eq(input.plan_item_id))
-            .exists()
-            .await?
-        {
-            invalid!(plan_item_id => "This id is already used.");
-        }
-        let (kind, epic_item_id) = match (input.kind, input.epic_item_id) {
-            (NewItemKind::Epic, _) => (PlanItemKind::Epic, None),
-            (NewItemKind::Issue, Some(epic_item_id)) => {
-                ensure_live_epic(&rows, epic_item_id)?;
-                (PlanItemKind::Draft, Some(epic_item_id))
-            }
-            (NewItemKind::Issue, None) => invalid!(epic_item_id => "Choose an epic of this plan."),
-        };
-        let body = PlanItemBody {
-            title: input.title.clone(),
-            ..PlanItemBody::default()
-        };
-        let mut item = create!(PlanItem {
-            id: input.plan_item_id,
-            workspace_id,
-            plan_id: plan.id,
-            kind,
-            body: db::Json(body),
-            epic_item_id,
-        })
-        .await?;
-        let sort_order = Some(order_at(&rows, &item, None));
-        update!(item { sort_order }).await?;
+        insert_item(&plan, &input).await?;
         save(tx, &mut plan, Action::Update).await?;
 
         plan_view(plan).await
     })
     .await
+}
+
+/// The write of `add_item`, for a caller that holds the workspace lock and calls `save` itself.
+pub(super) async fn insert_item(plan: &Plan, input: &NewPlanItem) -> laravel::Result<()> {
+    let rows = plan_rows(plan).await?;
+    if rows.iter().filter(|row| row.kind != PlanItemKind::Arrow).count() >= MAX_ITEMS_PER_PLAN {
+        invalid!(title => "This plan has too many epics and issues.");
+    }
+    if PlanItem::query()
+        .filter(PlanItem::id.eq(input.plan_item_id))
+        .exists()
+        .await?
+    {
+        invalid!(plan_item_id => "This id is already used.");
+    }
+    let (kind, epic_item_id) = match (input.kind, input.epic_item_id) {
+        (NewItemKind::Epic, _) => (PlanItemKind::Epic, None),
+        (NewItemKind::Issue, Some(epic_item_id)) => {
+            ensure_live_epic(&rows, epic_item_id)?;
+            (PlanItemKind::Draft, Some(epic_item_id))
+        }
+        (NewItemKind::Issue, None) => invalid!(epic_item_id => "Choose an epic of this plan."),
+    };
+    let body = PlanItemBody {
+        title: input.title.clone(),
+        ..PlanItemBody::default()
+    };
+    let mut item = create!(PlanItem {
+        id: input.plan_item_id,
+        workspace_id: plan.workspace_id,
+        plan_id: plan.id,
+        kind,
+        body: db::Json(body),
+        epic_item_id,
+    })
+    .await?;
+    let sort_order = Some(order_at(&rows, &item, None));
+    update!(item { sort_order }).await?;
+
+    Ok(())
 }
 
 pub async fn change_item(
@@ -295,64 +302,76 @@ pub async fn change_item(
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut plan = find_plan(workspace_id, plan_id, scope, false).await?;
-        let rows = plan_rows(&plan).await?;
-        let mut item = live_outline_row(&rows, item_id)?.clone();
-        let is_draft = item.kind == PlanItemKind::Draft;
-        let list = (item.epic_item_id, item.body.is_later);
-
-        let mut body = item.body.0.clone();
-        if let Some(title) = change.title.present() {
-            body.title = title.clone();
-        }
-        if let Some(description) = change.description.present() {
-            body.description = description.clone().unwrap_or_default();
-        }
-        if is_draft {
-            if let Some(criteria) = change.criteria.present() {
-                body.criteria = checked_criteria(criteria)?;
-            }
-            if let Some(is_later) = change.is_later.present() {
-                body.is_later = *is_later;
-            }
-            if let Some(epic_item_id) = change.epic_item_id.present() {
-                ensure_live_epic(&rows, *epic_item_id)?;
-                item.epic_item_id = Some(*epic_item_id);
-            }
-            if let Some(blockers) = change.blocked_by.present() {
-                set_blockers(&plan, &rows, item.id, blockers).await?;
-            }
-        }
-        ensure_body_fits(&body)?;
-        let epic_id = match change.epic_id.present() {
-            Some(epic_id) if !is_draft && *epic_id != item.epic_id => {
-                pick_epic(&mut plan, &rows, &item, *epic_id, scope).await?;
-                *epic_id
-            }
-            _ => item.epic_id,
-        };
-        item.body = db::Json(body);
-
-        let position = change.position.present().copied();
-        let is_moved = position.is_some() || (item.epic_item_id, item.body.is_later) != list;
-        let sort_order = if is_moved {
-            Some(order_at(&rows, &item, position))
-        } else {
-            item.sort_order
-        };
-        let (body, epic_item_id) = (item.body.clone(), item.epic_item_id);
-        let mut row = live_outline_row(&rows, item_id)?.clone();
-        update!(row {
-            body,
-            epic_item_id,
-            epic_id,
-            sort_order,
-        })
-        .await?;
+        update_item(&mut plan, item_id, &change, scope).await?;
         save(tx, &mut plan, Action::Update).await?;
 
         plan_view(plan).await
     })
     .await
+}
+
+/// The write of `change_item`, for a caller that holds the workspace lock and calls `save` itself.
+pub(super) async fn update_item(
+    plan: &mut Plan,
+    item_id: Uuid,
+    change: &PlanItemChange,
+    scope: &ProjectScope,
+) -> laravel::Result<()> {
+    let rows = plan_rows(plan).await?;
+    let mut item = live_outline_row(&rows, item_id)?.clone();
+    let is_draft = item.kind == PlanItemKind::Draft;
+    let list = (item.epic_item_id, item.body.is_later);
+
+    let mut body = item.body.0.clone();
+    if let Some(title) = change.title.present() {
+        body.title = title.clone();
+    }
+    if let Some(description) = change.description.present() {
+        body.description = description.clone().unwrap_or_default();
+    }
+    if is_draft {
+        if let Some(criteria) = change.criteria.present() {
+            body.criteria = checked_criteria(criteria)?;
+        }
+        if let Some(is_later) = change.is_later.present() {
+            body.is_later = *is_later;
+        }
+        if let Some(epic_item_id) = change.epic_item_id.present() {
+            ensure_live_epic(&rows, *epic_item_id)?;
+            item.epic_item_id = Some(*epic_item_id);
+        }
+        if let Some(blockers) = change.blocked_by.present() {
+            set_blockers(plan, &rows, item.id, blockers).await?;
+        }
+    }
+    ensure_body_fits(&body)?;
+    let epic_id = match change.epic_id.present() {
+        Some(epic_id) if !is_draft && *epic_id != item.epic_id => {
+            pick_epic(plan, &rows, &item, *epic_id, scope).await?;
+            *epic_id
+        }
+        _ => item.epic_id,
+    };
+    item.body = db::Json(body);
+
+    let position = change.position.present().copied();
+    let is_moved = position.is_some() || (item.epic_item_id, item.body.is_later) != list;
+    let sort_order = if is_moved {
+        Some(order_at(&rows, &item, position))
+    } else {
+        item.sort_order
+    };
+    let (body, epic_item_id) = (item.body.clone(), item.epic_item_id);
+    let mut row = live_outline_row(&rows, item_id)?.clone();
+    update!(row {
+        body,
+        epic_item_id,
+        epic_id,
+        sort_order,
+    })
+    .await?;
+
+    Ok(())
 }
 
 /// An epic takes its drafts along, stamped with the same time so restore brings back exactly those.
@@ -365,24 +384,31 @@ pub async fn remove_item(
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut plan = find_plan(workspace_id, plan_id, scope, false).await?;
-        let rows = plan_rows(&plan).await?;
-        let item = live_outline_row(&rows, item_id)?;
-        let ids: Vec<Uuid> = rows
-            .iter()
-            .filter(|row| row.deleted_at.is_none() && (row.id == item.id || row.epic_item_id == Some(item.id)))
-            .map(|row| row.id)
-            .collect();
-        let deleted_at: Option<Timestamp> = Some(laravel::now().into());
-        PlanItem::query()
-            .filter(PlanItem::id.is_in(ids))
-            .update()
-            .deleted_at(deleted_at)
-            .await?;
+        trash_item(&plan, item_id).await?;
         save(tx, &mut plan, Action::Update).await?;
 
         plan_view(plan).await
     })
     .await
+}
+
+/// The write of `remove_item`, for a caller that holds the workspace lock and calls `save` itself.
+pub(super) async fn trash_item(plan: &Plan, item_id: Uuid) -> laravel::Result<()> {
+    let rows = plan_rows(plan).await?;
+    let item = live_outline_row(&rows, item_id)?;
+    let ids: Vec<Uuid> = rows
+        .iter()
+        .filter(|row| row.deleted_at.is_none() && (row.id == item.id || row.epic_item_id == Some(item.id)))
+        .map(|row| row.id)
+        .collect();
+    let deleted_at: Option<Timestamp> = Some(laravel::now().into());
+    PlanItem::query()
+        .filter(PlanItem::id.is_in(ids))
+        .update()
+        .deleted_at(deleted_at)
+        .await?;
+
+    Ok(())
 }
 
 pub async fn restore_item(

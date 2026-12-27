@@ -11,6 +11,7 @@ Parameters, enums, limits, return shapes and errors for the Denrei tools. A `?` 
 - References
 - Epics
 - Apps and releases
+- Plans and mockups
 - Labels
 - Pages
 - Memory
@@ -25,7 +26,7 @@ Parameters, enums, limits, return shapes and errors for the Denrei tools. A `?` 
 - **`none`** clears a field. It works where a parameter says so.
 - **Omitted fields** stay as they are in every `*_update` tool.
 - **Limits** hold for text fields: titles 255 characters, descriptions, bodies and comments 100,000 characters.
-- **Read-only API keys** list and run only read tools, including `app_list`, `app_versions`, `release_list` and `release_get`.
+- **Read-only API keys** list and run only read tools, including `app_list`, `app_versions`, `release_list`, `release_get`, `plan_get` and `mockup_get`.
 - **Replies** are structured JSON. Ids appear as `<entity>_id` fields, as `superseded_by` on a memory, and as `forgotten` in a `memory_forget` reply.
 - **Scoped API keys** reach only the projects the API key was given. Other projects answer "Unknown project" or "Not found."
 - **Paging** works on `project_list`, `issue_list`, `page_search`, `memory_list`, `app_list`, `app_versions` and `release_list`. Send `limit` (1 to 100, default 50). Pass the reply's `next_cursor` as `cursor` for the next page. A null `next_cursor` ends the list.
@@ -234,6 +235,31 @@ To put an issue in an epic, use `issue_update {key, epic}`.
 | `release_restore {release_id}` | Restored release detail. Restoring a release that occupies a version fails if that version is already in use. |
 
 `project` is the project key. Dates use `YYYY-MM-DD`. Release writes take `apps` as `[{app_id, version?}]`. Passing it replaces the set, and an omitted app version takes the release version. See [Plan and record a release](releases.md) for a workflow and CI example.
+
+## Plans and mockups
+
+A plan is where a person and an agent shape a feature before any epic or issue exists. Read [Planning](planning.md) before you write. No tool creates epics or issues from a plan, approves a mockup or deletes a plan.
+
+| Tool | Reply and behavior |
+|---|---|
+| `plan_get {plan}` | `{plan, facts, board, screens, references, repositories, scratchpad}`. `plan` holds the title, project, `epics` and `issues` (with criteria, `blocked_by`, `is_later` and the created issue key). `board` items have no positions. `screens` have no parts. A file reference has a link that lives 60 minutes. |
+| `plan_write {plan, epics?, issues?, facts?}` | `{ids, epics, issues, facts}`: the id of each new name, and the ids the plan has now. All or nothing. |
+| `plan_draw {plan, page?, items?, remove?}` | `{ids, blocked}`: the id of each new name, and the blockers that arrows between draft issues set. All or nothing. |
+| `mockup_get {mockup?, plan?, project?}` | With `mockup`: `{mockup}` with its parts and comments. Without: `{catalog, own_components}`. |
+| `mockup_write {mockup?, plan?, kind?, name?, device?, parts?, html?, source_path?, edits?}` | The mockup. |
+
+- **Ids in `plan_write` and `plan_draw`**: an `id` that is a UUID names what exists. Anything else is a new name, at most 64 characters. A call holds at most 200 entries in each list.
+- **`epics`**: `{id, title?, description?, existing_epic_id?, remove?}`. `existing_epic_id` picks an epic that exists, and `none` clears it.
+- **`issues`**: `{id, epic?, title?, description?, criteria?, later?, blocked_by?, remove?}`. A new issue needs `epic` and `title`. `criteria` and `blocked_by` replace the whole list.
+- **`facts`**: `{id, kind?, text?, pinned?, remove?}`. `kind` is `decision`, `constraint`, `user`, `metric`, `risk` or `question`.
+- **`items`**: `{id, kind?, text?, shape?, hue?, from?, to?, frame?}`. `kind` is `sticky`, `shape`, `text`, `frame` or `arrow`. `shape` is `box`, `step`, `ellipse`, `decision`, `actor`, `triangle`, `io` or `data`. `from` and `to` name an item or a draft issue. `frame` is for new items. A position is refused.
+- **`mockup_write` to create**: `plan` and `name`, then `parts` or `html`. A part is `{type, place: {parent, slot, order}, props}`. A part at the top has `parent: null` and `slot: "children"`. `type` is a component of the catalog, or `own:<mockup_id>`. `kind: component` makes a component of the plan's project.
+- **`mockup_write` to change**: `mockup` and `edits`: `{op: "add", part_id, part}`, `{op: "set", part_id, props}` (`null` removes an option), `{op: "move", part_id, place}`, `{op: "link", part_id, opens_id}` or `{op: "remove", part_id}`.
+- An unknown component, option, slot or value fails the whole call, and the message lists the valid ones.
+
+```
+mockup_write {mockup: "MCK-12", edits: [{op: "set", part_id: "retry", props: {variant: "outline"}}]}
+```
 
 ## Labels
 

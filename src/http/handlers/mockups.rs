@@ -1,7 +1,7 @@
 use laravel::http::{Created, NoContent};
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use laravel::validation::{InvalidInput, invalid};
+use laravel::validation::InvalidInput;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
@@ -19,10 +19,7 @@ use crate::actions::mockups::{
 use crate::actions::plans::find_plan;
 use crate::actions::projects::ProjectScope;
 use crate::models::{Device, User};
-use crate::rules::{NoHiddenCharacters, is_hidden};
-
-const MAX_NAME_CHARS: usize = 255;
-const MAX_SOURCE_PATH_CHARS: usize = 1024;
+use crate::rules::NoHiddenCharacters;
 
 #[derive(Deserialize)]
 pub struct MockupParams {
@@ -88,18 +85,7 @@ fn exact_body<T: DeserializeOwned>(request: &Request) -> laravel::Result<T> {
 }
 
 fn new_mockup(request: &Request) -> laravel::Result<NewMockup> {
-    let mut input: NewMockup = exact_body(request)?;
-    input.name = input.name.trim().to_owned();
-    if input.name.is_empty() || input.name.chars().count() > MAX_NAME_CHARS || input.name.chars().any(is_hidden) {
-        invalid!(name => "Give a name of at most 255 characters.");
-    }
-    if let Some(path) = &input.source_path
-        && (path.chars().count() > MAX_SOURCE_PATH_CHARS || path.chars().any(is_hidden))
-    {
-        invalid!(source_path => "The source path is not allowed.");
-    }
-
-    Ok(input)
+    exact_body::<NewMockup>(request)?.checked()
 }
 
 #[laravel::input]

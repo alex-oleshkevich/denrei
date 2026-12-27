@@ -43,6 +43,7 @@ mod mcp_labels;
 mod mcp_memories;
 mod mcp_oauth;
 mod mcp_pages;
+mod mcp_plans;
 mod mcp_project_url;
 mod mcp_projects;
 mod mcp_references;
