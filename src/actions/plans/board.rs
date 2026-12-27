@@ -504,39 +504,46 @@ impl Columns<PlanItem> for ItemColumns {
     }
 }
 
-/// Two statements for any number of items. The database checks links at the end of each, so the order does not matter.
+/// Three statements at most. The database checks links at the end of each, so new items go before what may link to them.
 async fn save_items(plan: &Plan, rows: &HashMap<Uuid, &PlanItem>, items: Vec<BoardItemInput>) -> laravel::Result<()> {
     let (places, items): (Vec<_>, Vec<_>) = items.into_iter().partition(|item| item.kind == BoardItemKind::Issue);
-    if !items.is_empty() {
-        let items = items.into_iter().map(|item| {
-            let is_page = item.kind == BoardItemKind::Page;
-            let is_frame = item.kind == BoardItemKind::Frame;
+    let (changed, added): (Vec<_>, Vec<_>) = items
+        .into_iter()
+        .partition(|item| rows.contains_key(&item.plan_item_id));
+    let to_row = |item: BoardItemInput| {
+        let is_page = item.kind == BoardItemKind::Page;
+        let is_frame = item.kind == BoardItemKind::Frame;
 
-            row!(PlanItem {
-                id: item.plan_item_id,
-                workspace_id: plan.workspace_id,
-                plan_id: plan.id,
-                kind: item.kind.stored(),
-                body: db::Json(PlanItemBody {
-                    board: Some(item.body),
-                    ..PlanItemBody::default()
-                }),
-                sort_order: item.sort_order.filter(|_| is_page),
-                x: Some(item.x),
-                y: Some(item.y),
-                w: Some(item.w),
-                h: Some(item.h),
-                z: Some(item.z),
-                // Pages and frames do not nest.
-                page_id: item.page_id.filter(|_| !is_page),
-                frame_id: item.frame_id.filter(|_| !is_frame && !is_page),
-                from_id: item.from_id,
-                to_id: item.to_id,
-                file_id: item.file_id,
-                mockup_id: item.mockup_id,
-            })
-        });
-        PlanItem::upsert(items, [PlanItem::id], ItemColumns).await?;
+        row!(PlanItem {
+            id: item.plan_item_id,
+            workspace_id: plan.workspace_id,
+            plan_id: plan.id,
+            kind: item.kind.stored(),
+            body: db::Json(PlanItemBody {
+                board: Some(item.body),
+                ..PlanItemBody::default()
+            }),
+            sort_order: item.sort_order.filter(|_| is_page),
+            x: Some(item.x),
+            y: Some(item.y),
+            w: Some(item.w),
+            h: Some(item.h),
+            z: Some(item.z),
+            // Pages and frames do not nest.
+            page_id: item.page_id.filter(|_| !is_page),
+            frame_id: item.frame_id.filter(|_| !is_frame && !is_page),
+            from_id: item.from_id,
+            to_id: item.to_id,
+            file_id: item.file_id,
+            mockup_id: item.mockup_id,
+        })
+    };
+    // Not an upsert: an id that another workspace took since the check must fail, never change its row.
+    if !added.is_empty() {
+        PlanItem::insert(added.into_iter().map(to_row)).await?;
+    }
+    if !changed.is_empty() {
+        PlanItem::upsert(changed.into_iter().map(to_row), [PlanItem::id], ItemColumns).await?;
     }
 
     let places: Vec<_> = places
