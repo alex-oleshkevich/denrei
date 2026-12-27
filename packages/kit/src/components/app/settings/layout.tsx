@@ -84,7 +84,7 @@ export function SettingsBox({ className, ...props }: ComponentProps<"div">) {
         <div
             data-slot="settings-card"
             className={cn(
-                "@container/card flex flex-col overflow-hidden rounded-card bg-settings-card shadow-settings-card max-md:mx-[calc(var(--settings-gutter,0px)*-1)] max-md:rounded-none [&>*+*]:border-settings-line [&>*+*]:border-t",
+                "@container/card flex flex-col overflow-hidden rounded-card bg-settings-card shadow-settings-card max-md:mx-[calc(var(--settings-gutter,0px)*-1)] max-md:rounded-none [&>:where(:not(:first-child))]:border-settings-line [&>:where(:not(:first-child))]:border-t",
                 className,
             )}
             {...props}

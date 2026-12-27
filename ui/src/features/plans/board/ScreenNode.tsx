@@ -14,6 +14,7 @@ import { Anchor } from "./Anchor"
 import { sizeOfScreen } from "./board-items"
 import { useBoard } from "./board-ui"
 import { SCREEN_GRIP, type ScreenNodeType, TWIN_GAP } from "./flow-nodes"
+import { panByTouch } from "./gestures"
 
 /** Below this zoom the names get smaller with the screens, so they do not cover what is above them. */
 const MIN_NAME_ZOOM = 0.4
@@ -34,17 +35,7 @@ const isSameScreen = (a: NodeProps<ScreenNodeType>, b: NodeProps<ScreenNodeType>
 function panFromScreen(event: TouchEvent) {
     const { target } = event
     if (!(target instanceof Element) || !target.closest(".nopan")?.matches(".react-flow__node")) return
-    // The menu would take a pan for a long press: it does not see the finger move.
-    event.stopPropagation()
-    const { touches, targetTouches, changedTouches } = event.nativeEvent
-    target.closest(".react-flow__renderer")?.dispatchEvent(
-        new window.TouchEvent("touchstart", {
-            cancelable: true,
-            touches: [...touches],
-            targetTouches: [...targetTouches],
-            changedTouches: [...changedTouches],
-        }),
-    )
+    panByTouch(target.closest(".react-flow__renderer"), event)
 }
 
 export const ScreenNodeView = memo(function ScreenNodeView({ id, data, selected }: NodeProps<ScreenNodeType>) {

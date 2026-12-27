@@ -87,6 +87,8 @@ pub struct Edited {
     /// The screen that a part came from.
     #[serde(skip_serializing_if = "Option::is_none")]
     from: Option<MockupView>,
+    /// The tab that made the change shows it already and skips the reload of this sync.
+    sync_id: i64,
 }
 
 #[derive(Serialize)]
@@ -302,13 +304,13 @@ pub async fn mockup_page(mockup: Mockup) -> laravel::Result<MockupPage> {
     })
 }
 
-/// The last step of every write: the plans count as changed and open tabs hear about it.
+/// The last step of every write: the plans count as changed and open tabs hear about it. Returns the sync id.
 async fn save(
     tx: &mut Transaction<'_>,
     mockups: &mut [&mut Mockup],
     action: Action,
     has_versions: bool,
-) -> laravel::Result<()> {
+) -> laravel::Result<i64> {
     let mut changes = Vec::new();
     let mut plan_ids = Vec::new();
     for mockup in mockups.iter_mut() {
@@ -336,20 +338,14 @@ async fn save(
     if !plan_ids.is_empty() {
         let now: Timestamp = laravel::now().into();
         Plan::query()
-            .filter(Plan::id.is_in(plan_ids.clone()))
+            .filter(Plan::id.is_in(plan_ids))
             .update()
             .updated_at(now)
             .await?;
-        changes.extend(plan_ids.into_iter().map(|id| Change {
-            model: "plans",
-            id,
-            action: Action::Update,
-        }));
     }
     let workspace_id = mockups.first().map(|mockup| mockup.workspace_id).unwrap_or_default();
-    record_change(tx, workspace_id, &changes).await?;
 
-    Ok(())
+    record_change(tx, workspace_id, &changes).await
 }
 
 /// The components that the parts use, also through other components.
@@ -618,11 +614,12 @@ pub async fn edit_mockup(
         ensure_screens(workspace_id, opens_ids, scope).await?;
         apply_edits(&mut mockup, &edits).await?;
         let Some((from_id, from_edits)) = &from else {
-            save(tx, &mut [&mut mockup], Action::Update, false).await?;
+            let sync_id = save(tx, &mut [&mut mockup], Action::Update, false).await?;
 
             return Ok(Edited {
                 mockup: view(mockup).await?,
                 from: None,
+                sync_id,
             });
         };
 
@@ -631,12 +628,13 @@ pub async fn edit_mockup(
             invalid!(edits => "Send the changes of one screen in one list.");
         }
         apply_edits(&mut source, from_edits).await?;
-        save(tx, &mut [&mut mockup, &mut source], Action::Update, false).await?;
+        let sync_id = save(tx, &mut [&mut mockup, &mut source], Action::Update, false).await?;
         let mut both = views(workspace_id, vec![mockup, source]).await?.into_iter();
 
         Ok(Edited {
             mockup: both.next().ok_or_else(|| laravel::abort(404))?,
             from: both.next(),
+            sync_id,
         })
     })
     .await

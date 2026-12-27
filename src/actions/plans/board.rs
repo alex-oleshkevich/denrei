@@ -1,9 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
-use laravel::db::{self, col};
-use laravel::model::{create, update};
+use laravel::db;
+use laravel::model::{Columns, row};
 use laravel::prelude::Enum;
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
 use laravel::validation::{Validate, invalid};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -11,7 +12,9 @@ use serde_json::{Value, json};
 use crate::actions::members::lock_workspace;
 use crate::actions::plans::{find_plan, linked_issues, save_content};
 use crate::actions::projects::{ProjectScope, projects_by_id};
-use crate::models::{BoardBody, CardKind, CardRef, Epic, File, Plan, PlanItem, PlanItemBody, PlanItemKind, Release};
+use crate::models::{
+    BoardBody, CardKind, CardRef, Epic, File, Mockup, MockupKind, Plan, PlanItem, PlanItemBody, PlanItemKind, Release,
+};
 use crate::sync::{Action, Change, record_change};
 
 const MAX_BOARD_ITEMS: usize = 2000;
@@ -136,14 +139,14 @@ async fn board_rows(plan: &Plan) -> laravel::Result<Vec<PlanItem>> {
 }
 
 async fn live_screen_ids(plan: &Plan) -> laravel::Result<HashSet<Uuid>> {
-    Ok(db::table("mockups")
+    Ok(Mockup::query()
         .filter(
-            col("workspace_id").eq(plan.workspace_id)
-                & col("plan_id").eq(plan.id)
-                & col("kind").eq("screen")
-                & col("deleted_at").is_null(),
+            Mockup::workspace_id.eq(plan.workspace_id)
+                & Mockup::plan_id.eq(plan.id)
+                & Mockup::kind.eq(MockupKind::Screen)
+                & Mockup::deleted_at.is_null(),
         )
-        .pluck::<Uuid>("id")
+        .pluck(Mockup::id)
         .await?
         .into_iter()
         .collect())
@@ -437,7 +440,7 @@ async fn claim_images(
     File::query()
         .filter(images)
         .update()
-        .deleted_at(None::<laravel::time::Timestamp>)
+        .deleted_at(None::<Timestamp>)
         .await?;
 
     Ok(())
@@ -478,79 +481,96 @@ async fn card_of(
     Ok(())
 }
 
-async fn save_item(plan: &Plan, row: Option<&PlanItem>, item: BoardItemInput) -> laravel::Result<()> {
-    let (x, y, z) = (Some(item.x), Some(item.y), Some(item.z));
-    let (frame_id, page_id) = (item.frame_id, item.page_id);
-    if item.kind == BoardItemKind::Issue {
-        if let Some(row) = row {
-            let mut row = row.clone();
-            update!(row {
-                x,
-                y,
-                z,
-                frame_id,
-                page_id
-            })
-            .await?;
-        }
+/// What a board change writes to an item. The framework takes a tuple of six columns at most.
+struct ItemColumns;
 
-        return Ok(());
+impl Columns<PlanItem> for ItemColumns {
+    fn names(self) -> Vec<&'static str> {
+        vec![
+            PlanItem::body.name(),
+            PlanItem::sort_order.name(),
+            PlanItem::x.name(),
+            PlanItem::y.name(),
+            PlanItem::w.name(),
+            PlanItem::h.name(),
+            PlanItem::z.name(),
+            PlanItem::page_id.name(),
+            PlanItem::frame_id.name(),
+            PlanItem::from_id.name(),
+            PlanItem::to_id.name(),
+            PlanItem::file_id.name(),
+            PlanItem::mockup_id.name(),
+        ]
     }
+}
 
-    let is_page = item.kind == BoardItemKind::Page;
-    let is_frame = item.kind == BoardItemKind::Frame;
-    let body = db::Json(PlanItemBody {
-        board: Some(item.body),
-        ..PlanItemBody::default()
-    });
-    let (w, h) = (Some(item.w), Some(item.h));
-    let sort_order = item.sort_order.filter(|_| is_page);
-    // Pages and frames do not nest, so the order of the writes below never breaks a link.
-    let frame_id = frame_id.filter(|_| !is_frame && !is_page);
-    let page_id = page_id.filter(|_| !is_page);
-    let (from_id, to_id, file_id, mockup_id) = (item.from_id, item.to_id, item.file_id, item.mockup_id);
-    match row {
-        Some(row) => {
-            let mut row = row.clone();
-            update!(row {
-                body,
-                sort_order,
-                x,
-                y,
-                w,
-                h,
-                z,
-                page_id,
-                frame_id,
-                from_id,
-                to_id,
-                file_id,
-                mockup_id,
-            })
-            .await?;
-        }
-        None => {
-            create!(PlanItem {
+/// Two statements for any number of items. The database checks links at the end of each, so the order does not matter.
+async fn save_items(plan: &Plan, rows: &HashMap<Uuid, &PlanItem>, items: Vec<BoardItemInput>) -> laravel::Result<()> {
+    let (places, items): (Vec<_>, Vec<_>) = items.into_iter().partition(|item| item.kind == BoardItemKind::Issue);
+    if !items.is_empty() {
+        let items = items.into_iter().map(|item| {
+            let is_page = item.kind == BoardItemKind::Page;
+            let is_frame = item.kind == BoardItemKind::Frame;
+
+            row!(PlanItem {
                 id: item.plan_item_id,
                 workspace_id: plan.workspace_id,
                 plan_id: plan.id,
                 kind: item.kind.stored(),
-                body,
-                sort_order,
-                x,
-                y,
-                w,
-                h,
-                z,
-                page_id,
-                frame_id,
-                from_id,
-                to_id,
-                file_id,
-                mockup_id,
+                body: db::Json(PlanItemBody {
+                    board: Some(item.body),
+                    ..PlanItemBody::default()
+                }),
+                sort_order: item.sort_order.filter(|_| is_page),
+                x: Some(item.x),
+                y: Some(item.y),
+                w: Some(item.w),
+                h: Some(item.h),
+                z: Some(item.z),
+                // Pages and frames do not nest.
+                page_id: item.page_id.filter(|_| !is_page),
+                frame_id: item.frame_id.filter(|_| !is_frame && !is_page),
+                from_id: item.from_id,
+                to_id: item.to_id,
+                file_id: item.file_id,
+                mockup_id: item.mockup_id,
             })
-            .await?;
-        }
+        });
+        PlanItem::upsert(items, [PlanItem::id], ItemColumns).await?;
+    }
+
+    let places: Vec<_> = places
+        .into_iter()
+        .filter_map(|item| Some((rows.get(&item.plan_item_id)?, item)))
+        .map(|(draft, item)| {
+            row!(PlanItem {
+                id: draft.id,
+                workspace_id: draft.workspace_id,
+                plan_id: draft.plan_id,
+                kind: draft.kind,
+                body: draft.body.clone(),
+                epic_item_id: draft.epic_item_id,
+                x: Some(item.x),
+                y: Some(item.y),
+                z: Some(item.z),
+                page_id: item.page_id,
+                frame_id: item.frame_id,
+            })
+        })
+        .collect();
+    if !places.is_empty() {
+        PlanItem::upsert(
+            places,
+            [PlanItem::id],
+            (
+                PlanItem::x,
+                PlanItem::y,
+                PlanItem::z,
+                PlanItem::page_id,
+                PlanItem::frame_id,
+            ),
+        )
+        .await?;
     }
 
     Ok(())
@@ -561,13 +581,15 @@ async fn trash_mockups(tx: &mut db::Transaction<'_>, workspace_id: Uuid, mockup_
         return Ok(());
     }
 
-    let ids = db::Json(&mockup_ids);
-    db::query!(
-        tx,
-        "UPDATE mockups SET deleted_at = now(), updated_at = now() WHERE workspace_id = {workspace_id} AND deleted_at IS NULL AND id IN (SELECT value::uuid FROM jsonb_array_elements_text({ids}))"
-    )
-    .statement()
-    .await?;
+    let now: Timestamp = laravel::now().into();
+    Mockup::query()
+        .filter(
+            Mockup::workspace_id.eq(workspace_id) & Mockup::id.is_in(mockup_ids.clone()) & Mockup::deleted_at.is_null(),
+        )
+        .update()
+        .deleted_at(Some(now))
+        .updated_at(now)
+        .await?;
     let changes: Vec<Change> = mockup_ids
         .into_iter()
         .map(|id| Change {
@@ -581,13 +603,13 @@ async fn trash_mockups(tx: &mut db::Transaction<'_>, workspace_id: Uuid, mockup_
     Ok(())
 }
 
-/// Applies the whole change or nothing of it.
+/// Applies the whole change or nothing of it, and returns its sync id.
 pub async fn change_board(
     workspace_id: Uuid,
     plan_id: Uuid,
     mut change: BoardChange,
     scope: &ProjectScope,
-) -> laravel::Result<()> {
+) -> laravel::Result<i64> {
     if change.upsert.len() + change.remove.len() > MAX_BOARD_ITEMS {
         invalid!(upsert => "Change at most 2,000 items at once.");
     }
@@ -596,13 +618,6 @@ pub async fn change_board(
     if upserted.len() != change.upsert.len() || change.remove.iter().any(|id| upserted.contains(id)) {
         invalid!(upsert => "Name each item once.");
     }
-    // Pages before what lies on them, frames before what is in them, arrows after their ends.
-    change.upsert.sort_by_key(|item| match item.kind {
-        BoardItemKind::Page => 0,
-        BoardItemKind::Frame => 1,
-        BoardItemKind::Arrow => 3,
-        _ => 2,
-    });
 
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
@@ -654,26 +669,17 @@ pub async fn change_board(
         claim_images(workspace_id, &by_id, &change.upsert).await?;
         card_of(workspace_id, &by_id, &mut change.upsert, scope).await?;
 
-        for item in std::mem::take(&mut change.upsert) {
-            let row = by_id.get(&item.plan_item_id).copied();
-            save_item(&plan, row, item).await?;
-        }
-        for row in rows
-            .iter()
-            .filter(|row| row.kind == PlanItemKind::Draft && gone.contains(&row.id))
-        {
-            let mut row = row.clone();
-            update!(row {
-                x: None::<f64>,
-                y: None::<f64>,
-                w: None::<f64>,
-                h: None::<f64>,
-                z: None::<f64>,
-                page_id: None::<Uuid>,
-                frame_id: None::<Uuid>,
-            })
+        save_items(&plan, &by_id, std::mem::take(&mut change.upsert)).await?;
+        let unplaced: Vec<Uuid> = gone.iter().copied().filter(|id| drafts.contains(id)).collect();
+        PlanItem::query()
+            .filter(PlanItem::plan_id.eq(plan.id) & PlanItem::id.is_in(unplaced))
+            .update()
+            .x(None::<f64>)
+            .y(None::<f64>)
+            .z(None::<f64>)
+            .page_id(None::<Uuid>)
+            .frame_id(None::<Uuid>)
             .await?;
-        }
         // The screens that leave with their page take their mockups to the trash.
         let trashed: Vec<Uuid> = rows
             .iter()
@@ -686,9 +692,8 @@ pub async fn change_board(
             .delete()
             .await?;
         trash_mockups(tx, workspace_id, trashed).await?;
-        save_content(tx, &mut plan, "plan_items").await?;
 
-        Ok(())
+        save_content(tx, &mut plan, "plan_items").await
     })
     .await
 }

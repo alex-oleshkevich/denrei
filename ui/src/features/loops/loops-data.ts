@@ -161,9 +161,7 @@ export function useLoopActions(slug: string) {
             queryClient.setQueryData<LoopView>(workspaceQueryKey(slug, "loops", loop.loop_id), loop)
             queryClient.setQueryData<LoopSummary[]>(
                 listKey,
-                (loops) =>
-                    loops &&
-                    patchRows(loops, [{ model: "loops", id: loop.loop_id, action: "U", data: summary }], loopIdOf),
+                (loops) => loops && patchRows(loops, [{ id: loop.loop_id, action: "U", data: summary }], loopIdOf),
             )
         }
 

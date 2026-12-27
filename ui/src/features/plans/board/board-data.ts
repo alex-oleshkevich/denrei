@@ -6,7 +6,7 @@ import { useAuthAdapter } from "@/auth/adapter"
 import type { BoardShape } from "@/commands/plan-board-commands"
 import type { StatusIconData } from "@/features/issues"
 import { api, apiErrorMessage } from "@/lib/api"
-import { useLiveFetch } from "@/lib/live"
+import { markOwnSync, useLiveFetch } from "@/lib/live"
 import { createSaveQueue } from "@/lib/live/save-queue"
 import { workspaceQueryKey } from "@/lib/live/sync"
 import { planPath } from "../plans-data"
@@ -114,11 +114,14 @@ const boardPath = (slug: string, planId: string) => `${planPath(slug, planId)}/b
 
 export function useBoardItems(slug: string, planId: string) {
     const { getToken } = useAuthAdapter()
-    const query = useLiveFetch(slug, "plan_items", `board/${planId}`, async () => {
-        // Between two saves the server still has the older board.
-        await boardSaves.settled(boardPath(slug, planId))
-        return api<BoardItem[]>("GET", boardPath(slug, planId), undefined, getToken)
-    })
+    const ownSaves = () => boardSaves.settled(boardPath(slug, planId))
+    const query = useLiveFetch(
+        slug,
+        "plan_items",
+        `board/${planId}`,
+        () => api<BoardItem[]>("GET", boardPath(slug, planId), undefined, getToken),
+        { ownSaves },
+    )
 
     return {
         items: query.data,
@@ -150,7 +153,9 @@ export function useSaveBoard(slug: string, planId: string) {
             try {
                 await boardSaves.saveInOrder(path, async () => {
                     isPlanSaved = await planSaved
-                    if (isPlanSaved) await api<void>("PATCH", path, change, getToken)
+                    if (!isPlanSaved) return
+                    const { sync_id } = await api<{ sync_id: number }>("PATCH", path, change, getToken)
+                    markOwnSync(slug, sync_id)
                 })
                 if (isPlanSaved) return true
             } catch (failure) {

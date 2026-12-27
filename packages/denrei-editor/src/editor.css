@@ -27,7 +27,7 @@
 }
 :is([data-slot="rich-text"], [data-slot="rich-editor"] .ProseMirror) {
     --doc-gap: calc(var(--doc-size) * 0.875);
-    > * + *,
+    > :where(:not(:first-child)),
     :where(
             blockquote,
             [data-node-view-content-react],
@@ -35,15 +35,15 @@
             details[data-slot="toggle"] > div,
             [data-type="details"] > div
         )
-        > *
-        + * {
+        > :where(:not(:first-child)) {
         margin-top: var(--doc-gap);
     }
     blockquote {
         --doc-gap: calc(var(--doc-size) * 0.5);
     }
+    /* No `+ *` here: with it, each insert into any container restyles everything inside. */
     hr,
-    hr + * {
+    hr + :where(p, ul, ol, div, pre, blockquote, details, table, section, hr, h1, h2, h3, h4, h5, h6) {
         margin-top: calc(var(--doc-size) * 1.5);
     }
     h1 {
@@ -64,7 +64,7 @@
     :is(h1, h2, h3) {
         @apply font-semibold text-fg-primary;
     }
-    :is(h1, h2, h3) + * {
+    :is(h1, h2, h3) + :where(p, ul, ol, div, pre, blockquote, details, table, section, hr, h1, h2, h3, h4, h5, h6) {
         margin-top: calc(var(--doc-size) * 0.5);
     }
     > :first-child {
@@ -92,8 +92,8 @@
     ol {
         list-style: decimal;
     }
-    li > * + *,
-    ul[data-type="taskList"] > li > div > * + *,
+    li > :where(:not(:first-child)),
+    ul[data-type="taskList"] > li > div > :where(:not(:first-child)),
     li + li {
         margin-top: calc(var(--doc-size) * 0.25);
     }

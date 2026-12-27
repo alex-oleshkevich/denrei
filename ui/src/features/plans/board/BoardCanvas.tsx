@@ -39,7 +39,7 @@ import type { BoardView, FullBoard } from "./board-context"
 import { type BoardItem, NO_CHANGE, useSaveBoard } from "./board-data"
 import { createBoardImages, imageFiles } from "./board-images"
 import { createBoardScreens } from "./board-screens"
-import { BoardProvider, createBoardUi, useBoard, useBoardUi } from "./board-ui"
+import { BoardProvider, createBoardUi, useBoard } from "./board-ui"
 import { MIN_ZOOM } from "./board-view"
 import { AddStepButtons, ColumnHeads, DragMarks } from "./CanvasMarks"
 import { createBoardFind } from "./find/board-find"
@@ -294,10 +294,8 @@ type CanvasProps = Pick<BoardCanvasProps, "mockups" | "onSelect"> & {
 
 const Canvas = memo(function Canvas({ plan, items, mockups, onSelect, hasBlockers }: CanvasProps) {
     const board = useBoard()
-    const tool = useBoardUi((ui) => ui.tool)
     const columns = useShownItems({ plan, items, mockups, showsBlockers: hasBlockers })
     const dragging = useDragging()
-    const isSelecting = tool === "select"
 
     // Every node and edge gets it, so another function would draw them all again.
     const open = useCallback(
@@ -320,17 +318,15 @@ const Canvas = memo(function Canvas({ plan, items, mockups, onSelect, hasBlocker
             {...dragging}
             onNodeDoubleClick={open}
             onEdgeDoubleClick={open}
-            nodesDraggable={isSelecting}
             nodesConnectable={false}
-            elementsSelectable={isSelecting}
             nodeDragThreshold={DRAG_THRESHOLD_PX}
             elevateNodesOnSelect={false}
             elevateEdgesOnSelect={false}
-            selectionOnDrag={isSelecting}
+            selectionOnDrag
             selectionMode={SelectionMode.Partial}
             selectionKeyCode={null}
             multiSelectionKeyCode={MULTI_SELECT_KEYS}
-            panOnDrag={isSelecting ? MIDDLE_BUTTON : true}
+            panOnDrag={MIDDLE_BUTTON}
             panOnScroll
             zoomOnDoubleClick={false}
             minZoom={MIN_ZOOM}

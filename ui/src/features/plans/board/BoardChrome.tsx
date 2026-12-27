@@ -80,7 +80,8 @@ export function BoardChrome({ plan, items, view, toolbar }: BoardChromeProps) {
     const isEmpty = items.length === 0 && (plan.issues.length === 0 || !isFirstPage)
 
     return (
-        <>
+        // One wrapper that stays: a bar that comes between others makes the browser style the whole board again.
+        <div className="contents">
             {toolbar &&
                 createPortal(
                     <BoardControls
@@ -141,7 +142,7 @@ export function BoardChrome({ plan, items, view, toolbar }: BoardChromeProps) {
             <Pickers plan={plan} />
             <PagePicker />
             <OpenImage />
-        </>
+        </div>
     )
 }
 

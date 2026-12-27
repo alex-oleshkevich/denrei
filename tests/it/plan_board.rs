@@ -173,9 +173,7 @@ async fn every_kind_of_board_item_is_there_after_a_reload(app: Application) {
         item(page, "page", json!({ "sort_order": 0.0, "body": { "text": "Page 1" } })),
     ];
 
-    change_board(&app, &plan, items.clone(), vec![])
-        .await
-        .assert_no_content();
+    change_board(&app, &plan, items.clone(), vec![]).await.assert_ok();
 
     let board = read(&app, &plan, "board").await;
     assert_eq!(board.as_array().expect("items").len(), items.len());
@@ -217,10 +215,10 @@ async fn a_refused_change_of_the_board_changes_nothing(app: Application) {
     let (mine, theirs, draft) = (uuid(), uuid(), a_draft(&app, &plan).await);
     change_board(&app, &plan, vec![item(mine, "sticky", json!({}))], vec![])
         .await
-        .assert_no_content();
+        .assert_ok();
     change_board(&app, &other, vec![item(theirs, "sticky", json!({}))], vec![])
         .await
-        .assert_no_content();
+        .assert_ok();
     let before = read(&app, &plan, "board").await;
     let moved = item(mine, "sticky", json!({ "x": 500.0 }));
 
@@ -270,11 +268,9 @@ async fn a_removed_page_takes_its_items_and_undo_brings_them_back(app: Applicati
     ];
     let card = item(draft, "issue", json!({ "page_id": second }));
     let upsert = [pages.clone(), on_second.clone(), vec![card.clone()]].concat();
-    change_board(&app, &plan, upsert, vec![]).await.assert_no_content();
+    change_board(&app, &plan, upsert, vec![]).await.assert_ok();
 
-    change_board(&app, &plan, vec![], vec![json!(second)])
-        .await
-        .assert_no_content();
+    change_board(&app, &plan, vec![], vec![json!(second)]).await.assert_ok();
 
     let board = read(&app, &plan, "board").await;
     assert_eq!(board.as_array().expect("items").len(), 2);
@@ -293,7 +289,7 @@ async fn a_removed_page_takes_its_items_and_undo_brings_them_back(app: Applicati
     .await
     .expect("a restore");
     let again = [vec![pages[1].clone()], on_second, vec![card]].concat();
-    change_board(&app, &plan, again, vec![]).await.assert_no_content();
+    change_board(&app, &plan, again, vec![]).await.assert_ok();
 
     assert_eq!(read(&app, &plan, "board").await.as_array().expect("items").len(), 6);
 }
@@ -379,7 +375,7 @@ async fn files_of_a_plan_are_kept_until_it_is_purged(app: Application) {
         .await
         .assert_created();
     let image = item(uuid(), "image", json!({ "file_id": files[2]["file_id"] }));
-    change_board(&app, &plan, vec![image], vec![]).await.assert_no_content();
+    change_board(&app, &plan, vec![image], vec![]).await.assert_ok();
 
     app.travel(25.hours());
     sweep_files().await.expect("a sweep");

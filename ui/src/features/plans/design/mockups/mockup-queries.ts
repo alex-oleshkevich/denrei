@@ -1,8 +1,7 @@
-import { type UseQueryResult, useQueryClient } from "@tanstack/react-query"
+import type { UseQueryResult } from "@tanstack/react-query"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api } from "@/lib/api"
 import { useLiveFetch } from "@/lib/live"
-import { workspaceQueryKey } from "@/lib/live/sync"
 import { planPath } from "../../plans-data"
 import type { Mockup } from "../design-types"
 import {
@@ -16,7 +15,6 @@ import {
     mockupRequests,
     mockupsPath,
     planScope,
-    rowsOf,
     VERSIONS_MODEL,
 } from "./mockup-cache"
 
@@ -31,24 +29,17 @@ const stateOf = (
     retry: () => void refetch(),
 })
 
-/** Between two saves the server still has the older screen. */
-function useSettled(slug: string, mockups: () => readonly { mockup_id: string }[]) {
-    return () => Promise.all(mockups().map(({ mockup_id }) => mockupRequests.settled(`${slug}:${mockup_id}`)))
-}
-
 /** The screens of a plan, and the components of its project. */
 export function useMockups(slug: string, { planId }: { planId: string }) {
     const { getToken } = useAuthAdapter()
-    const queryClient = useQueryClient()
     const scope = planScope(planId)
-    const settled = useSettled(
+    const query = useLiveFetch(
         slug,
-        () => queryClient.getQueryData<Mockup[]>(workspaceQueryKey(slug, MOCKUPS_MODEL, scope)) ?? [],
+        MOCKUPS_MODEL,
+        scope,
+        () => api<Mockup[]>("GET", `${planPath(slug, planId)}/mockups`, undefined, getToken),
+        { ownSaves: mockupRequests.allSettled },
     )
-    const query = useLiveFetch(slug, MOCKUPS_MODEL, scope, async () => {
-        await settled()
-        return api<Mockup[]>("GET", `${planPath(slug, planId)}/mockups`, undefined, getToken)
-    })
 
     return { mockups: query.data, ...stateOf(query, "the mockups") }
 }
@@ -65,18 +56,15 @@ export function useMockupList(slug: string) {
 
 export function useMockup(slug: string, key: string) {
     const { getToken } = useAuthAdapter()
-    const queryClient = useQueryClient()
-    const queryKey = workspaceQueryKey(slug, MOCKUPS_MODEL, key)
-    const settled = useSettled(slug, () => rowsOf(queryClient.getQueryData<MockupView>(queryKey)))
     const query = useLiveFetch(
         slug,
         MOCKUPS_MODEL,
         key,
-        async () => {
-            await settled()
-            return api<MockupView>("GET", mockupPath(slug, key), undefined, getToken)
+        () => api<MockupView>("GET", mockupPath(slug, key), undefined, getToken),
+        {
+            ownSaves: mockupRequests.allSettled,
+            retry: (count, error) => !isMissing(error) && count < MAX_RETRIES,
         },
-        { retry: (count, error) => !isMissing(error) && count < MAX_RETRIES },
     )
 
     return { mockup: query.data, notFound: isMissing(query.error), ...stateOf(query, "the mockup") }

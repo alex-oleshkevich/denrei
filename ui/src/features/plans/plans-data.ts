@@ -14,6 +14,17 @@ import { changeItem, removeItem } from "./plan-order"
 
 const NOT_FOUND = 404
 const MAX_RETRIES = 2
+/** A change in any tab of a plan moves the plan up in the list. */
+const LIST_MODELS = [
+    "plans",
+    "plan_items",
+    "plan_facts",
+    "plan_scratchpads",
+    "references",
+    "mockups",
+    "projects",
+    "workspace_members",
+]
 
 export type PlanSummary = {
     plan_id: string
@@ -80,7 +91,7 @@ export function withItem(plan: PlanView, input: NewPlanItem): PlanView {
 
 export function usePlans(slug: string) {
     const { getToken } = useAuthAdapter()
-    const query = useLiveFetch(slug, ["plans", "projects", "workspace_members"], "", () =>
+    const query = useLiveFetch(slug, LIST_MODELS, "", () =>
         api<PlanSummary[]>("GET", plansPath(slug), undefined, getToken),
     )
 

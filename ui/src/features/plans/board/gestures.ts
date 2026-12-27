@@ -1,3 +1,4 @@
+import type { TouchEvent } from "react"
 import { trackPointer } from "../design/editor/track-pointer"
 import type { Board } from "./board"
 import type { Point } from "./board-data"
@@ -39,4 +40,19 @@ export function trackArrow(
         },
         onCancel: clear,
     })
+}
+
+/** Starts a pan with a touch that something on the board took. */
+export function panByTouch(renderer: Element | null | undefined, event: TouchEvent) {
+    // The menu would take a pan for a long press: it does not see the finger move.
+    event.stopPropagation()
+    const { touches, targetTouches, changedTouches } = event.nativeEvent
+    renderer?.dispatchEvent(
+        new window.TouchEvent("touchstart", {
+            cancelable: true,
+            touches: [...touches],
+            targetTouches: [...targetTouches],
+            changedTouches: [...changedTouches],
+        }),
+    )
 }

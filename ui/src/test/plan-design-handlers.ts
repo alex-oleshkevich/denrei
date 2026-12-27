@@ -208,10 +208,12 @@ export function mockPlanDesign({
                 edits: PartEdit[]
                 from?: { mockup_id: string; edits: PartEdit[] }
             }
-            const moved = change(params.mockup_ref, edited(edits))
-            if (!from || !moved.ok) return moved
+            const changed = change(params.mockup_ref, edited(edits))
+            if (!changed.ok) return changed
+            const reply = { ...(await changed.json()), sync_id: 0 }
+            if (!from) return HttpResponse.json(reply)
             const source = change(from.mockup_id, edited(from.edits))
-            return source.ok ? HttpResponse.json({ ...(await moved.json()), from: await source.json() }) : source
+            return source.ok ? HttpResponse.json({ ...reply, from: await source.json() }) : source
         }),
         http.post(`${MOCKUP_PATH}/duplicate`, ({ params }) =>
             copy(params.mockup_ref, ({ name }) => ({ name: `${name} copy`, variant_of_id: null })),

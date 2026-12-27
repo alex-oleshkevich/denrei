@@ -5,6 +5,7 @@ import { useCallback, useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { type CurrentUser, meQueryKey } from "@/auth/queries"
 import { type ApiMethod, api, apiErrorMessage } from "@/lib/api"
+import { markOwnSync } from "@/lib/live"
 import { workspaceQueryKey } from "@/lib/live/sync"
 import { planPath } from "../../plans-data"
 import type { Device, Mockup, MockupComment, PartEdit } from "../design-types"
@@ -40,6 +41,7 @@ export function useOpenMockup(workspace: string) {
     )
 }
 
+type Edited = Mockup & { sync_id: number }
 type ScreenEdits = { mockup_id: string; edits: readonly PartEdit[] }
 
 export type MockupActions = ReturnType<typeof useMockupActions>
@@ -101,6 +103,12 @@ export function useMockupActions(slug: string) {
                 content: content.parts ? { parts: applyEdits(content.parts, edits), html: null } : content,
                 is_changed_since_approval: approved_version !== null,
             })
+
+        /** A changed component also changes the approval of the screens that use it, so those load again. */
+        const ownEdit = <Reply extends Edited>({ sync_id, ...reply }: Reply) => {
+            if (reply.kind === "screen") markOwnSync(slug, sync_id)
+            return reply
+        }
 
         // Resolves to nothing after a toast when the change did not go through.
         const save = async <Reply extends Mockup>(
@@ -214,17 +222,21 @@ export function useMockupActions(slug: string) {
                     plan_id,
                 ),
             edit: (mockup_id: string, edits: readonly PartEdit[]) =>
-                save(mockup_id, () => send("POST", `${mockupPath(slug, mockup_id)}/edits`, { edits }), edited(edits)),
+                save(
+                    mockup_id,
+                    async () => ownEdit(await send<Edited>("POST", `${mockupPath(slug, mockup_id)}/edits`, { edits })),
+                    edited(edits),
+                ),
             /** A part goes to another screen in one request, so a failure leaves both as they were. */
             moveEdits: async (to: ScreenEdits, from: ScreenEdits) => {
-                const sent = Promise.all(
-                    [to, from].map(({ mockup_id }) => mockupRequests.settled(queueKey(mockup_id))),
-                ).then(() =>
-                    send<Mockup & { from: Mockup }>("POST", `${mockupPath(slug, to.mockup_id)}/edits`, {
-                        edits: to.edits,
-                        from,
-                    }),
-                )
+                const sent = Promise.all([to, from].map(({ mockup_id }) => mockupRequests.settled(queueKey(mockup_id))))
+                    .then(() =>
+                        send<Edited & { from: Mockup }>("POST", `${mockupPath(slug, to.mockup_id)}/edits`, {
+                            edits: to.edits,
+                            from,
+                        }),
+                    )
+                    .then(ownEdit)
                 const [reply] = await Promise.all([
                     save(to.mockup_id, () => sent.then(({ from: _, ...mockup }) => mockup), edited(to.edits)),
                     // The first one has told the person already.

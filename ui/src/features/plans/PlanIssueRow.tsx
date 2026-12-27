@@ -108,7 +108,7 @@ export const PlanIssueRow = memo(function PlanIssueRow({
                     <button
                         type="button"
                         ref={drag.setActivatorNodeRef}
-                        aria-label={`Drag to reorder ${title}`}
+                        aria-label={`${order}. Drag to reorder ${title}`}
                         title="Drag to reorder"
                         {...drag.attributes}
                         {...drag.listeners}

@@ -312,21 +312,23 @@ async fn save(tx: &mut Transaction<'_>, plan: &mut Plan, action: Action) -> lara
     Ok(())
 }
 
-/// `save` for a write to one tab of a plan, whose open views listen to their own model.
+/// `save` for a write to one tab of a plan. Only the views of that tab and the list of plans hear about it.
 pub(crate) async fn save_content(
     tx: &mut Transaction<'_>,
     plan: &mut Plan,
     model: &'static str,
-) -> laravel::Result<()> {
-    save(tx, plan, Action::Update).await?;
+) -> laravel::Result<i64> {
+    update!(plan {
+        updated_at: laravel::now()
+    })
+    .await?;
     let change = Change {
         model,
         id: plan.id,
         action: Action::Update,
     };
-    record_change(tx, plan.workspace_id, &[change]).await?;
 
-    Ok(())
+    record_change(tx, plan.workspace_id, &[change]).await
 }
 
 pub struct NewPlan {

@@ -6,7 +6,6 @@ import { sampleIssues } from "./sample-data"
 import { mockUploads } from "./session-handlers"
 
 const BOARD_PATH = "/api/workspaces/:slug/plans/:plan_id/board"
-const NO_CONTENT = 204
 const NOT_FOUND = 404
 const SERVER_ERROR = 500
 const SEARCH_LIMIT = 8
@@ -41,7 +40,7 @@ export function mockPlanBoard({ boards: initial, failsToSave, record }: MockPlan
                 return HttpResponse.json({ message: "Could not save the board. Try again." }, { status: SERVER_ERROR })
             const plan_id = String(params.plan_id)
             boards.set(plan_id, applyChange(boards.get(plan_id) ?? [], change))
-            return new HttpResponse(null, { status: NO_CONTENT })
+            return HttpResponse.json({ sync_id: 0 })
         }),
         http.get("/api/workspaces/:slug/files/:file_id", ({ params: { file_id } }) => {
             if (file_id === "file-gone") return HttpResponse.json({ message: "Not found" }, { status: NOT_FOUND })

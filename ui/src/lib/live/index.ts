@@ -118,7 +118,9 @@ export function collectionCache<T>(evictWith: (value: T) => CleanedUp) {
     return Object.assign(get, { peek: (key: string) => cache.get(key) })
 }
 
-export function patchRows<Row extends object>(rows: Row[], changes: Change[], rowId: (row: Row) => string): Row[] {
+type RowChange = Pick<Change, "action" | "id" | "data">
+
+export function patchRows<Row extends object>(rows: Row[], changes: RowChange[], rowId: (row: Row) => string): Row[] {
     let next = rows
     for (const { action, id, data } of changes) {
         if (action === "D") next = next.filter((row) => rowId(row) !== id)
@@ -130,7 +132,14 @@ export function patchRows<Row extends object>(rows: Row[], changes: Change[], ro
     return next
 }
 
+const ownSyncs = new Set<string>()
+
+/** This tab made the change and shows it already, so a query with `ownSaves` does not load it again. */
+export const markOwnSync = (slug: string, syncId: number) => ownSyncs.add(`${slug}:${syncId}`)
+
 type LiveFetchOptions = {
+    /** Settles with the saves of this tab. Until then the server has older data, and which changes are its own is unknown. */
+    ownSaves?: () => Promise<unknown>
     keepPrevious?: boolean
     retry?: (count: number, error: Error) => boolean
     patch?: (model: string, changes: Change[]) => void
@@ -144,8 +153,8 @@ export function useLiveFetch<T>(
     options?: LiveFetchOptions,
 ) {
     const client = useQueryClient()
-    const patchRef = useRef(options?.patch)
-    patchRef.current = options?.patch
+    const optionsRef = useRef(options)
+    optionsRef.current = options
     const modelNames = typeof model === "string" ? model : model.join(",")
     const queryKey = useMemo(
         () => workspaceQueryKey(slug, modelNames.split(",")[0] ?? "", scope ?? ""),
@@ -161,8 +170,11 @@ export function useLiveFetch<T>(
                 {
                     queryKey,
                     apply: async (changes) => {
-                        if (patchRef.current) patchRef.current(name, changes)
-                        else await client.invalidateQueries({ queryKey })
+                        const { patch, ownSaves } = optionsRef.current ?? {}
+                        if (patch) return patch(name, changes)
+                        await ownSaves?.()
+                        if (ownSaves && changes.every(({ syncId }) => ownSyncs.has(`${slug}:${syncId}`))) return
+                        await client.invalidateQueries({ queryKey })
                     },
                 },
                 scope,
@@ -175,7 +187,13 @@ export function useLiveFetch<T>(
 
     return useQuery({
         queryKey,
-        queryFn,
+        queryFn: async (context) => {
+            if (options?.ownSaves) {
+                await options.ownSaves()
+                context.signal.throwIfAborted()
+            }
+            return queryFn()
+        },
         enabled: scope !== undefined,
         placeholderData: options?.keepPrevious ? keepPreviousData : undefined,
         ...(options?.retry && { retry: options.retry }),
