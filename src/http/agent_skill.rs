@@ -71,14 +71,18 @@ pub async fn archive() -> Response {
         .into_response()
 }
 
-pub async fn skill_md() -> Response {
-    FILES[0]
-        .1
+pub async fn file(request: Request) -> laravel::Result<Response> {
+    let (_, text) = FILES
+        .iter()
+        .find(|(path, _)| request.path().strip_prefix("/.well-known/agent-skills/denrei/") == Some(*path))
+        .ok_or_else(|| laravel::abort(404))?;
+
+    Ok(text
         .with_headers([
             ("content-type", "text/plain; charset=utf-8"),
             ("cache-control", "no-cache"),
         ])
-        .into_response()
+        .into_response())
 }
 
 // Built once: the CLI hashes the exact bytes it downloads, so a second gzip would change the digest.

@@ -243,7 +243,7 @@ A plan is where a person and an agent shape a feature before any epic or issue e
 | Tool | Reply and behavior |
 |---|---|
 | `plan_get {plan}` | `{plan, facts, board, screens, references, repositories, scratchpad}`. `plan` holds the title, project, `epics` and `issues` (with criteria, `blocked_by`, `is_later` and the created issue key). `board` items have no positions. `screens` have no parts. A file reference has a link that lives 60 minutes. |
-| `plan_write {plan, epics?, issues?, facts?}` | `{ids, epics, issues, facts}`: the id of each new name, and the ids the plan has now. All or nothing. |
+| `plan_write {plan, title?, epics?, issues?, facts?}` | `{ids, epics, issues, facts}`: the id of each new name, and the ids the plan has now. All or nothing. |
 | `plan_draw {plan, page?, items?, remove?}` | `{ids, blocked}`: the id of each new name, and the blockers that arrows between draft issues set. All or nothing. |
 | `mockup_get {mockup?, plan?, project?}` | With `mockup`: `{mockup}` with its parts and comments. Without: `{catalog, own_components}`. |
 | `mockup_write {mockup?, plan?, kind?, name?, device?, parts?, html?, source_path?, edits?}` | The mockup. |

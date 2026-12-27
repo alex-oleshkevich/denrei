@@ -37,6 +37,8 @@ const MAX_WAKES_PER_DAY: i64 = 20;
 const MENTION_OPEN: &str = "[[user:";
 const UUID_LENGTH: usize = 36;
 const MICRO_USD_PER_USD: f64 = 1_000_000.0;
+const MAX_SELECTED_ITEMS: usize = 200;
+const MAX_SELECTED_ID_BYTES: usize = 128;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "lowercase")]
@@ -374,6 +376,7 @@ pub async fn send_prompt(
     user_id: Uuid,
     text: &str,
     file_ids: &[Uuid],
+    plan_item_ids: &[String],
     mode: SendMode,
 ) -> laravel::Result<Uuid> {
     first_line(text)?;
@@ -382,7 +385,21 @@ pub async fn send_prompt(
         lock_workspace(workspace_id).await?;
         let session = open_session(workspace_id, session_id).await?;
         let files = attachable_files(workspace_id, user_id, file_ids, None).await?;
+        let selected: Vec<&String> = plan_item_ids
+            .iter()
+            .filter(|id| session.plan_id.is_some() && id.len() <= MAX_SELECTED_ID_BYTES)
+            .take(MAX_SELECTED_ITEMS)
+            .collect();
         let changes = append_prompt(workspace_id, session, user_id, text, &files, mode).await?;
+        if !selected.is_empty() {
+            let mut body = prompt_body(text, &files);
+            body[PLAN_ITEM_IDS] = json!(selected);
+            SessionEntry::query()
+                .filter(SessionEntry::id.eq(changes[1].id))
+                .update()
+                .body(body)
+                .await?;
+        }
 
         record_change(tx, workspace_id, &changes).await?;
 
@@ -535,7 +552,10 @@ pub async fn change_prompt(
             let files = attachable_files(workspace_id, editor_id, &file_ids, Some(entry.id)).await?;
             detach_files_from_entry(entry.id, &file_ids).await?;
             attach_files_to_entry(entry.id, &files).await?;
-            let body = prompt_body(&text, &files);
+            let mut body = prompt_body(&text, &files);
+            if let Some(plan_item_ids) = entry.body.get(PLAN_ITEM_IDS) {
+                body[PLAN_ITEM_IDS] = plan_item_ids.clone();
+            }
             update!(entry {
                 body,
                 author_id: editor_id,
@@ -1033,6 +1053,9 @@ async fn insert_prompt(
 
     Ok(entry)
 }
+
+/// What a message in a plan's chat is about.
+const PLAN_ITEM_IDS: &str = "plan_item_ids";
 
 fn prompt_body(text: &str, files: &[File]) -> Value {
     let attachments: Vec<AttachmentRef> = files.iter().map(AttachmentRef::from).collect();

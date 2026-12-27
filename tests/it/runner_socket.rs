@@ -1152,6 +1152,7 @@ async fn terminal_usage_adds_once_and_replay_preserves_the_next_turn(app: Applic
         world.owner_id,
         "Second",
         &[],
+        &[],
         SendMode::Queue,
     )
     .await
@@ -1416,6 +1417,7 @@ async fn a_running_session_gets_its_next_prompt_only_after_it_goes_idle(app: App
         world.owner_id,
         "Next",
         &[],
+        &[],
         SendMode::Queue,
     )
     .await
@@ -1589,6 +1591,7 @@ async fn an_unanswered_prompt_is_not_sent_again(app: Application) {
         world.owner_id,
         "Again",
         &[],
+        &[],
         SendMode::Queue,
     )
     .await
@@ -1614,6 +1617,7 @@ async fn a_prompt_takes_its_place_in_the_timeline_when_the_runner_takes_it(app: 
         session.id,
         world.owner_id,
         "Next",
+        &[],
         &[],
         SendMode::Queue,
     )
@@ -1662,6 +1666,7 @@ async fn steer_into(world: &World, runner: &mut Socket, session: &AgentSession, 
         session.id,
         world.owner_id,
         text,
+        &[],
         &[],
         SendMode::Steer,
     )
@@ -2139,6 +2144,7 @@ async fn a_stopped_sessions_messages_go_out_only_after_a_release_or_a_steer_now(
             session.id,
             world.owner_id,
             "Next",
+            &[],
             &[],
             SendMode::Queue,
         )

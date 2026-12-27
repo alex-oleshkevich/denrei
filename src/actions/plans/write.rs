@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use laravel::db;
+use laravel::model::update;
 use laravel::str::{Uuid, uuid};
 use laravel::validation::{Sometimes, Validate, invalid};
 use rmcp::schemars;
@@ -11,7 +12,7 @@ use serde_json::{Value, json};
 use crate::actions::members::lock_workspace;
 use crate::actions::plans::facts::{FactChange, NewFact, insert_fact, set_fact_trashed, update_fact};
 use crate::actions::plans::items::{NewItemKind, NewPlanItem, PlanItemChange, insert_item, trash_item, update_item};
-use crate::actions::plans::{find_plan, save, save_content};
+use crate::actions::plans::{PlanRename, find_plan, save, save_content};
 use crate::actions::projects::ProjectScope;
 use crate::models::{Plan, PlanItem, PlanItemKind};
 use crate::sync::Action;
@@ -118,6 +119,7 @@ pub struct FactEntry {
 
 #[derive(Default)]
 pub struct PlanWrite {
+    pub title: Option<String>,
     pub epics: Vec<EpicEntry>,
     pub issues: Vec<IssueEntry>,
     pub facts: Vec<FactEntry>,
@@ -304,9 +306,16 @@ pub async fn write_plan(
         names.add(id)?;
     }
 
+    if let Some(title) = &write.title {
+        PlanRename { title: title.clone() }.validate().await?;
+    }
+
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut plan = find_plan(workspace_id, plan_id, scope, false).await?;
+        if let Some(title) = write.title.clone() {
+            update!(plan { title }).await?;
+        }
         add_entries(&plan, &names, &write).await?;
         change_entries(&mut plan, &names, &write, scope).await?;
         remove_entries(&plan, &names, &write).await?;
@@ -314,7 +323,7 @@ pub async fn write_plan(
         if !write.facts.is_empty() {
             save_content(tx, &mut plan, "plan_facts").await?;
         }
-        if !write.epics.is_empty() || !write.issues.is_empty() {
+        if write.title.is_some() || !write.epics.is_empty() || !write.issues.is_empty() {
             save(tx, &mut plan, Action::Update).await?;
         }
         let mut reply = live_ids(plan.id).await?;

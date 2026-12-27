@@ -26,7 +26,8 @@ pub fn routes(route: &mut Router) {
     );
     route.get("/.well-known/agent-skills/index.json", agent_skill::index);
     route.get("/.well-known/agent-skills/denrei.tar.gz", agent_skill::archive);
-    route.get("/.well-known/agent-skills/denrei/SKILL.md", agent_skill::skill_md);
+    route.get("/.well-known/agent-skills/denrei/SKILL.md", agent_skill::file);
+    route.get("/.well-known/agent-skills/denrei/references/{name}", agent_skill::file);
 
     route
         .middleware(Throttle::per_minute(RUNNER_WS_PER_MINUTE).bucket("runner-ws"))

@@ -5,6 +5,7 @@ import {
     useNodesStore,
     useOnSelectionChange,
     useReactFlowStoreApi,
+    type Viewport,
 } from "@xyflow/react"
 import { type FocusEvent, useCallback, useEffect, useMemo, useRef } from "react"
 import type { KeyZone } from "@/commands/plan-board-commands"
@@ -35,6 +36,7 @@ export function useShownItems({ plan, items, mockups, showsBlockers }: Omit<Show
     const board = useBoard()
     const { rf } = board
     const shownPage = useRef<string>(undefined)
+    const untouchedView = useRef<Viewport>(undefined)
     const { page_id } = board.page()
     const isFirstPage = page_id === board.pages()[0].page_id
     const twinId = useBoardUi((ui) => ui.twinId)
@@ -65,9 +67,16 @@ export function useShownItems({ plan, items, mockups, showsBlockers }: Omit<Show
         rf.setNodes((old) => mergeNodes(nodes, old, select))
         rf.setEdges((old) => mergeEdges(buildEdges(shown), old, select))
 
-        if (shownPage.current === page_id) return
+        const { x, y, zoom } = rf.getViewport()
+        const left = untouchedView.current
+        const isNewPage = shownPage.current !== page_id
+        // A page that opened empty shows all that an agent draws, until the person draws or moves the view.
+        const isWatching = !isNewPage && !select && left?.x === x && left.y === y && left.zoom === zoom
+        untouchedView.current = undefined
+        if (!isNewPage && !isWatching) return
         shownPage.current = page_id
         board.showStart(nodes)
+        if (isWatching || nodes.length === 0) untouchedView.current = rf.getViewport()
     }, [board, rf, plan, items, mockups, places, showsBlockers, twinId, page_id])
 
     useEffect(

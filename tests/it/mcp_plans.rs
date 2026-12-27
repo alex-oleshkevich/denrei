@@ -97,6 +97,7 @@ async fn plan_get_returns_what_plan_write_and_plan_draw_saved(app: Application) 
         .done(
             "plan_write",
             json!({
+                "title": "Offline deliveries",
                 "issues": [
                     { "id": "show", "epic": "offline", "title": "Show the queue", "blocked_by": ["keep"] },
                     { "id": "keep", "epic": "offline", "title": "Keep an action", "criteria": ["It is sent later."] },
@@ -124,6 +125,7 @@ async fn plan_get_returns_what_plan_write_and_plan_draw_saved(app: Application) 
     let read = site.done("plan_get", json!({})).await;
 
     assert!(drawn["ids"]["order"].is_null());
+    assert_eq!(read["plan"]["title"], "Offline deliveries");
     assert_eq!(rows(&read["plan"], "epics")[0]["title"], "Offline");
     let issues = rows(&read["plan"], "issues");
     assert_eq!(titled(issues, "title", "Show the queue")["blocked_by"], json!([keep]));

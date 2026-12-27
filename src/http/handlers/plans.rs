@@ -9,12 +9,11 @@ use crate::actions::agent_sessions::NewSession;
 use crate::actions::plans::create::{create_from_plan, undo_create};
 use crate::actions::plans::items::{NewPlanItem, PlanItemChange, add_item, change_item, remove_item, restore_item};
 use crate::actions::plans::{
-    NewPlan, PlanSummary, PlanView, create_plan, find_plan, list_plans, plan_view, rename_plan, set_plan_deleted,
-    start_plan_session,
+    NewPlan, PlanRename, PlanSummary, PlanView, create_plan, find_plan, list_plans, plan_view, rename_plan,
+    set_plan_deleted, start_plan_session,
 };
 use crate::actions::projects::ProjectScope;
 use crate::models::User;
-use crate::rules::NoHiddenCharacters;
 
 #[derive(Deserialize)]
 pub struct PlanParams {
@@ -55,13 +54,6 @@ pub struct PlanSessionInput {
     project_id: Option<Uuid>,
     #[validate(required)]
     agent_id: Uuid,
-}
-
-#[laravel::input]
-#[validate(authenticated)]
-pub struct PlanRename {
-    #[validate(required, max_length(255), NoHiddenCharacters)]
-    title: String,
 }
 
 #[laravel::input]

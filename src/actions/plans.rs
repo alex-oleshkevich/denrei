@@ -21,7 +21,7 @@ use crate::actions::projects::{ProjectScope, ProjectView, ensure_project, projec
 use crate::models::{
     AgentSession, Epic, Hue, Issue, Plan, PlanItem, PlanItemKind, Project, Status, StatusCategory, User,
 };
-use crate::rules::strip_hidden_characters;
+use crate::rules::{NoHiddenCharacters, strip_hidden_characters};
 use crate::sync::{Action, Change, record_change};
 
 const MAX_LISTED_PLANS: u64 = 500;
@@ -402,6 +402,13 @@ pub async fn start_plan_session(
         plan_view(plan).await
     })
     .await
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct PlanRename {
+    #[validate(required, max_length(255), NoHiddenCharacters)]
+    pub title: String,
 }
 
 pub async fn rename_plan(

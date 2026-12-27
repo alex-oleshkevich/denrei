@@ -25,6 +25,8 @@ struct PlanGetParams {
 struct PlanWriteParams {
     /// The plan id.
     plan: String,
+    /// The new title of the plan.
+    title: Option<String>,
     /// Draft epics to add, change or remove.
     epics: Option<Vec<EpicEntry>>,
     /// Draft issues to add, change or remove.
@@ -99,11 +101,12 @@ impl Denrei {
     }
 
     #[tool(
-        description = "Add, change and remove the draft epics, draft issues and facts of a plan, all or nothing. Nothing is created in the tracker: only a person presses Create."
+        description = "Name a plan, and add, change and remove its draft epics, draft issues and facts, all or nothing. Nothing is created in the tracker: only a person presses Create."
     )]
     async fn plan_write(&self, Parameters(params): Parameters<PlanWriteParams>, caller: Caller) -> ToolResult {
         let plan_id = parse_id("plan", &params.plan)?;
         let write = PlanWrite {
+            title: params.title,
             epics: params.epics.unwrap_or_default(),
             issues: params.issues.unwrap_or_default(),
             facts: params.facts.unwrap_or_default(),
