@@ -28,7 +28,6 @@ export type PageRowProps = Omit<ComponentProps<"div">, "title" | "children"> & {
     hasChildren?: boolean
     expanded?: boolean
     parentPath?: string
-    authorName?: string
     reservesExpander?: boolean
     dragging?: boolean
     dropZone?: DropZone
@@ -45,7 +44,6 @@ function PageRowView({
     hasChildren = false,
     expanded = false,
     parentPath,
-    authorName,
     reservesExpander = false,
     dragging,
     dropZone,
@@ -59,7 +57,7 @@ function PageRowView({
     const title = page.title || "Untitled"
     const isMobile = useIsMobile()
     if (isMobile) {
-        const updated = `Updated ${ago(page.updated_at)}${authorName ? ` by ${authorName}` : ""}`
+        const updated = `Updated ${ago(page.updated_at)}`
         return (
             <TwoLineRow
                 title={title}
