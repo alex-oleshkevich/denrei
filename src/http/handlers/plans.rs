@@ -8,6 +8,7 @@ use super::workspaces::{SlugParam, human_workspace};
 use crate::actions::agent_sessions::NewSession;
 use crate::actions::plans::create::{create_from_plan, undo_create};
 use crate::actions::plans::items::{NewPlanItem, PlanItemChange, add_item, change_item, remove_item, restore_item};
+use crate::actions::plans::replies::{UndoneReply, undo_reply, undoable_replies};
 use crate::actions::plans::{
     NewPlan, PlanRename, PlanSummary, PlanView, create_plan, find_plan, list_plans, plan_view, rename_plan,
     set_plan_deleted, start_plan_session,
@@ -26,6 +27,13 @@ pub struct PlanItemParams {
     pub(super) slug: SlugParam,
     pub(super) plan_id: Uuid,
     pub(super) plan_item_id: Uuid,
+}
+
+#[derive(Deserialize)]
+pub struct PlanReplyParams {
+    slug: SlugParam,
+    plan_id: Uuid,
+    entry_id: Uuid,
 }
 
 #[laravel::input]
@@ -272,4 +280,27 @@ pub async fn undo(
     let workspace = human_workspace(&user, &params.slug.0).await?;
 
     Ok(Json(undo_create(workspace.id, user.id, params.plan_id, &scope).await?))
+}
+
+pub async fn replies(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<PlanParams>,
+    scope: ProjectScope,
+) -> laravel::Result<Json<Vec<Uuid>>> {
+    let workspace_id = workspace_id(&params.slug, user.id).await?;
+    let plan = find_plan(workspace_id, params.plan_id, &scope, false).await?;
+
+    Ok(Json(undoable_replies(&plan).await?))
+}
+
+pub async fn undo_reply_changes(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<PlanReplyParams>,
+    scope: ProjectScope,
+) -> laravel::Result<Json<UndoneReply>> {
+    let workspace_id = workspace_id(&params.slug, user.id).await?;
+
+    Ok(Json(
+        undo_reply(workspace_id, params.plan_id, params.entry_id, &scope).await?,
+    ))
 }

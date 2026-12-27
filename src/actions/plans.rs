@@ -4,6 +4,7 @@ pub mod draw;
 pub mod facts;
 pub mod items;
 mod placement;
+pub mod replies;
 pub mod scratchpad;
 pub mod write;
 

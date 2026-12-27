@@ -1,5 +1,6 @@
 import { delay, HttpResponse, http } from "msw"
 import { fn } from "storybook/test"
+import { mockPlanReplies } from "@/test/plan-reply-handlers"
 import { ScreenAt } from "@/test/screen-story"
 import { mockAgentChoices, mockSession } from "@/test/session-handlers"
 import { sampleSessionDetails } from "@/test/session-samples"
@@ -15,6 +16,7 @@ const meta = preview.meta({
     component: PlanChat,
     args: {
         workspace: "acme",
+        planId: "plan-offline",
         sessionId: samplePlanSession.session_id,
         onStart: fn(async () => undefined),
         tab: "outline",
@@ -32,11 +34,17 @@ const meta = preview.meta({
         ),
     ],
     beforeEach({ msw }) {
-        msw.use(...mockSession(samplePlanSession), ...mockAgentChoices())
+        msw.use(...mockPlanReplies([]), ...mockSession(samplePlanSession), ...mockAgentChoices())
     },
 })
 
 export const Waiting = meta.story({})
+
+export const ChangedThePlan = meta.story({
+    beforeEach({ msw }) {
+        msw.use(...mockPlanReplies(["plan-1"]))
+    },
+})
 
 export const AgentWorking = meta.story({
     args: { sessionId: "session-1" },

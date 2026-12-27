@@ -199,6 +199,7 @@ function PlanScreen({ workspace, plan, tab, onTabChange, page, onPageChange, isZ
                     <PlanChat
                         ref={conversation}
                         workspace={workspace}
+                        planId={plan_id}
                         tab={tab}
                         selection={selection}
                         onSelect={setSelection}

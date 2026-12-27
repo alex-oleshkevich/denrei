@@ -2,7 +2,7 @@ import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { type ReactElement, type ReactNode, type Ref, useImperativeHandle, useRef, useState } from "react"
 import { apiErrorMessage } from "@/lib/api"
-import { CHAT_SCROLLBAR_VAR, SessionChat, type SessionChatHandle } from "./SessionChat"
+import { CHAT_SCROLLBAR_VAR, SessionChat, type SessionChatHandle, type SessionChatProps } from "./SessionChat"
 import { SessionDock, type SessionDockHandle } from "./SessionDock"
 import type { AgentChoice, PromptEntry, SessionDetail, useSession } from "./sessions-data"
 import { WaitingMessagesConnected } from "./WaitingMessagesConnected"
@@ -29,6 +29,7 @@ export type SessionConversationProps = {
     newSession: { label: string; render: ReactElement }
     /** Sits between the waiting messages and the message box. */
     beforeDock?: ReactNode
+    turnEnds?: SessionChatProps["turnEnds"]
     ref?: Ref<SessionConversationHandle>
 }
 
@@ -40,6 +41,7 @@ export function SessionConversation({
     actions,
     newSession,
     beforeDock,
+    turnEnds,
     ref,
 }: SessionConversationProps) {
     const [editing, setEditing] = useState<PromptEntry>()
@@ -67,6 +69,7 @@ export function SessionConversation({
                 key={session.session_id}
                 session={session}
                 workspace={workspace}
+                turnEnds={turnEnds}
                 onAnswer={(entryId, optionId) => actions.onAnswer(entryId, optionId).catch(notifyFailure)}
             />
             <KeyboardInset>

@@ -17,6 +17,7 @@ use crate::actions::mockups::{
 };
 use crate::actions::plans::draw::place_screen;
 use crate::actions::plans::find_plan;
+use crate::actions::plans::replies::recorded;
 use crate::models::{Device, MockupKind, Parts};
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -174,7 +175,15 @@ impl Denrei {
             let edits = params.edits.ok_or_else(|| invalid("Give edits."))?;
             let edits: Vec<PartEdit> = read_as("edits", Value::Array(edits))?;
 
-            return reply(json!(edit(&caller, mockup_ref, edits).await?));
+            let mockup = find_mockup(caller.workspace_id, mockup_ref, &caller.projects, false).await?;
+            let write = edit(&caller, mockup_ref, edits);
+            // A component belongs to its project, so no reply of a plan covers it.
+            let edited = match mockup.plan_id {
+                Some(plan_id) => recorded(caller.workspace_id, caller.user_id, plan_id, Some(mockup.id), write).await?,
+                None => write.await?,
+            };
+
+            return reply(json!(edited));
         }
 
         if params.edits.is_some() {
@@ -206,6 +215,11 @@ impl Denrei {
         }
         .checked()?;
 
-        reply(json!(create(&caller, parse_id("plan", &plan)?, input, device).await?))
+        let plan_id = parse_id("plan", &plan)?;
+        let write = create(&caller, plan_id, input, device);
+
+        reply(json!(
+            recorded(caller.workspace_id, caller.user_id, plan_id, None, write).await?
+        ))
     }
 }

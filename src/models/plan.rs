@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use laravel::db::Json;
 use laravel::model::model;
 use laravel::prelude::Enum;
@@ -5,6 +7,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::Validate;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::models::Hue;
 
@@ -173,6 +176,21 @@ pub struct BoardBody {
     pub pen_width: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target: Option<CardRef>,
+}
+
+/// `plan`, `item:<id>` and `screen:<id>`, each with what it was before the reply and after it.
+pub type PlanChanges = BTreeMap<String, (Value, Value)>;
+
+/// One agent reply, as what it changed.
+#[model]
+pub struct PlanChange {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub plan_id: Uuid,
+    pub prompt_entry_id: Option<Uuid>,
+    pub changes: Json<PlanChanges>,
+    pub undone_at: Option<Timestamp>,
+    pub created_at: Timestamp,
 }
 
 #[model]

@@ -24,6 +24,7 @@ const SCOPE_RANK: Record<CommandScope, number> = {
     plan: 0,
     newPlan: 0,
     planChat: 0,
+    planReply: 0,
     planItem: 0,
     planBoard: 0,
     planPlay: 0,

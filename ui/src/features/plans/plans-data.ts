@@ -69,6 +69,8 @@ export type NewPlanInput = Partial<NewSessionInput>
 
 export type CreateFromPlanInput = { project_id: string; release_id: string | null }
 
+export type UndoneReply = { kept: string[]; has_kept_changes: boolean; has_kept_created: boolean }
+
 // One request at a time per plan, so the server gets the changes in the order the person made them.
 const planRequests = createSaveQueue<unknown>()
 const queueKey = (slug: string, planId: string) => `${slug}:${planId}`
@@ -137,6 +139,16 @@ export function usePlan(slug: string, planId: string) {
         error: query.isError ? "Could not load the plan. Try again." : undefined,
         retry: () => void query.refetch(),
     }
+}
+
+/** The prompts whose reply changed the plan and can be undone. */
+export function usePlanReplies(slug: string, planId: string) {
+    const { getToken } = useAuthAdapter()
+    const query = useLiveFetch(slug, "plan_changes", planId, () =>
+        api<string[]>("GET", `${planPath(slug, planId)}/replies`, undefined, getToken),
+    )
+
+    return query.data
 }
 
 export type PlanActions = ReturnType<typeof usePlanActions>
@@ -255,6 +267,17 @@ export function usePlanActions(slug: string) {
                     ),
                 ),
             undoCreate: (planId: string) => save(planId, () => send("POST", `${planPath(slug, planId)}/create/undo`)),
+            undoReply: async (planId: string, entryId: string) => {
+                const path = `${planPath(slug, planId)}/replies/${encodeURIComponent(entryId)}/undo`
+                try {
+                    return await planRequests.sendAfterSaves(queueKey(slug, planId), () =>
+                        send<UndoneReply>("POST", path),
+                    )
+                } finally {
+                    reload(planId)
+                    void queryClient.invalidateQueries({ queryKey: workspaceQueryKey(slug, "plan_changes", planId) })
+                }
+            },
         }
     }, [slug, getToken, queryClient])
 }

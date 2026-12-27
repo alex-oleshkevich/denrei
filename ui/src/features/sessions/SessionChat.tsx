@@ -2,6 +2,7 @@ import { cn } from "@denrei/kit/lib/utils"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import {
     type MouseEvent,
+    type ReactNode,
     type Ref,
     useCallback,
     useEffect,
@@ -35,18 +36,31 @@ type ChatRow =
     | { key: string; type: "entry"; entry: SessionEntry; nested?: boolean }
     | { key: string; type: "tools"; tools: ToolCall[]; firstId: string }
     | { key: string; type: "working"; startedAt: string; hasActivity: boolean }
+    | { key: string; type: "turn-end"; promptId: string }
 
 const isAtEnd = (element: HTMLElement) => element.scrollHeight - element.scrollTop - element.clientHeight < AT_BOTTOM_PX
 
 const isWorkingNow = (session: SessionDetail) => session.status === "running" && !isRunnerOffline(session.runner)
 
-function chatRows(session: SessionDetail, openIds: ReadonlySet<string>): ChatRow[] {
+function chatRows(
+    session: SessionDetail,
+    openIds: ReadonlySet<string>,
+    turnEnds: ReadonlyMap<string, ReactNode> | undefined,
+): ChatRow[] {
     const rows: ChatRow[] = []
+    let promptId: string | undefined
+    const endTurn = () => {
+        if (promptId && turnEnds?.has(promptId)) rows.push({ key: `end:${promptId}`, type: "turn-end", promptId })
+    }
     const entries = sentEntries(session.entries)
     if (session.has_earlier) rows.push({ key: "earlier", type: "earlier" })
     for (let index = 0; index < entries.length; index++) {
         const entry = entries[index]
         if (!entry) continue
+        if (entry.kind === "prompt") {
+            endTurn()
+            promptId = entry.entry_id
+        }
         if (entry.kind !== "tool") {
             rows.push({ key: `entry:${entry.entry_id}`, type: "entry", entry })
             continue
@@ -66,6 +80,9 @@ function chatRows(session: SessionDetail, openIds: ReadonlySet<string>): ChatRow
                 rows.push({ key: `entry:${call.entry_id}`, type: "entry", entry: call, nested: true })
         }
     }
+
+    // The last turn has no end while the agent still writes it.
+    if (session.status !== "running" && session.status !== "asking") endTurn()
 
     if (isWorkingNow(session)) {
         const lastPrompt = entries
@@ -88,13 +105,15 @@ export type SessionChatProps = {
     session: SessionDetail
     workspace: string
     onAnswer: EntryViewProps["onAnswer"]
+    /** What stands after the turn that a prompt started, by the id of the prompt. */
+    turnEnds?: ReadonlyMap<string, ReactNode>
     ref?: Ref<SessionChatHandle>
 }
 
-export function SessionChat({ session, workspace, onAnswer, ref }: SessionChatProps) {
+export function SessionChat({ session, workspace, onAnswer, turnEnds, ref }: SessionChatProps) {
     const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set())
     const [now, setNow] = useState(Date.now)
-    const rows = useMemo(() => chatRows(session, openIds), [session, openIds])
+    const rows = useMemo(() => chatRows(session, openIds, turnEnds), [session, openIds, turnEnds])
     const agentName = agentNameOf(session)
 
     const isWorking = isWorkingNow(session)
@@ -227,6 +246,7 @@ export function SessionChat({ session, workspace, onAnswer, ref }: SessionChatPr
                 {row.type === "earlier" && (
                     <p className="text-center text-fg-secondary text-ui">Earlier activity is not shown.</p>
                 )}
+                {row.type === "turn-end" && turnEnds?.get(row.promptId)}
                 {row.type === "working" && (
                     <WorkingRow
                         agentName={agentName}

@@ -57,6 +57,7 @@ export type CommandScope =
     | "plan"
     | "newPlan"
     | "planChat"
+    | "planReply"
     | "planItem"
     | "planBoard"
     | "planPlay"
@@ -219,6 +220,8 @@ export type CommandContext = {
     newPlan?: { startEmpty(): void }
     /** The chat of the plan has ended, so a new one can take its place. */
     planChat?: { startNew(): void }
+    /** The newest reply of the agent whose changes to the plan can be undone, or the one a button stands on. */
+    planReply?: { undo(): void }
     planBoard?: PlanBoardContext
     planPlay?: PlanPlayContext
     planDesign?: PlanDesignContext

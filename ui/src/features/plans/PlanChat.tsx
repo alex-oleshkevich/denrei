@@ -2,7 +2,7 @@ import { BlockState } from "@denrei/kit/components/app/block-state"
 import { Button } from "@denrei/kit/components/ui/button"
 import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
 import { Plus, X } from "lucide-react"
-import { type Ref, useImperativeHandle, useRef, useState } from "react"
+import { type Ref, useImperativeHandle, useMemo, useRef, useState } from "react"
 import { type PlanTab, usePageCommandContext } from "@/commands"
 import {
     canReleaseQueue,
@@ -14,7 +14,10 @@ import {
     useAgentChoices,
     useSession,
 } from "@/features/sessions"
+import { PlanReplyUndo } from "./PlanReplyUndo"
 import type { PlanSelection } from "./plan-pane"
+import { usePlanActions, usePlanReplies } from "./plans-data"
+import { reportFailure, reportUndoneReply } from "./use-plan-commands"
 
 const PROMPTS: Record<PlanTab, readonly string[]> = {
     board: ["Draw the flow", "Draw the main screen", "Show the error state", "What is missing?"],
@@ -65,6 +68,7 @@ function SelectionChips({ selection, onSelect }: SelectionChipsProps) {
 
 export type PlanChatProps = {
     workspace: string
+    planId: string
     tab: PlanTab
     selection: readonly PlanSelection[]
     onSelect: (selection: readonly PlanSelection[]) => void
@@ -119,19 +123,34 @@ function NewChat({ workspace, projectId, onStart }: NewChatProps) {
     )
 }
 
-type RunningChatProps = Pick<PlanChatProps, "workspace" | "tab" | "selection" | "onSelect" | "ref"> & {
+type RunningChatProps = Pick<PlanChatProps, "workspace" | "planId" | "tab" | "selection" | "onSelect" | "ref"> & {
     sessionId: string
     onNewChat: () => void
 }
 
-function RunningChat({ workspace, tab, selection, onSelect, sessionId, onNewChat, ref }: RunningChatProps) {
+function RunningChat({ workspace, planId, tab, selection, onSelect, sessionId, onNewChat, ref }: RunningChatProps) {
     const conversation = useRef<SessionConversationHandle>(null)
     useImperativeHandle(ref, () => conversation.current as SessionConversationHandle)
     const sessionState = useSession(workspace, sessionId)
     const { session, isLoading, notFound, error, retry, onStop, onRelease } = sessionState
     const { agents } = useAgentChoices(workspace, sessionId)
     const hasEnded = notFound || session?.status === "closed"
-    usePageCommandContext({ planChat: hasEnded ? { startNew: onNewChat } : undefined })
+    const { undoReply } = usePlanActions(workspace)
+    const replies = usePlanReplies(workspace, planId)
+    const turnEnds = useMemo(() => {
+        const undo = (entryId: string) => void undoReply(planId, entryId).then(reportUndoneReply, reportFailure)
+
+        return new Map(
+            replies?.map((entryId) => [entryId, <PlanReplyUndo key={entryId} onUndo={() => undo(entryId)} />]),
+        )
+    }, [replies, undoReply, planId])
+    const lastChange = session?.entries.filter(({ entry_id }) => replies?.includes(entry_id)).at(-1)?.entry_id
+    usePageCommandContext({
+        planChat: hasEnded ? { startNew: onNewChat } : undefined,
+        planReply: lastChange
+            ? { undo: () => void undoReply(planId, lastChange).then(reportUndoneReply, reportFailure) }
+            : undefined,
+    })
 
     if (session)
         return (
@@ -140,6 +159,7 @@ function RunningChat({ workspace, tab, selection, onSelect, sessionId, onNewChat
                 workspace={workspace}
                 session={session}
                 agents={agents}
+                turnEnds={turnEnds}
                 actions={{
                     ...sessionState,
                     onSend: (input) =>

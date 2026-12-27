@@ -323,6 +323,11 @@ fn plan_routes(route: &mut Router) {
     );
     route.post("/workspaces/{slug}/plans/{plan_id}/create", plans::create);
     route.post("/workspaces/{slug}/plans/{plan_id}/create/undo", plans::undo);
+    route.get("/workspaces/{slug}/plans/{plan_id}/replies", plans::replies);
+    route.post(
+        "/workspaces/{slug}/plans/{plan_id}/replies/{entry_id}/undo",
+        plans::undo_reply_changes,
+    );
     plan_tab_routes(route);
 }
 

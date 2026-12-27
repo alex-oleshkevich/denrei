@@ -63,6 +63,7 @@ mod pages;
 mod pages_api;
 mod password;
 mod plan_board;
+mod plan_replies;
 mod plans;
 mod project_repositories;
 mod projects;

@@ -93,6 +93,14 @@ export const planCommands: readonly Command[] = [
         run: ({ planChat }) => planChat.startNew(),
     },
     {
+        id: "plan-reply-undo",
+        title: "Undo agent reply",
+        section: "Plan",
+        keywords: ["revert", "changes", "take back"],
+        scope: "planReply",
+        run: ({ planReply }) => planReply.undo(),
+    },
+    {
         id: "plan-toggle-zen",
         title: "Toggle zen mode",
         section: "Plan",

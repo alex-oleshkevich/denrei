@@ -8,6 +8,7 @@ use crate::actions::mockups::plan_screens;
 use crate::actions::plans::board::{BoardItemView, board_view};
 use crate::actions::plans::draw::{DrawItem, draw};
 use crate::actions::plans::facts::facts_view;
+use crate::actions::plans::replies::recorded;
 use crate::actions::plans::scratchpad::read_scratchpad;
 use crate::actions::plans::write::{EpicEntry, FactEntry, IssueEntry, PlanWrite, write_plan};
 use crate::actions::plans::{find_plan, plan_view};
@@ -112,7 +113,9 @@ impl Denrei {
             facts: params.facts.unwrap_or_default(),
         };
 
-        reply(write_plan(caller.workspace_id, plan_id, write, &caller.projects).await?)
+        let write = write_plan(caller.workspace_id, plan_id, write, &caller.projects);
+
+        reply(recorded(caller.workspace_id, caller.user_id, plan_id, None, write).await?)
     }
 
     #[tool(
@@ -128,16 +131,15 @@ impl Denrei {
             .map(|id| parse_id("remove", id))
             .collect::<Result<Vec<_>, _>>()?;
 
-        let drawn = draw(
+        let drawing = draw(
             caller.workspace_id,
             plan_id,
             page_id,
             params.items.unwrap_or_default(),
             remove,
             &caller.projects,
-        )
-        .await?;
+        );
 
-        reply(drawn)
+        reply(recorded(caller.workspace_id, caller.user_id, plan_id, None, drawing).await?)
     }
 }

@@ -8,6 +8,7 @@ use crate::actions::mcp_oauth::queue_expiring_mcp_tokens;
 use crate::actions::mcp_servers::queue_mcp_server_listings;
 use crate::actions::oauth::sweep_oauth;
 use crate::actions::pages::{discard_blank_pages, purge_trashed_pages};
+use crate::actions::plans::replies::purge_plan_changes;
 use crate::actions::trash::purge_trash;
 
 pub mod serve;
@@ -20,6 +21,7 @@ fn schedule(schedule: &mut Schedule) {
     schedule.call(purge_deleted_issues).daily();
     schedule.call(purge_trashed_pages).daily();
     schedule.call(purge_trash).daily();
+    schedule.call(purge_plan_changes).daily();
     schedule.call(queue_mcp_server_listings).daily();
     schedule.call(queue_expiring_mcp_tokens).every_minute();
     schedule.call(sweep_files).hourly();

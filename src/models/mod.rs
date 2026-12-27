@@ -53,8 +53,8 @@ pub use mockup::{Device, Mockup, MockupComment, MockupHead, MockupKind, Part, Pa
 pub use oauth::{Connection, OauthClient, OauthCode};
 pub use page::Page;
 pub use plan::{
-    ArrowHeads, BoardBody, BoardShape, CardKind, CardRef, FactBody, FactKind, LineStyle, Plan, PlanItem, PlanItemBody,
-    PlanItemKind,
+    ArrowHeads, BoardBody, BoardShape, CardKind, CardRef, FactBody, FactKind, LineStyle, Plan, PlanChange, PlanChanges,
+    PlanItem, PlanItemBody, PlanItemKind,
 };
 pub use project::{Hue, Project, VersionScheme};
 pub use pull_request::{PullRequest, PullRequestChecks, PullRequestIssue, PullRequestState};
