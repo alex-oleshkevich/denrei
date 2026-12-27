@@ -115,7 +115,7 @@ function PlanScreen({ workspace, plan, tab, onTabChange, page, onPageChange, isZ
             onRemove: async (itemId: string, itemTitle: string) => {
                 if (!(await actions.removeItem(plan_id, itemId))) return
                 toast.add({
-                    title: `Deleted “${itemTitle}”`,
+                    title: `Removed “${itemTitle}” from the plan`,
                     actionProps: { children: "Undo", onClick: () => void actions.restoreItem(plan_id, itemId) },
                 })
             },
