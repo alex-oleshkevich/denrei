@@ -292,6 +292,29 @@ async fn a_picked_epic_keeps_the_plan_in_its_project(app: Application) {
     assert_eq!(made, json!([]));
 }
 
+// A removed section does not bring an epic of another project back.
+// GIVEN a picked epic of project "PAY" whose section "Offline" is removed
+// WHEN the plan is created in project "API" and I restore the section
+// THEN it comes back as the draft epic "Offline" with no link
+#[laravel::test]
+async fn a_restored_section_does_not_link_another_project(app: Application) {
+    let plan = a_plan(&app).await;
+    let (offline, _) = picked(&app, &plan).await;
+    let other = a_project(&app, "acme", &plan.owner, "API").await;
+    let sync = add(&app, &plan, "epic", "Sync", None).await;
+    add(&app, &plan, "issue", "Export", Some(sync)).await;
+    app.delete(format!("{}/items/{offline}", plan.url))
+        .acting_as(&plan.owner)
+        .await
+        .assert_ok();
+    send(&app, &plan, "/create", json!({ "project_id": other["project_id"] })).await;
+
+    let restored = send(&app, &plan, &format!("/items/{offline}/restore"), json!({})).await;
+
+    assert_eq!(restored["epics"][0]["title"], "Offline");
+    assert_eq!(restored["epics"][0]["epic"], Value::Null);
+}
+
 // Drafts cannot wait for each other in a circle.
 // GIVEN "B" waits for "A" and "C" waits for "B"
 // WHEN I make "A" wait for "C"

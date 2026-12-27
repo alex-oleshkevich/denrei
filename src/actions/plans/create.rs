@@ -223,6 +223,14 @@ pub async fn create_from_plan(
             return plan_view(plan).await;
         }
 
+        // A removed row keeps its link for Undo, but not to an epic of a project the plan leaves.
+        if plan.project_id != Some(project_id) {
+            PlanItem::query()
+                .filter(PlanItem::plan_id.eq(plan.id) & PlanItem::deleted_at.is_not_null())
+                .update()
+                .epic_id(None::<Uuid>)
+                .await?;
+        }
         run.relations(&rows, &made).await?;
         for row in &mut rows {
             if let Some(&issue_id) = made.get(&row.id) {
