@@ -5,7 +5,7 @@ import preview from "../../../.storybook/preview"
 import { PlanOutline } from "./PlanOutline"
 import { changeItem, removeItem } from "./plan-order"
 import { withItem } from "./plans-data"
-import { createdPlan, emptyPlan, largePlan, longPlan, samplePlan } from "./plans-sample"
+import { createdPlan, emptyPlan, largePlan, longPlan, pickedPlan, samplePlan } from "./plans-sample"
 
 function Stateful({ plan: initial, ...props }: ComponentProps<typeof PlanOutline>) {
     const [plan, setPlan] = useState(initial)
@@ -36,6 +36,8 @@ const meta = preview.meta({
 export const Draft = meta.story({})
 
 export const Created = meta.story({ args: { plan: createdPlan } })
+
+export const PickedEpic = meta.story({ args: { plan: pickedPlan } })
 
 export const Empty = meta.story({ args: { plan: emptyPlan } })
 

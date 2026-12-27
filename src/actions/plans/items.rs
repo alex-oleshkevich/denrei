@@ -210,7 +210,10 @@ async fn pick_epic(
     let Some(epic_id) = epic_id else {
         return Ok(());
     };
-    if rows.iter().any(|row| row.id != item.id && row.epic_id == Some(epic_id)) {
+    let holder = rows
+        .iter()
+        .find(|row| row.id != item.id && row.epic_id == Some(epic_id));
+    if holder.is_some_and(|row| row.deleted_at.is_none()) {
         invalid!(epic_id => "This plan already uses that epic.");
     }
     let epic = Epic::first_where(Epic::workspace_id.eq(plan.workspace_id) & Epic::id.eq(epic_id))
@@ -223,6 +226,11 @@ async fn pick_epic(
     }
     let project_id = Some(epic.project_id);
     update!(plan { project_id }).await?;
+    // A removed row still holds the epic under the unique index, so it lets go.
+    if let Some(holder) = holder {
+        let mut holder = holder.clone();
+        update!(holder { epic_id: None::<Uuid> }).await?;
+    }
 
     Ok(())
 }

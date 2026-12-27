@@ -27,6 +27,7 @@ import {
     useState,
 } from "react"
 import { OVERLAY_SELECTOR, usePageCommandContext } from "@/commands"
+import { ExistingEpicPicker } from "./ExistingEpicPicker"
 import { PlanEpicSection } from "./PlanEpicSection"
 import { PlanIssueRow } from "./PlanIssueRow"
 import type { GetItemCommands } from "./PlanItemHead"
@@ -40,6 +41,11 @@ const MEASURING = { droppable: { strategy: MeasuringStrategy.WhileDragging } }
 
 const headSelector = (plan_item_id: string) => `[data-plan-item-id="${plan_item_id}"]`
 const addFieldSelector = (epic_item_id: string) => `[data-plan-add="${epic_item_id}"] input`
+
+// What Create made is only taken back by Undo.
+const isCreatedInto = ({ epics, issues }: PlanView, plan_item_id: string) =>
+    epics.some((epic) => epic.plan_item_id === plan_item_id && epic.epic !== null) &&
+    issues.some(({ epic_item_id, issue }) => epic_item_id === plan_item_id && issue !== null)
 
 type DropZoneProps = {
     epic_item_id: string
@@ -86,6 +92,7 @@ export function PlanOutline({ workspace, plan, onAdd, onChange, onRemove, ref }:
     const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set())
     const [focused, setFocused] = useState<{ plan_item_id: string; isInside: boolean }>()
     const [movingId, setMovingId] = useState<string>()
+    const [pickingId, setPickingId] = useState<string>()
     const [draggedId, setDraggedId] = useState<string>()
     const [drop, setDrop] = useState<DropTarget>()
     const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: DRAG_DISTANCE_PX } }))
@@ -129,7 +136,7 @@ export function PlanOutline({ workspace, plan, onAdd, onChange, onRemove, ref }:
             const issue = plan.issues.find((item) => item.plan_item_id === plan_item_id)
             const epic = plan.epics.find((item) => item.plan_item_id === plan_item_id)
             const item = issue ?? epic
-            if (!item || issue?.issue || epic?.epic) return undefined
+            if (!item || issue?.issue || isCreatedInto(plan, plan_item_id)) return undefined
 
             const siblings = issue ? issuesIn(plan, issue.epic_item_id, issue.is_later) : plan.epics
             const index = siblings.findIndex((sibling) => sibling.plan_item_id === plan_item_id)
@@ -146,6 +153,8 @@ export function PlanOutline({ workspace, plan, onAdd, onChange, onRemove, ref }:
                 move: (offset) => moveTo({ position: index + offset }),
                 moveToEpic: issue && plan.epics.length > 1 ? () => setMovingId(plan_item_id) : undefined,
                 setLater: (is_later) => moveTo({ is_later }),
+                pickEpic: epic && (() => setPickingId(plan_item_id)),
+                dropEpic: epic?.epic ? () => moveTo({ epic_id: null }) : undefined,
                 remove: () => {
                     const heads = [...(root.current?.querySelectorAll<HTMLElement>("[data-plan-item-id]") ?? [])]
                     const ids = heads.map((head) => head.dataset.planItemId ?? "")
@@ -227,7 +236,13 @@ export function PlanOutline({ workspace, plan, onAdd, onChange, onRemove, ref }:
         const zone = { epic_item_id: plan_item_id, drop }
         return [
             <DropZone key={plan_item_id} {...zone} kind="top" is_later={false} className="pt-8">
-                <PlanEpicSection workspace={workspace} epic={epic} onChange={change} getCommands={getCommands} />
+                <PlanEpicSection
+                    workspace={workspace}
+                    epic={epic}
+                    isReadOnly={isCreatedInto(plan, plan_item_id)}
+                    onChange={change}
+                    getCommands={getCommands}
+                />
             </DropZone>,
             <h4 key={`now:${plan_item_id}`} className="pt-3 pb-1 font-medium text-fg-tertiary text-meta">
                 Now
@@ -300,15 +315,20 @@ export function PlanOutline({ workspace, plan, onAdd, onChange, onRemove, ref }:
                     className={cn("-mx-2 gap-2.5 px-2.5", plan.epics.length > 0 && "mt-8")}
                 />
             </div>
+            <ExistingEpicPicker
+                workspace={workspace}
+                open={pickingId !== undefined}
+                onOpenChange={(isOpen) => !isOpen && setPickingId(undefined)}
+                projectId={plan.project?.project_id}
+                usedIds={new Set(plan.epics.flatMap(({ epic }) => epic?.epic_id ?? []))}
+                onPick={(epic_id) => {
+                    setPickingId(undefined)
+                    if (!pickingId) return
+                    focusNext.current = headSelector(pickingId)
+                    change(pickingId, { epic_id })
+                }}
+            />
             <PickerPopover
-                trigger={
-                    <button
-                        type="button"
-                        tabIndex={-1}
-                        aria-label="Move to epic"
-                        className="absolute size-0 overflow-hidden"
-                    />
-                }
                 open={moving !== undefined}
                 onOpenChange={(isOpen) => !isOpen && setMovingId(undefined)}
                 title="Move to epic"

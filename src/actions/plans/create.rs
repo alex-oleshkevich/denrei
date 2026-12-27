@@ -165,9 +165,12 @@ pub async fn create_from_plan(
             invalid!(project_id => "The project does not exist in this workspace.");
         }
         let mut rows = plan_rows(&plan).await?;
-        let is_created = rows.iter().any(|row| row.issue_id.is_some());
-        if is_created && plan.project_id != Some(project_id) {
-            invalid!(project_id => "This plan's issues are in another project.");
+        // What exists already stays in its project: made issues and linked epics.
+        let has_project = rows
+            .iter()
+            .any(|row| row.issue_id.is_some() || (row.epic_id.is_some() && row.deleted_at.is_none()));
+        if has_project && plan.project_id != Some(project_id) {
+            invalid!(project_id => "This plan's epics and issues are in another project.");
         }
 
         let is_new_draft = |row: &PlanItem| {

@@ -58,7 +58,7 @@ export type PlanView = PlanSummary & { session_id: string | null; epics: PlanEpi
 /** `position` counts from zero in the list the item ends in. An issue that changes lists without one goes last. */
 export type PlanItemChange = Partial<
     Pick<PlanIssue, "title" | "description" | "criteria" | "is_later" | "blocked_by" | "epic_item_id">
-> & { position?: number }
+> & { position?: number; epic_id?: string | null }
 
 export type NewPlanItem =
     | { kind: "epic"; plan_item_id: string; title: string }
@@ -109,7 +109,7 @@ export function usePlan(slug: string, planId: string) {
     const queryKey = planKeyOf(slug, planId)
     const query = useLiveFetch(
         slug,
-        ["plans", "issues", "projects"],
+        ["plans", "issues", "epics", "projects"],
         planId,
         async () => {
             // Between two saves the server still has the older plan.
@@ -119,10 +119,12 @@ export function usePlan(slug: string, planId: string) {
         {
             retry: (count, error) => !isMissing(error) && count < MAX_RETRIES,
             patch: (model, changes) => {
-                const issues = queryClient.getQueryData<PlanView>(queryKey)?.issues ?? []
-                const isInPlan = (id: string) => issues.some(({ issue }) => issue?.issue_id === id)
+                const plan = queryClient.getQueryData<PlanView>(queryKey)
+                const isInPlan = (id: string) => plan?.issues.some(({ issue }) => issue?.issue_id === id)
+                const isLinked = (id: string) => plan?.epics.some(({ epic }) => epic?.epic_id === id)
                 if (model === "plans" && !changes.some(({ id }) => id === planId)) return
                 if (model === "issues" && !changes.some(({ id }) => isInPlan(id))) return
+                if (model === "epics" && !changes.some(({ id }) => isLinked(id))) return
                 void queryClient.invalidateQueries({ queryKey, exact: true })
             },
         },

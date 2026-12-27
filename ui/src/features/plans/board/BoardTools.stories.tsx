@@ -12,7 +12,14 @@ function Tools({ tool, width }: ToolsProps) {
     return (
         <BoardProvider value={{ ui: createBoardUi() } as FullBoard}>
             <div className="@container/board relative h-[560px] bg-panel" style={{ width }}>
-                <ToolRail tool={tool} pickTool={fn()} addImage={fn()} addCard={fn()} addScreen={fn()} />
+                <ToolRail
+                    tool={tool}
+                    pickTool={fn()}
+                    addImage={fn()}
+                    addCard={fn()}
+                    addScreen={fn()}
+                    addMockup={fn()}
+                />
             </div>
         </BoardProvider>
     )

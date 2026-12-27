@@ -1,4 +1,5 @@
 import { HttpResponse, http } from "msw"
+import type { EpicData } from "@/features/issues"
 import { changeItem, removeItem } from "@/features/plans/plan-order"
 import {
     type CreateFromPlanInput,
@@ -15,7 +16,7 @@ import type { NewSessionInput } from "@/features/sessions"
 import { mockPlanBoard } from "./plan-board-handlers"
 import { mockPlanDesign } from "./plan-design-handlers"
 import { mockPlanFacts } from "./plan-facts-handlers"
-import { sampleProjects, sampleUser } from "./sample-data"
+import { sampleEpics, sampleProjects, sampleUser } from "./sample-data"
 import { mockAgentChoices, mockSession } from "./session-handlers"
 
 const PLANS_PATH = "/api/workspaces/:slug/plans"
@@ -30,6 +31,15 @@ const FIRST_ISSUE_NUMBER = 142
 const TITLE_LENGTH = 60
 
 type Item = { plan_item_id: string }
+
+const payments = sampleProjects[2]?.project_id ?? ""
+
+export const planEpics: EpicData[] = [
+    ...sampleEpics,
+    ...sampleEpics
+        .slice(1, 2)
+        .map((epic) => ({ ...epic, epic_id: "e-refunds", project_id: payments, title: "Refunds" })),
+]
 
 /** Puts back the items that `before` had and `now` lost, each at its old index. */
 function withRestored<Row extends Item>(before: readonly Row[], now: readonly Row[], isBack: (row: Row) => boolean) {
@@ -72,6 +82,7 @@ export function mockPlans(initial: readonly PlanView[], { failsToSave, createErr
     const trashedPlans = new Map<string, PlanView>()
     const beforeRemoval = new Map<string, PlanView>()
     const beforeCreate = new Map<string, PlanView>()
+    const beforePick = new Map<string, PlanEpic>()
     let issueNumber = FIRST_ISSUE_NUMBER
 
     const find = (plan_id: unknown) => plans.find((plan) => plan.plan_id === plan_id)
@@ -84,6 +95,20 @@ export function mockPlans(initial: readonly PlanView[], { failsToSave, createErr
         const changed = { ...next(plan), updated_at: new Date().toISOString() }
         plans = [changed, ...plans.filter((other) => other !== plan)]
         return HttpResponse.json(changed)
+    }
+
+    /** The row shows the text of the epic it is linked to, and its own again without one. */
+    const pickEpic = (plan: PlanView, plan_item_id: string, epic_id: string | null): PlanView => {
+        const picked = planEpics.find((epic) => epic.epic_id === epic_id)
+        const project = sampleProjects.find(({ project_id }) => project_id === picked?.project_id)
+        const epics = plan.epics.map((row): PlanEpic => {
+            if (row.plan_item_id !== plan_item_id) return row
+            if (!picked || !project) return beforePick.get(plan_item_id) ?? { ...row, epic: null }
+            if (!row.epic) beforePick.set(plan_item_id, row)
+            const epic = { epic_id: picked.epic_id, project_key: project.key, hue: picked.hue }
+            return { ...row, title: picked.title, description: picked.description, epic }
+        })
+        return { ...plan, project: project ?? plan.project, epics }
     }
 
     const createFrom = (plan: PlanView, project_id: string): PlanView => {
@@ -166,9 +191,16 @@ export function mockPlans(initial: readonly PlanView[], { failsToSave, createErr
             return change(params.plan_id, (plan) => withItem(plan, item))
         }),
         http.patch(ITEM_PATH, async ({ params, request }) => {
-            const input = (await request.json()) as PlanItemChange
-            return change(params.plan_id, (plan) => changeItem(plan, String(params.plan_item_id), input))
+            const { epic_id, ...input } = (await request.json()) as PlanItemChange
+            const id = String(params.plan_item_id)
+            return change(params.plan_id, (plan) => {
+                const changed = changeItem(plan, id, input)
+                return epic_id === undefined ? changed : pickEpic(changed, id, epic_id)
+            })
         }),
+        http.get("/api/workspaces/:slug/projects/:project_id/epics", ({ params }) =>
+            HttpResponse.json(planEpics.filter(({ project_id }) => project_id === params.project_id)),
+        ),
         http.delete(ITEM_PATH, ({ params }) => {
             const id = String(params.plan_item_id)
             return change(params.plan_id, (plan) => {

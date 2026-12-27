@@ -168,14 +168,11 @@ pub async fn list_plans(workspace_id: Uuid, scope: &ProjectScope) -> laravel::Re
     plan_summaries(workspace_id, plans).await
 }
 
-async fn linked_epics(rows: &[PlanItem]) -> laravel::Result<HashMap<Uuid, (Uuid, Hue)>> {
+async fn linked_epics(rows: &[PlanItem]) -> laravel::Result<HashMap<Uuid, Epic>> {
     let ids: Vec<Uuid> = rows.iter().filter_map(|row| row.epic_id).collect();
     let epics = Epic::query().filter(Epic::id.is_in(ids)).get().await?;
 
-    Ok(epics
-        .into_iter()
-        .map(|epic| (epic.id, (epic.project_id, epic.hue)))
-        .collect())
+    Ok(epics.into_iter().map(|epic| (epic.id, epic)).collect())
 }
 
 async fn linked_issues(workspace_id: Uuid, ids: Vec<Uuid>) -> laravel::Result<HashMap<Uuid, LinkedIssue>> {
@@ -220,11 +217,7 @@ pub async fn plan_view(plan: Plan) -> laravel::Result<PlanView> {
     let rows = plan_rows(&plan).await?;
     let epics = linked_epics(&rows).await?;
     let issues = linked_issues(workspace_id, rows.iter().filter_map(|row| row.issue_id).collect()).await?;
-    let projects = projects_by_id(
-        workspace_id,
-        epics.values().map(|(project_id, _)| *project_id).collect(),
-    )
-    .await?;
+    let projects = projects_by_id(workspace_id, epics.values().map(|epic| epic.project_id).collect()).await?;
     let session_id = AgentSession::query()
         .filter(AgentSession::workspace_id.eq(workspace_id) & AgentSession::plan_id.eq(plan.id))
         .order_by(AgentSession::started_at.desc())
@@ -248,20 +241,22 @@ pub async fn plan_view(plan: Plan) -> laravel::Result<PlanView> {
     let epic_views = live
         .iter()
         .filter(|row| row.kind == PlanItemKind::Epic)
-        .map(|row| PlanEpicView {
-            plan_item_id: row.id,
-            title: row.body.title.clone(),
-            description: row.body.description.clone(),
-            epic: row.epic_id.and_then(|epic_id| {
-                let (project_id, hue) = epics.get(&epic_id)?;
-                let project = projects.get(project_id)?;
+        .map(|row| {
+            let epic = row.epic_id.and_then(|epic_id| epics.get(&epic_id));
 
-                Some(LinkedEpic {
-                    epic_id,
-                    project_key: project.key.clone(),
-                    hue: *hue,
-                })
-            }),
+            PlanEpicView {
+                plan_item_id: row.id,
+                // A linked epic shows its own text; the row keeps the draft's for when the link goes.
+                title: epic.map_or(&row.body.title, |epic| &epic.title).clone(),
+                description: epic.map_or(&row.body.description, |epic| &epic.description).clone(),
+                epic: epic.and_then(|epic| {
+                    Some(LinkedEpic {
+                        epic_id: epic.id,
+                        project_key: projects.get(&epic.project_id)?.key.clone(),
+                        hue: epic.hue,
+                    })
+                }),
+            }
         })
         .collect();
     // A draft whose epic was purged has no place in the outline.

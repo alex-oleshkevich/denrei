@@ -91,6 +91,20 @@ export const samplePlan: PlanView = {
     ],
 }
 
+export const pickedPlan: PlanView = {
+    ...samplePlan,
+    epics: samplePlan.epics.map((epic, index) =>
+        index === 0
+            ? {
+                  ...epic,
+                  title: "Offline sync",
+                  description: "Planned in the spring. Couriers lose the signal in basements and lifts.",
+                  epic: { epic_id: "e1", project_key: "MOB", hue: "teal" },
+              }
+            : epic,
+    ),
+}
+
 export const createdPlan: PlanView = {
     ...samplePlan,
     plan_id: "plan-photos",

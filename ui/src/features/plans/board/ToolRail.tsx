@@ -3,7 +3,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@denrei/kit/components/
 import { Tooltip, TooltipContent, TooltipTrigger } from "@denrei/kit/components/ui/tooltip"
 import { cn } from "@denrei/kit/lib/utils"
 import type { Hotkey } from "@tanstack/react-hotkeys"
-import { AppWindow, Image, PencilRuler, SquareArrowOutUpRight, X } from "lucide-react"
+import { AppWindow, CopyPlus, Image, PencilRuler, SquareArrowOutUpRight, X } from "lucide-react"
 import { memo, type ReactNode, useState } from "react"
 import { HotkeyHint } from "@/commands/HotkeyHint"
 import {
@@ -29,7 +29,10 @@ const AFTER_SHAPES: readonly BoardTool[] = ["text", "arrow", "pen", "eraser", "f
 
 const floating = "rounded-xl border border-line-secondary bg-popover shadow-medium"
 
-export type ToolRailProps = Pick<PlanBoardContext, "tool" | "pickTool" | "addImage" | "addCard" | "addScreen">
+export type ToolRailProps = Pick<
+    PlanBoardContext,
+    "tool" | "pickTool" | "addImage" | "addCard" | "addScreen" | "addMockup"
+>
 
 type RailButtonProps = {
     label: string
@@ -66,7 +69,7 @@ function RailButton({ label, hotkey, isOn, onClick, children }: RailButtonProps)
 
 /** The tools beside a wide board. A narrow one has them behind one button. */
 export const ToolRail = memo(function ToolRail(props: ToolRailProps) {
-    const { tool, pickTool, addImage, addCard, addScreen } = props
+    const { tool, pickTool, addImage, addCard, addScreen, addMockup } = props
     const toolButton = (own: BoardTool) => (
         <RailButton
             key={own}
@@ -94,6 +97,9 @@ export const ToolRail = memo(function ToolRail(props: ToolRailProps) {
                 {AFTER_SHAPES.map(toolButton)}
                 <RailButton label="Screen…" hotkey="Shift+S" onClick={addScreen}>
                     <AppWindow />
+                </RailButton>
+                <RailButton label="Add an existing mockup…" onClick={addMockup}>
+                    <CopyPlus />
                 </RailButton>
                 <RailButton label="Image…" hotkey="I" onClick={addImage}>
                     <Image />
@@ -166,7 +172,7 @@ function ToolGrid({ tools, tool, onPick }: ToolGridProps) {
 
 const NARROW_TOOLS: readonly BoardTool[] = [...BEFORE_SHAPES, ...SHAPES, ...AFTER_SHAPES]
 
-function NarrowTools({ tool, pickTool, addImage, addCard, addScreen }: ToolRailProps) {
+function NarrowTools({ tool, pickTool, addImage, addCard, addScreen, addMockup }: ToolRailProps) {
     const [isOpen, setOpen] = useState(false)
     const close =
         <Value,>(act: (value: Value) => void) =>
@@ -191,6 +197,7 @@ function NarrowTools({ tool, pickTool, addImage, addCard, addScreen }: ToolRailP
                     <ToolGrid tools={NARROW_TOOLS} tool={tool} onPick={close(pickTool)} />
                     {[
                         { label: "Screen…", icon: AppWindow, add: addScreen },
+                        { label: "Add an existing mockup…", icon: CopyPlus, add: addMockup },
                         { label: "Image…", icon: Image, add: addImage },
                         { label: "Existing issue, epic or release…", icon: SquareArrowOutUpRight, add: addCard },
                     ].map(({ label, icon: Icon, add }) => (

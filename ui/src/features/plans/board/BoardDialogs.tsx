@@ -2,6 +2,7 @@ import { useWorkspaceProjects } from "@/features/projects"
 import { AddPartDialog } from "../design/editor/AddPartDialog"
 import { MakeComponentDialog } from "../design/editor/MakeComponentDialog"
 import { pieceOf, replaceWithOwn } from "../design/editor/part-changes"
+import { ExistingMockupPicker } from "../design/mockups/ExistingMockupPicker"
 import { useMockupActions } from "../design/mockups/mockups-data"
 import { NewMockupDialog } from "../design/mockups/NewMockupDialog"
 import { RenameMockupDialog } from "../design/mockups/RenameMockupDialog"
@@ -11,7 +12,7 @@ import { componentsOf } from "./screen-context"
 
 export type BoardDialogsProps = Pick<PlanPaneProps, "workspace" | "plan">
 
-/** The dialogs that add a screen or a component, or name a page. */
+/** The dialogs that add a screen, a mockup or a component, or name a page. */
 export function BoardDialogs(props: BoardDialogsProps) {
     const dialog = useBoardUi((ui) => ui.dialog)
     return dialog && <OpenDialog {...props} dialog={dialog} />
@@ -56,6 +57,18 @@ function OpenDialog({ workspace, plan, dialog }: BoardDialogsProps & { dialog: B
                         content: { parts, html: null },
                     })
                     editor.change(mockup_id, replaceWithOwn(editor.partsOf(mockup_id), part_id, component.mockup_id))
+                }}
+                onClose={close}
+            />
+        )
+    if (dialog.kind === "addMockup")
+        return (
+            <ExistingMockupPicker
+                workspace={workspace}
+                onPick={async (mockup_id) => {
+                    close()
+                    const copy = await actions.duplicate({ mockup_id }, plan.plan_id)
+                    if (copy) screens.place(copy, dialog.at)
                 }}
                 onClose={close}
             />

@@ -164,14 +164,22 @@ export function useMockupActions(slug: string) {
         }
 
         /** A copy is on every list that has the first one. A component is on those of all plans of its project. */
-        const copy = ({ mockup_id }: Pick<Mockup, "mockup_id">, kind: "variants" | "duplicate") =>
+        const copy = (
+            { mockup_id }: Pick<Mockup, "mockup_id">,
+            kind: "variants" | "duplicate",
+            plan_id: string | null = null,
+        ) =>
             mockupRequests
-                .sendAfterSaves(queueKey(mockup_id), () => send("POST", `${mockupPath(slug, mockup_id)}/${kind}`))
+                .sendAfterSaves(queueKey(mockup_id), () =>
+                    send("POST", `${mockupPath(slug, mockup_id)}/${kind}`, plan_id ? { plan_id } : {}),
+                )
                 .then((created) => {
-                    queryClient.setQueriesData<CachedMockups>(shownIn(mockup_id), (cached) =>
-                        Array.isArray(cached) ? [...cached, created] : cached,
-                    )
-                    return add(created, null)
+                    // A copy for a plan is on that plan's list, not on those of the first one.
+                    if (!plan_id)
+                        queryClient.setQueriesData<CachedMockups>(shownIn(mockup_id), (cached) =>
+                            Array.isArray(cached) ? [...cached, created] : cached,
+                        )
+                    return add(created, plan_id)
                 })
                 .catch(report)
 
@@ -246,7 +254,7 @@ export function useMockupActions(slug: string) {
             },
             rename: (mockup_id: string, name: string) => change(mockup_id, { name }),
             setDevice: (mockup_id: string, device: Device) => change(mockup_id, { device }),
-            duplicate: (mockup: Pick<Mockup, "mockup_id">) => copy(mockup, "duplicate"),
+            duplicate: (mockup: Pick<Mockup, "mockup_id">, plan_id?: string) => copy(mockup, "duplicate", plan_id),
             addVariant: async (mockup: Pick<Mockup, "mockup_id">) => {
                 const variant = await copy(mockup, "variants")
                 if (variant) void queryClient.invalidateQueries(shownIn(mockup.mockup_id))

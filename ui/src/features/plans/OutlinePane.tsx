@@ -1,4 +1,5 @@
 import { EditableText } from "@denrei/kit/components/app/editable-text"
+import { InitialMark } from "@denrei/kit/components/app/initial-mark"
 import { useEffect, useRef } from "react"
 import { PlanOutline, type PlanOutlineHandle } from "./PlanOutline"
 import { PLAN_TITLE_MAX_LENGTH } from "./PlanRow"
@@ -41,6 +42,12 @@ export function OutlinePane({ plan, onRename, focusField, onFieldFocused, ...out
                 />
                 {plan.is_created && <PlanStatus isCreated />}
             </div>
+            {plan.project && (
+                <p className="doc-column flex items-center gap-1.5 pt-1 text-fg-secondary text-ui">
+                    <InitialMark name={plan.project.name} hue={plan.project.hue} />
+                    <span className="truncate">{plan.project.name}</span>
+                </p>
+            )}
             <PlanOutline ref={outline} plan={plan} {...outlineProps} />
         </>
     )

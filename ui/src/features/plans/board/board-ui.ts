@@ -16,6 +16,7 @@ export type BoardDialog =
     | { kind: "addPart"; mockup_id: string; spot: Spot; label: string }
     | { kind: "makeComponent"; mockup_id: string; part_id: string; piece: Piece }
     | { kind: "addScreen"; at?: Point }
+    | { kind: "addMockup"; at?: Point }
     | { kind: "renamePage" }
 
 export type BoardUiState = {

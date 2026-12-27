@@ -214,10 +214,82 @@ async fn a_picked_epic_survives_undo(app: Application) {
     let undone = send(&app, &plan, "/create/undo", json!({})).await;
 
     assert_eq!(undone["epics"][0]["epic"]["epic_id"], real["epic_id"]);
+    assert_eq!(undone["epics"][0]["title"], "Planned work");
     let kept = epics(&app, &plan).await;
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0]["title"], "Planned work");
     assert!(issues(&app, &plan).await.is_empty());
+}
+
+async fn picked(app: &Application, plan: &Plan) -> (Uuid, Value) {
+    let url = format!(
+        "/api/workspaces/acme/projects/{}/epics",
+        text(&plan.project, "project_id")
+    );
+    let real: Value = app
+        .post(&url)
+        .json(json!({ "title": "Planned work", "hue": "red" }))
+        .acting_as(&plan.owner)
+        .await
+        .assert_created()
+        .json();
+    let epic = add(app, plan, "epic", "Offline", None).await;
+    change(app, plan, epic, json!({ "epic_id": real["epic_id"] })).await;
+
+    (epic, real)
+}
+
+// One plan uses an epic once.
+// GIVEN the epic "Planned work" picked for a draft epic "Offline"
+// WHEN I pick it for the draft epic "Sync"
+// THEN the reply is 422 and says that the plan already uses it
+// AND once "Offline" is removed, "Sync" can pick it
+#[laravel::test]
+async fn an_epic_is_picked_once_in_a_plan(app: Application) {
+    let plan = a_plan(&app).await;
+    let (offline, real) = picked(&app, &plan).await;
+    let sync = add(&app, &plan, "epic", "Sync", None).await;
+    let pick = json!({ "epic_id": real["epic_id"] });
+
+    let refused: Value = app
+        .patch(format!("{}/items/{sync}", plan.url))
+        .json(pick.clone())
+        .acting_as(&plan.owner)
+        .await
+        .assert_unprocessable()
+        .json();
+    assert_eq!(refused["errors"]["epic_id"][0], "This plan already uses that epic.");
+
+    app.delete(format!("{}/items/{offline}", plan.url))
+        .acting_as(&plan.owner)
+        .await
+        .assert_ok();
+    let moved = change(&app, &plan, sync, pick).await;
+
+    assert_eq!(moved["epics"][0]["epic"]["epic_id"], real["epic_id"]);
+}
+
+// A plan with a picked epic stays in that epic's project.
+// GIVEN a picked epic of project "PAY" and a draft epic with an issue
+// WHEN I press Create for project "API"
+// THEN the reply is 422
+// AND "API" has no issues
+#[laravel::test]
+async fn a_picked_epic_keeps_the_plan_in_its_project(app: Application) {
+    let plan = a_plan(&app).await;
+    picked(&app, &plan).await;
+    let other = a_project(&app, "acme", &plan.owner, "API").await;
+    let epic = add(&app, &plan, "epic", "Sync", None).await;
+    add(&app, &plan, "issue", "Export", Some(epic)).await;
+
+    app.post(format!("{}/create", plan.url))
+        .json(json!({ "project_id": other["project_id"] }))
+        .acting_as(&plan.owner)
+        .await
+        .assert_unprocessable();
+
+    let made = read(&app, &plan, issues_url("acme", &other)).await;
+    assert_eq!(made, json!([]));
 }
 
 // Drafts cannot wait for each other in a circle.

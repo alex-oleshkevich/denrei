@@ -238,6 +238,8 @@ export type CommandContext = {
         move(offset: -1 | 1): void
         moveToEpic?(): void
         setLater?(is_later: boolean): void
+        pickEpic?(): void
+        dropEpic?(): void
         remove(): void
     }
     release?: {

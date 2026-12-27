@@ -60,6 +60,7 @@ export type PlanBoardContext = {
     addImage(): void
     addCard(): void
     addScreen(): void
+    addMockup(): void
     addTemplate(): void
     undo?(): void
     redo?(): void
@@ -450,6 +451,12 @@ const addRows: readonly ActionRow[] = [
         hotkey: "Shift+S",
         keywords: ["mockup", "design", "phone", "desktop", "html", "template"],
         action: ({ addScreen }) => addScreen,
+    },
+    {
+        id: "plan-board-add-mockup",
+        title: "Add an existing mockup…",
+        keywords: ["copy", "screen", "design", "duplicate"],
+        action: ({ addMockup }) => addMockup,
     },
     {
         id: "plan-board-add-template",

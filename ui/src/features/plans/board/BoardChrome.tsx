@@ -155,6 +155,7 @@ const useSteadyTools = (getContext: GetContext) =>
             addImage: () => getContext().planBoard.addImage(),
             addCard: () => getContext().planBoard.addCard(),
             addScreen: () => getContext().planBoard.addScreen(),
+            addMockup: () => getContext().planBoard.addMockup(),
         }),
         [getContext],
     )
@@ -241,14 +242,6 @@ const Pickers = memo(function Pickers({ plan }: { plan: PlanView }) {
                 }}
             />
             <PickerPopover
-                trigger={
-                    <button
-                        type="button"
-                        tabIndex={-1}
-                        aria-label="Epic for the new issues"
-                        className="absolute size-0 overflow-hidden"
-                    />
-                }
                 open={pickEpic !== undefined}
                 onOpenChange={(isOpen) => !isOpen && ui.set({ pickEpic: undefined })}
                 title="Epic for the new issues"

@@ -103,8 +103,8 @@ function CreatePlanForm({
                             }}
                         >
                             <Chip
-                                // The issues that exist stay in their project, so the rest go there too.
-                                disabled={plan.is_created}
+                                // The issues that exist and the picked epics stay in their project.
+                                disabled={plan.is_created || plan.epics.some(({ epic }) => epic !== null)}
                                 icon={project && <InitialMark name={project.name} hue={project.hue} />}
                                 label={project?.name ?? "Choose a project"}
                             />

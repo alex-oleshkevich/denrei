@@ -162,6 +162,7 @@ export function boardContext(
         addImage: () => images.pick(menuPoint),
         addCard: () => ui.set({ cardPicker: { at: menuPoint } }),
         addScreen: () => ui.set({ dialog: { kind: "addScreen", at: menuPoint } }),
+        addMockup: () => ui.set({ dialog: { kind: "addMockup", at: menuPoint } }),
         addTemplate: () => actions.addTemplate(menuPoint),
         ...(canUndo && { undo: board.undo }),
         ...(canRedo && { redo: board.redo }),

@@ -215,9 +215,15 @@ export function mockPlanDesign({
             const source = change(from.mockup_id, edited(from.edits))
             return source.ok ? HttpResponse.json({ ...reply, from: await source.json() }) : source
         }),
-        http.post(`${MOCKUP_PATH}/duplicate`, ({ params }) =>
-            copy(params.mockup_ref, ({ name }) => ({ name: `${name} copy`, variant_of_id: null })),
-        ),
+        http.post(`${MOCKUP_PATH}/duplicate`, async ({ params, request }) => {
+            const { plan_id } = (await request.json()) as { plan_id?: string }
+            const plan = samplePlans.find((candidate) => candidate.plan_id === plan_id)
+            return copy(params.mockup_ref, ({ name }) => ({
+                name: `${name} copy`,
+                variant_of_id: null,
+                ...(plan && { plan: { plan_id: plan.plan_id, title: plan.title } }),
+            }))
+        }),
         http.post(`${MOCKUP_PATH}/variants`, ({ params }) =>
             copy(params.mockup_ref, (mockup) => {
                 const root_id = mockup.variant_of_id ?? mockup.mockup_id

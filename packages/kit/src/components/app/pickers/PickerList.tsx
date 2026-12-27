@@ -66,7 +66,8 @@ const pickerSurface =
     "w-[260px] min-w-(--anchor-width) gap-0 overflow-hidden rounded-lg bg-popover p-0 text-fg-secondary text-ui shadow-high ring-line-secondary max-md:px-0 max-md:[--sheet-title-inset:--spacing(4)]"
 
 export type PickerPopoverProps = {
-    trigger: ReactElement
+    /** Left out for a picker that a command opens. */
+    trigger?: ReactElement
     open: boolean
     onOpenChange: (open: boolean) => void
     align?: PickerBaseProps["align"]
@@ -94,7 +95,10 @@ export function PickerPopover({
         const focused = document.activeElement
         if (focused instanceof HTMLElement && popup.current?.contains(focused)) focused.blur()
     }, [open])
-    const triggerElement = isValidElement<{ id?: string }>(trigger) ? trigger : undefined
+    const shownTrigger = trigger ?? (
+        <button type="button" tabIndex={-1} aria-label={title} className="absolute size-0 overflow-hidden" />
+    )
+    const triggerElement = isValidElement<{ id?: string }>(shownTrigger) ? shownTrigger : undefined
     const ownId = triggerElement?.props.id
     const triggerId = ownId ? ownId : generatedId
     const [byTrigger, setByTrigger] = useState(false)
@@ -123,7 +127,7 @@ export function PickerPopover({
         if (next) setByTrigger(true)
         onOpenChange(next)
     }
-    const namedTrigger = triggerElement && !ownId ? cloneElement(triggerElement, { id: triggerId }) : trigger
+    const namedTrigger = triggerElement && !ownId ? cloneElement(triggerElement, { id: triggerId }) : shownTrigger
     return (
         <>
             <Popover open={open && !centered} onOpenChange={changeFromTrigger}>
@@ -277,6 +281,8 @@ export const PickerList = memo(function PickerList({
     const focusRoot = useCallback((element: HTMLDivElement | null) => element?.focus({ preventScroll: true }), [])
     return (
         <Command
+            // Names the search field; cmdk labels it from this, not from the placeholder.
+            label={placeholder}
             ref={searchable ? undefined : focusRoot}
             tabIndex={searchable ? undefined : -1}
             aria-label={searchable ? undefined : placeholder}
