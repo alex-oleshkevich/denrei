@@ -22,6 +22,7 @@ use denrei_protocol::{
 use futures_util::{FutureExt, Sink, Stream, sink, stream};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::process::Child;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, error::Elapsed, sleep_until, timeout};
 use tracing::{Instrument, info, info_span, warn};
@@ -221,7 +222,7 @@ pub async fn run_session(
     report_failure(&outbound, cancelled).await;
 }
 
-async fn finish_process(spec: &AgentSpec, child: &mut tokio::process::Child, force: bool) {
+async fn finish_process(spec: &AgentSpec, child: &mut Child, force: bool) {
     if let Err(error) = spec.host.finish(child, force).await {
         warn!(session_id = %spec.session_id, error = %capped(&error.to_string()), "cannot clean up the agent process");
     }
