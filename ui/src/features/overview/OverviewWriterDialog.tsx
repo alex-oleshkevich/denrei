@@ -19,7 +19,6 @@ export type OverviewWriterDialogProps = {
     timeZone?: string
     defaults: OverviewWriter
     isFirst: boolean
-    isWorkspace: boolean
     agents: readonly AgentChoice[]
     agentsState: AgentsState
     onRetryAgents: () => void
@@ -32,7 +31,6 @@ export function OverviewWriterDialog({
     timeZone,
     defaults,
     isFirst,
-    isWorkspace,
     agents,
     agentsState,
     onRetryAgents,
@@ -51,7 +49,7 @@ export function OverviewWriterDialog({
     const agentName = runsAsName(agents, agentsState, agentId)
     const hint = runsAsHint(agentsState, onRetryAgents, agents, agentId)
     useLateDefaults(form, defaults)
-    const saveLabel = isFirst ? "Save and write the first page" : "Save"
+    const saveLabel = isFirst ? "Save and write the page" : "Save"
 
     return (
         <DialogShell
@@ -106,11 +104,6 @@ export function OverviewWriterDialog({
                     </form.AppField>
                 </div>
                 {hint && <p className="text-fg-tertiary text-meta">{hint}</p>}
-                {isWorkspace && (
-                    <p className="text-fg-tertiary text-meta">
-                        This agent also writes a page for every project without its own agent.
-                    </p>
-                )}
                 <form.AppField name="instructions">
                     {(field) => (
                         <Field label="What to write about">

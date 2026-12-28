@@ -1,6 +1,6 @@
 import { sampleOverview, sampleProjectNames } from "@/test/overview-samples"
 import preview from "../../../.storybook/preview"
-import { PullRequestList } from "./work-blocks"
+import { PullRequestList } from "./overview-blocks"
 
 const { pull_requests } = sampleOverview()
 

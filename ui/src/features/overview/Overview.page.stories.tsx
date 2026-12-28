@@ -72,6 +72,12 @@ export const AgentOffline = meta.story(
     ),
 )
 
+export const Paused = meta.story(overviewOf(sampleOverview({ loop: { ...overviewLoop, enabled: false } })))
+
+export const WritingFirstPage = meta.story(
+    overviewOf({ ...unwrittenOverview, loop: { ...overviewLoop, is_in_flight: true } }),
+)
+
 export const LastRunFailed = meta.story(
     overviewOf(
         sampleOverview({

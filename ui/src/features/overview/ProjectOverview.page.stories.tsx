@@ -14,6 +14,7 @@ const mobileOverview = {
     epics: all.epics.filter(inMobile),
     pull_requests: all.pull_requests.filter(inMobile),
     releases: all.releases.filter(inMobile),
+    projects: [],
 }
 const workspaceLoop = { ...overviewLoop, title: "Overview of all projects" }
 const writtenByWorkspace = { ...mobileOverview, loop: workspaceLoop, is_workspace_writer: true }
@@ -39,13 +40,13 @@ export const WorkspaceWriter = meta.story({ parameters: { overview: writtenByWor
 
 export const WorkspaceWriterNotYet = meta.story({
     parameters: {
-        overview: { ...writtenByWorkspace, title: null, blocks: [], written_at: null, author: null },
+        overview: { ...writtenByWorkspace, title: null, blocks: [], written_at: null },
     },
 })
 
 export const NoAgentAnywhere = meta.story({
     parameters: {
-        overview: { ...mobileOverview, title: null, blocks: [], written_at: null, author: null, loop: null },
+        overview: { ...mobileOverview, title: null, blocks: [], written_at: null, loop: null },
     },
 })
 

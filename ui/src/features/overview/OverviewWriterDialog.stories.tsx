@@ -9,8 +9,7 @@ const defaults = {
     agent_id: sampleAgentChoices[0]?.user_id ?? "",
     recurrence: overviewLoop.recurrence,
     starts_on: overviewLoop.starts_on,
-    instructions:
-        "Write the Denrei Overview of Mobile app (MOB), for a busy owner, in plain words with no technical detail. Open with where things stand now: what is live, what is being worked on, what comes next. Then say what changed. Keep it short. On a quiet day write little.",
+    instructions: "Write the Denrei Overview of Mobile app (MOB).",
 }
 
 const meta = preview.meta({
@@ -20,7 +19,6 @@ const meta = preview.meta({
         workspace: "acme",
         timeZone: "Europe/Warsaw",
         isFirst: false,
-        isWorkspace: false,
         defaults,
         agents: sampleAgentChoices,
         agentsState: "ready",
@@ -40,8 +38,11 @@ export const FirstTime = meta.story({ args: { isFirst: true } })
 
 export const Workspace = meta.story({
     args: {
-        isWorkspace: true,
-        defaults: { ...defaults, instructions: defaults.instructions.replace("Mobile app (MOB)", "all projects") },
+        defaults: {
+            ...defaults,
+            instructions:
+                "Write the Denrei Overview of all projects, then the page of each project that has no agent of its own.",
+        },
     },
 })
 

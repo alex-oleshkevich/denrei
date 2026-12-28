@@ -24,19 +24,11 @@ pub struct Overview {
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum OverviewBlock {
-    Text {
-        /// At most 4000 characters. Link a name as [label](issue:DEN-12), [label](epic:<id>),
-        /// [label](release:<id>) or [label](pull_request:<id>). No HTML, no web addresses.
-        text: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        aside: Option<bool>,
-    },
-    News {
-        /// At most 80 characters.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        heading: Option<String>,
-        /// At most 20.
-        items: Vec<NewsItem>,
+    List {
+        /// 1 to 40 characters, such as Now, Next or Done.
+        heading: String,
+        /// 1 to 7.
+        items: Vec<ListItem>,
         #[serde(skip_serializing_if = "Option::is_none")]
         aside: Option<bool>,
     },
@@ -71,11 +63,10 @@ pub enum OverviewBlock {
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct NewsItem {
-    /// At most 300 characters, with the same links as a text block.
+pub struct ListItem {
+    /// Plain text, 1 to 80 characters.
     pub text: String,
-    /// When it happened, RFC 3339.
+    /// What the row opens: issue:DEN-12, epic:<id>, release:<id> or pull_request:<id>.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "Option<String>")]
-    pub at: Option<Timestamp>,
+    pub link: Option<String>,
 }

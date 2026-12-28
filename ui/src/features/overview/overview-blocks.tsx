@@ -1,221 +1,74 @@
+import { List, ListRow, RowTitleLink } from "@denrei/kit/components/app/list"
 import { ProgressBar } from "@denrei/kit/components/app/progress-bar"
-import { Button, buttonVariants } from "@denrei/kit/components/ui/button"
+import { buttonVariants } from "@denrei/kit/components/ui/button"
+import { formatShortDay } from "@denrei/kit/lib/dates"
 import { cn } from "@denrei/kit/lib/utils"
 import { Link } from "@tanstack/react-router"
-import { Fragment, type ReactNode, useState } from "react"
-import { ago, compactAgo } from "@/lib/dates"
-import type { OverviewEpic, TextBlock, Waiting } from "./overview-data"
+import { Fragment, type ReactElement, type ReactNode, useState } from "react"
+import type { OverviewEpic, OverviewProject, OverviewPullRequest, OverviewRelease, Waiting } from "./overview-data"
 
 const FIRST_WAITING = 5
 const PERCENT = 100
-const ALMOST_DONE = 0.8
 
-const WAITING = "Waiting for you"
+const PULL_REQUEST_STATES = { draft: "Draft", open: "Open", merged: "Merged", closed: "Closed" } as const
 
-const LINK_PATTERN = /\[([^\]]+)\]\(((?:issue|epic|release|pull_request):[^)\s]+)\)/
-export const linkClass =
-    "rounded-sm underline decoration-fg-quaternary underline-offset-3 outline-none hover:decoration-current focus-visible:ring-2 focus-visible:ring-focus"
+export type BlockSectionProps = { heading: string; className?: string; children: ReactNode }
 
-export type RenderLink = (label: string, target: string) => ReactNode
-
-export type BlockSectionProps = { heading: string; children: ReactNode }
-
-export function BlockSection({ heading, children }: BlockSectionProps) {
+export function BlockSection({ heading, className, children }: BlockSectionProps) {
     return (
         <section>
-            <h2 className="mb-2 font-medium text-fg-tertiary text-meta">{heading}</h2>
-            {children}
+            <h2 className="mb-1 font-semibold text-fg-primary text-ui">{heading}</h2>
+            <List aria-label={heading} className={className}>
+                {children}
+            </List>
         </section>
     )
 }
 
-type LinkedTextProps = { text: string; renderLink: RenderLink }
-
-// split with two capture groups yields text, label, target, text, label, target, …
-function LinkedText({ text, renderLink }: LinkedTextProps) {
-    const parts = text.split(LINK_PATTERN)
-    return parts.map((part, index) => {
-        if (index % 3 === 2) return null
-        // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one text never move
-        return <Fragment key={index}>{index % 3 === 0 ? part : renderLink(part, parts[index + 1] ?? "")}</Fragment>
-    })
+export type OverviewRowProps = {
+    title: string
+    link?: ReactElement
+    meta?: ReactNode
+    value?: ReactNode
+    className?: string
 }
 
-export type BlockTextProps = { block: TextBlock; renderLink: RenderLink }
-
-export function BlockText({ block, renderLink }: BlockTextProps) {
+/** One row of every Overview section: the title opens the thing, with a muted line and a value at the right. */
+export function OverviewRow({ title, link, meta, value, className }: OverviewRowProps) {
     return (
-        <p className="wrap-anywhere max-w-[62ch] whitespace-pre-line text-body text-fg-secondary">
-            <LinkedText text={block.text} renderLink={renderLink} />
-        </p>
-    )
-}
-
-export type BriefingProps = {
-    title: string | null
-    placeholder?: string
-    texts: TextBlock[]
-    renderLink: RenderLink
-    children: ReactNode
-}
-
-export function Briefing({ title, placeholder = "No page yet.", texts, renderLink, children }: BriefingProps) {
-    return (
-        <section className="flex max-w-[62ch] flex-col gap-2">
-            {title ? (
-                <>
-                    <h2 className="wrap-anywhere text-balance font-semibold text-fg-primary text-title">{title}</h2>
-                    {texts.map((block) => (
-                        <BlockText key={block.text} block={block} renderLink={renderLink} />
-                    ))}
-                </>
-            ) : (
-                <h2 className="text-body text-fg-tertiary">{placeholder}</h2>
-            )}
-            {children}
-        </section>
-    )
-}
-
-export type WriterLineProps = {
-    workspace: string
-    authorName?: string
-    writtenAt: string | null
-    agent?: { name: string; schedule: string }
-    canEdit: boolean
-    isWorkspaceWriter?: boolean
-    isStarting?: boolean
-    writingSessionId?: string
-    problem?: { text: string; session_id: string }
-    onWrite: () => void
-    onChoose: () => void
-}
-
-export function WriterLine({
-    workspace,
-    authorName,
-    writtenAt,
-    agent,
-    canEdit,
-    isWorkspaceWriter,
-    isStarting,
-    writingSessionId,
-    problem,
-    onWrite,
-    onChoose,
-}: WriterLineProps) {
-    const about = [authorName ?? agent?.name, writtenAt && ago(writtenAt), agent?.schedule.toLowerCase()]
-        .filter(Boolean)
-        .join(" · ")
-    const sessionLink = (session_id: string, label: string) => (
-        <Link
-            to="/$workspace/sessions/$session_id"
-            params={{ workspace, session_id }}
-            className={cn(linkClass, "text-fg-secondary")}
+        <ListRow
+            variant="inset"
+            className={cn("h-auto min-h-8 py-1 max-md:min-h-touch", !link && "hover:bg-transparent", className)}
         >
-            {label}
-        </Link>
-    )
-
-    return (
-        <div className="flex flex-col gap-1 text-fg-tertiary text-meta" aria-live="polite">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                {!agent
-                    ? canEdit && (
-                          <Button variant="outline" size="sm" onClick={onChoose}>
-                              Choose an agent
-                          </Button>
-                      )
-                    : writingSessionId
-                      ? sessionLink(writingSessionId, `${agent.name} is writing…`)
-                      : canEdit &&
-                        (isWorkspaceWriter ? (
-                            <Button variant="outline" size="sm" onClick={onChoose}>
-                                Choose another agent
-                            </Button>
-                        ) : (
-                            <Button variant="outline" size="sm" disabled={isStarting} onClick={onWrite}>
-                                Write a new one
-                            </Button>
-                        ))}
-                {canEdit && agent && !isWorkspaceWriter ? (
-                    <button
-                        type="button"
-                        className="rounded-sm text-left outline-none hover:text-fg-secondary focus-visible:ring-2 focus-visible:ring-focus"
-                        onClick={onChoose}
-                    >
-                        {about}
-                    </button>
-                ) : (
-                    <span>{about}</span>
-                )}
-                {isWorkspaceWriter && (
-                    <Link to="/$workspace/" params={{ workspace }} className={linkClass}>
-                        Written with the workspace Overview
-                    </Link>
-                )}
-            </div>
-            {problem && (
-                <p>
-                    {problem.text} {sessionLink(problem.session_id, "Open the session")}
-                </p>
-            )}
-        </div>
+            <span className="flex min-w-0 flex-1 flex-col">
+                <RowTitleLink link={link} className="wrap-anywhere line-clamp-2 font-normal text-fg-secondary">
+                    {title}
+                </RowTitleLink>
+                {meta && <span className="wrap-anywhere line-clamp-2 text-fg-tertiary text-meta">{meta}</span>}
+            </span>
+            {value && <span className="shrink-0 whitespace-nowrap text-fg-tertiary text-meta">{value}</span>}
+        </ListRow>
     )
 }
 
-export type NoWriterProps = { workspace: string; isProject: boolean; canEdit: boolean; onChoose: () => void }
+const joined = (parts: ReactNode[]) =>
+    parts.filter(Boolean).map((part, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one line never move
+        <Fragment key={index}>
+            {index > 0 && " · "}
+            {part}
+        </Fragment>
+    ))
 
-export function NoWriter({ workspace, isProject, canEdit, onChoose }: NoWriterProps) {
-    if (isProject && canEdit) {
-        return (
-            <section className="flex max-w-[62ch] flex-col items-start gap-2">
-                <h2 className="text-balance font-semibold text-fg-primary text-title">No agent writes this page yet</h2>
-                <p className="text-body text-fg-secondary">
-                    One agent chosen on the workspace Overview writes a page for every project, in plain words.
-                </p>
-                <div className="flex flex-wrap gap-2">
-                    <Link to="/$workspace/" params={{ workspace }} className={buttonVariants()}>
-                        Go to the workspace Overview
-                    </Link>
-                    <Button variant="outline" onClick={onChoose}>
-                        Choose an agent only for this project
-                    </Button>
-                </div>
-            </section>
-        )
-    }
-
-    return (
-        <section className="flex max-w-[62ch] flex-col items-start gap-2">
-            <h2 className="text-balance font-semibold text-fg-primary text-title">
-                {canEdit ? "Choose an agent to write this page" : "No page yet"}
-            </h2>
-            <p className="text-body text-fg-secondary">
-                {canEdit
-                    ? "An agent reads what changed and tells you here what matters, in plain words. It also writes a page for every project."
-                    : "Nobody chose an agent to write this page."}
-            </p>
-            {canEdit && <Button onClick={onChoose}>Choose an agent</Button>}
-        </section>
-    )
-}
-
-export type WaitingListProps = {
-    workspace: string
-    waiting: Waiting[]
-    projectNames?: Record<string, string>
-}
+export type WaitingListProps = { workspace: string; waiting: Waiting[]; projectNames?: Record<string, string> }
 
 export function WaitingList({ workspace, waiting, projectNames }: WaitingListProps) {
     const [isExpanded, setIsExpanded] = useState(false)
     const shown = isExpanded ? waiting : waiting.slice(0, FIRST_WAITING)
 
-    if (waiting.length === 0) return <p className="text-fg-tertiary text-meta">Nothing waits for you.</p>
-
     return (
-        <BlockSection heading={WAITING}>
-            <ul className="divide-y divide-line-secondary rounded-lg border border-line-primary bg-card">
+        <div>
+            <BlockSection heading="Waiting for you" className="rounded-lg border border-line-primary bg-card p-1">
                 {shown.map((item) => (
                     <WaitingRow
                         key={item.kind === "review" ? item.issue_key : item.session_id}
@@ -224,7 +77,7 @@ export function WaitingList({ workspace, waiting, projectNames }: WaitingListPro
                         projectName={item.project_key ? projectNames?.[item.project_key] : undefined}
                     />
                 ))}
-            </ul>
+            </BlockSection>
             {waiting.length > FIRST_WAITING && (
                 <button
                     type="button"
@@ -234,136 +87,168 @@ export function WaitingList({ workspace, waiting, projectNames }: WaitingListPro
                     {isExpanded ? "Show less" : "Show more"}
                 </button>
             )}
-        </BlockSection>
+        </div>
     )
 }
 
 type WaitingRowProps = { workspace: string; item: Waiting; projectName?: string }
 
 function WaitingRow({ workspace, item, projectName }: WaitingRowProps) {
-    const button = cn(buttonVariants({ variant: "outline", size: "sm" }))
+    const isReview = item.kind === "review"
+    const link = isReview ? (
+        <Link to="/$workspace/issue/$key" params={{ workspace, key: item.issue_key }} />
+    ) : (
+        <Link to="/$workspace/sessions/$session_id" params={{ workspace, session_id: item.session_id }} />
+    )
+    const pullRequests = isReview
+        ? item.pull_requests.map(({ number, url }) => (
+              <a
+                  key={number}
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`Pull request #${number}`}
+                  className="relative z-[1] rounded-sm hover:text-fg-secondary focus-visible:outline-2 focus-visible:outline-focus"
+              >
+                  #{number}
+              </a>
+          ))
+        : []
 
     return (
-        <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5">
-            <div className="min-w-0 flex-1 basis-40">
-                <p className="wrap-anywhere font-medium text-fg-primary text-ui">{item.title}</p>
-                <p className="text-fg-tertiary text-meta">
-                    {projectName && `${projectName} · `}
-                    {item.kind === "review" ? "Finished" : `${item.agent_name} asks`}
-                    {item.kind === "review" &&
-                        item.pull_requests.map(({ number, url }) => (
-                            <span key={number}>
-                                {" · "}
-                                <a href={url} target="_blank" rel="noreferrer" className={linkClass}>
-                                    Pull request #{number}
-                                </a>
-                            </span>
-                        ))}
-                </p>
-            </div>
-            {item.kind === "review" ? (
-                <Link to="/$workspace/issue/$key" params={{ workspace, key: item.issue_key }} className={button}>
-                    Review
-                </Link>
-            ) : (
-                <Link
-                    to="/$workspace/sessions/$session_id"
-                    params={{ workspace, session_id: item.session_id }}
-                    className={button}
-                >
-                    Answer
-                </Link>
-            )}
-        </li>
+        <OverviewRow
+            title={item.title}
+            link={link}
+            className="mx-0 px-2.5"
+            meta={joined([projectName, !isReview && `${item.agent_name} asks`, ...pullRequests])}
+            value={
+                <span aria-hidden className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                    {isReview ? "Review" : "Answer"}
+                </span>
+            }
+        />
     )
 }
 
-export type NewsListProps = { heading?: string; items: { text: string; at?: string }[]; renderLink: RenderLink }
+export type ProjectListProps = { workspace: string; projects: OverviewProject[] }
 
-export function NewsList({ heading = "News", items, renderLink }: NewsListProps) {
+export function ProjectList({ workspace, projects }: ProjectListProps) {
     return (
-        <BlockSection heading={heading}>
-            <ul className="divide-y divide-line-secondary">
-                {items.map(({ text, at }) => (
-                    <li key={text} className="flex items-baseline gap-2.5 py-1.5">
-                        <span className="wrap-anywhere min-w-0 flex-1 text-fg-primary text-ui">
-                            <LinkedText text={text} renderLink={renderLink} />
-                        </span>
-                        {at && (
-                            <time dateTime={at} className="whitespace-nowrap text-fg-tertiary text-meta">
-                                {compactAgo(at)}
-                            </time>
-                        )}
-                    </li>
-                ))}
-            </ul>
+        <BlockSection heading="Projects">
+            {projects.map(({ key, name, title }) => (
+                <OverviewRow
+                    key={key}
+                    title={name}
+                    meta={title}
+                    link={<Link to="/$workspace/projects/$key/overview" params={{ workspace, key }} />}
+                />
+            ))}
         </BlockSection>
     )
 }
 
-function goalState({ state, done_count, total_count }: OverviewEpic, isWaiting: boolean) {
-    if (isWaiting) return WAITING
-    if (state === "planned") return "Not started"
-    if (state === "done") return "Done"
-    return done_count / total_count >= ALMOST_DONE ? "Almost done" : "Being built"
+export type ItemListProps = { heading: string; items: { text: string; link?: ReactElement }[] }
+
+export function ItemList({ heading, items }: ItemListProps) {
+    return (
+        <BlockSection heading={heading}>
+            {items.map(({ text, link }) => (
+                <OverviewRow key={text} title={text} link={link} />
+            ))}
+        </BlockSection>
+    )
 }
 
 export type GoalListProps = {
     workspace: string
     heading?: string
     epics: OverviewEpic[]
-    waitingEpicIds: ReadonlySet<string>
     projectNames?: Record<string, string>
 }
 
-export function GoalList({ workspace, heading = "Goals", epics, waitingEpicIds, projectNames }: GoalListProps) {
-    const keys = projectNames ? [...new Set(epics.map(({ project_key }) => project_key))] : [""]
-
+export function GoalList({ workspace, heading = "Goals", epics, projectNames }: GoalListProps) {
     return (
         <BlockSection heading={heading}>
-            <div className="flex flex-col gap-4">
-                {keys.map((key) => (
-                    <div key={key}>
-                        {projectNames?.[key] && (
-                            <h3 className="mb-1 font-semibold text-fg-primary text-meta">{projectNames[key]}</h3>
-                        )}
-                        <ul className="divide-y divide-line-secondary">
-                            {epics
-                                .filter((epic) => !key || epic.project_key === key)
-                                .map((epic) => (
-                                    <GoalRow
-                                        key={epic.epic_id}
-                                        workspace={workspace}
-                                        epic={epic}
-                                        state={goalState(epic, waitingEpicIds.has(epic.epic_id))}
-                                    />
-                                ))}
-                        </ul>
-                    </div>
-                ))}
-            </div>
+            {epics.map((epic) => {
+                const percent = epic.total_count > 0 ? Math.round((epic.done_count / epic.total_count) * PERCENT) : 0
+                return (
+                    <OverviewRow
+                        key={epic.epic_id}
+                        title={epic.title}
+                        meta={projectNames?.[epic.project_key]}
+                        link={
+                            <Link
+                                to="/$workspace/projects/$key/epics/$epic_id"
+                                params={{ workspace, key: epic.project_key, epic_id: epic.epic_id }}
+                            />
+                        }
+                        value={
+                            <ProgressBar
+                                value={percent}
+                                max={PERCENT}
+                                label={epic.title}
+                                valueText={`${percent}% done`}
+                                className="w-16"
+                            />
+                        }
+                    />
+                )
+            })}
         </BlockSection>
     )
 }
 
-type GoalRowProps = { workspace: string; epic: OverviewEpic; state: string }
+export type PullRequestListProps = {
+    heading?: string
+    pullRequests: OverviewPullRequest[]
+    projectNames?: Record<string, string>
+}
 
-function GoalRow({ workspace, epic, state }: GoalRowProps) {
-    const percent = epic.total_count > 0 ? Math.round((epic.done_count / epic.total_count) * PERCENT) : 0
-
+export function PullRequestList({ heading = "Pull requests", pullRequests, projectNames }: PullRequestListProps) {
     return (
-        <li className="flex flex-col gap-1.5 py-2">
-            <Link
-                to="/$workspace/projects/$key/epics/$epic_id"
-                params={{ workspace, key: epic.project_key, epic_id: epic.epic_id }}
-                className="wrap-anywhere self-start rounded-sm font-medium text-fg-primary text-ui outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus"
-            >
-                {epic.title}
-            </Link>
-            <ProgressBar value={percent} max={PERCENT} label={epic.title} valueText={`${percent}% done`} />
-            <span className={cn("text-meta", state === WAITING ? "font-medium text-primary" : "text-fg-tertiary")}>
-                {state}
-            </span>
-        </li>
+        <BlockSection heading={heading}>
+            {pullRequests.map(({ pull_request_id, project_key, title, url, state }) => (
+                <OverviewRow
+                    key={pull_request_id}
+                    title={title}
+                    meta={projectNames?.[project_key]}
+                    link={<a href={url} target="_blank" rel="noreferrer" />}
+                    value={PULL_REQUEST_STATES[state]}
+                />
+            ))}
+        </BlockSection>
+    )
+}
+
+const releaseDate = ({ released_on, target_date }: OverviewRelease) => {
+    if (released_on) return `Released ${formatShortDay(released_on)}`
+    return target_date && formatShortDay(target_date)
+}
+
+export type ReleaseListProps = {
+    workspace: string
+    heading?: string
+    releases: OverviewRelease[]
+    projectNames?: Record<string, string>
+}
+
+export function ReleaseList({ workspace, heading = "Releases", releases, projectNames }: ReleaseListProps) {
+    return (
+        <BlockSection heading={heading}>
+            {releases.map((release) => (
+                <OverviewRow
+                    key={release.release_id}
+                    title={release.name}
+                    meta={projectNames?.[release.project_key]}
+                    link={
+                        <Link
+                            to="/$workspace/projects/$key/releases/$release_id"
+                            params={{ workspace, key: release.project_key, release_id: release.release_id }}
+                        />
+                    }
+                    value={releaseDate(release)}
+                />
+            ))}
+        </BlockSection>
     )
 }

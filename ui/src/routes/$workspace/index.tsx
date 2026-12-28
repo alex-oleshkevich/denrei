@@ -10,9 +10,10 @@ export const Route = createFileRoute("/$workspace/")({
 function OverviewRoute() {
     const { user, workspace } = Route.useRouteContext()
     return (
-        <>
-            <ShellHeader crumbs={[{ label: "Overview" }]} />
-            <OverviewPage workspace={workspace.slug} viewer={{ user_id: user.user_id, role: workspace.role }} />
-        </>
+        <OverviewPage
+            workspace={workspace.slug}
+            viewer={{ user_id: user.user_id, role: workspace.role }}
+            renderHeader={(actions) => <ShellHeader crumbs={[{ label: "Overview" }]} actions={actions} />}
+        />
     )
 }

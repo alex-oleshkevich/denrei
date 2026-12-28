@@ -24,8 +24,10 @@ const OVERVIEW: &str = "/api/workspaces/acme/overview";
 const CREATED: &str = "2027-01-04T09:00:00Z";
 const LATER: &str = "2027-01-20T09:00:00Z";
 const UNKNOWN_ID: &str = "00000000-0000-4000-8000-000000000000";
-const FULL_TEXT: usize = 4000;
-const TEXT_BLOCKS_OVER_THE_PAGE_LIMIT: usize = 17;
+const ITEM_CHARS: usize = 80;
+const HEADING_CHARS: usize = 40;
+const IDS_PER_BLOCK: usize = 50;
+const BLOCKS_PER_PAGE: usize = 30;
 
 struct Acme {
     owner: User,
@@ -209,8 +211,10 @@ async fn a_fortnight_of_work(app: &Application, acme: &Acme) -> (Value, Value, U
     an_issue(app, "acme", &acme.project, &acme.owner, "Ship refunds").await;
     let in_review = an_issue(app, "acme", &acme.project, &acme.owner, "Cap retries").await;
     an_issue(app, "acme", &acme.project, &acme.owner, "Old work").await;
+    an_issue(app, "acme", &acme.project, &acme.owner, "Gift cards").await;
     as_owner(app, &key, "issue_update", json!({ "key": "DEN-1", "epic": epic_id })).await;
     as_owner(app, &key, "issue_update", json!({ "key": "DEN-3", "status": "Done" })).await;
+    as_owner(app, &key, "issue_update", json!({ "key": "DEN-4", "status": "Todo" })).await;
     let old = as_owner(
         app,
         &key,
@@ -241,9 +245,9 @@ async fn a_fortnight_of_work(app: &Application, acme: &Acme) -> (Value, Value, U
 // GIVEN an issue finished long ago, and since then: a finished issue, one in review with a pull request,
 // a release to come and one shipped long ago
 // WHEN the chosen agent calls overview_get, then another agent, the owner and the chosen agent call overview_write
-// THEN overview_get lists only what finished or changed recently, and what waits for the owner
+// THEN overview_get lists only what finished or changed recently, what comes next, and what waits for the owner
 // AND only the chosen agent's write is kept and recorded as a live change
-// AND GET shows the title, the blocks as sent, the agent, the time, and the facts the blocks name
+// AND GET shows the title, the blocks as sent, the time, and the facts the blocks name
 #[laravel::test]
 async fn the_chosen_agent_reads_the_facts_and_writes_the_page(app: Application) {
     let acme = acme(&app).await;
@@ -257,7 +261,7 @@ async fn the_chosen_agent_reads_the_facts_and_writes_the_page(app: Application) 
 
     let url = "https://github.com/acme/api/pull/7";
     let waiting = json!([{
-        "kind": "review", "issue_key": "DEN-2", "title": "Cap retries", "project_key": "DEN", "epic_id": null,
+        "kind": "review", "issue_key": "DEN-2", "title": "Cap retries", "project_key": "DEN",
         "since": LATER, "pull_requests": [{ "number": 7, "url": url }],
     }]);
     let epics = json!([{
@@ -270,6 +274,7 @@ async fn the_chosen_agent_reads_the_facts_and_writes_the_page(app: Application) 
     }]);
     let finished = json!([{ "key": "DEN-1", "title": "Ship refunds", "epic_title": "Payments", "done_at": LATER }]);
     let in_progress = json!([{ "key": "DEN-2", "title": "Cap retries", "epic_title": null }]);
+    let next = json!([{ "key": "DEN-4", "title": "Gift cards", "epic_title": null }]);
     let covered = json!([{ "key": "DEN", "name": acme.project["name"] }]);
     let changed = json!([{
         "pull_request_id": pull_request_id, "number": 7, "title": "Cap retries", "state": "open",
@@ -279,19 +284,22 @@ async fn the_chosen_agent_reads_the_facts_and_writes_the_page(app: Application) 
         facts["structuredContent"],
         json!({
             "title": null, "blocks": [], "written_at": null, "since": "2027-01-13T09:00:00Z",
-            "finished_issues": finished, "issues_in_progress": in_progress, "projects": covered,
+            "finished_issues": finished, "issues_in_progress": in_progress, "next_issues": next,
+            "projects": covered,
             "epics": epics, "pull_requests": changed, "releases": releases, "waiting": waiting,
         })
     );
 
-    let links = format!(
-        "[Refunds](issue:DEN-1), [Payments](epic:{}), [1.0](release:{}), [retries](pull_request:{pull_request_id})",
-        epic_id.as_str().expect("an id"),
-        release_id.as_str().expect("an id"),
-    );
+    let link = |kind: &str, id: &Value| format!("{kind}:{}", id.as_str().expect("an id"));
+    let items = json!([
+        { "text": "Refunds", "link": "issue:DEN-1" },
+        { "text": "Payments", "link": link("epic", &epic_id) },
+        { "text": "Version 1.0", "link": link("release", &release_id) },
+        { "text": "Retries", "link": format!("pull_request:{pull_request_id}") },
+        { "text": "Faster pages" },
+    ]);
     let blocks = json!([
-        { "type": "text", "text": links },
-        { "type": "news", "heading": "News", "items": [{ "text": "Refunds shipped", "at": LATER }] },
+        { "type": "list", "heading": "Done", "items": items },
         { "type": "goals", "epic_ids": [epic_id], "aside": true },
         { "type": "pull_requests", "pull_request_ids": [pull_request_id] },
         { "type": "releases", "release_ids": [release_id] },
@@ -315,8 +323,8 @@ async fn the_chosen_agent_reads_the_facts_and_writes_the_page(app: Application) 
         view,
         json!({
             "title": "News", "blocks": blocks, "written_at": LATER, "is_workspace_writer": false,
-            "author": { "user_id": acme.agent.id, "name": "Builder" },
             "waiting": waiting, "epics": epics, "pull_requests": pull_requests, "releases": releases,
+            "projects": [],
         })
     );
 }
@@ -324,7 +332,7 @@ async fn the_chosen_agent_reads_the_facts_and_writes_the_page(app: Application) 
 // The workspace agent writes the page of a project until that project has its own writer.
 // GIVEN an agent chosen for the workspace Overview only
 // WHEN it writes the page of DEN, then DEN gets another agent and it writes again
-// THEN the owner sees the first page, marked as written by the workspace writer
+// THEN the owner sees the first page, marked as written by the workspace writer, and its title on the workspace page
 // AND the second write is refused
 #[laravel::test]
 async fn the_workspace_agent_writes_a_project_without_its_own_writer(app: Application) {
@@ -340,6 +348,12 @@ async fn the_workspace_agent_writes_a_project_without_its_own_writer(app: Applic
     let view = seen_by(&app, &url, &acme.owner).await;
     assert_eq!(view["title"], "News");
     assert_eq!(view["is_workspace_writer"], true);
+    let workspace_view = seen_by(&app, OVERVIEW, &acme.owner).await;
+    assert_eq!(view["projects"], json!([]));
+    assert_eq!(
+        workspace_view["projects"],
+        json!([{ "key": "DEN", "name": acme.project["name"], "title": "News" }])
+    );
 
     let own = set_up(&app, &url, &acme.owner, &other).await;
     assert_eq!(own["is_workspace_writer"], false);
@@ -351,7 +365,7 @@ async fn the_workspace_agent_writes_a_project_without_its_own_writer(app: Applic
 // A page that names nothing in its place, or is too long, is refused with the problem named.
 // GIVEN the Overview of DEN, and an epic of another project
 // WHEN the agent writes that epic, a missing issue, a web link, an unknown field,
-// a text over 4,000 characters, or a page over the size limit
+// a list item over 80 characters, or a page over the size limit
 // THEN each call is refused, the message names the problem, and nothing is written
 #[laravel::test]
 async fn a_page_with_a_bad_id_link_block_or_size_is_refused(app: Application) {
@@ -368,8 +382,12 @@ async fn a_page_with_a_bad_id_link_block_or_size_is_refused(app: Application) {
     let foreign_epic = foreign["structuredContent"]["epic"]["epic_id"].clone();
     let url = format!("{OVERVIEW}?project=DEN");
     set_up(&app, &url, &acme.owner, &acme.agent).await;
-    let text = |text: String| json!({ "type": "text", "text": text });
-    let full = text("a".repeat(FULL_TEXT));
+    let list = |item: Value| json!([{ "type": "list", "heading": "Now", "items": [item] }]);
+    let full = json!({
+        "type": "pull_requests",
+        "heading": "a".repeat(HEADING_CHARS),
+        "pull_request_ids": vec![UNKNOWN_ID; IDS_PER_BLOCK],
+    });
 
     for (blocks, named) in [
         (
@@ -377,14 +395,14 @@ async fn a_page_with_a_bad_id_link_block_or_size_is_refused(app: Application) {
             foreign_epic.as_str().expect("an id"),
         ),
         (json!([{ "type": "releases", "release_ids": [UNKNOWN_ID] }]), UNKNOWN_ID),
-        (json!([text("[gone](issue:DEN-99)".to_owned())]), "DEN-99"),
+        (list(json!({ "text": "Gone", "link": "issue:DEN-99" })), "DEN-99"),
         (
-            json!([text("[site](https://example.com)".to_owned())]),
+            list(json!({ "text": "Site", "link": "https://example.com" })),
             "https://example.com",
         ),
-        (json!([{ "type": "text", "text": "a", "color": "red" }]), "color"),
-        (json!([text("a".repeat(FULL_TEXT + 1))]), "4000 characters"),
-        (json!(vec![full; TEXT_BLOCKS_OVER_THE_PAGE_LIMIT]), "larger than"),
+        (list(json!({ "text": "a", "color": "red" })), "color"),
+        (list(json!({ "text": "a".repeat(ITEM_CHARS + 1) })), "80 characters"),
+        (json!(vec![full; BLOCKS_PER_PAGE]), "larger than"),
     ] {
         let mut page = page_of(blocks);
         page["project"] = json!("DEN");
@@ -452,7 +470,7 @@ async fn blocks_naming_things_of_beta(app: &Application, beta: &Workspace, bob: 
         json!([{ "type": "goals", "epic_ids": [epic["epic"]["epic_id"]] }]),
         json!([{ "type": "releases", "release_ids": [release["release"]["release_id"]] }]),
         json!([{ "type": "pull_requests", "pull_request_ids": [pull_request_id] }]),
-        json!([{ "type": "text", "text": "[Secret](issue:BET-1)" }]),
+        json!([{ "type": "list", "heading": "Now", "items": [{ "text": "Secret", "link": "issue:BET-1" }] }]),
     ]
 }
 
