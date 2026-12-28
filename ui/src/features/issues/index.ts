@@ -1,4 +1,4 @@
-export { CreateIssueHost } from "./CreateIssueHost"
+export { CreateIssueHost, type CreateIssueHostProps } from "./CreateIssueHost"
 export { DisplayOptions } from "./DisplayOptions"
 export { epicOptions } from "./EpicPicker"
 export { EPIC_STATE_LABEL, EpicStateIcon } from "./epic-icons"

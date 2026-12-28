@@ -23,6 +23,7 @@ use denrei_runner::acp::{
     CUT_NOTE, Channels, Ending, MAX_RUN_BYTES, MAX_TOOL_TEXT_BYTES, MAX_TURN_BYTES, MAX_TURN_ENTRIES, Outbound, Steer,
     drive,
 };
+use denrei_runner::git::TurnBranches;
 use denrei_runner::mcp::{Declared, Forwarder};
 use denrei_runner::options::credential_key;
 use denrei_runner::runner::Account;
@@ -284,6 +285,7 @@ async fn play_forwarded(
                     stops: &mut stop_receiver,
                     outbound: &outbound_sender,
                     forwarder,
+                    branches: &TurnBranches::default(),
                 },
             ),
         )
@@ -1044,6 +1046,7 @@ async fn a_steer_with_no_running_turn_is_refused() {
     steer_sender.send(steer("s1", "Stop")).unwrap();
 
     let offline = forwarder(OFFLINE_URL, PathBuf::new());
+    let branches = TurnBranches::default();
     let driving = drive(
         reader,
         writer,
@@ -1055,6 +1058,7 @@ async fn a_steer_with_no_running_turn_is_refused() {
             stops: &mut stops,
             outbound: &outbound_sender,
             forwarder: &offline,
+            branches: &branches,
         },
     );
     let answering = async {

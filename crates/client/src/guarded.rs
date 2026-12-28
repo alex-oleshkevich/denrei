@@ -1,4 +1,4 @@
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -71,16 +71,59 @@ pub fn check_url(url: &str, allow_private_urls: bool) -> Result<(), UrlRefused> 
 pub fn is_private(address: IpAddr) -> bool {
     match address {
         IpAddr::V4(address) => {
-            address.is_private() || address.is_loopback() || address.is_link_local() || address.is_unspecified()
+            address.is_private()
+                || address.is_loopback()
+                || address.is_link_local()
+                || address.is_unspecified()
+                || address.is_multicast()
+                || is_special_use(address)
         }
-        IpAddr::V6(address) => match address.to_ipv4_mapped() {
+        IpAddr::V6(address) => match address.to_ipv4_mapped().or_else(|| nat64_target(address)) {
             Some(mapped) => is_private(mapped.into()),
             None => {
                 address.is_loopback()
                     || address.is_unspecified()
                     || address.is_unique_local()
                     || address.is_unicast_link_local()
+                    || address.is_multicast()
+                    || is_retired_or_local(address)
             }
         },
     }
+}
+
+/// "This network", carrier-grade NAT, IETF protocol assignments, benchmarking, and the reserved range with broadcast.
+fn is_special_use(address: Ipv4Addr) -> bool {
+    match address.octets() {
+        [0, ..] => true,
+        [100, second, ..] => (64..128).contains(&second),
+        [192, 0, 0, _] => true,
+        [198, second, ..] => second == 18 || second == 19,
+        [first, ..] => first >= 240,
+    }
+}
+
+/// The IPv4 address that a gateway reaches for an address in `64:ff9b::/96`.
+fn nat64_target(address: Ipv6Addr) -> Option<Ipv4Addr> {
+    let [0x64, 0xff9b, 0, 0, 0, 0, high, low] = address.segments() else {
+        return None;
+    };
+    let [a, b] = high.to_be_bytes();
+    let [c, d] = low.to_be_bytes();
+
+    Some(Ipv4Addr::new(a, b, c, d))
+}
+
+/// Local NAT64, IPv4-compatible, IPv4-translated, Teredo, 6to4 and site-local addresses. The old forms can hold a private
+/// IPv4 address, and no public server needs them.
+fn is_retired_or_local(address: Ipv6Addr) -> bool {
+    matches!(
+        address.segments(),
+        [0x64, 0xff9b, 1, ..]
+            | [0, 0, 0, 0, 0, 0, ..]
+            | [0, 0, 0, 0, 0xffff, 0, ..]
+            | [0x2001, 0, ..]
+            | [0x2002, ..]
+            | [0xfec0..=0xfeff, ..]
+    )
 }

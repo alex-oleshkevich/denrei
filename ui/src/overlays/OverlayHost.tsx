@@ -25,6 +25,7 @@ const NO_ITEMS: PaletteLink[] = []
 const SUBJECT_SCOPES: readonly CommandScope[] = [
     "epic",
     "release",
+    "environment",
     "page",
     "issue",
     "loop",

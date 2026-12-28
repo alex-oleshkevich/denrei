@@ -58,11 +58,15 @@ pub(crate) struct GithubPullRequest {
 #[derive(Deserialize)]
 pub(crate) struct GithubHead {
     pub sha: String,
+    #[serde(rename = "ref", default)]
+    pub branch: String,
     pub repo: Option<GithubRepository>,
 }
 
 #[derive(Deserialize)]
 pub(crate) struct GithubBase {
+    #[serde(rename = "ref", default)]
+    pub branch: String,
     pub repo: GithubRepository,
 }
 
@@ -70,6 +74,7 @@ pub(crate) struct GithubBase {
 pub(crate) struct GithubRepository {
     pub id: i64,
     pub full_name: String,
+    pub default_branch: Option<String>,
 }
 
 #[derive(Deserialize)]

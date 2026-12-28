@@ -1,0 +1,5 @@
+#!/bin/sh
+# brr for an agent. Codex starts MCP servers without XDG_RUNTIME_DIR, and brr then misses its daemon.
+export PATH HOME=/home/agent XDG_RUNTIME_DIR=/tmp/runtime
+
+exec /home/agent/.local/share/mise/installs/github-alex-oleshkevich-brr/latest/brr mcp

@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# The runner starts this once per session. It serves one agent as ACP on stdin and stdout, so services log to /tmp.
+set -euo pipefail
+
+if [[ $EUID == 0 ]]; then
+  # Root starts Docker, then the agent runs as the owner of the session's files.
+  usermod --uid "$(stat --format %u /work)" agent
+  # With XDG_RUNTIME_DIR, runc would create that folder of the agent as root.
+  env --unset=XDG_RUNTIME_DIR dockerd > /tmp/dockerd.log 2>&1 &
+  if ! timeout 120 sh -c 'until docker info > /dev/null 2>&1; do kill -0 "$0" || exit; sleep 0.1; done' $!; then
+    tail /tmp/dockerd.log >&2
+    exit 1
+  fi
+  exec setpriv --reuid agent --regid "$(stat --format %g /work)" --init-groups "$0" "$@"
+fi
+
+mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+
+if [[ -n ${SELKIES_BASIC_AUTH_PASSWORD:-} ]]; then
+  /usr/local/lib/workbench/desktop > /tmp/desktop.log 2>&1 &
+  # An agent that starts first would open its sandboxes without a window.
+  timeout 10 sh -c 'until [ -S "$XDG_RUNTIME_DIR/wayland-2" ]; do sleep 0.1; done' || true
+fi
+
+unset SELKIES_BASIC_AUTH_PASSWORD SELKIES_BASIC_AUTH_VIEWONLY_PASSWORD
+
+# Not in the background: an agent that starts its MCP servers first would have no browser tools.
+brr daemon start > /tmp/brr.log 2>&1 || true
+
+case ${1:-} in
+  claude) exec claude-agent-acp "${@:2}" ;;
+  codex) exec codex-acp "${@:2}" ;;
+  grok) exec grok agent stdio "${@:2}" ;;
+  muse) MUSE_EXPERIMENTAL_ACP=on exec muse acp "${@:2}" ;;
+  pi) exec pi-acp "${@:2}" ;;
+  *) exec "${@:-bash}" ;;
+esac

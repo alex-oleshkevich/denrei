@@ -152,7 +152,15 @@ pub async fn update_reference(
     Valid(change): Valid<ReferenceChange>,
 ) -> laravel::Result<Json<ReferenceView>> {
     let workspace_id = workspace_id(&params.slug, user.id).await?;
-    let reference = change_plan_reference(workspace_id, params.plan_id, params.reference_id, change, &scope).await?;
+    let reference = change_plan_reference(
+        workspace_id,
+        user.id,
+        params.plan_id,
+        params.reference_id,
+        change,
+        &scope,
+    )
+    .await?;
 
     Ok(Json(ReferenceView::from(&reference)))
 }

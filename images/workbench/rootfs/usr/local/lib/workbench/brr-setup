@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Runs in the image build. The container is the boundary: Chromium's own sandbox cannot start here,
+# and brr's built-in templates are read-only.
+set -euo pipefail
+
+brr daemon run &
+until brr daemon status; do kill -0 %1; sleep 0.2; done
+
+# Not in the environment, which Codex does not pass on when it starts a stopped daemon.
+brr settings set sandbox.mode none limits.max_instances 4 idle.instance_min 5 fetch.engines '["system"]'
+
+brr build detect
+build_id=$(brr build list --json | jq --exit-status --raw-output '.builds[0].id')
+
+chromium="\"build\": {\"build_id\": \"$build_id\"}, \"display\": \"headless\", \"args\": [\"--no-sandbox\"]"
+
+brr profile update oneshot --settings "{$chromium}"
+
+# web_fetch accepts only an ephemeral profile without captcha solving.
+brr profile create fetch --kind ephemeral --template chromium-headless
+brr profile update fetch --settings "{$chromium, \"captcha\": \"off\", \"block_ads\": true,
+    \"dismiss_cookies\": true, \"download_max_mb\": 20,
+    \"prefs\": {\"plugins.always_open_pdf_externally\": true}}"
+
+brr template create workbench --settings "{$chromium}"
+
+kill %1
+wait || true

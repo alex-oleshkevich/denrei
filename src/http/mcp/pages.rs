@@ -210,7 +210,7 @@ impl Denrei {
     async fn page_delete(&self, Parameters(params): Parameters<PageIdParams>, caller: Caller) -> ToolResult {
         let page_id = parse_id("page", &params.page)?;
         ensure_pages_in_scope(&caller, [page_id]).await?;
-        trash_page(caller.workspace_id, page_id).await?;
+        trash_page(caller.workspace_id, caller.user_id, page_id).await?;
         let page = page_in_scope(&caller, page_id).await?;
 
         reply(json!({ "page": page_summary(caller.workspace_id, &page).await? }))
@@ -220,7 +220,7 @@ impl Denrei {
     async fn page_restore(&self, Parameters(params): Parameters<PageIdParams>, caller: Caller) -> ToolResult {
         let page_id = parse_id("page", &params.page)?;
         ensure_pages_in_scope(&caller, [page_id]).await?;
-        let page = restore_page(caller.workspace_id, page_id).await?;
+        let page = restore_page(caller.workspace_id, caller.user_id, page_id).await?;
 
         page_reply(&caller, &page).await
     }

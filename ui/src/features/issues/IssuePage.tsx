@@ -23,6 +23,8 @@ import {
 } from "react"
 import { type CommandContext, commandActions, commandIdsOf, openOverlay, usePageCommandContext } from "@/commands"
 import { useProjectApps } from "@/features/apps"
+import { useIssueEnvironments } from "@/features/environments/environments-data"
+import { IssueEnvironments } from "@/features/environments/IssueEnvironments"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { useProjectReleases } from "@/features/releases/releases-data"
 import { DetailLoading } from "@/layouts/DetailLoading"
@@ -412,6 +414,12 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                                     issueId={issue.issue_id}
                                     withLoading={false}
                                 />
+                                <IssueEnvironmentsGroup
+                                    workspace={workspace}
+                                    issueKey={key}
+                                    issueId={issue.issue_id}
+                                    withLoading={false}
+                                />
                             </div>
                         )}
                         <IssueCriteriaConnected
@@ -463,11 +471,18 @@ const IssueAside = memo(function IssueAside({ pickers, withRelated, ...props }: 
     return (
         <IssueProperties {...props} open={open} onOpenChange={openChange}>
             {withRelated && (
-                <IssuePullRequests
-                    workspace={props.workspace}
-                    issueKey={formatIssueKey({ key: props.projectKey }, props.issue)}
-                    issueId={props.issue.issue_id}
-                />
+                <>
+                    <IssuePullRequests
+                        workspace={props.workspace}
+                        issueKey={formatIssueKey({ key: props.projectKey }, props.issue)}
+                        issueId={props.issue.issue_id}
+                    />
+                    <IssueEnvironmentsGroup
+                        workspace={props.workspace}
+                        issueKey={formatIssueKey({ key: props.projectKey }, props.issue)}
+                        issueId={props.issue.issue_id}
+                    />
+                </>
             )}
         </IssueProperties>
     )
@@ -483,6 +498,30 @@ const IssuePullRequests = memo(function IssuePullRequests({
 }: IssuePullRequestsProps) {
     const group = useIssuePullRequests(workspace, issueKey, issueId)
     return <PullRequestsGroup {...group} isLoading={withLoading && group.isLoading} />
+})
+
+const IssueEnvironmentsGroup = memo(function IssueEnvironmentsGroup({
+    workspace,
+    issueKey,
+    issueId,
+    withLoading = true,
+}: IssuePullRequestsProps) {
+    const { data, isLoading, isError, refetch } = useIssueEnvironments(workspace, issueKey, issueId)
+    return (
+        <IssueEnvironments
+            environments={data ?? []}
+            isLoading={withLoading && isLoading}
+            hasError={isError}
+            onRetry={() => void refetch()}
+            environmentLink={({ project_key, environment_id }) => (
+                <Link
+                    to="/$workspace/projects/$key/environments"
+                    params={{ workspace, key: project_key }}
+                    search={{ environment: environment_id }}
+                />
+            )}
+        />
+    )
 })
 
 type IssueCommandsProps = { issue: NonNullable<CommandContext["issue"]> }

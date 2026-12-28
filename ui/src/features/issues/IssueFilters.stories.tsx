@@ -3,8 +3,7 @@ import { fn } from "storybook/test"
 import { sampleApps, sampleLabels, sampleMembers, sampleReleaseViews } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueFilters, type IssueFiltersProps } from "./IssueFilters"
-import { NO_APP, NO_RELEASE, UNASSIGNED } from "./issue-groups"
-import type { IssueViewSearch } from "./view-search"
+import { type IssueViewSearch, NO_APP, NO_RELEASE, UNASSIGNED } from "./view-search"
 
 const people = sampleMembers.map((member) => ({
     id: member.user_id,

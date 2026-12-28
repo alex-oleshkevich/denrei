@@ -1,3 +1,4 @@
+import { MANAGER_ROLES } from "@/lib/roles"
 import type { Command, CommandRun, CommandRunContext } from "./registry"
 
 type WorkspaceRoute =
@@ -13,10 +14,13 @@ type WorkspaceRoute =
     | "/$workspace/settings/workspace"
     | "/$workspace/settings/members"
     | "/$workspace/settings/mcp-servers"
+    | "/$workspace/settings/webhooks"
 
-type ProjectSection = "issues" | "epics" | "releases" | "pages" | "sessions"
+type ProjectSection = "issues" | "epics" | "releases" | "environments" | "pages" | "sessions"
 
 export const hasWorkspace = (ctx: CommandRunContext) => ctx.workspace !== undefined
+export const canManageWorkspace = ({ shell, workspace }: CommandRunContext) =>
+    MANAGER_ROLES.includes(shell?.workspaces.find((candidate) => candidate.slug === workspace)?.role ?? "")
 const hasProject = (ctx: CommandRunContext) => ctx.projectKey !== undefined
 
 const goTo =
@@ -148,6 +152,16 @@ export const navigationCommands: readonly Command[] = [
         run: goToProject("releases"),
     },
     {
+        id: "go-project-environments",
+        title: "Go to environments",
+        section: "Navigation",
+        hotkey: ["G", "V"],
+        keywords: ["project", "deployments", "previews"],
+        scope: "global",
+        when: hasProject,
+        run: goToProject("environments"),
+    },
+    {
         id: "go-project-pages",
         title: "Go to pages",
         section: "Navigation",
@@ -207,5 +221,14 @@ export const navigationCommands: readonly Command[] = [
         scope: "global",
         when: hasWorkspace,
         run: goTo("/$workspace/settings/mcp-servers"),
+    },
+    {
+        id: "go-webhooks",
+        title: "Go to webhooks",
+        section: "Navigation",
+        keywords: ["integrations", "events"],
+        scope: "global",
+        when: canManageWorkspace,
+        run: goTo("/$workspace/settings/webhooks"),
     },
 ]

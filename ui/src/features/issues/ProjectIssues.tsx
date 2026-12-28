@@ -2,14 +2,14 @@ import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { useNavigate } from "@tanstack/react-router"
 import { CircleDot } from "lucide-react"
-import { type ReactNode, useCallback, useMemo, useState } from "react"
+import { type ReactNode, Suspense, useCallback, useMemo, useState } from "react"
 import { openOverlay } from "@/commands"
 import { useProjectApps } from "@/features/apps"
 import type { ProjectData } from "@/features/projects"
 import { useProjectReleases } from "@/features/releases/releases-data"
+import { lazyPart } from "@/lib/lazy-part"
 import { useProjectEpics } from "./epics-data"
-import { IssueBoard } from "./IssueBoard"
-import { IssueList } from "./IssueList"
+import { IssueList, IssueListLoading } from "./IssueList"
 import { IssuePeek } from "./IssuePeek"
 import { issueKey, reportIssueError } from "./issue-format"
 import { useWorkspacePeople } from "./issue-people"
@@ -17,6 +17,8 @@ import { type IssueChange, type IssueData, useProjectIssues } from "./issues-dat
 import { projectLabels, useWorkspaceLabels } from "./labels-data"
 import { useIssueRemoval } from "./use-issue-removal"
 import { filterIssues, ISSUE_TAB_EMPTY_TITLES, type IssueViewSearch } from "./view-search"
+
+const IssueBoard = lazyPart(() => import("./IssueBoard"), "IssueBoard")
 
 export type ProjectIssuesProps = {
     workspace: string
@@ -98,30 +100,32 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
     return (
         <>
             {search?.layout === "board" ? (
-                <IssueBoard
-                    workspace={workspace}
-                    projectKey={project.key}
-                    issues={issues}
-                    statuses={statuses}
-                    people={people}
-                    assignable={assignable}
-                    agents={agents}
-                    labels={offeredLabels}
-                    epics={epics}
-                    releases={releases}
-                    apps={apps}
-                    search={search}
-                    isLoading={isLoading || isLoadingGroups}
-                    error={error?.message}
-                    onRetry={retry}
-                    hasSubIssues={(issue_id) => projectIssues.some((issue) => issue.parent_id === issue_id)}
-                    onChange={onChange}
-                    onOpen={openIssue}
-                    onPeek={peekIssue}
-                    onDelete={deleteFromView}
-                    empty={shownEmpty}
-                    onCreate={epicId ? undefined : () => openOverlay("createIssue", {})}
-                />
+                <Suspense fallback={<IssueListLoading />}>
+                    <IssueBoard
+                        workspace={workspace}
+                        projectKey={project.key}
+                        issues={issues}
+                        statuses={statuses}
+                        people={people}
+                        assignable={assignable}
+                        agents={agents}
+                        labels={offeredLabels}
+                        epics={epics}
+                        releases={releases}
+                        apps={apps}
+                        search={search}
+                        isLoading={isLoading || isLoadingGroups}
+                        error={error?.message}
+                        onRetry={retry}
+                        hasSubIssues={(issue_id) => projectIssues.some((issue) => issue.parent_id === issue_id)}
+                        onChange={onChange}
+                        onOpen={openIssue}
+                        onPeek={peekIssue}
+                        onDelete={deleteFromView}
+                        empty={shownEmpty}
+                        onCreate={epicId ? undefined : () => openOverlay("createIssue", {})}
+                    />
+                </Suspense>
             ) : (
                 <IssueList
                     workspace={workspace}

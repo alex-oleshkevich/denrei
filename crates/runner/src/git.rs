@@ -11,7 +11,7 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
-use denrei_protocol::{MAX_REPOSITORIES, PromptRepository};
+use denrei_protocol::{MAX_REPOSITORIES, PromptRepository, is_branch_name};
 use rustix::process::{Pid, Signal, kill_process_group};
 use tokio::fs;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, copy, sink};
@@ -95,8 +95,14 @@ printf '%s\n' "$updates" | while read -r old new ref; do
   [ "$new" = $zero ] && refuse "branches cannot be deleted"
   { [ "$ref" = refs/heads/main ] || [ "$ref" = "$(git symbolic-ref HEAD)" ]; } &&
     refuse "${ref#refs/heads/} cannot be pushed. Push a new branch."
-  [ "$old" = $zero ] && continue
   find_pushed "$ref"
+  if [ -z "$pushed" ] && grep -Fxqs -- "$DENREI_REPOSITORY ${ref#refs/heads/}" "$DENREI_BRANCHES"; then
+    [ "$old" = $zero ] && refuse "$ref is not in this copy. Fetch it, then push."
+    git merge-base --is-ancestor "$old" "$new" ||
+      refuse "$ref allows only new commits. Fetch and pull it, then push without rewriting it."
+    continue
+  fi
+  [ "$old" = $zero ] && continue
   [ -n "$pushed" ] || refuse "$ref was not created by this session. Push a new branch."
   [ "$old" = "$pushed" ] || git merge-base --is-ancestor "$old" "$new" ||
     refuse "$ref has commits from someone else. Pull them, then push without rewriting them."
@@ -107,15 +113,60 @@ printf '%s\n' "$updates" | while read -r old new ref; do
   result=$(git push --porcelain --no-follow-tags --force-with-lease="$ref:$lease" -- "$DENREI_UPSTREAM" "$new:$ref" 2>&1 </dev/null)
   status=$?
   printf '%s\n' "$result" | sed 's#//[^/]*@#//#g' >&2
+  printf '%s\n' "$result" | grep -q '(stale info)' &&
+    refuse "$ref has moved upstream. Fetch and pull it, then push."
   [ $status = 0 ] || exit 1
   printf '%s\n' "$result" | grep -q "^[*+ ]$(printf '\t')$new:" ||
     refuse "$ref already has this commit upstream. Fetch, then push a new branch."
-  printf '%s\n' "$new $ref" >> "$own"
+  # A branch pushed only by the turn's permission must not become the session's own.
+  find_pushed "$ref"
+  if [ "$old" = $zero ] || [ -n "$pushed" ]; then
+    printf '%s\n' "$new $ref" >> "$own"
+  fi
 done
 "#;
 
+// The branches the running turn may push besides the session's own, "<repository> <branch>" a line. The hook reads the
+// file when it runs, so a push opened during the turn cannot use it later. The agent's container does not mount it.
+#[derive(Clone, Default)]
+pub struct TurnBranches(PathBuf);
+
+pub struct TurnPermit<'a>(&'a Path);
+
+impl TurnBranches {
+    #[must_use = "the permission ends when this is dropped"]
+    pub async fn permit(&self, repositories: &[PromptRepository]) -> TurnPermit<'_> {
+        let mut lines = String::new();
+        for repository in repositories {
+            let Some(name) = repository_name(&repository.url) else {
+                continue;
+            };
+            for branch in repository.branches.iter().filter(|branch| is_branch_name(branch)) {
+                lines.push_str(&format!("{name} {branch}\n"));
+            }
+        }
+        if let Err(error) = replace_file(&self.0, &lines).await {
+            warn!(%error, "cannot allow the turn's branches");
+        }
+
+        TurnPermit(&self.0)
+    }
+}
+
+impl Drop for TurnPermit<'_> {
+    fn drop(&mut self) {
+        // Blocking: a drop cannot await, and it also runs when the turn's future is cancelled.
+        if let Err(error) = std::fs::remove_file(self.0)
+            && error.kind() != ErrorKind::NotFound
+        {
+            warn!(%error, "cannot end the permission of the turn's branches");
+        }
+    }
+}
+
 pub struct Service {
     pub run_dir: PathBuf,
+    pub branches: TurnBranches,
     // Dropping the set stops the accept loop and its connections.
     _tasks: JoinSet<()>,
 }
@@ -127,6 +178,7 @@ struct Session {
     caches: PathBuf,
     repositories: watch::Receiver<Vec<String>>,
     busy: Mutex<()>,
+    branches: TurnBranches,
 }
 
 struct Group(Option<Pid>);
@@ -222,9 +274,13 @@ pub async fn serve(
     };
     write_executable(&run_dir.join("connect"), &connect).await?;
 
-    match fs::remove_file(&socket).await {
-        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
-        _ => {}
+    // A killed runner leaves both behind.
+    let branches = TurnBranches(folder.join("allowed-branches"));
+    for leftover in [&socket, &branches.0] {
+        match fs::remove_file(leftover).await {
+            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
     }
     let listener = UnixListener::bind(&socket)?;
 
@@ -236,13 +292,18 @@ pub async fn serve(
         caches: workspace.join("repositories"),
         repositories,
         busy: Mutex::new(()),
+        branches: branches.clone(),
     });
     session.write_config(&names).await?;
 
     let mut tasks = JoinSet::new();
     tasks.spawn(accept(session, listener).instrument(info_span!("git", session_id)));
 
-    Ok(Service { run_dir, _tasks: tasks })
+    Ok(Service {
+        run_dir,
+        branches,
+        _tasks: tasks,
+    })
 }
 
 async fn accept(session: Arc<Session>, listener: UnixListener) {
@@ -354,7 +415,7 @@ impl Session {
         match self.prepare(name, &url, request.is_push).await {
             Ok(copy) => {
                 let _pushing = request.is_push.then_some(busy);
-                timeout(GIT_TIMEOUT, transfer(stream, &copy, &url, &request)).await?
+                timeout(GIT_TIMEOUT, transfer(stream, &copy, &url, &self.branches, &request)).await?
             }
             Err(error) => {
                 let error = capped(error.lines().next().unwrap_or("git failed"));
@@ -444,10 +505,20 @@ async fn refuse(stream: &mut UnixStream, message: &str) -> io::Result<()> {
     stream.write_all(packet.as_bytes()).await
 }
 
-async fn transfer(stream: UnixStream, repository: &Path, url: &str, request: &Request) -> io::Result<()> {
+async fn transfer(
+    stream: UnixStream,
+    repository: &Path,
+    url: &str,
+    branches: &TurnBranches,
+    request: &Request,
+) -> io::Result<()> {
     let mut command = git();
     if request.is_push {
-        command.arg("receive-pack").env("DENREI_UPSTREAM", url);
+        command
+            .arg("receive-pack")
+            .env("DENREI_UPSTREAM", url)
+            .env("DENREI_BRANCHES", &branches.0)
+            .env("DENREI_REPOSITORY", &request.name);
     } else {
         command.args(["upload-pack", "--strict"]);
     }

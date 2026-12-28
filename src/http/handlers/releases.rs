@@ -152,7 +152,11 @@ pub async fn activity(
     let workspace_id = workspace_id(&params.slug, user.id).await?;
     let release = find_release(workspace_id, params.project_id, params.release_id).await?;
     let mut activity = Activity::query()
-        .filter(Activity::workspace_id.eq(workspace_id) & Activity::release_id.eq(release.id))
+        .filter(
+            Activity::workspace_id.eq(workspace_id)
+                & Activity::release_id.eq(release.id)
+                & !Activity::kind.starts_with("comment."),
+        )
         .order_by(Activity::created_at.desc())
         .order_by(Activity::id.desc())
         .limit(RELEASE_ACTIVITY_LIMIT)

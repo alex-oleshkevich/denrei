@@ -51,7 +51,7 @@ function createActivityCollection(slug: string, project_id: string, issue_id: st
         scope: issue_id,
         queryFn: () => api<ActivityData[]>("GET", `${path}/activity`, undefined, getToken),
         getKey: (entry) => entry.activity_id,
-        accepts: (entry) => entry.issue_id === issue_id,
+        accepts: (entry) => entry.issue_id === issue_id && !entry.kind?.startsWith("comment."),
     })
 }
 

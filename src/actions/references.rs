@@ -6,7 +6,9 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::{InvalidInput, Sometimes};
 use serde::Serialize;
+use serde_json::json;
 
+use crate::actions::activity::record_activity;
 use crate::actions::issues::find_live_issue_in_project;
 use crate::actions::members::lock_workspace;
 use crate::actions::plans::{find_plan, save_content};
@@ -198,23 +200,24 @@ async fn new_reference(
     Ok(reference)
 }
 
-async fn add_target(tx: &mut Transaction<'_>, reference_id: Uuid, target: Target) -> laravel::Result<()> {
-    match target {
+/// Whether the target did not have the reference yet.
+async fn add_target(tx: &mut Transaction<'_>, reference_id: Uuid, target: Target) -> laravel::Result<bool> {
+    let added = match target {
         Target::Issue(issue_id) => db::query!(
             tx,
-            "INSERT INTO reference_targets (reference_id, issue_id, created_at) VALUES ({reference_id}, {issue_id}, now()) ON CONFLICT DO NOTHING"
+            "INSERT INTO reference_targets (reference_id, issue_id, created_at) VALUES ({reference_id}, {issue_id}, now()) ON CONFLICT DO NOTHING RETURNING reference_id"
         )
-        .statement()
+        .insert_returning_as::<Uuid>()
         .await?,
         Target::Plan(plan_id) => db::query!(
             tx,
-            "INSERT INTO reference_targets (reference_id, plan_id, created_at) SELECT {reference_id}, {plan_id}, now() WHERE NOT EXISTS (SELECT 1 FROM reference_targets WHERE reference_id = {reference_id} AND plan_id = {plan_id})"
+            "INSERT INTO reference_targets (reference_id, plan_id, created_at) SELECT {reference_id}, {plan_id}, now() WHERE NOT EXISTS (SELECT 1 FROM reference_targets WHERE reference_id = {reference_id} AND plan_id = {plan_id}) RETURNING reference_id"
         )
-        .statement()
+        .insert_returning_as::<Uuid>()
         .await?,
     };
 
-    Ok(())
+    Ok(added.is_some())
 }
 
 /// Takes the reference off one target; one left without any is swept a day later.
@@ -254,8 +257,11 @@ pub async fn attach_reference(
         let issue = find_live_issue_in_project(workspace_id, project_id, issue_id).await?;
         let target = Target::Issue(issue.id);
         let reference = new_reference(workspace_id, user_id, target, input, summary, scope).await?;
-        add_target(tx, reference.id, target).await?;
-        record_change(tx, workspace_id, &[references_change(issue.id)]).await?;
+        let mut changes = vec![references_change(issue.id)];
+        if add_target(tx, reference.id, target).await? {
+            changes.extend(attachment_activity(&reference, issue.id, user_id, "attachment.added").await?);
+        }
+        record_change(tx, workspace_id, &changes).await?;
 
         Ok(reference)
     })
@@ -302,7 +308,7 @@ async fn changeable_reference(
 /// Every issue and plan that shows the reference reloads.
 async fn update_reference(
     tx: &mut Transaction<'_>,
-    workspace_id: Uuid,
+    actor_id: Uuid,
     mut reference: Reference,
     change: ReferenceChange,
 ) -> laravel::Result<Reference> {
@@ -311,22 +317,32 @@ async fn update_reference(
         Sometimes::Present(summary) => summary.clone().unwrap_or_default(),
         Sometimes::Missing => reference.summary.clone(),
     };
+    let is_changed = name != reference.name || summary != reference.summary;
     update!(reference { name, summary }).await?;
 
     let reference_id = reference.id;
     let targets = db::query!(
-        "SELECT COALESCE(issue_id, plan_id) FROM reference_targets WHERE reference_id = {reference_id} AND project_id IS NULL"
+        "SELECT issue_id, plan_id FROM reference_targets WHERE reference_id = {reference_id} AND project_id IS NULL"
     )
-    .select_as::<Uuid>()
+    .select_as::<(Option<Uuid>, Option<Uuid>)>()
     .await?;
-    let changes: Vec<Change> = targets.into_iter().map(references_change).collect();
-    record_change(tx, workspace_id, &changes).await?;
+    let mut changes: Vec<Change> = targets
+        .iter()
+        .filter_map(|(issue_id, plan_id)| issue_id.or(*plan_id).map(references_change))
+        .collect();
+    if is_changed {
+        for issue_id in targets.iter().filter_map(|(issue_id, _)| *issue_id) {
+            changes.extend(attachment_activity(&reference, issue_id, actor_id, "attachment.changed").await?);
+        }
+    }
+    record_change(tx, reference.workspace_id, &changes).await?;
 
     Ok(reference)
 }
 
 pub async fn change_reference(
     workspace_id: Uuid,
+    actor_id: Uuid,
     project_id: Uuid,
     issue_id: Uuid,
     reference_id: Uuid,
@@ -338,13 +354,14 @@ pub async fn change_reference(
         let issue = find_live_issue_in_project(workspace_id, project_id, issue_id).await?;
         let reference = changeable_reference(workspace_id, Target::Issue(issue.id), reference_id, scope).await?;
 
-        update_reference(tx, workspace_id, reference, change).await
+        update_reference(tx, actor_id, reference, change).await
     })
     .await
 }
 
 pub async fn change_plan_reference(
     workspace_id: Uuid,
+    actor_id: Uuid,
     plan_id: Uuid,
     reference_id: Uuid,
     change: ReferenceChange,
@@ -354,7 +371,7 @@ pub async fn change_plan_reference(
         lock_workspace(workspace_id).await?;
         let mut plan = find_plan(workspace_id, plan_id, scope, false).await?;
         let reference = changeable_reference(workspace_id, Target::Plan(plan.id), reference_id, scope).await?;
-        let reference = update_reference(tx, workspace_id, reference, change).await?;
+        let reference = update_reference(tx, actor_id, reference, change).await?;
         save_content(tx, &mut plan, "references").await?;
 
         Ok(reference)
@@ -364,6 +381,7 @@ pub async fn change_plan_reference(
 
 pub async fn remove_reference(
     workspace_id: Uuid,
+    actor_id: Uuid,
     project_id: Uuid,
     issue_id: Uuid,
     reference_id: Uuid,
@@ -375,7 +393,9 @@ pub async fn remove_reference(
         let target = Target::Issue(issue.id);
         let mut reference = changeable_reference(workspace_id, target, reference_id, scope).await?;
         remove_target(tx, &mut reference, target).await?;
-        record_change(tx, workspace_id, &[references_change(issue.id)]).await?;
+        let mut changes = vec![references_change(issue.id)];
+        changes.extend(attachment_activity(&reference, issue.id, actor_id, "attachment.removed").await?);
+        record_change(tx, workspace_id, &changes).await?;
 
         Ok(())
     })
@@ -446,6 +466,17 @@ pub async fn targets_within(scope: &ProjectScope, reference_id: Uuid) -> laravel
     );
 
     Ok(project_ids.into_iter().all(|project_id| scope.allows(project_id)))
+}
+
+async fn attachment_activity(
+    reference: &Reference,
+    issue_id: Uuid,
+    actor_id: Uuid,
+    kind: &str,
+) -> laravel::Result<Option<Change>> {
+    let data = json!({ "reference_id": reference.id, "name": reference.name });
+
+    record_activity(reference.workspace_id, issue_id, actor_id, None, kind, data, None).await
 }
 
 fn references_change(target_id: Uuid) -> Change {

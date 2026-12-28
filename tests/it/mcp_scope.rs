@@ -277,6 +277,27 @@ fn plan_outside_calls(plan_id: &str, mockup_id: &str) -> [(&'static str, Value, 
     ]
 }
 
+fn environment_outside_calls(deployment_id: &str) -> [(&'static str, Value, &'static str); 4] {
+    [
+        ("environment_list", json!({ "project": "WEB" }), "Not found."),
+        (
+            "deployment_get",
+            json!({ "deployment_id": deployment_id }),
+            "Not found.",
+        ),
+        (
+            "deployment_report",
+            json!({ "project": "WEB", "environment": "Staging", "status": "running" }),
+            "Not found.",
+        ),
+        (
+            "deployment_report",
+            json!({ "deployment_id": deployment_id, "status": "running" }),
+            "Not found.",
+        ),
+    ]
+}
+
 fn outside_calls(
     plan: (&str, &str),
     epic_id: &str,
@@ -290,6 +311,8 @@ fn outside_calls(
     calls.extend(app_outside_calls(epic_id));
     calls.extend(release_outside_calls(epic_id));
     calls.extend(plan_outside_calls(plan.0, plan.1));
+    calls.extend(environment_outside_calls(epic_id));
+    calls.extend(webhook_outside_calls());
     calls.extend([
         ("project_get", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
         (
@@ -378,6 +401,37 @@ fn outside_calls(
         ),
     ]);
     calls
+}
+
+fn webhook_outside_calls() -> Vec<(&'static str, Value, &'static str)> {
+    let webhook = json!({ "webhook_id": "00000000-0000-4000-8000-000000000000" });
+    let delivery = json!({
+        "webhook_id": "00000000-0000-4000-8000-000000000000",
+        "delivery_id": "00000000-0000-4000-8000-000000000000",
+    });
+
+    [
+        ("webhook_list", json!({})),
+        (
+            "webhook_create",
+            json!({ "name": "Copy", "url": "https://hooks.example.com", "events": ["issue.created"], "projects": ["PAY"] }),
+        ),
+        ("webhook_update", webhook.clone()),
+        ("webhook_delete", webhook.clone()),
+        ("webhook_replace_secret", webhook.clone()),
+        ("webhook_test", webhook.clone()),
+        ("webhook_deliveries", webhook),
+        ("webhook_delivery_get", delivery.clone()),
+        ("webhook_resend", delivery),
+    ]
+    .map(|(name, arguments)| {
+        (
+            name,
+            arguments,
+            "This connection works in some projects only. Webhooks belong to the whole workspace.",
+        )
+    })
+    .into()
 }
 
 fn app_outside_calls(app_id: &str) -> [(&'static str, Value, &'static str); 5] {

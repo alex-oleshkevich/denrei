@@ -5,10 +5,9 @@ import type { AppView } from "@/features/apps"
 import { RELEASE_STAGE, releaseLabel } from "@/features/releases/release-parts"
 import type { ReleaseView } from "@/features/releases/releases-data"
 import type { EpicData } from "./epics-data"
-import { UNASSIGNED } from "./issue-groups"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon } from "./issue-icons"
 import type { StatusData } from "./issues-data"
-import type { GroupBy } from "./view-search"
+import { type GroupBy, UNASSIGNED } from "./view-search"
 
 export type GroupDisplay = { icon: ReactNode; label: string }
 

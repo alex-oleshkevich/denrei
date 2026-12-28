@@ -1,4 +1,5 @@
-import { MEMORY_KINDS, type MemoryData } from "./memories-data"
+import type { MemoryData } from "./memories-data"
+import { MEMORY_KINDS } from "./memory-search"
 
 const PROJECT_ID = "01900000-0000-7000-8000-0000000000b3"
 const SAM = { user_id: "01900000-0000-7000-8000-0000000000a2", name: "Sam Rivera" }

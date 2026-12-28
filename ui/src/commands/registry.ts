@@ -1,7 +1,7 @@
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
 import type { Hotkey } from "@tanstack/react-hotkeys"
 import type { UseNavigateResult } from "@tanstack/react-router"
-import { hasWorkspace, navigationCommands } from "./navigation"
+import { canManageWorkspace, hasWorkspace, navigationCommands } from "./navigation"
 import { type CreateIssueEpic, openOverlay, toggleOverlay } from "./overlay-store"
 import { type PlanBoardContext, type PlanPlayContext, planBoardCommands } from "./plan-board-commands"
 import { planCommands } from "./plan-commands"
@@ -24,8 +24,10 @@ export type CommandSection =
     | "Session"
     | "Epic"
     | "Release"
+    | "Environment"
     | "Page"
     | "MCP server"
+    | "Webhook"
     | "Loop"
     | "Plan"
     | "Board"
@@ -68,10 +70,14 @@ export type CommandScope =
     | "planFact"
     | "planReferences"
     | "release"
+    | "environments"
+    | "environment"
     | "app"
     | "labels"
     | "mcpServers"
     | "mcpServer"
+    | "webhook"
+    | "webhookDelivery"
     | "shell"
     | "github"
     | "codeHost"
@@ -112,7 +118,7 @@ export type CriterionStatus = "open" | "passed" | "failed"
 
 export type PaletteProject = { key: string; name: string }
 
-export type PaletteWorkspace = { slug: string; name: string }
+export type PaletteWorkspace = { slug: string; name: string; role: string }
 
 export type CommandContext = {
     members?: { invite(): void }
@@ -130,11 +136,22 @@ export type CommandContext = {
     mcpServer?: {
         allTools: boolean
         canReconnect: boolean
+        canChangeClient: boolean
         refresh(): void
         reconnect(): void
+        changeClient(): void
         setAllTools(all_tools: boolean): void
         remove(): void
     }
+    webhook?: {
+        isEnabled: boolean
+        edit(): void
+        sendTest(): void
+        setEnabled(is_enabled: boolean): void
+        replaceSecret(): void
+        remove(): void
+    }
+    webhookDelivery?: { resend(): void }
     loops?: { create(): void }
     loopsPage?: { isShown: true }
     loopList?: { moveCursor(step: 1 | -1): void; open(): void }
@@ -259,6 +276,18 @@ export type CommandContext = {
         remove(): void
         restore(): void
     }
+    environments?: { create(): void }
+    environment?: {
+        environment_id: string
+        projectKey: string
+        title: string
+        url: string | null
+        pullRequestUrl: string | null
+        logUrl: string | null
+        open(): void
+        edit?(): void
+        remove?(): void
+    }
     page?: {
         title: string
         isTrashed: boolean
@@ -300,6 +329,7 @@ export type CreateCommandId =
     | "new-release"
     | "new-plan"
     | "new-mockup"
+    | "new-environment"
 
 export type Command = {
     id: string
@@ -436,6 +466,89 @@ const releaseCommands: readonly Command[] = [
         scope: "release",
         when: (ctx) => isLiveRelease(ctx) && ctx.release?.wasReleased === false,
         run: ({ release }) => release.remove(),
+    },
+]
+
+const openInNewTab = (url: string | null) => {
+    if (url) window.open(url, "_blank", "noopener,noreferrer")
+}
+
+const environmentCommands: readonly Command[] = [
+    {
+        id: "new-environment",
+        title: "New environment",
+        section: "General",
+        keywords: ["create", "deploy", "preview", "staging"],
+        scope: "environments",
+        run: ({ environments }) => environments.create(),
+    },
+    {
+        id: "environment-open",
+        title: "Open environment",
+        section: "Environment",
+        keywords: ["deployments", "history"],
+        scope: "environment",
+        run: ({ environment }) => environment.open(),
+    },
+    {
+        id: "environment-open-url",
+        title: "Open URL",
+        section: "Environment",
+        keywords: ["address", "visit", "preview", "test"],
+        scope: "environment",
+        when: ({ environment }) => Boolean(environment?.url),
+        run: ({ environment }) => openInNewTab(environment.url),
+    },
+    {
+        id: "environment-open-pull-request",
+        title: "Open pull request",
+        section: "Environment",
+        keywords: ["github", "pr"],
+        scope: "environment",
+        when: ({ environment }) => Boolean(environment?.pullRequestUrl),
+        run: ({ environment }) => openInNewTab(environment.pullRequestUrl),
+    },
+    {
+        id: "environment-view-log",
+        title: "View log",
+        section: "Environment",
+        keywords: ["ci", "output", "error"],
+        scope: "environment",
+        when: ({ environment }) => Boolean(environment?.logUrl),
+        run: ({ environment }) => openInNewTab(environment.logUrl),
+    },
+    {
+        id: "environment-copy-link",
+        title: "Copy environment link",
+        section: "Environment",
+        keywords: ["url", "share"],
+        scope: "environment",
+        run: ({ environment, workspace }) =>
+            void copyToClipboard(
+                `${location.origin}/${workspace}/projects/${environment.projectKey}/environments?environment=${environment.environment_id}`,
+                "environment link",
+            ),
+    },
+    {
+        id: "environment-edit",
+        title: "Edit…",
+        section: "Environment",
+        keywords: ["rename", "address"],
+        scope: "environment",
+        startsGroup: true,
+        when: ({ environment }) => environment?.edit !== undefined,
+        run: ({ environment }) => environment.edit?.(),
+    },
+    {
+        id: "environment-delete",
+        title: "Delete environment",
+        section: "Environment",
+        keywords: ["remove"],
+        destructive: true,
+        scope: "environment",
+        startsGroup: true,
+        when: ({ environment }) => environment?.remove !== undefined,
+        run: ({ environment }) => environment.remove?.(),
     },
 ]
 
@@ -716,6 +829,15 @@ export const commands: readonly Command[] = [
         run: ({ mcpServer }) => mcpServer.reconnect(),
     },
     {
+        id: "mcp-server-change-client",
+        title: "Change OAuth client",
+        section: "MCP server",
+        keywords: ["reconnect", "client id", "secret", "credentials", "mcp"],
+        scope: "mcpServer",
+        when: ({ mcpServer }) => mcpServer?.canChangeClient === true,
+        run: ({ mcpServer }) => mcpServer.changeClient(),
+    },
+    {
         id: "mcp-server-choose-tools",
         title: "Choose tools",
         section: "MCP server",
@@ -746,6 +868,81 @@ export const commands: readonly Command[] = [
         startsGroup: true,
         movesFocus: true,
         run: ({ mcpServer }) => mcpServer.remove(),
+    },
+    {
+        id: "new-webhook",
+        title: "New webhook",
+        section: "General",
+        keywords: ["create", "add", "integration", "events"],
+        scope: "global",
+        when: canManageWorkspace,
+        run: ({ navigate, workspace }) => navigate({ to: "/$workspace/settings/webhooks/new", params: { workspace } }),
+    },
+    {
+        id: "webhook-edit",
+        title: "Edit",
+        section: "Webhook",
+        hotkey: "E",
+        keywords: ["rename", "address", "url", "webhook"],
+        scope: "webhook",
+        run: ({ webhook }) => webhook.edit(),
+    },
+    {
+        id: "webhook-send-test",
+        title: "Send test event",
+        section: "Webhook",
+        hotkey: "T",
+        keywords: ["ping", "try", "webhook"],
+        scope: "webhook",
+        when: ({ webhook }) => webhook?.isEnabled === true,
+        run: ({ webhook }) => webhook.sendTest(),
+    },
+    {
+        id: "webhook-turn-on",
+        title: "Turn on",
+        section: "Webhook",
+        keywords: ["enable", "resume", "webhook"],
+        scope: "webhook",
+        when: ({ webhook }) => webhook?.isEnabled === false,
+        run: ({ webhook }) => webhook.setEnabled(true),
+    },
+    {
+        id: "webhook-turn-off",
+        title: "Turn off",
+        section: "Webhook",
+        keywords: ["disable", "pause", "webhook"],
+        scope: "webhook",
+        when: ({ webhook }) => webhook?.isEnabled === true,
+        run: ({ webhook }) => webhook.setEnabled(false),
+    },
+    {
+        id: "webhook-replace-secret",
+        title: "Replace signing secret…",
+        section: "Webhook",
+        keywords: ["rotate", "key", "signature", "webhook"],
+        scope: "webhook",
+        run: ({ webhook }) => webhook.replaceSecret(),
+    },
+    {
+        id: "webhook-remove",
+        title: "Delete webhook",
+        section: "Webhook",
+        hotkey: "Mod+Backspace",
+        keywords: ["remove", "webhook"],
+        scope: "webhook",
+        destructive: true,
+        startsGroup: true,
+        movesFocus: true,
+        run: ({ webhook }) => webhook.remove(),
+    },
+    {
+        id: "webhook-delivery-resend",
+        title: "Send again",
+        section: "Webhook",
+        hotkey: "Shift+R",
+        keywords: ["retry", "resend", "delivery", "webhook"],
+        scope: "webhookDelivery",
+        run: ({ webhookDelivery }) => webhookDelivery.resend(),
     },
     {
         id: "new-session",
@@ -1152,6 +1349,7 @@ export const commands: readonly Command[] = [
         run: ({ pages }) => pages.create(),
     },
     ...releaseCommands,
+    ...environmentCommands,
     ...epicPickerCommands,
     {
         id: "epic-copy-link",
@@ -1368,7 +1566,7 @@ export const subjectLabel = (ctx: CommandContext): string | undefined => {
     if (ctx.issue) return `${ctx.issue.key} ${ctx.issue.title}`
     return (
         ctx.epic?.issuePreset.title ??
-        (ctx.release ?? ctx.page ?? ctx.plan ?? ctx.session ?? ctx.loop ?? ctx.app)?.title
+        (ctx.release ?? ctx.environment ?? ctx.page ?? ctx.plan ?? ctx.session ?? ctx.loop ?? ctx.app)?.title
     )
 }
 

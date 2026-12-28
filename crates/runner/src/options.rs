@@ -80,6 +80,15 @@ pub struct RunOptions {
     #[arg(long, default_value = "4g")]
     pub memory: String,
 
+    /// Docker only: sysbox-runc lets the agent use Docker and sudo in its container. The host needs Sysbox, and the
+    /// image starts with its own user and all capabilities, isolated by Sysbox
+    #[arg(long, value_enum, value_name = "NAME")]
+    pub runtime: Option<DockerRuntime>,
+
+    /// Docker only: host device each session container may use, such as /dev/kvm for an Android phone
+    #[arg(long, value_name = "PATH")]
+    pub device: Option<String>,
+
     /// After --, pass the trusted executable (host) or image (Docker), then any arguments
     #[arg(last = true, required = true, value_name = "COMMAND", allow_hyphen_values = true)]
     pub agent_command: Vec<OsString>,
@@ -89,6 +98,11 @@ pub struct RunOptions {
 pub enum SandboxMode {
     Docker,
     Host,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum DockerRuntime {
+    SysboxRunc,
 }
 
 impl SandboxMode {
@@ -105,6 +119,9 @@ impl RunOptions {
         match self.sandbox {
             SandboxMode::Docker => self.docker_image().map(drop),
             SandboxMode::Host => {
+                if self.runtime.is_some() || self.device.is_some() {
+                    return Err("--runtime and --device need --sandbox docker".into());
+                }
                 let Some(executable) = self
                     .agent_command
                     .first()

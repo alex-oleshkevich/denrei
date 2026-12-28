@@ -2,9 +2,10 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useAuthAdapter } from "@/auth/adapter"
 import type { CommandEnv, PaletteProject, PaletteWorkspace } from "@/commands"
 import { releaseLabel } from "@/features/releases"
-import { settingsGroups } from "@/layouts/settings-sections"
+import { settingsGroupsFor } from "@/layouts/settings-sections"
 import { api } from "@/lib/api"
 import { pageLink } from "@/lib/page-path"
+import { MANAGER_ROLES } from "@/lib/roles"
 import type { CommandMenuItem, CommandMenuSearchStatus } from "./CommandMenu"
 
 export type SearchResults = {
@@ -135,7 +136,8 @@ export function placeItems(
             }),
     }))
 
-    const settingsRows = settingsGroups.flatMap((group) =>
+    const role = workspaces.find((candidate) => candidate.slug === workspace)?.role ?? ""
+    const settingsRows = settingsGroupsFor(MANAGER_ROLES.includes(role)).flatMap((group) =>
         group.items.flatMap((item) => {
             const open = () => navigate({ to: item.to, params: { workspace } })
             const sections: readonly { label: string; keywords: readonly string[] }[] =

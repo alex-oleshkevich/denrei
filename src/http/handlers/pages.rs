@@ -144,7 +144,7 @@ pub async fn destroy(
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    trash_page(workspace.id, page_id).await?;
+    trash_page(workspace.id, user.id, page_id).await?;
 
     Ok(NoContent)
 }
@@ -159,7 +159,7 @@ pub async fn restore(
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    let page = restore_page(workspace.id, page_id).await?;
+    let page = restore_page(workspace.id, user.id, page_id).await?;
 
     Ok(Json(page_detail(workspace.id, &page, None).await?))
 }

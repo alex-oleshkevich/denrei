@@ -11,7 +11,7 @@ use crate::http::handlers::{
     epic_comments, epic_pages, epics, favorites, files, github, invitations, issue_labels, issue_mentions,
     issue_relations, issue_restores, issues, label_merges, labels, link_targets, live, loops, mcp_servers, me, members,
     memories, mockups, oauth, pages, password_resets, plan_board, plan_content, plans, projects, references,
-    registrations, repositories, runners, search, sessions, spa, uploads, workspaces,
+    registrations, repositories, runners, search, sessions, spa, uploads, webhooks, workspaces,
 };
 use crate::http::middleware::reject_nul_bytes;
 use crate::http::principal::authenticate_token;
@@ -63,6 +63,29 @@ fn connection_routes(route: &mut Router) {
     route.post("/workspaces/{slug}/connections", connections::store);
     route.patch("/workspaces/{slug}/connections/{connection_id}", connections::update);
     route.delete("/workspaces/{slug}/connections/{connection_id}", connections::destroy);
+}
+
+fn webhook_routes(route: &mut Router) {
+    route.get("/workspaces/{slug}/webhooks", webhooks::index);
+    route.post("/workspaces/{slug}/webhooks", webhooks::store);
+    let webhook_path = "/workspaces/{slug}/webhooks/{webhook_id}";
+    route.get(webhook_path, webhooks::show);
+    route.patch(webhook_path, webhooks::update);
+    route.delete(webhook_path, webhooks::destroy);
+    route.post("/workspaces/{slug}/webhooks/{webhook_id}/secret", webhooks::secret);
+    route.post("/workspaces/{slug}/webhooks/{webhook_id}/test", webhooks::test);
+    route.get(
+        "/workspaces/{slug}/webhooks/{webhook_id}/deliveries",
+        webhooks::deliveries,
+    );
+    route.get(
+        "/workspaces/{slug}/webhooks/{webhook_id}/deliveries/{delivery_id}",
+        webhooks::delivery,
+    );
+    route.post(
+        "/workspaces/{slug}/webhooks/{webhook_id}/deliveries/{delivery_id}/resend",
+        webhooks::resend_delivery,
+    );
 }
 
 fn mcp_server_routes(route: &mut Router) {
@@ -126,6 +149,7 @@ fn content_routes(route: &mut Router) {
     route.post(versions_path, apps::set_version);
 
     release_routes(route);
+    environment_routes(route);
     epic_routes(route);
     memory_routes(route);
     page_routes(route);
@@ -136,10 +160,12 @@ fn release_routes(route: &mut Router) {
 
     let releases_path = "/workspaces/{slug}/projects/{project_id}/releases";
     let release_path = "/workspaces/{slug}/projects/{project_id}/releases/{release_id}";
-    route.get(
-        "/workspaces/{slug}/projects/{project_id}/release-statuses",
-        release_statuses::index,
-    );
+    let statuses_path = "/workspaces/{slug}/projects/{project_id}/release-statuses";
+    let status_path = "/workspaces/{slug}/projects/{project_id}/release-statuses/{status_id}";
+    route.get(statuses_path, release_statuses::index);
+    route.post(statuses_path, release_statuses::store);
+    route.patch(status_path, release_statuses::update);
+    route.delete(status_path, release_statuses::destroy);
     route.get(releases_path, releases::index);
     route.post(releases_path, releases::store);
     route.get(
@@ -161,6 +187,23 @@ fn release_routes(route: &mut Router) {
         "/workspaces/{slug}/projects/{project_id}/releases/{release_id}/activity",
         releases::activity,
     );
+}
+
+fn environment_routes(route: &mut Router) {
+    use crate::http::handlers::{deployments, environments};
+
+    let environments_path = "/workspaces/{slug}/projects/{project_id}/environments";
+    let environment_path = "/workspaces/{slug}/projects/{project_id}/environments/{environment_id}";
+    route.get(environments_path, environments::index);
+    route.post(environments_path, environments::store);
+    route.patch(environment_path, environments::update);
+    route.delete(environment_path, environments::destroy);
+    let deployments_path = "/workspaces/{slug}/projects/{project_id}/deployments";
+    let deployment_path = "/workspaces/{slug}/projects/{project_id}/deployments/{deployment_id}";
+    route.get(deployments_path, deployments::index);
+    route.post(deployments_path, deployments::store);
+    route.get(deployment_path, deployments::show);
+    route.patch(deployment_path, deployments::update);
 }
 
 fn page_routes(route: &mut Router) {
@@ -187,6 +230,7 @@ fn page_routes(route: &mut Router) {
 
 fn issue_link_routes(route: &mut Router) {
     route.get("/workspaces/{slug}/issues/{key}/pull-requests", issues::pull_requests);
+    route.get("/workspaces/{slug}/issues/{key}/environments", issues::environments);
     let path = "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/relations/{kind}/{other_issue_id}";
     route.put(path, issue_relations::update);
     route.delete(path, issue_relations::destroy);
@@ -511,6 +555,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                     reference_routes(route);
                     criteria_routes(route);
                     label_routes(route);
+                    webhook_routes(route);
                     route.patch(
                         "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}",
                         issues::update,

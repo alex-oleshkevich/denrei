@@ -9,11 +9,15 @@ use tar::{Builder, Header};
 
 pub const NAME: &str = "denrei";
 pub const DESCRIPTION: &str = "Rules and MCP tool workflow for Denrei issues, epics, releases, pages, comments and acceptance criteria. Invoke whenever a task involves Denrei, tickets assigned to you, work assigned to me, closing an issue, or a postmortem. Also covers an issue key such as ABC-12, a Denrei link, blockers, handoffs, sub-issues, ADRs, runbooks and project memory.";
-pub const FILES: [(&str, &str); 8] = [
+pub const FILES: [(&str, &str); 9] = [
     ("SKILL.md", include_str!("../../resources/agent-skill/denrei/SKILL.md")),
     (
         "references/comments.md",
         include_str!("../../resources/agent-skill/denrei/references/comments.md"),
+    ),
+    (
+        "references/deployments.md",
+        include_str!("../../resources/agent-skill/denrei/references/deployments.md"),
     ),
     (
         "references/issues-and-epics.md",

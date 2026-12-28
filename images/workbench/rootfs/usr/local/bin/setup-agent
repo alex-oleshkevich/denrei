@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Installs the newest version of one agent, with its instructions and MCP servers. The image build runs it.
+# Run it as setup-claude, setup-codex, setup-grok, setup-muse or setup-pi.
+set -euo pipefail
+
+# Not the default, so that packages which an agent adds go to the home volume.
+export PNPM_HOME=/opt/agents
+
+agent=${0##*/setup-}
+scope=()
+
+case $agent in
+  claude)
+    pnpm add --global --allow-build=@anthropic-ai/claude-code \
+      @anthropic-ai/claude-code@latest @agentclientprotocol/claude-agent-acp@latest
+    # Claude Code reads /etc/claude-code/CLAUDE.md itself.
+    scope=(--scope user)
+    ;;
+  codex)
+    pnpm add --global @openai/codex@latest @agentclientprotocol/codex-acp@latest
+    instructions=~/.codex/AGENTS.md
+    ;;
+  grok)
+    pnpm add --global --allow-build=@xai-official/grok @xai-official/grok@latest
+    instructions=~/.grok/AGENTS.md
+    ;;
+  muse)
+    # Meta does not publish Muse Code on npm.
+    curl -fsSL https://dev.meta.ai/install.sh | MUSE_INSTALL_DIR=$PNPM_HOME/bin bash
+    instructions=~/.config/muse/AGENTS.md
+    ;;
+  pi)
+    pnpm add --global @earendil-works/pi-coding-agent@latest pi-acp@latest
+    instructions=~/.pi/agent/AGENTS.md
+    ;;
+  *)
+    echo 'Run setup-claude, setup-codex, setup-grok, setup-muse or setup-pi.' >&2
+    exit 1
+    ;;
+esac
+
+# The pnpm launchers prefer a node beside them, so a node that an agent installs with mise cannot break them.
+ln -sfn /usr/bin/node "$PNPM_HOME/bin/node"
+
+if [[ -v instructions ]]; then
+  # A link, so that a session with an older home volume reads the text of a newer image.
+  mkdir -p "$(dirname "$instructions")"
+  ln -s /etc/claude-code/CLAUDE.md "$instructions"
+fi
+
+"$agent" mcp add "${scope[@]}" wayland -- /usr/local/lib/workbench/wayland
+"$agent" mcp add "${scope[@]}" brr -- /usr/local/lib/workbench/brr

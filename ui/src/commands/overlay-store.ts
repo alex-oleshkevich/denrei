@@ -9,6 +9,7 @@ export type OverlayName =
     | "createLoop"
     | "createMockup"
     | "createRelease"
+    | "createEnvironment"
     | "createApp"
     | "createLabel"
     | "inviteMembers"

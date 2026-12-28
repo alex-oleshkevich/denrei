@@ -8,7 +8,7 @@ use laravel::validation::{InvalidInput, Sometimes};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::actions::activity::record_epic_activity;
+use crate::actions::activity::{Subject, field_changes, record_subject_activity};
 use crate::actions::issues::{ensure_active_member, ensure_user_kind};
 use crate::actions::links::{LinkSource, write_links};
 use crate::actions::members::lock_workspace;
@@ -258,7 +258,9 @@ pub async fn create_epic(
             id: epic.id,
             action: Action::Insert,
         }];
-        changes.push(record_epic_activity(workspace_id, epic.id, user_id, "epic.created", json!({})).await?);
+        changes.push(
+            record_subject_activity(workspace_id, Subject::Epic(epic.id), user_id, "epic.created", json!({})).await?,
+        );
         record_change(tx, workspace_id, &changes).await?;
 
         epic_view(workspace_id, epic.id)
@@ -297,13 +299,13 @@ pub async fn update_epic(
             ensure_dates_are_in_order(start_date, target_date)?;
         }
 
-        let fields = [
+        let mut edits = field_changes([
             ("title", json!(epic.title), json!(title)),
             ("lead_id", json!(epic.lead_id), json!(lead_id)),
             ("start_date", json!(epic.start_date), json!(start_date)),
             ("target_date", json!(epic.target_date), json!(target_date)),
             ("hue", json!(epic.hue), json!(hue)),
-        ];
+        ]);
         update!(epic {
             title,
             description,
@@ -314,6 +316,7 @@ pub async fn update_epic(
         })
         .await?;
         if is_description_changed {
+            edits.push(json!({ "field": "description" }));
             write_links(workspace_id, LinkSource::Epic(epic.id), &epic.description).await?;
         }
         let mut changes = vec![Change {
@@ -321,9 +324,10 @@ pub async fn update_epic(
             id: epic.id,
             action: Action::Update,
         }];
-        for (field, from, to) in fields.into_iter().filter(|(_, from, to)| from != to) {
-            let data = json!({ "field": field, "from": from, "to": to });
-            changes.push(record_epic_activity(workspace_id, epic.id, user_id, "epic.changed", data).await?);
+        for data in edits {
+            changes.push(
+                record_subject_activity(workspace_id, Subject::Epic(epic.id), user_id, "epic.changed", data).await?,
+            );
         }
         record_change(tx, workspace_id, &changes).await?;
 
@@ -366,7 +370,8 @@ pub async fn set_epic_deleted_at(
                 id: epic.id,
                 action: trash_action(deleted_at.is_some()),
             }];
-            changes.push(record_epic_activity(workspace_id, epic.id, actor_id, kind, json!({})).await?);
+            changes
+                .push(record_subject_activity(workspace_id, Subject::Epic(epic.id), actor_id, kind, json!({})).await?);
             changes.extend(issue_ids.into_iter().map(|id| Change {
                 model: "issues",
                 id,

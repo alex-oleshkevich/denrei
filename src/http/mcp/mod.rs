@@ -1,6 +1,7 @@
 mod apps;
 mod comments;
 mod criteria;
+mod environments;
 mod epics;
 mod issues;
 mod labels;
@@ -12,6 +13,7 @@ mod references;
 mod relations;
 mod releases;
 mod skill;
+mod webhooks;
 
 use std::sync::{Arc, OnceLock};
 
@@ -338,6 +340,7 @@ impl Denrei {
                 + Self::epic_router()
                 + Self::app_router()
                 + Self::release_router()
+                + Self::environment_router()
                 + Self::label_router()
                 + Self::page_router()
                 + Self::relation_router()
@@ -345,7 +348,8 @@ impl Denrei {
                 + Self::memory_router()
                 + Self::criteria_router()
                 + Self::plan_router()
-                + Self::mockup_router(),
+                + Self::mockup_router()
+                + Self::webhook_router(),
             context: Context::current().ok_or_else(|| std::io::Error::other("outside a request"))?,
         })
     }

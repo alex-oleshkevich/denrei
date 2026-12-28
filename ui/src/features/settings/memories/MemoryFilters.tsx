@@ -4,9 +4,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@denrei/kit/components/
 import { Switch } from "@denrei/kit/components/ui/switch"
 import { ListFilter } from "lucide-react"
 import { memo, type ReactNode } from "react"
-import { MEMORY_KINDS, type MemoryKind } from "./memories-data"
 import { MEMORY_KIND_LABEL } from "./memory-kinds"
-import type { MemorySearch } from "./memory-search"
+import { MEMORY_KINDS, type MemoryKind, type MemorySearch } from "./memory-search"
 
 const KIND_OPTIONS = [
     { value: "all", label: "All" },

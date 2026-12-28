@@ -12,9 +12,11 @@ Parameters, enums, limits, return shapes and errors for the Denrei tools. A `?` 
 - Epics
 - Apps and releases
 - Plans and mockups
+- Environments and deployments
 - Labels
 - Pages
 - Memory
+- Webhooks
 - Errors
 
 ## Conventions
@@ -26,7 +28,7 @@ Parameters, enums, limits, return shapes and errors for the Denrei tools. A `?` 
 - **`none`** clears a field. It works where a parameter says so.
 - **Omitted fields** stay as they are in every `*_update` tool.
 - **Limits** hold for text fields: titles 255 characters, descriptions, bodies and comments 100,000 characters.
-- **Read-only API keys** list and run only read tools, including `app_list`, `app_versions`, `release_list`, `release_get`, `plan_get` and `mockup_get`.
+- **Read-only API keys** list and run only read tools, including `app_list`, `app_versions`, `release_list`, `release_get`, `plan_get`, `mockup_get`, `environment_list` and `deployment_get`.
 - **Replies** are structured JSON. Ids appear as `<entity>_id` fields, as `superseded_by` on a memory, and as `forgotten` in a `memory_forget` reply.
 - **Scoped API keys** reach only the projects the API key was given. Other projects answer "Unknown project" or "Not found."
 - **Paging** works on `project_list`, `issue_list`, `page_search`, `memory_list`, `app_list`, `app_versions` and `release_list`. Send `limit` (1 to 100, default 50). Pass the reply's `next_cursor` as `cursor` for the next page. A null `next_cursor` ends the list.
@@ -89,7 +91,7 @@ issue_list {delegate: "me", query: "ABC-12"}
 
 ### issue_get
 
-`issue_get {key}` returns `{issue, description, comments, relations, criteria, references}`. `references` holds at most 200, oldest first; see [References](#references). The description is raw Markdown. `criteria` is `{issue_id, criteria: [{criterion_id, text, status}]}`, in order. An issue holds at most 50 criteria. Status is `open`, `passed` or `failed`. `comments` holds the 1,000 newest, newest first. `relations` holds at most 500, oldest first. Comments carry `comment_id`, `parent_id`, `author_id`, `body` and `created_at`.
+`issue_get {key}` returns `{issue, description, comments, relations, criteria, references, environments}`. `environments` is `[{environment_id, project_key, name, url, pull_request_url, latest_deployment}]`: where the issue is deployed, and the previews of its pull requests. See [Environments and deployments](#environments-and-deployments). `references` holds at most 200, oldest first; see [References](#references). The description is raw Markdown. `criteria` is `{issue_id, criteria: [{criterion_id, text, status}]}`, in order. An issue holds at most 50 criteria. Status is `open`, `passed` or `failed`. `comments` holds the 1,000 newest, newest first. `relations` holds at most 500, oldest first. Comments carry `comment_id`, `parent_id`, `author_id`, `body` and `created_at`.
 
 ### issue_create
 
@@ -261,6 +263,16 @@ A plan is where a person and an agent shape a feature before any epic or issue e
 mockup_write {mockup: "MCK-12", edits: [{op: "set", part_id: "retry", props: {variant: "outline"}}]}
 ```
 
+## Environments and deployments
+
+| Tool | Reply and behavior |
+|---|---|
+| `environment_list {project}` | `{environments}`, permanent ones first. Each has `environment_id`, `name`, `url`, `pull_request_url` (previews only), `issue`, `latest_deployment` (the newest that is not canceled) and `live_deployment` (the newest succeeded). |
+| `deployment_get {deployment_id}` | `{deployment}` with `status` (`requested`, `running`, `succeeded`, `failed` or `canceled`), `ref`, `sha`, `error`, `log_url`, `actor_id`, `created_at`, `started_at`, `finished_at` and the `issues` that it brought. |
+| `deployment_report {project?, environment?, deployment_id?, pull_request?, status, url?, ref?, sha?, issues?, error?, log_url?}` | `{deployment}`, or `{removed: true}`. Give `deployment_id`, or `project` with `environment`. `status` is `running`, `succeeded`, `failed` or `removed`. |
+
+A report for a canceled deployment fails with "A newer deployment replaced this one." Stop that deploy. See [Report deploys and previews](deployments.md).
+
 ## Labels
 
 **`label_create {name, project?, group?, description?, hue?}`** returns `{label}`.
@@ -317,6 +329,24 @@ Links in `body` and `description` fields: `[[page:Page title]]` and `[[page:<pag
 - **`memory_list {project, kind?, pinned_only?, query?, include_superseded?, limit?, cursor?}`** returns `{memories, next_cursor}`, pinned first, then newest first. Replaced memories stay hidden unless `include_superseded` is true. A memory has `memory_id`, `kind`, `text`, `is_pinned`, `author`, `source` and `superseded_by`.
 - **`memory_forget {memory_id}`** deletes a memory for good. Forget only a memory you recorded in this session. A memory it replaced becomes current again.
 
+## Webhooks
+
+A webhook posts the events of a workspace to an address as signed JSON. Every webhook tool needs an owner or admin and an API key for the whole workspace: a scoped key and the `/mcp/{KEY}` address are refused. Create, change or delete a webhook only if your user asks for it, because it sends the workspace's content to another server.
+
+| Call | Reply |
+| --- | --- |
+| `webhook_list {}` | `{webhooks, events}`. `events` holds every event name. A webhook has `webhook_id`, `name`, `url`, `events`, `project_ids` (null means every project and the wiki), `is_enabled`, `failing_since` and `disabled_reason`. |
+| `webhook_create {name, url, events, projects?}` | `{webhook}` with its `secret`. `projects` is a list of project keys. Omit it for every project. |
+| `webhook_update {webhook_id, name?, url?, events?, projects?, all_projects?, is_enabled?}` | `{webhook}`. `events` and `projects` replace the set. `all_projects: true` covers every project. |
+| `webhook_delete {webhook_id}` | `{deleted}`. It cannot be restored, and its delivery log goes with it. |
+| `webhook_replace_secret {webhook_id}` | `{secret}`. The old secret stops working at once. |
+| `webhook_test {webhook_id}` | `{queued: true}`. Sends a `webhook.test` event. |
+| `webhook_deliveries {webhook_id, cursor?}` | `{deliveries, next_cursor}`, 50 at a time, newest first, for the last 7 days. A delivery has `delivery_id`, `event`, `state` (`queued`, `delivered` or `failed`), `attempts`, `http_status` and `error`. |
+| `webhook_delivery_get {webhook_id, delivery_id}` | `{delivery}` with the sent `body`. |
+| `webhook_resend {webhook_id, delivery_id}` | `{queued: true}`. Sends the same body and idempotency key again. |
+
+The address must be public and use https. A workspace holds at most 20 webhooks. `webhook_test` and `webhook_resend` share a limit of 10 calls a minute. No later reply holds the secret, so give it to the receiver at once, and never write it in an issue, comment or page.
+
 ## Errors
 
 A failed call returns `isError` and one line of text. If a field is at fault, the line starts with the field name, such as `assignee_id: Choose a person.` Read the line and fix the input. Two exceptions exist: a `page_update` conflict returns structured data (see Pages), and `page_get` can read a trashed page while `page_update` fails with `page: This page is in the trash.`
@@ -332,5 +362,5 @@ A failed call returns `isError` and one line of text. If a field is at fault, th
 - **"This person is not an active member."**: the id belongs to a disabled member. Pick a member with `status: active`.
 - **"Choose a person."** on `assignee_id`: the id you passed is not a person. If you passed `me` or delegated without an assignee, your user is an agent. Name a person as assignee, such as the person who gave you the issue.
 - **Enum errors** (`hue`, `kind`, `type`, `priority`, `filter`): the message lists the valid values.
-- **"Too many requests. Try again later."**: you reached the upload limit. Wait a minute. If it repeats, tell the user.
+- **"Too many requests. Try again later."**: you reached the limit for uploads or webhook sends. Wait a minute. If it repeats, tell the user.
 - **"Something went wrong."**: the server failed. Retry once, then tell the user.

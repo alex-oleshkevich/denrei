@@ -3,7 +3,7 @@ import { Chip } from "@denrei/kit/components/app/pills"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useMutation } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { closeOverlay, useOverlayRequest } from "@/commands"
 import { type ProjectData, ProjectPicker } from "@/features/projects"
 import { AppDialog } from "./app-dialogs"
@@ -17,7 +17,6 @@ export type CreateAppHostProps = {
 
 export function CreateAppHost({ workspace, projects, routeProjectKey }: CreateAppHostProps) {
     const { name, seq } = useOverlayRequest()
-    useEffect(() => closeOverlay, [])
     const defaultProject = projects.find((project) => project.key === routeProjectKey) ?? projects[0]
     if (name !== "createApp" || !defaultProject) return null
 

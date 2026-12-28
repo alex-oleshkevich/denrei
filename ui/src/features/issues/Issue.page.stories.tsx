@@ -20,6 +20,7 @@ import {
 } from "@/test/sample-data"
 import { AppAt, PanelFrame, screen as screenParameters } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
+import { sampleIssueEnvironments } from "../environments/environments-sample"
 import type { CriterionData } from "./IssueCriteria"
 import { IssuePage } from "./IssuePage"
 import type { IssueData } from "./issues-data"
@@ -227,6 +228,17 @@ export const WithPullRequests = meta.story({
                         pullRequest(72, "merged", "failing", "disconnected"),
                     ],
                 }),
+            ),
+        )
+    },
+})
+
+export const WithEnvironments = meta.story({
+    render: issueAt("issue-environments", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/:slug/issues/:key/environments", () =>
+                HttpResponse.json(sampleIssueEnvironments),
             ),
         )
     },

@@ -1,6 +1,7 @@
 import { Skeleton } from "../ui/skeleton"
 
 const SIDEBAR_BAR_WIDTHS = ["w-3/4", "w-1/2", "w-2/3", "w-3/5"]
+const ROWS = [1, 2, 3, 4, 5, 6, 7, 8]
 
 export function AppShellSkeleton() {
     return (
@@ -13,6 +14,11 @@ export function AppShellSkeleton() {
             <div className="flex flex-1 flex-col border-line-secondary bg-panel lg:border-l">
                 <div className="flex h-12 items-center border-b px-4 max-md:box-content max-md:border-b-0 max-md:pt-[env(safe-area-inset-top)]">
                     <Skeleton className="h-3 w-40 bg-band" />
+                </div>
+                <div className="mask-b-from-0% mx-4 my-6 flex flex-col gap-7">
+                    {ROWS.map((row) => (
+                        <Skeleton key={row} className="h-3 bg-band" />
+                    ))}
                 </div>
             </div>
         </div>

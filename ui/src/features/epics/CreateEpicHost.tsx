@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { closeOverlay, useOverlayRequest } from "@/commands"
 import { useProjectEpics, useWorkspacePeople } from "@/features/issues"
 import type { ProjectData } from "@/features/projects"
@@ -13,7 +13,6 @@ export type CreateEpicHostProps = {
 
 export function CreateEpicHost({ workspace, projects, routeProjectKey }: CreateEpicHostProps) {
     const { name, seq } = useOverlayRequest()
-    useEffect(() => closeOverlay, [])
     const defaultProject = projects.find((project) => project.key === routeProjectKey) ?? projects[0]
     if (name !== "createEpic" || !defaultProject) return null
 

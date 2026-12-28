@@ -149,6 +149,7 @@ impl Denrei {
 
         remove_reference(
             caller.workspace_id,
+            caller.user_id,
             issue.project_id,
             issue.id,
             reference_id,

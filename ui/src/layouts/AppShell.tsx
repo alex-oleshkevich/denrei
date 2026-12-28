@@ -5,7 +5,13 @@ import { cn } from "@denrei/kit/lib/utils"
 import { Link, useLocation, useMatches } from "@tanstack/react-router"
 import { BookOpen, CircleDot, Inbox, Menu, MessagesSquare, PanelLeftOpen, Plus } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useState } from "react"
-import { CommandButton, usePageCommandContext, useRunCommand } from "@/commands"
+import {
+    CommandButton,
+    type PaletteWorkspace,
+    useIsCommandAvailable,
+    usePageCommandContext,
+    useRunCommand,
+} from "@/commands"
 import { rememberAppHref } from "./app-return"
 import { tabOf } from "./mobile-tabs"
 import { useScrollsInside } from "./PanelLayout"
@@ -48,7 +54,8 @@ export function AppFrame({ sidebar, drawerSidebar, bottomNav, panelClassName, ch
     )
 }
 
-type AppShellProps = Pick<SidebarProps, "workspace" | "workspaces" | "user" | "onSignOut" | "showWorkspaceMenu"> & {
+type AppShellProps = Pick<SidebarProps, "workspace" | "user" | "onSignOut" | "showWorkspaceMenu"> & {
+    workspaces: readonly PaletteWorkspace[]
     /** The phone bottom bar; a route with `hidesBottomNav` drops it. */
     bottomNav?: ReactNode
     sidebarNav?: ReactNode
@@ -106,7 +113,7 @@ export function AppShell({
     )
 }
 
-type ShellCommandsProps = { workspaces: SidebarProps["workspaces"]; toggleCollapsed?: () => void }
+type ShellCommandsProps = { workspaces: readonly PaletteWorkspace[]; toggleCollapsed?: () => void }
 
 function ShellCommands({ workspaces, toggleCollapsed }: ShellCommandsProps) {
     const { toggle, isDocked } = useShellDrawer()
@@ -125,6 +132,7 @@ export function MobileNav({ workspace, projectKeys, isLoadingProjects, routeProj
     const runCommandById = useRunCommand()
     const tab = useLocation({ select: (l) => tabOf(l.pathname) })
     const createCommand = useMatches({ select: (matches) => matches.at(-1)?.staticData.createCommand })
+    const canCreate = useIsCommandAvailable(createCommand)
     const [lastProjectKey, setLastProjectKey] = useState(routeProjectKey)
     if (routeProjectKey && routeProjectKey !== lastProjectKey) setLastProjectKey(routeProjectKey)
 
@@ -161,6 +169,7 @@ export function MobileNav({ workspace, projectKeys, isLoadingProjects, routeProj
             items={items}
             action={
                 createCommand &&
+                canCreate &&
                 !isProjectMissing && (
                     <CommandButton
                         commandId={createCommand}

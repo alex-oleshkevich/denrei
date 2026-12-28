@@ -48,6 +48,7 @@ import { Route as WorkspaceSettingsMcpServersRouteImport } from './routes/$works
 import { Route as WorkspaceSettingsMembersRouteImport } from './routes/$workspace/settings/members'
 import { Route as WorkspaceSettingsProfileRouteImport } from './routes/$workspace/settings/profile'
 import { Route as WorkspaceSettingsRunnersRouteImport } from './routes/$workspace/settings/runners'
+import { Route as WorkspaceSettingsWebhooksRouteImport } from './routes/$workspace/settings/webhooks'
 import { Route as WorkspaceSettingsWorkspaceRouteImport } from './routes/$workspace/settings/workspace'
 import { Route as WorkspaceWikiIndexRouteImport } from './routes/$workspace/wiki.index'
 import { Route as WorkspaceProjectsKeyIndexRouteImport } from './routes/$workspace/projects.$key.index'
@@ -55,7 +56,10 @@ import { Route as WorkspaceProjectsKeySectionRouteImport } from './routes/$works
 import { Route as WorkspaceSettingsIntegrationsGithubRouteImport } from './routes/$workspace/settings/integrations.github'
 import { Route as WorkspaceSettingsMcpServersMcp_server_idRouteImport } from './routes/$workspace/settings/mcp-servers.$mcp_server_id'
 import { Route as WorkspaceSettingsProjectsKeyRouteImport } from './routes/$workspace/settings/projects.$key'
+import { Route as WorkspaceSettingsWebhooksWebhook_idRouteImport } from './routes/$workspace/settings/webhooks.$webhook_id'
+import { Route as WorkspaceSettingsWebhooksNewRouteImport } from './routes/$workspace/settings/webhooks_.new'
 import { Route as SettingsMcpServersOauthCallbackRouteImport } from './routes/settings.mcp-servers.oauth.callback'
+import { Route as WorkspaceProjectsKeyEnvironmentsIndexRouteImport } from './routes/$workspace/projects.$key.environments.index'
 import { Route as WorkspaceProjectsKeyEpicsIndexRouteImport } from './routes/$workspace/projects.$key.epics.index'
 import { Route as WorkspaceProjectsKeyEpicsEpic_idRouteImport } from './routes/$workspace/projects.$key.epics.$epic_id'
 import { Route as WorkspaceProjectsKeyPagesIndexRouteImport } from './routes/$workspace/projects.$key.pages.index'
@@ -65,6 +69,7 @@ import { Route as WorkspaceProjectsKeySessionsIndexRouteImport } from './routes/
 import { Route as WorkspaceSettingsProjectsKeyAppsRouteImport } from './routes/$workspace/settings/projects.$key.apps'
 import { Route as WorkspaceSettingsProjectsKeyLabelsRouteImport } from './routes/$workspace/settings/projects.$key.labels'
 import { Route as WorkspaceSettingsProjectsKeyMemoriesRouteImport } from './routes/$workspace/settings/projects.$key.memories'
+import { Route as WorkspaceSettingsWebhooksWebhook_idEditRouteImport } from './routes/$workspace/settings/webhooks_.$webhook_id.edit'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -270,6 +275,12 @@ const WorkspaceSettingsRunnersRoute =
     path: '/runners',
     getParentRoute: () => WorkspaceSettingsRouteRoute,
   } as any)
+const WorkspaceSettingsWebhooksRoute =
+  WorkspaceSettingsWebhooksRouteImport.update({
+    id: '/webhooks',
+    path: '/webhooks',
+    getParentRoute: () => WorkspaceSettingsRouteRoute,
+  } as any)
 const WorkspaceSettingsWorkspaceRoute =
   WorkspaceSettingsWorkspaceRouteImport.update({
     id: '/workspace',
@@ -311,11 +322,29 @@ const WorkspaceSettingsProjectsKeyRoute =
     path: '/projects/$key',
     getParentRoute: () => WorkspaceSettingsRouteRoute,
   } as any)
+const WorkspaceSettingsWebhooksWebhook_idRoute =
+  WorkspaceSettingsWebhooksWebhook_idRouteImport.update({
+    id: '/$webhook_id',
+    path: '/$webhook_id',
+    getParentRoute: () => WorkspaceSettingsWebhooksRoute,
+  } as any)
+const WorkspaceSettingsWebhooksNewRoute =
+  WorkspaceSettingsWebhooksNewRouteImport.update({
+    id: '/webhooks_/new',
+    path: '/webhooks/new',
+    getParentRoute: () => WorkspaceSettingsRouteRoute,
+  } as any)
 const SettingsMcpServersOauthCallbackRoute =
   SettingsMcpServersOauthCallbackRouteImport.update({
     id: '/settings/mcp-servers/oauth/callback',
     path: '/settings/mcp-servers/oauth/callback',
     getParentRoute: () => rootRouteImport,
+  } as any)
+const WorkspaceProjectsKeyEnvironmentsIndexRoute =
+  WorkspaceProjectsKeyEnvironmentsIndexRouteImport.update({
+    id: '/projects/$key/environments/',
+    path: '/projects/$key/environments/',
+    getParentRoute: () => WorkspaceRouteRoute,
   } as any)
 const WorkspaceProjectsKeyEpicsIndexRoute =
   WorkspaceProjectsKeyEpicsIndexRouteImport.update({
@@ -371,6 +400,12 @@ const WorkspaceSettingsProjectsKeyMemoriesRoute =
     path: '/memories',
     getParentRoute: () => WorkspaceSettingsProjectsKeyRoute,
   } as any)
+const WorkspaceSettingsWebhooksWebhook_idEditRoute =
+  WorkspaceSettingsWebhooksWebhook_idEditRouteImport.update({
+    id: '/webhooks_/$webhook_id/edit',
+    path: '/webhooks/$webhook_id/edit',
+    getParentRoute: () => WorkspaceSettingsRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -406,6 +441,7 @@ export interface FileRoutesByFullPath {
   '/$workspace/settings/members': typeof WorkspaceSettingsMembersRoute
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
   '/$workspace/settings/runners': typeof WorkspaceSettingsRunnersRoute
+  '/$workspace/settings/webhooks': typeof WorkspaceSettingsWebhooksRouteWithChildren
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
   '/$workspace/assistant/': typeof WorkspaceAssistantIndexRoute
   '/$workspace/loops/': typeof WorkspaceLoopsIndexRoute
@@ -418,6 +454,8 @@ export interface FileRoutesByFullPath {
   '/$workspace/settings/integrations/github': typeof WorkspaceSettingsIntegrationsGithubRoute
   '/$workspace/settings/mcp-servers/$mcp_server_id': typeof WorkspaceSettingsMcpServersMcp_server_idRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRouteWithChildren
+  '/$workspace/settings/webhooks/$webhook_id': typeof WorkspaceSettingsWebhooksWebhook_idRoute
+  '/$workspace/settings/webhooks/new': typeof WorkspaceSettingsWebhooksNewRoute
   '/settings/mcp-servers/oauth/callback': typeof SettingsMcpServersOauthCallbackRoute
   '/$workspace/projects/$key/': typeof WorkspaceProjectsKeyIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
@@ -425,6 +463,8 @@ export interface FileRoutesByFullPath {
   '/$workspace/settings/projects/$key/apps': typeof WorkspaceSettingsProjectsKeyAppsRoute
   '/$workspace/settings/projects/$key/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
   '/$workspace/settings/projects/$key/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
+  '/$workspace/settings/webhooks/$webhook_id/edit': typeof WorkspaceSettingsWebhooksWebhook_idEditRoute
+  '/$workspace/projects/$key/environments/': typeof WorkspaceProjectsKeyEnvironmentsIndexRoute
   '/$workspace/projects/$key/epics/': typeof WorkspaceProjectsKeyEpicsIndexRoute
   '/$workspace/projects/$key/pages/': typeof WorkspaceProjectsKeyPagesIndexRoute
   '/$workspace/projects/$key/releases/': typeof WorkspaceProjectsKeyReleasesIndexRoute
@@ -462,6 +502,7 @@ export interface FileRoutesByTo {
   '/$workspace/settings/members': typeof WorkspaceSettingsMembersRoute
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
   '/$workspace/settings/runners': typeof WorkspaceSettingsRunnersRoute
+  '/$workspace/settings/webhooks': typeof WorkspaceSettingsWebhooksRouteWithChildren
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
   '/$workspace/assistant': typeof WorkspaceAssistantIndexRoute
   '/$workspace/loops': typeof WorkspaceLoopsIndexRoute
@@ -474,6 +515,8 @@ export interface FileRoutesByTo {
   '/$workspace/settings/integrations/github': typeof WorkspaceSettingsIntegrationsGithubRoute
   '/$workspace/settings/mcp-servers/$mcp_server_id': typeof WorkspaceSettingsMcpServersMcp_server_idRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRouteWithChildren
+  '/$workspace/settings/webhooks/$webhook_id': typeof WorkspaceSettingsWebhooksWebhook_idRoute
+  '/$workspace/settings/webhooks/new': typeof WorkspaceSettingsWebhooksNewRoute
   '/settings/mcp-servers/oauth/callback': typeof SettingsMcpServersOauthCallbackRoute
   '/$workspace/projects/$key': typeof WorkspaceProjectsKeyIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
@@ -481,6 +524,8 @@ export interface FileRoutesByTo {
   '/$workspace/settings/projects/$key/apps': typeof WorkspaceSettingsProjectsKeyAppsRoute
   '/$workspace/settings/projects/$key/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
   '/$workspace/settings/projects/$key/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
+  '/$workspace/settings/webhooks/$webhook_id/edit': typeof WorkspaceSettingsWebhooksWebhook_idEditRoute
+  '/$workspace/projects/$key/environments': typeof WorkspaceProjectsKeyEnvironmentsIndexRoute
   '/$workspace/projects/$key/epics': typeof WorkspaceProjectsKeyEpicsIndexRoute
   '/$workspace/projects/$key/pages': typeof WorkspaceProjectsKeyPagesIndexRoute
   '/$workspace/projects/$key/releases': typeof WorkspaceProjectsKeyReleasesIndexRoute
@@ -521,6 +566,7 @@ export interface FileRoutesById {
   '/$workspace/settings/members': typeof WorkspaceSettingsMembersRoute
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
   '/$workspace/settings/runners': typeof WorkspaceSettingsRunnersRoute
+  '/$workspace/settings/webhooks': typeof WorkspaceSettingsWebhooksRouteWithChildren
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
   '/$workspace/assistant/': typeof WorkspaceAssistantIndexRoute
   '/$workspace/loops/': typeof WorkspaceLoopsIndexRoute
@@ -533,6 +579,8 @@ export interface FileRoutesById {
   '/$workspace/settings/integrations/github': typeof WorkspaceSettingsIntegrationsGithubRoute
   '/$workspace/settings/mcp-servers/$mcp_server_id': typeof WorkspaceSettingsMcpServersMcp_server_idRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRouteWithChildren
+  '/$workspace/settings/webhooks/$webhook_id': typeof WorkspaceSettingsWebhooksWebhook_idRoute
+  '/$workspace/settings/webhooks_/new': typeof WorkspaceSettingsWebhooksNewRoute
   '/settings/mcp-servers/oauth/callback': typeof SettingsMcpServersOauthCallbackRoute
   '/$workspace/projects/$key/': typeof WorkspaceProjectsKeyIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
@@ -540,6 +588,8 @@ export interface FileRoutesById {
   '/$workspace/settings/projects/$key/apps': typeof WorkspaceSettingsProjectsKeyAppsRoute
   '/$workspace/settings/projects/$key/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
   '/$workspace/settings/projects/$key/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
+  '/$workspace/settings/webhooks_/$webhook_id/edit': typeof WorkspaceSettingsWebhooksWebhook_idEditRoute
+  '/$workspace/projects/$key/environments/': typeof WorkspaceProjectsKeyEnvironmentsIndexRoute
   '/$workspace/projects/$key/epics/': typeof WorkspaceProjectsKeyEpicsIndexRoute
   '/$workspace/projects/$key/pages/': typeof WorkspaceProjectsKeyPagesIndexRoute
   '/$workspace/projects/$key/releases/': typeof WorkspaceProjectsKeyReleasesIndexRoute
@@ -581,6 +631,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/members'
     | '/$workspace/settings/profile'
     | '/$workspace/settings/runners'
+    | '/$workspace/settings/webhooks'
     | '/$workspace/settings/workspace'
     | '/$workspace/assistant/'
     | '/$workspace/loops/'
@@ -593,6 +644,8 @@ export interface FileRouteTypes {
     | '/$workspace/settings/integrations/github'
     | '/$workspace/settings/mcp-servers/$mcp_server_id'
     | '/$workspace/settings/projects/$key'
+    | '/$workspace/settings/webhooks/$webhook_id'
+    | '/$workspace/settings/webhooks/new'
     | '/settings/mcp-servers/oauth/callback'
     | '/$workspace/projects/$key/'
     | '/$workspace/projects/$key/epics/$epic_id'
@@ -600,6 +653,8 @@ export interface FileRouteTypes {
     | '/$workspace/settings/projects/$key/apps'
     | '/$workspace/settings/projects/$key/labels'
     | '/$workspace/settings/projects/$key/memories'
+    | '/$workspace/settings/webhooks/$webhook_id/edit'
+    | '/$workspace/projects/$key/environments/'
     | '/$workspace/projects/$key/epics/'
     | '/$workspace/projects/$key/pages/'
     | '/$workspace/projects/$key/releases/'
@@ -637,6 +692,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/members'
     | '/$workspace/settings/profile'
     | '/$workspace/settings/runners'
+    | '/$workspace/settings/webhooks'
     | '/$workspace/settings/workspace'
     | '/$workspace/assistant'
     | '/$workspace/loops'
@@ -649,6 +705,8 @@ export interface FileRouteTypes {
     | '/$workspace/settings/integrations/github'
     | '/$workspace/settings/mcp-servers/$mcp_server_id'
     | '/$workspace/settings/projects/$key'
+    | '/$workspace/settings/webhooks/$webhook_id'
+    | '/$workspace/settings/webhooks/new'
     | '/settings/mcp-servers/oauth/callback'
     | '/$workspace/projects/$key'
     | '/$workspace/projects/$key/epics/$epic_id'
@@ -656,6 +714,8 @@ export interface FileRouteTypes {
     | '/$workspace/settings/projects/$key/apps'
     | '/$workspace/settings/projects/$key/labels'
     | '/$workspace/settings/projects/$key/memories'
+    | '/$workspace/settings/webhooks/$webhook_id/edit'
+    | '/$workspace/projects/$key/environments'
     | '/$workspace/projects/$key/epics'
     | '/$workspace/projects/$key/pages'
     | '/$workspace/projects/$key/releases'
@@ -695,6 +755,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/members'
     | '/$workspace/settings/profile'
     | '/$workspace/settings/runners'
+    | '/$workspace/settings/webhooks'
     | '/$workspace/settings/workspace'
     | '/$workspace/assistant/'
     | '/$workspace/loops/'
@@ -707,6 +768,8 @@ export interface FileRouteTypes {
     | '/$workspace/settings/integrations/github'
     | '/$workspace/settings/mcp-servers/$mcp_server_id'
     | '/$workspace/settings/projects/$key'
+    | '/$workspace/settings/webhooks/$webhook_id'
+    | '/$workspace/settings/webhooks_/new'
     | '/settings/mcp-servers/oauth/callback'
     | '/$workspace/projects/$key/'
     | '/$workspace/projects/$key/epics/$epic_id'
@@ -714,6 +777,8 @@ export interface FileRouteTypes {
     | '/$workspace/settings/projects/$key/apps'
     | '/$workspace/settings/projects/$key/labels'
     | '/$workspace/settings/projects/$key/memories'
+    | '/$workspace/settings/webhooks_/$webhook_id/edit'
+    | '/$workspace/projects/$key/environments/'
     | '/$workspace/projects/$key/epics/'
     | '/$workspace/projects/$key/pages/'
     | '/$workspace/projects/$key/releases/'
@@ -1010,6 +1075,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceSettingsRunnersRouteImport
       parentRoute: typeof WorkspaceSettingsRouteRoute
     }
+    '/$workspace/settings/webhooks': {
+      id: '/$workspace/settings/webhooks'
+      path: '/webhooks'
+      fullPath: '/$workspace/settings/webhooks'
+      preLoaderRoute: typeof WorkspaceSettingsWebhooksRouteImport
+      parentRoute: typeof WorkspaceSettingsRouteRoute
+    }
     '/$workspace/settings/workspace': {
       id: '/$workspace/settings/workspace'
       path: '/workspace'
@@ -1059,12 +1131,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceSettingsProjectsKeyRouteImport
       parentRoute: typeof WorkspaceSettingsRouteRoute
     }
+    '/$workspace/settings/webhooks/$webhook_id': {
+      id: '/$workspace/settings/webhooks/$webhook_id'
+      path: '/$webhook_id'
+      fullPath: '/$workspace/settings/webhooks/$webhook_id'
+      preLoaderRoute: typeof WorkspaceSettingsWebhooksWebhook_idRouteImport
+      parentRoute: typeof WorkspaceSettingsWebhooksRoute
+    }
+    '/$workspace/settings/webhooks_/new': {
+      id: '/$workspace/settings/webhooks_/new'
+      path: '/webhooks/new'
+      fullPath: '/$workspace/settings/webhooks/new'
+      preLoaderRoute: typeof WorkspaceSettingsWebhooksNewRouteImport
+      parentRoute: typeof WorkspaceSettingsRouteRoute
+    }
     '/settings/mcp-servers/oauth/callback': {
       id: '/settings/mcp-servers/oauth/callback'
       path: '/settings/mcp-servers/oauth/callback'
       fullPath: '/settings/mcp-servers/oauth/callback'
       preLoaderRoute: typeof SettingsMcpServersOauthCallbackRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/$workspace/projects/$key/environments/': {
+      id: '/$workspace/projects/$key/environments/'
+      path: '/projects/$key/environments'
+      fullPath: '/$workspace/projects/$key/environments/'
+      preLoaderRoute: typeof WorkspaceProjectsKeyEnvironmentsIndexRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
     }
     '/$workspace/projects/$key/epics/': {
       id: '/$workspace/projects/$key/epics/'
@@ -1129,6 +1222,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceSettingsProjectsKeyMemoriesRouteImport
       parentRoute: typeof WorkspaceSettingsProjectsKeyRoute
     }
+    '/$workspace/settings/webhooks_/$webhook_id/edit': {
+      id: '/$workspace/settings/webhooks_/$webhook_id/edit'
+      path: '/webhooks/$webhook_id/edit'
+      fullPath: '/$workspace/settings/webhooks/$webhook_id/edit'
+      preLoaderRoute: typeof WorkspaceSettingsWebhooksWebhook_idEditRouteImport
+      parentRoute: typeof WorkspaceSettingsRouteRoute
+    }
   }
 }
 
@@ -1162,6 +1262,21 @@ const WorkspaceSettingsMcpServersRouteWithChildren =
     WorkspaceSettingsMcpServersRouteChildren,
   )
 
+interface WorkspaceSettingsWebhooksRouteChildren {
+  WorkspaceSettingsWebhooksWebhook_idRoute: typeof WorkspaceSettingsWebhooksWebhook_idRoute
+}
+
+const WorkspaceSettingsWebhooksRouteChildren: WorkspaceSettingsWebhooksRouteChildren =
+  {
+    WorkspaceSettingsWebhooksWebhook_idRoute:
+      WorkspaceSettingsWebhooksWebhook_idRoute,
+  }
+
+const WorkspaceSettingsWebhooksRouteWithChildren =
+  WorkspaceSettingsWebhooksRoute._addFileChildren(
+    WorkspaceSettingsWebhooksRouteChildren,
+  )
+
 interface WorkspaceSettingsProjectsKeyRouteChildren {
   WorkspaceSettingsProjectsKeyAppsRoute: typeof WorkspaceSettingsProjectsKeyAppsRoute
   WorkspaceSettingsProjectsKeyLabelsRoute: typeof WorkspaceSettingsProjectsKeyLabelsRoute
@@ -1192,9 +1307,12 @@ interface WorkspaceSettingsRouteRouteChildren {
   WorkspaceSettingsMembersRoute: typeof WorkspaceSettingsMembersRoute
   WorkspaceSettingsProfileRoute: typeof WorkspaceSettingsProfileRoute
   WorkspaceSettingsRunnersRoute: typeof WorkspaceSettingsRunnersRoute
+  WorkspaceSettingsWebhooksRoute: typeof WorkspaceSettingsWebhooksRouteWithChildren
   WorkspaceSettingsWorkspaceRoute: typeof WorkspaceSettingsWorkspaceRoute
   WorkspaceSettingsIndexRoute: typeof WorkspaceSettingsIndexRoute
   WorkspaceSettingsProjectsKeyRoute: typeof WorkspaceSettingsProjectsKeyRouteWithChildren
+  WorkspaceSettingsWebhooksNewRoute: typeof WorkspaceSettingsWebhooksNewRoute
+  WorkspaceSettingsWebhooksWebhook_idEditRoute: typeof WorkspaceSettingsWebhooksWebhook_idEditRoute
 }
 
 const WorkspaceSettingsRouteRouteChildren: WorkspaceSettingsRouteRouteChildren =
@@ -1209,10 +1327,14 @@ const WorkspaceSettingsRouteRouteChildren: WorkspaceSettingsRouteRouteChildren =
     WorkspaceSettingsMembersRoute: WorkspaceSettingsMembersRoute,
     WorkspaceSettingsProfileRoute: WorkspaceSettingsProfileRoute,
     WorkspaceSettingsRunnersRoute: WorkspaceSettingsRunnersRoute,
+    WorkspaceSettingsWebhooksRoute: WorkspaceSettingsWebhooksRouteWithChildren,
     WorkspaceSettingsWorkspaceRoute: WorkspaceSettingsWorkspaceRoute,
     WorkspaceSettingsIndexRoute: WorkspaceSettingsIndexRoute,
     WorkspaceSettingsProjectsKeyRoute:
       WorkspaceSettingsProjectsKeyRouteWithChildren,
+    WorkspaceSettingsWebhooksNewRoute: WorkspaceSettingsWebhooksNewRoute,
+    WorkspaceSettingsWebhooksWebhook_idEditRoute:
+      WorkspaceSettingsWebhooksWebhook_idEditRoute,
   }
 
 const WorkspaceSettingsRouteRouteWithChildren =
@@ -1245,6 +1367,7 @@ interface WorkspaceRouteRouteChildren {
   WorkspaceProjectsKeyIndexRoute: typeof WorkspaceProjectsKeyIndexRoute
   WorkspaceProjectsKeyEpicsEpic_idRoute: typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   WorkspaceProjectsKeyReleasesRelease_idRoute: typeof WorkspaceProjectsKeyReleasesRelease_idRoute
+  WorkspaceProjectsKeyEnvironmentsIndexRoute: typeof WorkspaceProjectsKeyEnvironmentsIndexRoute
   WorkspaceProjectsKeyEpicsIndexRoute: typeof WorkspaceProjectsKeyEpicsIndexRoute
   WorkspaceProjectsKeyPagesIndexRoute: typeof WorkspaceProjectsKeyPagesIndexRoute
   WorkspaceProjectsKeyReleasesIndexRoute: typeof WorkspaceProjectsKeyReleasesIndexRoute
@@ -1277,6 +1400,8 @@ const WorkspaceRouteRouteChildren: WorkspaceRouteRouteChildren = {
   WorkspaceProjectsKeyEpicsEpic_idRoute: WorkspaceProjectsKeyEpicsEpic_idRoute,
   WorkspaceProjectsKeyReleasesRelease_idRoute:
     WorkspaceProjectsKeyReleasesRelease_idRoute,
+  WorkspaceProjectsKeyEnvironmentsIndexRoute:
+    WorkspaceProjectsKeyEnvironmentsIndexRoute,
   WorkspaceProjectsKeyEpicsIndexRoute: WorkspaceProjectsKeyEpicsIndexRoute,
   WorkspaceProjectsKeyPagesIndexRoute: WorkspaceProjectsKeyPagesIndexRoute,
   WorkspaceProjectsKeyReleasesIndexRoute:

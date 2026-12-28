@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Installs the Android SDK, the emulator and one phone. Only for a person who read and accepts the Android
+# SDK terms at https://developer.android.com/studio/terms and every licence that sdkmanager shows.
+set -euo pipefail
+
+TOOLS_ZIP=commandlinetools-linux-17093898_latest.zip
+TOOLS_SHA1=004febf4fc1c08a429c3a8bb9811ce5b48c69652
+IMAGE='system-images;android-37.0;google_apis;x86_64'
+
+if [[ ${1:-} != --accept-licenses ]]; then
+  echo 'Read https://developer.android.com/studio/terms, then run: setup-android --accept-licenses' >&2
+  exit 1
+fi
+
+sudo dnf install -y --setopt=install_weak_deps=False java-latest-openjdk-headless
+sudo dnf clean all
+
+download=$(mktemp -d)
+trap 'rm -rf "$download"' EXIT
+curl -fsSL -o "$download/$TOOLS_ZIP" "https://dl.google.com/android/repository/$TOOLS_ZIP"
+echo "$TOOLS_SHA1  $download/$TOOLS_ZIP" | sha1sum --check
+unzip -q "$download/$TOOLS_ZIP" -d "$download"
+mkdir -p "$ANDROID_HOME/cmdline-tools" "$ANDROID_AVD_HOME"
+mv "$download/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+
+(yes || true) | sdkmanager --licenses > /dev/null
+sdkmanager platform-tools emulator "$IMAGE"
+echo no | avdmanager create avd --name phone --package "$IMAGE"
+# The user id of the agent can change when a session starts.
+chmod -R a+rwX "$ANDROID_AVD_HOME"

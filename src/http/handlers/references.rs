@@ -71,7 +71,16 @@ pub async fn update(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    let reference = change_reference(workspace.id, project_id, issue_id, reference_id, change, &scope).await?;
+    let reference = change_reference(
+        workspace.id,
+        user.id,
+        project_id,
+        issue_id,
+        reference_id,
+        change,
+        &scope,
+    )
+    .await?;
 
     Ok(Json(ReferenceView::from(&reference)))
 }
@@ -90,7 +99,7 @@ pub async fn destroy(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    remove_reference(workspace.id, project_id, issue_id, reference_id, &scope).await?;
+    remove_reference(workspace.id, user.id, project_id, issue_id, reference_id, &scope).await?;
 
     Ok(NoContent)
 }

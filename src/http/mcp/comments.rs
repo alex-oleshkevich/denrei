@@ -241,12 +241,13 @@ impl Denrei {
 
         match comment {
             Found::Issue(comment) => {
-                let view = edit_comment(caller.workspace_id, comment.id, &body, &caller.projects).await?;
+                let view =
+                    edit_comment(caller.workspace_id, caller.user_id, comment.id, &body, &caller.projects).await?;
 
                 reply(json!({ "comment": view }))
             }
             Found::Epic(comment) => {
-                let view = edit_epic_comment(caller.workspace_id, comment.id, &body).await?;
+                let view = edit_epic_comment(caller.workspace_id, caller.user_id, comment.id, &body).await?;
 
                 reply(json!({ "comment": view }))
             }

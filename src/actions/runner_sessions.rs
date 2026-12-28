@@ -89,6 +89,7 @@ pub async fn dispatch(key: &RunnerKey, generation: u64, max_running: u8) -> lara
             .filter_map(|row| row.plan_id)
             .collect();
         let references = plan_references(&plan_ids).await?;
+        let branches = prompt_branches(key.workspace_id, &prompt_rows).await?;
         let dispatched = Dispatch {
             stops: stop_rows
                 .into_iter()
@@ -103,11 +104,16 @@ pub async fn dispatch(key: &RunnerKey, generation: u64, max_running: u8) -> lara
             prompts: prompt_rows
                 .into_iter()
                 .map(|row| {
-                    let repositories = row
+                    let mut repositories = row
                         .project_id
                         .and_then(|project_id| repositories.get(&project_id))
                         .cloned()
                         .unwrap_or_default();
+                    if let Some((url, branch)) = branches.get(&row.id)
+                        && let Some(repository) = repositories.iter_mut().find(|repository| repository.url == *url)
+                    {
+                        repository.branches.push(branch.clone());
+                    }
                     into_prompt(row, repositories, &references)
                 })
                 .collect::<laravel::Result<_>>()?,
@@ -176,12 +182,53 @@ pub async fn project_repositories(
         let project = repositories.entry(project_id).or_default();
         if project.len() < MAX_REPOSITORIES {
             project.push(PromptRepository {
-                url: format!("https://github.com/{path}"),
+                url: repository_url(&path),
+                branches: Vec::new(),
             });
         }
     }
 
     Ok(repositories)
+}
+
+// The pull request can close or lose its issue while the prompt waits, so this is read at dispatch.
+async fn prompt_branches(
+    workspace_id: Uuid,
+    prompts: &[QueuedPrompt],
+) -> laravel::Result<HashMap<Uuid, (String, String)>> {
+    let prompt_ids: Vec<Uuid> = prompts
+        .iter()
+        .filter(|prompt| prompt.body.get("pull_request").is_some())
+        .map(|prompt| prompt.id)
+        .collect();
+    if prompt_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+
+    let prompt_ids = Json(prompt_ids);
+    let rows = db::query!(
+        "SELECT e.id, r.path, e.body -> 'pull_request' ->> 'branch'
+         FROM session_entries e
+         JOIN agent_sessions s ON s.id = e.session_id AND s.workspace_id = {workspace_id}
+         JOIN repositories r ON r.workspace_id = {workspace_id}
+           AND r.host_repository_id = (e.body -> 'pull_request' ->> 'host_repository_id')::bigint
+         JOIN pull_requests p ON p.workspace_id = {workspace_id} AND p.repository_id = r.id
+           AND p.number = (e.body -> 'pull_request' ->> 'number')::int AND p.state = 'open'
+         JOIN pull_request_issues l ON l.pull_request_id = p.id AND l.issue_id = s.issue_id
+         WHERE e.workspace_id = {workspace_id}
+           AND e.id IN (SELECT value::uuid FROM jsonb_array_elements_text({prompt_ids}))"
+    )
+    .select_as::<(Uuid, String, String)>()
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|(prompt_id, path, branch)| (prompt_id, (repository_url(&path), branch)))
+        .collect())
+}
+
+fn repository_url(path: &str) -> String {
+    format!("https://github.com/{path}")
 }
 
 // Runners can share one folder on disk, so naming another agent's session would delete its work.

@@ -6575,6 +6575,24 @@ deployments:
   content_hash: sha256:d246b026f4f29b5823a9cc857f9edf3d2507002e055e32040cadeaf3b38e0234
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/webhook-events
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/webhook-events/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:e5bd8b00d5becc5b5040aa4aadc63cb24d99e6216637635ce6e011df347bb65b
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/write-stories
   runtime: null
   scope: project
@@ -10877,6 +10895,24 @@ deployments:
   content_hash: sha256:d246b026f4f29b5823a9cc857f9edf3d2507002e055e32040cadeaf3b38e0234
 - kind: project-relative
   target: claude
+  value: .claude/skills/webhook-events
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/webhook-events/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:e5bd8b00d5becc5b5040aa4aadc63cb24d99e6216637635ce6e011df347bb65b
+- kind: project-relative
+  target: claude
   value: .claude/skills/work-loop
   runtime: null
   scope: project
@@ -11137,6 +11173,8 @@ local_deployed_files:
 - .agents/skills/port-component/SKILL.md
 - .agents/skills/testing
 - .agents/skills/testing/SKILL.md
+- .agents/skills/webhook-events
+- .agents/skills/webhook-events/SKILL.md
 - .agents/skills/work-loop
 - .agents/skills/work-loop/SKILL.md
 - .claude/skills/brr
@@ -11153,6 +11191,8 @@ local_deployed_files:
 - .claude/skills/port-component/SKILL.md
 - .claude/skills/testing
 - .claude/skills/testing/SKILL.md
+- .claude/skills/webhook-events
+- .claude/skills/webhook-events/SKILL.md
 - .claude/skills/work-loop
 - .claude/skills/work-loop/SKILL.md
 local_deployed_file_hashes:
@@ -11163,6 +11203,7 @@ local_deployed_file_hashes:
   .agents/skills/logging/SKILL.md: sha256:28ecc7ef2f9140bf1443e2d35c1cfa5fcd986b3132761616f9379e15a3be0d0f
   .agents/skills/port-component/SKILL.md: sha256:0ad6d915867e8eabfb7e496f78fa9f8ff174723afe9a9b7b3a0774ae0cd85f4d
   .agents/skills/testing/SKILL.md: sha256:04a883e11c0deab31d0f784be9e3d1df42b16bfd8eca6e033e4ecc4777bcb0ee
+  .agents/skills/webhook-events/SKILL.md: sha256:e5bd8b00d5becc5b5040aa4aadc63cb24d99e6216637635ce6e011df347bb65b
   .agents/skills/work-loop/SKILL.md: sha256:373156ad293edca4a4c3019977d4e8324d0b489425dfc8c49cbc87026f4eb798
   .claude/skills/brr/SKILL.md: sha256:a18da2d3d4afe7acae5146bbbb19bfbf5d3313fde12b1529207156a3e1088132
   .claude/skills/code-style/SKILL.md: sha256:3a0e2faf9a9004f243c27994883bf26e23684220f30e8fcd7a73c7c56afa52e1
@@ -11171,4 +11212,5 @@ local_deployed_file_hashes:
   .claude/skills/logging/SKILL.md: sha256:28ecc7ef2f9140bf1443e2d35c1cfa5fcd986b3132761616f9379e15a3be0d0f
   .claude/skills/port-component/SKILL.md: sha256:0ad6d915867e8eabfb7e496f78fa9f8ff174723afe9a9b7b3a0774ae0cd85f4d
   .claude/skills/testing/SKILL.md: sha256:04a883e11c0deab31d0f784be9e3d1df42b16bfd8eca6e033e4ecc4777bcb0ee
+  .claude/skills/webhook-events/SKILL.md: sha256:e5bd8b00d5becc5b5040aa4aadc63cb24d99e6216637635ce6e011df347bb65b
   .claude/skills/work-loop/SKILL.md: sha256:373156ad293edca4a4c3019977d4e8324d0b489425dfc8c49cbc87026f4eb798

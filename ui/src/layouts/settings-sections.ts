@@ -1,4 +1,4 @@
-import { Bot, Building2, Code, Plug, Server, Tag, UserRound, Users, Wrench } from "lucide-react"
+import { Bot, Building2, Code, Plug, Server, Tag, UserRound, Users, Webhook, Wrench } from "lucide-react"
 
 export const settingsGroups = [
     {
@@ -41,6 +41,13 @@ export const settingsGroups = [
                 keywords: ["tools", "integrations", "oauth"],
             },
             {
+                to: "/$workspace/settings/webhooks",
+                label: "Webhooks",
+                icon: Webhook,
+                keywords: ["events", "integrations", "notifications"],
+                isManagersOnly: true,
+            },
+            {
                 to: "/$workspace/settings/api-keys",
                 label: "API keys",
                 icon: Code,
@@ -55,3 +62,9 @@ export const settingsGroups = [
         ],
     },
 ] as const
+
+export const settingsGroupsFor = (canManage: boolean) =>
+    settingsGroups.map((group) => ({
+        ...group,
+        items: group.items.filter((item) => canManage || !("isManagersOnly" in item)),
+    }))

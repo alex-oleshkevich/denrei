@@ -206,8 +206,9 @@ impl Launch {
             return;
         };
         match prepared {
-            Ok((spec, _git)) => {
-                acp::run_session(spec, turns, steers, stops, self.outbound, self.forwarder).await;
+            Ok((spec, git)) => {
+                let branches = git.branches.clone();
+                acp::run_session(spec, turns, steers, stops, self.outbound, self.forwarder, branches).await;
             }
             Err(error) => {
                 warn!(%session_id, error = ?error, "cannot start the session");

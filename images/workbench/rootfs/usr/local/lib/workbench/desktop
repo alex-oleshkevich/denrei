@@ -1,0 +1,12 @@
+#!/bin/sh
+# The desktop in a web browser on port 8443: Selkies shows niri.
+export SELKIES_WAYLAND_SOCKET_INDEX=1 SELKIES_APP_WAYLAND_DISPLAY=wayland-2
+export SELKIES_PUBLIC=true SELKIES_PORT=8443 SELKIES_ENABLE_HTTPS=true SELKIES_AUDIO_ENABLED=false
+# Without a fixed size, a person who opens the desktop resizes the sandbox that the agent works in.
+export SELKIES_MANUAL_WIDTH=1920 SELKIES_MANUAL_HEIGHT=1080
+
+selkies --wayland=true &
+
+# niri panics without the socket of Selkies.
+until [ -S "$XDG_RUNTIME_DIR/wayland-1" ]; do kill -0 $! || exit; sleep 0.2; done
+WAYLAND_DISPLAY=wayland-1 exec niri
