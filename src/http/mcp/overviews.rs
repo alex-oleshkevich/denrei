@@ -18,7 +18,7 @@ struct OverviewGetParams {
 struct OverviewWriteParams {
     /// A project key. Omit it for the workspace Overview.
     project: Option<String>,
-    /// Where things stand now, at most 12 words.
+    /// Where things stand now, at most 8 words.
     title: String,
     /// At most 30, in reading order.
     blocks: Vec<OverviewBlock>,
@@ -53,13 +53,14 @@ impl Denrei {
     #[tool(
         description = "Write a Denrei Overview: replaces the whole page. Call overview_get first, then this \
                        once, also when nothing changed. Plain US English for a busy owner, no technical \
-                       words, no issue keys in the text, each thing once. Title: where things stand now, at most \
-                       12 words, no list of features. Project page: lists headed Now (being worked on), Next and \
-                       Done (the last 7 days), at most 5 rows each, each row a few plain words that name the \
-                       thing, with its link; leave out an empty list. Then goals, and releases or pull requests \
-                       with aside. Finished work is not live until its release is out. Workspace page: the title \
-                       and releases aside. Denrei itself shows what waits and each project's title, so do not \
-                       repeat them; add a list only for something that concerns several projects."
+                       words, no issue keys in the text, each thing once. Finished work is not live until its \
+                       release is out, so never write that customers have it before. Title: where things stand \
+                       now, at most 8 words, no list of features. Project page: lists headed Now (being worked \
+                       on), Next and Done (the last 7 days), at most 5 rows each, each row a few plain words \
+                       that name the thing, with its link; leave out an empty list. Then goals, and releases or \
+                       pull requests with aside. Workspace page: the title and releases aside; add a list only \
+                       for something that concerns several projects. Denrei itself shows the issues in \
+                       `waiting` and each project's title, so leave them out of every list."
     )]
     async fn overview_write(&self, Parameters(params): Parameters<OverviewWriteParams>, caller: Caller) -> ToolResult {
         let project_id = overview_project(&caller, params.project.as_deref()).await?;

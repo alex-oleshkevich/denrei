@@ -44,7 +44,7 @@ export function OverviewRow({ title, link, meta, value, className }: OverviewRow
                 <RowTitleLink link={link} className="wrap-anywhere line-clamp-2 font-normal text-fg-secondary">
                     {title}
                 </RowTitleLink>
-                {meta && <span className="truncate text-fg-tertiary text-meta">{meta}</span>}
+                {meta && <span className="wrap-anywhere line-clamp-2 text-fg-tertiary text-meta">{meta}</span>}
             </span>
             {value && <span className="shrink-0 whitespace-nowrap text-fg-tertiary text-meta">{value}</span>}
         </ListRow>
