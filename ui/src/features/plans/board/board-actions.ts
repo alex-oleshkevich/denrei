@@ -159,8 +159,8 @@ export function createBoardActions(board: Board, screens: BoardScreens) {
             toast.add({ title: "Already tidy" })
             return
         }
+        if (!isPart) board.fitNext()
         void board.edit(change)
-        if (!isPart) requestAnimationFrame(() => board.fit())
     }
 
     /** Turns the selected notes and shapes into draft issues that stand where the notes stood. */

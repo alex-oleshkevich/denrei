@@ -105,10 +105,24 @@ function nearestShift(moved: Line, others: readonly Line[], tolerance: number) {
     return best
 }
 
-const sharedLines = (a: Line, b: Line) =>
-    [a.start, a.middle, a.end].filter((line) =>
-        [b.start, b.middle, b.end].some((other) => Math.abs(other - line) < SAME_LINE),
-    )
+type LineOf = (box: Box) => Line
+
+/** The lines of `box` that others share, each one time, from the first to the last of them. */
+function sharedLines(box: Box, others: readonly Box[], lineOf: LineOf, alongOf: LineOf) {
+    const { start, middle, end } = lineOf(box)
+    return [start, middle, end].flatMap((line) => {
+        const near = others.filter((other) =>
+            Object.values(lineOf(other)).some((place) => Math.abs(place - line) < SAME_LINE),
+        )
+        if (near.length === 0) return []
+        const along = [box, ...near].map(alongOf)
+        return {
+            line,
+            start: Math.min(...along.map((part) => part.start)) - GUIDE_OVERHANG,
+            end: Math.max(...along.map((part) => part.end)) + GUIDE_OVERHANG,
+        }
+    })
+}
 
 /** Lines the box up with an edge or the center of another one that is near, or else with the grid. */
 export function alignBox(box: Box, others: readonly Box[], tolerance: number): { at: Point; guides: Guide[] } {
@@ -119,22 +133,12 @@ export function alignBox(box: Box, others: readonly Box[], tolerance: number): {
         y: shiftY === undefined ? snap(box.y) : box.y + shiftY,
     }
     const placed = { ...box, ...at }
-    const guides = others.flatMap((other): Guide[] => {
-        const top = Math.min(placed.y, other.y) - GUIDE_OVERHANG
-        const bottom = Math.max(placed.y + placed.h, other.y + other.h) + GUIDE_OVERHANG
-        const left = Math.min(placed.x, other.x) - GUIDE_OVERHANG
-        const right = Math.max(placed.x + placed.w, other.x + other.w) + GUIDE_OVERHANG
-        return [
-            ...(shiftX === undefined ? [] : sharedLines(across(placed), across(other))).map((x) => ({
-                from: { x, y: top },
-                to: { x, y: bottom },
-            })),
-            ...(shiftY === undefined ? [] : sharedLines(down(placed), down(other))).map((y) => ({
-                from: { x: left, y },
-                to: { x: right, y },
-            })),
-        ]
-    })
+    const upright = shiftX === undefined ? [] : sharedLines(placed, others, across, down)
+    const level = shiftY === undefined ? [] : sharedLines(placed, others, down, across)
+    const guides: Guide[] = [
+        ...upright.map(({ line, start, end }) => ({ from: { x: line, y: start }, to: { x: line, y: end } })),
+        ...level.map(({ line, start, end }) => ({ from: { x: start, y: line }, to: { x: end, y: line } })),
+    ]
     return { at, guides }
 }
 

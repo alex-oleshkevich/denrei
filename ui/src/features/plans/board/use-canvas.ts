@@ -66,6 +66,7 @@ export function useShownItems({ plan, items, mockups, showsBlockers }: Omit<Show
         const nodes = buildNodes(shown, places)
         rf.setNodes((old) => mergeNodes(nodes, old, select))
         rf.setEdges((old) => mergeEdges(buildEdges(shown), old, select))
+        board.fitDrawn(nodes)
 
         const { x, y, zoom } = rf.getViewport()
         const left = untouchedView.current

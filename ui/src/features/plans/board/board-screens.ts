@@ -234,9 +234,8 @@ export function createBoardScreens(board: Board, actions: MockupActions) {
             const item = screens.find(({ mockup_id }) => mockup_id === selected) ?? screens[0]
             if (!item?.mockup_id) return
             board.selectExactly(item.plan_item_id)
+            board.fitNext([item.plan_item_id])
             board.showTwin(item.mockup_id)
-            // Both widths are measured one frame after they are drawn.
-            requestAnimationFrame(() => requestAnimationFrame(() => board.fit([item.plan_item_id])))
         },
         /** What Undo changes comes into view, on a board that shows it. */
         bringBack: (ids: readonly string[], { upsert }: BoardChange = NO_CHANGE) => {

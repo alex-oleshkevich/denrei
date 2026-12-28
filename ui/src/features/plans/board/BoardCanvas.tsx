@@ -7,6 +7,7 @@ import {
     type ComponentProps,
     type MouseEvent,
     memo,
+    type TouchEvent,
     useCallback,
     useEffect,
     useLayoutEffect,
@@ -25,6 +26,7 @@ import { DragLabel } from "../design/editor/DragParts"
 import { createDesignEditor, EditorContext } from "../design/editor/editor-state"
 import { useSameItems } from "../design/editor/use-same-items"
 import { useMockupActions } from "../design/mockups/mockups-data"
+import { useLongPress } from "../design/mockups/use-long-press"
 import { useMockupCommands } from "../design/mockups/use-mockup-commands"
 import type { PlanPaneProps } from "../plan-pane"
 import { type PlanView, usePlanActions } from "../plans-data"
@@ -45,6 +47,7 @@ import { AddStepButtons, ColumnHeads, DragMarks } from "./CanvasMarks"
 import { createBoardFind } from "./find/board-find"
 import { type ArrowEdge, type BoardNode, itemIdOf } from "./flow-nodes"
 import { GRID } from "./geometry"
+import { cancelTouch, panByTouch } from "./gestures"
 import { createBoardPages } from "./pages/board-pages"
 import { BoardPlay } from "./play/BoardPlay"
 import { ScreenLookContext } from "./ScreenNode"
@@ -216,6 +219,28 @@ function BoardSurface({ view: _, children, ...props }: BoardSurfaceProps) {
         const pressed = target instanceof Element ? target.closest(".react-flow__node, .react-flow__edge") : null
         ui.set({ press: { id: pressed?.getAttribute("data-id") ?? undefined, at: placeOf(spot) } })
     }
+    const openMenu = (target: Element, clientX: number, clientY: number) =>
+        target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX, clientY }))
+
+    // React Flow keeps the touches for itself, so the menu does not see a long press or a pinch.
+    const finger = useRef<Touch>(undefined)
+    useLongPress(board.root, (x, y) => {
+        const target = document.elementFromPoint(x, y)
+        if (!target || ui.get().tool !== "select") return
+        if (finger.current) cancelTouch(finger.current)
+        openMenu(target, x, y)
+    })
+    const onTouchStartCapture = (event: TouchEvent) => {
+        const [first, second] = event.nativeEvent.touches
+        // Not the touch that `panByTouch` makes.
+        if (!event.isTrusted || !first) return
+        finger.current = first
+        if (!second) rememberPress(event.target, first)
+        else if (ui.get().tool === "select") {
+            cancelTouch(first)
+            panByTouch(board.root.current?.querySelector(".react-flow__renderer"), event)
+        }
+    }
 
     return (
         <section
@@ -224,13 +249,10 @@ function BoardSurface({ view: _, children, ...props }: BoardSurfaceProps) {
             {...props}
             onFocus={selectFocused}
             onContextMenuCapture={(event) => rememberPress(event.target, event)}
-            onTouchStartCapture={({ target, touches }) => touches[0] && rememberPress(target, touches[0])}
+            onTouchStartCapture={onTouchStartCapture}
             onDoubleClick={({ target, clientX, clientY }) => {
                 const isEmptySpot = target instanceof Element && target.matches(".react-flow__pane")
-                if (isEmptySpot && ui.get().tool === "select")
-                    target.dispatchEvent(
-                        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX, clientY }),
-                    )
+                if (isEmptySpot && ui.get().tool === "select") openMenu(target, clientX, clientY)
             }}
             onDragOver={(event) => event.dataTransfer.types.includes("Files") && event.preventDefault()}
             onDrop={(event) => {
@@ -335,7 +357,8 @@ const Canvas = memo(function Canvas({ plan, items, mockups, onSelect, hasBlocker
             deleteKeyCode={null}
             disableKeyboardA11y
             proOptions={PRO_OPTIONS}
-            className="touch-none bg-panel!"
+            // Its own layer: Chrome leaves texts cut in half when zen mode moves the board.
+            className="touch-none bg-panel! will-change-transform"
         >
             <Background gap={DOT_GAP} color="var(--line-primary)" bgColor="transparent" />
             <ColumnHeads columns={columns} />

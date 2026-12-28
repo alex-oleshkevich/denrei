@@ -42,7 +42,12 @@ export function trackArrow(
     })
 }
 
-/** Starts a pan with a touch that something on the board took. */
+/** Ends a drag that a finger began, while the finger still rests on the screen. */
+export function cancelTouch(touch: Touch) {
+    touch.target.dispatchEvent(new window.TouchEvent("touchcancel", { bubbles: true, changedTouches: [touch] }))
+}
+
+/** Starts a pan, or a pinch with two fingers, with a touch that something on the board took. */
 export function panByTouch(renderer: Element | null | undefined, event: TouchEvent) {
     // The menu would take a pan for a long press: it does not see the finger move.
     event.stopPropagation()

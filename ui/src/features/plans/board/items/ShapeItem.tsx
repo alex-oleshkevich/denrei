@@ -28,10 +28,10 @@ const outlines: Partial<Record<BoardShape, ReactNode>> = {
 }
 
 const paddingClass: Partial<Record<BoardShape, string>> = {
-    ellipse: "px-7",
-    decision: "px-10 py-5",
-    triangle: "px-10 pt-9",
-    io: "px-8",
+    ellipse: "px-[14%]",
+    decision: "px-[20%] py-5",
+    triangle: "px-[20%] pt-9",
+    io: "px-[18%]",
     data: "px-4 pt-6",
 }
 

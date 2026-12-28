@@ -120,11 +120,11 @@ function PlusButton({ id, box, side, isStep }: PlusButtonProps) {
             className={cn(
                 "nodrag nopan pointer-events-auto absolute z-10 grid size-5 cursor-pointer touch-none place-items-center rounded-full bg-brand text-on-solid shadow-card outline-none",
                 "-translate-1/2 after:absolute after:-inset-1.5 hover:brightness-110 focus-visible:ring-2 focus-visible:ring-focus",
-                // For a finger, away from the item so that its edge can still be dragged.
+                // Away from the item, so that its edge can still be dragged.
                 "pointer-coarse:after:inset-auto pointer-coarse:after:size-[calc(var(--spacing-touch)/var(--zoom))]",
                 isRight
-                    ? "pointer-coarse:after:top-1/2 pointer-coarse:after:-left-1 pointer-coarse:after:-translate-y-1/2"
-                    : "pointer-coarse:after:-top-1 pointer-coarse:after:left-1/2 pointer-coarse:after:-translate-x-1/2",
+                    ? "after:left-0 pointer-coarse:after:top-1/2 pointer-coarse:after:-left-1 pointer-coarse:after:-translate-y-1/2"
+                    : "after:top-0 pointer-coarse:after:-top-1 pointer-coarse:after:left-1/2 pointer-coarse:after:-translate-x-1/2",
             )}
             style={{ left: spot.x, top: spot.y, "--zoom": zoom } as CSSProperties}
         >

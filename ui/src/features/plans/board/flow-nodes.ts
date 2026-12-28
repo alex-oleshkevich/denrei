@@ -241,7 +241,7 @@ export function mergeEdges(built: ArrowEdge[], shown: ArrowEdge[], select?: Read
 }
 
 export function boxOfNode({ position, measured, width, height, initialHeight }: BoardNode): Box {
-    return { ...position, w: measured?.width ?? width ?? 0, h: measured?.height ?? height ?? initialHeight ?? 0 }
+    return { ...position, w: width ?? measured?.width ?? 0, h: measured?.height ?? height ?? initialHeight ?? 0 }
 }
 
 /** What an item takes up on the board, which for a screen includes its name. */

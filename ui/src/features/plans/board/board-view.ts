@@ -2,10 +2,10 @@ import { getViewportForBounds, type ReactFlowInstance, type Viewport } from "@xy
 import type { RefObject } from "react"
 import type { Point, TextSize } from "./board-data"
 import type { BoardUi } from "./board-ui"
-import { type ArrowEdge, type BoardNode, boxOfNode, itemIdOf, roomOfNode } from "./flow-nodes"
+import { type ArrowEdge, type BoardNode, boxOfNode, itemIdOf, mergeNodes, roomOfNode } from "./flow-nodes"
 import { type Box, boundsOf, centerOf, snap, TEXT_SCALE } from "./geometry"
 
-export const MIN_ZOOM = 0.1
+export const MIN_ZOOM = 0.02
 const VIEW_MS = 150
 /** Leaves room for the tools and the zoom buttons. */
 const FIT_PADDING = { top: 40, right: 40, bottom: 64, left: 80 }
@@ -33,6 +33,7 @@ export function createBoardView(
     ui: BoardUi,
 ) {
     let beforeTwin: Viewport | undefined
+    let nextFit: { ids?: readonly string[] } | undefined
     const boxOf = (id: string) => {
         const node = rf.getNode(id)
         return node && boxOfNode(node)
@@ -48,6 +49,12 @@ export function createBoardView(
         const room = roomInView()
         const padding = isNarrow() ? NARROW_PADDING : FIT_PADDING
         return getViewportForBounds({ x, y, width: w, height: h }, room.w, room.h, MIN_ZOOM, 1, padding)
+    }
+
+    const centerOn = (box: Box, zoom: number) => {
+        const { x, y } = centerOf(box)
+        const room = roomInView()
+        void rf.setViewport({ x: room.w / 2 - x * zoom, y: room.h / 2 - y * zoom, zoom }, { duration: viewMs() })
     }
 
     /** Moves the view only as far as it takes to see the whole box. */
@@ -69,8 +76,12 @@ export function createBoardView(
     /** Comes closer when a text there would be too small to read. */
     const revealReadable = (box: Box, size: TextSize = "medium") => {
         if (rf.getZoom() * TEXT_SCALE[size] >= READABLE_ZOOM) return revealBox(box)
-        const { x, y } = centerOf(box)
-        void rf.setCenter(x, y, { zoom: START_ZOOM, duration: viewMs() })
+        centerOn(box, START_ZOOM / TEXT_SCALE[size])
+    }
+
+    const fit = (ids?: readonly string[], nodes = rf.getNodes()) => {
+        const shown = nodes.filter(({ id }) => !ids || ids.includes(itemIdOf(id)))
+        if (shown.length > 0) void rf.setViewport(viewOf(shown), { duration: viewMs() })
     }
 
     return {
@@ -84,9 +95,14 @@ export function createBoardView(
             const at = rf.screenToFlowPosition({ x: left + w / 2, y: top + h / 2 }, { snapToGrid: false })
             return { x: snap(at.x), y: snap(at.y) }
         },
-        fit: (ids?: readonly string[]) => {
-            const shown = rf.getNodes().filter(({ id }) => !ids || ids.includes(itemIdOf(id)))
-            if (shown.length > 0) void rf.setViewport(viewOf(shown), { duration: viewMs() })
+        fit: (ids?: readonly string[]) => fit(ids),
+        /** Fits what the change that comes next draws. */
+        fitNext: (ids?: readonly string[]) => {
+            nextFit = { ids }
+        },
+        fitDrawn: (nodes: BoardNode[]) => {
+            if (nextFit) fit(nextFit.ids, mergeNodes(nodes, rf.getNodes()))
+            nextFit = undefined
         },
         fitBox: ({ x, y, w, h }: Box) =>
             void rf.fitBounds({ x, y, width: w, height: h }, { padding: 1, duration: viewMs() }),
@@ -100,8 +116,7 @@ export function createBoardView(
                 box.y * zoom + y < room.h &&
                 (box.y + box.h) * zoom + y > 0
             if (boxes.length === 0 || boxes.some(isSeen)) return
-            const center = centerOf(boundsOf(boxes))
-            void rf.setCenter(center.x, center.y, { zoom, duration: viewMs() })
+            centerOn(boundsOf(boxes), zoom)
         },
         /** Shows one screen alone, and later goes back to where the person was. */
         showTwin: (twinId: string) => {

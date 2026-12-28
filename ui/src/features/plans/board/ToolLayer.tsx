@@ -1,5 +1,5 @@
 import { cn } from "@denrei/kit/lib/utils"
-import { ViewportPortal } from "@xyflow/react"
+import { useKeyPress, ViewportPortal } from "@xyflow/react"
 import { type PointerEvent, type RefObject, useEffect, useRef, useState } from "react"
 import type { BoardTool } from "@/commands/plan-board-commands"
 import type { Board } from "./board"
@@ -29,7 +29,8 @@ function inkItem(board: Board, points: readonly Point[]): BoardItem {
 
 /** Lies over the board while a tool is picked, so a press draws in place of moving what is there. */
 export function ToolLayer() {
-    const tool = useBoardUi((ui) => ui.tool)
+    const pickedTool = useBoardUi((ui) => ui.tool)
+    const tool = useKeyPress("Space") ? "hand" : pickedTool
     return (
         // It stays: an element that comes between others makes the browser style the whole board again.
         <div className="contents">

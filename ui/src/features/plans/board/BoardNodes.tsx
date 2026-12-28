@@ -1,10 +1,10 @@
 import { cn } from "@denrei/kit/lib/utils"
-import { type NodeProps, NodeResizer, useViewportStore } from "@xyflow/react"
+import { type NodeProps, NodeResizer, type OnResizeEnd, useViewportStore } from "@xyflow/react"
 import { Lock } from "lucide-react"
-import { memo } from "react"
+import { memo, useCallback } from "react"
 import { zoomOf } from "../design/editor/FrameOverlay"
 import { Anchor } from "./Anchor"
-import type { BoardItem, BoardItemKind } from "./board-data"
+import type { BoardItem } from "./board-data"
 import { useBoard, useBoardUi } from "./board-ui"
 import type { ArrowEndNode, IssueNode, ItemNode } from "./flow-nodes"
 import { ImageItem } from "./items/ImageItem"
@@ -19,25 +19,29 @@ const MIN_ITEM = { minWidth: 64, minHeight: 32 }
 /** On a smaller item the handles would leave no place to drag it by. */
 const MIN_RESIZABLE_PX = 48
 
-const FIXED_KINDS: readonly BoardItemKind[] = ["ink", "image", "frame"]
-
 function Resizer({ item: { plan_item_id, kind, w } }: { item: BoardItem }) {
     const board = useBoard()
     const isEditing = useBoardUi((ui) => ui.editingId === plan_item_id)
     const isAlone = useBoardUi((ui) => ui.selectedIds.length === 1)
     const hasRoom = useViewportStore((state) => w * zoomOf(state) >= MIN_RESIZABLE_PX)
+    // A finger loses the handle when these change while it drags.
+    const resize = useCallback(() => {
+        // The least height of an item that grows with its text would keep it from getting smaller.
+        if (board.rf.getNode(plan_item_id)?.style?.minHeight) board.rf.updateNode(plan_item_id, { style: {} })
+    }, [board, plan_item_id])
+    const endResize = useCallback<OnResizeEnd>(
+        (_event, { x, y, width: w, height: h }) => board.resize(plan_item_id, { x, y, w, h }),
+        [board, plan_item_id],
+    )
     if (isEditing || !isAlone || !hasRoom) return null
     return (
         <NodeResizer
             {...(kind === "frame" ? MIN_FRAME : MIN_ITEM)}
             keepAspectRatio={kind === "image"}
             handleClassName="pointer-events-auto! size-2.5! rounded-xs! border! border-focus! bg-panel! after:absolute after:-inset-2 pointer-coarse:size-3.5!"
-            lineClassName="pointer-events-auto! border-transparent!"
-            onResizeStart={() => {
-                // The least height of an item that grows with its text would keep it from getting smaller.
-                if (!FIXED_KINDS.includes(kind)) board.rf.updateNode(plan_item_id, { style: {} })
-            }}
-            onResizeEnd={(_event, { x, y, width: w, height: h }) => board.resize(plan_item_id, { x, y, w, h })}
+            lineClassName="pointer-events-auto! border-transparent! after:absolute after:-inset-1"
+            onResize={resize}
+            onResizeEnd={endResize}
         />
     )
 }
