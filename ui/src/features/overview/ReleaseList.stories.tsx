@@ -1,6 +1,6 @@
 import { sampleOverview, sampleProjectNames } from "@/test/overview-samples"
 import preview from "../../../.storybook/preview"
-import { ReleaseList } from "./work-blocks"
+import { ReleaseList } from "./overview-blocks"
 
 const { releases } = sampleOverview()
 

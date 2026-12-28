@@ -13,20 +13,18 @@ const LIVE_MODELS = [
     "runners",
     "issues",
     "epics",
-    "pull_requests",
+    "issue_pull_requests",
     "releases",
+    "projects",
 ] as const
 
 type Placed = { heading?: string; aside?: boolean }
 
 export type OverviewBlock =
-    | { type: "text"; text: string; aside?: boolean }
-    | (Placed & { type: "news"; items: { text: string; at?: string }[] })
+    | { type: "list"; heading: string; items: { text: string; link?: string }[]; aside?: boolean }
     | (Placed & { type: "goals"; epic_ids: string[] })
     | (Placed & { type: "pull_requests"; pull_request_ids: string[] })
     | (Placed & { type: "releases"; release_ids: string[] })
-
-export type TextBlock = Extract<OverviewBlock, { type: "text" }>
 
 export type Waiting =
     | {
@@ -74,17 +72,19 @@ export type OverviewRelease = {
     released_on: string | null
 }
 
+export type OverviewProject = { key: string; name: string; title: string }
+
 export type OverviewView = {
     title: string | null
     blocks: OverviewBlock[]
     written_at: string | null
-    author: { user_id: string; name: string } | null
     loop: LoopView | null
     is_workspace_writer: boolean
     waiting: Waiting[]
     epics: OverviewEpic[]
     pull_requests: OverviewPullRequest[]
     releases: OverviewRelease[]
+    projects: OverviewProject[]
 }
 
 export type OverviewWriter = { agent_id: string; recurrence: string; starts_on: string; instructions: string }

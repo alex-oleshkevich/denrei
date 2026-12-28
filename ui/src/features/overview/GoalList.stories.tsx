@@ -2,7 +2,7 @@ import { sampleOverview, sampleProjectNames } from "@/test/overview-samples"
 import preview from "../../../.storybook/preview"
 import { GoalList } from "./overview-blocks"
 
-const { epics, waiting } = sampleOverview()
+const { epics } = sampleOverview()
 
 const meta = preview.meta({
     title: "Blocks/Overview/Goals",
@@ -10,7 +10,6 @@ const meta = preview.meta({
     args: {
         workspace: "acme",
         epics,
-        waitingEpicIds: new Set(waiting.flatMap((item) => (item.kind === "review" && item.epic_id) || [])),
         projectNames: sampleProjectNames,
     },
     decorators: [(Story) => <div className="max-w-56">{Story()}</div>],

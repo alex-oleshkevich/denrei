@@ -1,6 +1,5 @@
 import { HttpResponse, http } from "msw"
 import { mockLoopPreview, sampleLoop } from "@/features/loops/loops-sample"
-import { linkClass } from "@/features/overview/overview-blocks"
 import type { OverviewView } from "@/features/overview/overview-data"
 import { sampleProjects, sampleWorkspaces } from "./sample-data"
 import { mockAgentChoices } from "./session-handlers"
@@ -29,31 +28,31 @@ export const overviewLoop = sampleLoop({
 })
 
 export const sampleOverview = (overrides: Partial<OverviewView> = {}): OverviewView => ({
-    title: "Checkout is almost ready, and two pieces of work wait for your review.",
+    title: "Checkout is almost ready for the January release.",
     blocks: [
         {
-            type: "text",
-            text: "The team finished [paying with a saved card](issue:MOB-41) yesterday. [New checkout](epic:01900000-0000-7000-8000-00000000e001) now needs only the receipt screen, so it can still ship with [the January release](release:01900000-0000-7000-8000-00000000d001).",
-        },
-        {
-            type: "text",
-            text: "Guest invites slowed down: the agent waits for your answer on who may invite guests. Everything else moves on time.",
-        },
-        {
-            type: "news",
+            type: "list",
+            heading: "Now",
             items: [
-                {
-                    text: "Receipts by email are ready for review in [pull request #91](pull_request:01900000-0000-7000-8000-00000000f001).",
-                    at: hoursAgo(3),
-                },
-                { text: "The app icon set for dark mode is done.", at: hoursAgo(9) },
-                {
-                    text: "[Onboarding](epic:01900000-0000-7000-8000-00000000e003) started this week, with five issues planned.",
-                    at: hoursAgo(26),
-                },
-                {
-                    text: "A link to [something that was deleted](epic:01900000-0000-7000-8000-00000000e999) stays plain text.",
-                },
+                { text: "Receipt screen", link: `epic:${CHECKOUT}` },
+                { text: "Who may invite guests", link: `epic:${GUESTS}` },
+            ],
+        },
+        {
+            type: "list",
+            heading: "Next",
+            items: [
+                { text: "Onboarding for new shops", link: `epic:${ONBOARDING}` },
+                { text: "Gift cards", link: "epic:01900000-0000-7000-8000-00000000e999" },
+            ],
+        },
+        {
+            type: "list",
+            heading: "Done",
+            items: [
+                { text: "Pay with a saved card", link: "issue:MOB-41" },
+                { text: "Receipts by email", link: `pull_request:${PR_RECEIPTS}` },
+                { text: "Dark mode icons" },
             ],
         },
         { type: "goals", epic_ids: [CHECKOUT, GUESTS, ONBOARDING, OFFLINE] },
@@ -61,7 +60,6 @@ export const sampleOverview = (overrides: Partial<OverviewView> = {}): OverviewV
         { type: "releases", aside: true, release_ids: [RELEASE_JAN, RELEASE_DEC, RELEASE_LATER] },
     ],
     written_at: hoursAgo(2),
-    author: { user_id: "agent-claude", name: "Claude" },
     loop: overviewLoop,
     is_workspace_writer: false,
     waiting: [
@@ -85,7 +83,7 @@ export const sampleOverview = (overrides: Partial<OverviewView> = {}): OverviewV
         {
             kind: "review",
             issue_key: "PAY-12",
-            title: "Refund a payment in part from the order page, with a note for the customer that explains the reason",
+            title: "Refund part of a payment from the order page",
             project_key: "PAY",
             epic_id: null,
             since: hoursAgo(20),
@@ -175,6 +173,10 @@ export const sampleOverview = (overrides: Partial<OverviewView> = {}): OverviewV
         },
         { release_id: RELEASE_LATER, project_key: "PAY", name: "Spring", target_date: null, released_on: null },
     ],
+    projects: [
+        { key: "MOB", name: "Mobile app", title: "Checkout is almost ready for the January release." },
+        { key: "PAY", name: "Payments", title: "Refunds in part wait for your review." },
+    ],
     ...overrides,
 })
 
@@ -182,7 +184,6 @@ export const unwrittenOverview = sampleOverview({
     title: null,
     blocks: [],
     written_at: null,
-    author: null,
     loop: null,
     epics: [],
     pull_requests: [],
@@ -190,8 +191,6 @@ export const unwrittenOverview = sampleOverview({
 })
 
 export const sampleProjectNames = Object.fromEntries(sampleProjects.map(({ key, name }) => [key, name]))
-
-export const sampleRenderLink = (label: string) => <span className={linkClass}>{label}</span>
 
 export const mockWriterDialog = () => [
     ...mockAgentChoices(),

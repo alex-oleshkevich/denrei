@@ -27,8 +27,6 @@ export const OneProject = meta.story({ args: { projectNames: undefined } })
 
 export const ShowMore = meta.story({ args: { waiting: many } })
 
-export const NothingWaits = meta.story({ args: { waiting: [] } })
-
 export const Dark = meta.story({ globals: { theme: "dark" } })
 
 export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })

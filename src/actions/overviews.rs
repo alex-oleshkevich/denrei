@@ -10,7 +10,6 @@ use laravel::validation::{Sometimes, Validate, invalid};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::actions::agent_sessions::MemberRef;
 use crate::actions::epics::{EpicSummary, live_epics};
 use crate::actions::loops::{LoopChange, LoopView, create_loop, loop_view, update_loop};
 use crate::actions::members::lock_workspace;
@@ -21,11 +20,10 @@ use crate::sync::{Action, Change, record_change};
 const MAX_BLOCKS: usize = 30;
 // Postgres counts its jsonb text, which spaces out ':' and ',', so this stays under the column's 65,536.
 const MAX_BLOCKS_BYTES: usize = 60_000;
-const MAX_TITLE_CHARS: usize = 256;
-const MAX_HEADING_CHARS: usize = 80;
-const MAX_TEXT_CHARS: usize = 4000;
-const MAX_NEWS: usize = 20;
-const MAX_NEWS_CHARS: usize = 300;
+const MAX_TITLE_CHARS: usize = 90;
+const MAX_HEADING_CHARS: usize = 40;
+const MAX_LIST_ITEMS: usize = 7;
+const MAX_ITEM_CHARS: usize = 80;
 const MAX_IDS: usize = 50;
 const MAX_WAITING: usize = 50;
 const DIGEST_LIMIT: i64 = 50;
@@ -45,7 +43,6 @@ pub struct OverviewView {
     title: Option<String>,
     blocks: Vec<OverviewBlock>,
     written_at: Option<Timestamp>,
-    author: Option<MemberRef>,
     #[serde(rename = "loop")]
     loop_: Option<LoopView>,
     is_workspace_writer: bool,
@@ -53,6 +50,7 @@ pub struct OverviewView {
     epics: Vec<EpicSummary>,
     pull_requests: Vec<OverviewPullRequest>,
     releases: Vec<OverviewRelease>,
+    projects: Vec<OverviewProject>,
 }
 
 #[derive(Serialize)]
@@ -113,6 +111,13 @@ struct OverviewRelease {
 }
 
 #[derive(db::FromRow, Serialize)]
+struct OverviewProject {
+    key: String,
+    name: String,
+    title: String,
+}
+
+#[derive(db::FromRow, Serialize)]
 struct FinishedIssue {
     key: String,
     title: String,
@@ -121,7 +126,7 @@ struct FinishedIssue {
 }
 
 #[derive(db::FromRow, Serialize)]
-struct InProgressIssue {
+struct OpenIssue {
     key: String,
     title: String,
     epic_title: Option<String>,
@@ -163,24 +168,20 @@ pub async fn overview_view(
         Some(loop_id) => Some(loop_view(workspace, loop_id).await?),
         None => None,
     };
-    let author = match overview.as_ref().and_then(|overview| overview.author_id) {
-        Some(author_id) => User::find(author_id).await?.map(|user| MemberRef {
-            user_id: user.id,
-            name: user.name,
-        }),
-        None => None,
-    };
 
     Ok(OverviewView {
         written_at: overview.as_ref().and_then(|overview| overview.written_at),
         title: overview.and_then(|overview| overview.title),
-        author,
         loop_,
         is_workspace_writer: writer.is_workspace_writer,
         waiting: waiting(workspace.id, project_id, viewer_id).await?,
         epics: live_epics(workspace.id, project_id, Some(&named.epic_ids)).await?,
         pull_requests: pull_requests(workspace.id, project_id, Some(&named.pull_request_ids), None).await?,
         releases: releases(workspace.id, project_id, Some(&named.release_ids), None).await?,
+        projects: match project_id {
+            Some(_) => Vec::new(),
+            None => written_projects(workspace.id).await?,
+        },
         blocks,
     })
 }
@@ -304,8 +305,7 @@ pub async fn write_overview(
 pub async fn overview_digest(workspace_id: Uuid, project_id: Option<Uuid>) -> laravel::Result<Value> {
     let overview = find_overview(workspace_id, project_id).await?;
     let written_at = overview.as_ref().and_then(|overview| overview.written_at);
-    let earliest = laravel::now().timestamp().checked_sub((DIGEST_DAYS * 24).hours())?;
-    let since = written_at.map_or(earliest, |written_at| written_at.max(earliest));
+    let since = laravel::now().timestamp().checked_sub((DIGEST_DAYS * 24).hours())?;
     let writer = page_writer(workspace_id, project_id, overview.as_ref()).await?;
     let owner_id = find_loop(workspace_id, writer.loop_id)
         .await?
@@ -334,7 +334,8 @@ pub async fn overview_digest(workspace_id: Uuid, project_id: Option<Uuid>) -> la
         "written_at": written_at,
         "since": since,
         "finished_issues": finished_issues(workspace_id, project_id, since).await?,
-        "issues_in_progress": issues_in_progress(workspace_id, project_id).await?,
+        "issues_in_progress": open_issues(workspace_id, project_id, "started").await?,
+        "next_issues": open_issues(workspace_id, project_id, "unstarted").await?,
         "epics": live_epics(workspace_id, project_id, None).await?,
         "pull_requests": pull_requests,
         "releases": releases(workspace_id, project_id, None, Some(since)).await?,
@@ -411,79 +412,63 @@ async fn check_page(workspace_id: Uuid, project_id: Option<Uuid>, blocks: &[Over
     ensure_found("issue", &named.issue_keys, issue_keys.iter().map(String::as_str))
 }
 
-/// Checks each block's limits and collects what the id lists and the `[label](target)` links name.
+/// Checks each block's limits and collects what the id lists and the list links name.
 fn check_blocks(blocks: &[OverviewBlock]) -> laravel::Result<Named<'_>> {
     ensure_at_most("A page", blocks.len(), MAX_BLOCKS, "blocks")?;
     let mut named = Named::default();
 
     for block in blocks {
-        let (heading, list, texts) = match block {
-            OverviewBlock::Text { text, .. } => {
-                ensure_at_most("A text block", text.chars().count(), MAX_TEXT_CHARS, "characters")?;
-                (None, None, vec![text.as_str()])
-            }
-            OverviewBlock::News { heading, items, .. } => {
-                ensure_at_most("A news block", items.len(), MAX_NEWS, "items")?;
+        let (heading, ids, named_ids) = match block {
+            OverviewBlock::List { heading, items, .. } => {
+                ensure_between(
+                    "A list heading",
+                    heading.trim().chars().count(),
+                    MAX_HEADING_CHARS,
+                    "characters",
+                )?;
+                ensure_between("A list", items.len(), MAX_LIST_ITEMS, "items")?;
                 for item in items {
-                    ensure_at_most("A news item", item.text.chars().count(), MAX_NEWS_CHARS, "characters")?;
+                    ensure_between(
+                        "A list item",
+                        item.text.trim().chars().count(),
+                        MAX_ITEM_CHARS,
+                        "characters",
+                    )?;
+                    let Some(link) = &item.link else { continue };
+                    let (kind, id) = link.split_once(':').unwrap_or_default();
+                    if kind == "issue" {
+                        named.issue_keys.push(id);
+                        continue;
+                    }
+                    let ids = match kind {
+                        "epic" => Some(&mut named.epic_ids),
+                        "release" => Some(&mut named.release_ids),
+                        "pull_request" => Some(&mut named.pull_request_ids),
+                        _ => None,
+                    };
+                    let (Some(ids), Ok(id)) = (ids, id.parse()) else {
+                        invalid!(blocks => format!(
+                            "'{link}' is not a link target. Use issue:DEN-12, epic:<id>, release:<id> or pull_request:<id>."
+                        ));
+                    };
+                    ids.push(id);
                 }
-                (
-                    heading.as_ref(),
-                    None,
-                    items.iter().map(|item| item.text.as_str()).collect(),
-                )
+                continue;
             }
-            OverviewBlock::Goals { heading, epic_ids, .. } => {
-                (heading.as_ref(), Some((&mut named.epic_ids, epic_ids)), Vec::new())
-            }
+            OverviewBlock::Goals { heading, epic_ids, .. } => (heading, epic_ids, &mut named.epic_ids),
             OverviewBlock::PullRequests {
                 heading,
                 pull_request_ids,
                 ..
-            } => (
-                heading.as_ref(),
-                Some((&mut named.pull_request_ids, pull_request_ids)),
-                Vec::new(),
-            ),
+            } => (heading, pull_request_ids, &mut named.pull_request_ids),
             OverviewBlock::Releases {
                 heading, release_ids, ..
-            } => (
-                heading.as_ref(),
-                Some((&mut named.release_ids, release_ids)),
-                Vec::new(),
-            ),
+            } => (heading, release_ids, &mut named.release_ids),
         };
-        let heading_chars = heading.map_or(0, |heading| heading.chars().count());
+        let heading_chars = heading.as_ref().map_or(0, |heading| heading.chars().count());
         ensure_at_most("A heading", heading_chars, MAX_HEADING_CHARS, "characters")?;
-        if let Some((named_ids, ids)) = list {
-            ensure_at_most("A list", ids.len(), MAX_IDS, "ids")?;
-            named_ids.extend(ids);
-        }
-
-        // Every "](" counts as a link, so nothing the page would draw as one goes unchecked.
-        let targets = texts
-            .into_iter()
-            .flat_map(|text| text.split("](").skip(1))
-            .filter_map(|rest| rest.split_once(')'));
-        for (target, _) in targets {
-            let (kind, id) = target.split_once(':').unwrap_or_default();
-            if kind == "issue" {
-                named.issue_keys.push(id);
-                continue;
-            }
-            let ids = match kind {
-                "epic" => Some(&mut named.epic_ids),
-                "release" => Some(&mut named.release_ids),
-                "pull_request" => Some(&mut named.pull_request_ids),
-                _ => None,
-            };
-            let (Some(ids), Ok(id)) = (ids, id.parse()) else {
-                invalid!(blocks => format!(
-                    "'{target}' is not a link target. Use issue:DEN-12, epic:<id>, release:<id> or pull_request:<id>."
-                ));
-            };
-            ids.push(id);
-        }
+        ensure_at_most("A block", ids.len(), MAX_IDS, "ids")?;
+        named_ids.extend(ids);
     }
 
     Ok(named)
@@ -492,6 +477,14 @@ fn check_blocks(blocks: &[OverviewBlock]) -> laravel::Result<Named<'_>> {
 fn ensure_at_most(subject: &str, count: usize, limit: usize, unit: &str) -> laravel::Result<()> {
     if count > limit {
         invalid!(blocks => format!("{subject} has at most {limit} {unit}."));
+    }
+
+    Ok(())
+}
+
+fn ensure_between(subject: &str, count: usize, limit: usize, unit: &str) -> laravel::Result<()> {
+    if count == 0 || count > limit {
+        invalid!(blocks => format!("{subject} has 1 to {limit} {unit}."));
     }
 
     Ok(())
@@ -591,14 +584,14 @@ async fn releases(
 
     db::query!(
         "SELECT r.id AS release_id, p.key AS project_key, COALESCE(r.name, r.version) AS name, \
-                r.target_date, r.released_on \
+                r.target_date, CASE WHEN r.stage = 'released' THEN r.released_on END AS released_on \
          FROM releases r JOIN projects p ON p.id = r.project_id \
-         WHERE r.workspace_id = {workspace_id} AND r.deleted_at IS NULL \
+         WHERE r.workspace_id = {workspace_id} AND r.deleted_at IS NULL AND r.stage <> 'canceled' \
            AND ({project_id}::uuid IS NULL OR r.project_id = {project_id}) \
            AND ({ids}::text IS NULL OR r.id = ANY(string_to_array({ids}, ',')::uuid[])) \
-           AND ({since}::timestamptz IS NULL OR (r.stage <> 'canceled' \
-                AND (r.released_on IS NULL OR r.released_on >= ({since}::timestamptz AT TIME ZONE 'UTC')::date))) \
-         ORDER BY r.released_on DESC NULLS FIRST, r.target_date NULLS LAST, r.id LIMIT {limit}"
+           AND ({since}::timestamptz IS NULL OR r.stage <> 'released' \
+                OR r.released_on >= ({since}::timestamptz AT TIME ZONE 'UTC')::date) \
+         ORDER BY released_on DESC NULLS FIRST, r.target_date NULLS LAST, r.id LIMIT {limit}"
     )
     .select_as::<OverviewRelease>()
     .await
@@ -632,18 +625,18 @@ async fn finished_issues(
     .await
 }
 
-async fn issues_in_progress(workspace_id: Uuid, project_id: Option<Uuid>) -> laravel::Result<Vec<InProgressIssue>> {
+async fn open_issues(workspace_id: Uuid, project_id: Option<Uuid>, category: &str) -> laravel::Result<Vec<OpenIssue>> {
     db::query!(
         "SELECT p.key || '-' || i.number AS key, i.title, e.title AS epic_title \
          FROM issues i \
-         JOIN statuses s ON s.id = i.status_id AND s.category = 'started' \
+         JOIN statuses s ON s.id = i.status_id AND s.category = {category} \
          JOIN projects p ON p.id = i.project_id \
          LEFT JOIN epics e ON e.id = i.epic_id AND e.deleted_at IS NULL \
          WHERE i.workspace_id = {workspace_id} AND i.deleted_at IS NULL \
            AND ({project_id}::uuid IS NULL OR i.project_id = {project_id}) \
-         ORDER BY i.updated_at DESC, i.id LIMIT {DIGEST_LIMIT}"
+         ORDER BY NULLIF(i.priority, 0) NULLS LAST, i.updated_at DESC, i.id LIMIT {DIGEST_LIMIT}"
     )
-    .select_as::<InProgressIssue>()
+    .select_as::<OpenIssue>()
     .await
 }
 
@@ -655,6 +648,17 @@ async fn projects_without_writer(workspace_id: Uuid) -> laravel::Result<Vec<Cove
          ORDER BY o.written_at NULLS FIRST, p.key LIMIT {DIGEST_LIMIT}"
     )
     .select_as::<CoveredProject>()
+    .await
+}
+
+async fn written_projects(workspace_id: Uuid) -> laravel::Result<Vec<OverviewProject>> {
+    db::query!(
+        "SELECT p.key, p.name, o.title FROM projects p \
+         JOIN overviews o ON o.workspace_id = p.workspace_id AND o.project_id = p.id \
+         WHERE p.workspace_id = {workspace_id} AND o.title IS NOT NULL \
+         ORDER BY p.name, p.key LIMIT {DIGEST_LIMIT}"
+    )
+    .select_as::<OverviewProject>()
     .await
 }
 

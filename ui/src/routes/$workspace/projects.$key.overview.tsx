@@ -1,5 +1,6 @@
 import { NotFoundState } from "@denrei/kit/components/app/route-states"
 import { createFileRoute, Link } from "@tanstack/react-router"
+import type { ReactNode } from "react"
 import { IssueListLoading } from "@/features/issues"
 import { OverviewPage } from "@/features/overview"
 import { ProjectHeader, useWorkspaceProjects } from "@/features/projects"
@@ -26,18 +27,25 @@ function ProjectOverviewRoute() {
         )
     }
 
-    return (
-        <>
-            <ProjectHeader workspace={workspace} projectKey={key} crumbs={[{ label: "Overview" }]} />
-            {project ? (
-                <OverviewPage
-                    workspace={workspace}
-                    project_key={key}
-                    viewer={{ user_id: user.user_id, role: membership.role }}
-                />
-            ) : (
+    const renderHeader = (actions?: ReactNode) => (
+        <ProjectHeader workspace={workspace} projectKey={key} crumbs={[{ label: "Overview" }]} actions={actions} />
+    )
+
+    if (!project) {
+        return (
+            <>
+                {renderHeader()}
                 <IssueListLoading />
-            )}
-        </>
+            </>
+        )
+    }
+
+    return (
+        <OverviewPage
+            workspace={workspace}
+            project_key={key}
+            viewer={{ user_id: user.user_id, role: membership.role }}
+            renderHeader={renderHeader}
+        />
     )
 }

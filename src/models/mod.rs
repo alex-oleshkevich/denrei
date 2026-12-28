@@ -49,7 +49,7 @@ pub use mcp_server::{
     McpServerTool,
 };
 pub use oauth::{Connection, OauthClient, OauthCode};
-pub use overview::{NewsItem, Overview, OverviewBlock};
+pub use overview::{Overview, OverviewBlock};
 pub use page::Page;
 pub use project::{Hue, Project, VersionScheme};
 pub use pull_request::{PullRequest, PullRequestChecks, PullRequestIssue, PullRequestState};

@@ -1,37 +1,29 @@
 import { BlockState } from "@denrei/kit/components/app/block-state"
+import { RowMenu } from "@denrei/kit/components/app/row-menu"
+import { Button, buttonVariants } from "@denrei/kit/components/ui/button"
 import { localToday } from "@denrei/kit/lib/dates"
-import { defaultRecurrence, describeRecurrence, fromRRule, todayIn, toRRule } from "@denrei/kit/lib/recurrence"
+import { defaultRecurrence, todayIn, toRRule } from "@denrei/kit/lib/recurrence"
 import { Link } from "@tanstack/react-router"
-import { type ReactNode, useMemo, useState } from "react"
-import { usePageCommandContext } from "@/commands"
+import { type ReactElement, type ReactNode, useMemo, useState } from "react"
+import { commandActions, commandIdsOf, usePageCommandContext } from "@/commands"
 import { type LoopView, type LoopViewer, reportFailure } from "@/features/loops"
 import { useWorkspaceProjects } from "@/features/projects"
 import { useAgentChoices } from "@/features/sessions"
 import { useWorkspaceSettings } from "@/features/settings"
+import { ago } from "@/lib/dates"
 import { MANAGER_ROLES } from "@/lib/roles"
 import { OverviewWriterDialog } from "./OverviewWriterDialog"
-import {
-    BlockText,
-    Briefing,
-    GoalList,
-    linkClass,
-    NewsList,
-    NoWriter,
-    type RenderLink,
-    WaitingList,
-    WriterLine,
-} from "./overview-blocks"
+import { GoalList, ItemList, ProjectList, PullRequestList, ReleaseList, WaitingList } from "./overview-blocks"
 import {
     type OverviewBlock,
     type OverviewView,
     type OverviewWriter,
-    type TextBlock,
     useOverview,
     useOverviewActions,
 } from "./overview-data"
-import { PullRequestList, ReleaseList } from "./work-blocks"
 
 const WRITE_HOUR = 8
+const OVERVIEW_COMMAND_IDS = commandIdsOf("overview")
 
 const WEEKDAYS_AT_EIGHT = toRRule({
     ...defaultRecurrence,
@@ -41,36 +33,47 @@ const WEEKDAYS_AT_EIGHT = toRRule({
 })
 
 const defaultInstructions = (place: string, isWorkspace: boolean) =>
-    `Write the Denrei Overview of ${place}, for a busy owner, in plain words with no technical detail. ` +
-    "Open with where things stand now: what is live, what is being worked on, what comes next. Then say what changed. " +
-    (isWorkspace
-        ? "Do this across all projects, then write the page of each project that has no agent of its own. "
-        : "") +
-    "Say each thing once: the opening text gives the meaning, and the news adds only what the text leaves out. " +
-    "Finished work is not live until its release is out, so do not write that customers have it. " +
-    "Keep it short: a title of one short sentence, one to three short texts, then the news, goals, pull requests " +
-    "and releases that matter today. On a quiet day write little."
+    isWorkspace
+        ? "Write the Denrei Overview of all projects, then the page of each project that has no agent of its own."
+        : `Write the Denrei Overview of ${place}.`
+
+const linkClass =
+    "rounded-sm font-medium text-fg-secondary underline underline-offset-3 outline-none hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus"
 
 const pick = <Item,>(items: Item[], idOf: (item: Item) => string, ids: string[]) =>
     ids.flatMap((id) => items.find((item) => idOf(item) === id) ?? [])
 
-export type OverviewPageProps = { workspace: string; project_key?: string; viewer: LoopViewer }
+export type OverviewPageProps = {
+    workspace: string
+    project_key?: string
+    viewer: LoopViewer
+    renderHeader: (actions?: ReactNode) => ReactNode
+}
 
-export function OverviewPage({ workspace, project_key, viewer }: OverviewPageProps) {
+export function OverviewPage({ workspace, project_key, viewer, renderHeader }: OverviewPageProps) {
     const { overview, isLoading, error, retry } = useOverview(workspace, project_key)
 
     return (
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-7 p-4 @md/panel:p-8">
             {overview ? (
-                <OverviewContent workspace={workspace} project_key={project_key} viewer={viewer} overview={overview} />
-            ) : (
-                <BlockState
-                    isLoading={isLoading}
-                    loadingLabel="Loading the overview"
-                    error={error}
-                    errorTitle="Could not load the overview"
-                    onRetry={retry}
+                <OverviewContent
+                    workspace={workspace}
+                    project_key={project_key}
+                    viewer={viewer}
+                    renderHeader={renderHeader}
+                    overview={overview}
                 />
+            ) : (
+                <>
+                    {renderHeader()}
+                    <BlockState
+                        isLoading={isLoading}
+                        loadingLabel="Loading the overview"
+                        error={error}
+                        errorTitle="Could not load the overview"
+                        onRetry={retry}
+                    />
+                </>
             )}
         </div>
     )
@@ -78,10 +81,11 @@ export function OverviewPage({ workspace, project_key, viewer }: OverviewPagePro
 
 type OverviewContentProps = OverviewPageProps & { overview: OverviewView }
 
-function OverviewContent({ workspace, project_key, viewer, overview }: OverviewContentProps) {
+function OverviewContent({ workspace, project_key, viewer, renderHeader, overview }: OverviewContentProps) {
     const { loop, is_workspace_writer } = overview
     const ownLoop = is_workspace_writer ? null : loop
     const agent = loop?.agent
+    const lastRun = loop?.last_run
     const [isChoosing, setIsChoosing] = useState(false)
     const [isStarting, setIsStarting] = useState(false)
     const actions = useOverviewActions(workspace, project_key)
@@ -99,67 +103,59 @@ function OverviewContent({ workspace, project_key, viewer, overview }: OverviewC
     }
     const write = () => ownLoop && startWriting(ownLoop.loop_id)
     const chooseWriter = () => setIsChoosing(true)
-    usePageCommandContext({ overview: { canEdit, canWrite, write, chooseWriter } })
+    const overviewCommands = { canEdit, canWrite, write, chooseWriter }
+    usePageCommandContext({ overview: overviewCommands })
 
     const save = async (writer: OverviewWriter) => {
         const saved = await actions.save(writer)
         if (!ownLoop?.agent && saved.loop) startWriting(saved.loop.loop_id)
     }
 
-    const renderLink: RenderLink = (label, target) => {
-        const colon = target.indexOf(":")
-        const kind = target.slice(0, colon)
-        const id = target.slice(colon + 1)
+    const sessionLink = (session_id: string, label: string) => (
+        <Link to="/$workspace/sessions/$session_id" params={{ workspace, session_id }} className={linkClass}>
+            {label}
+        </Link>
+    )
+
+    const linkTo = (target?: string): ReactElement | undefined => {
+        const colon = target?.indexOf(":") ?? -1
+        const kind = target?.slice(0, colon)
+        const id = target?.slice(colon + 1) ?? ""
         const epic = kind === "epic" && overview.epics.find(({ epic_id }) => epic_id === id)
         const release = kind === "release" && overview.releases.find(({ release_id }) => release_id === id)
         const pullRequest =
             kind === "pull_request" && overview.pull_requests.find(({ pull_request_id }) => pull_request_id === id)
 
-        if (kind === "issue")
-            return (
-                <Link to="/$workspace/issue/$key" params={{ workspace, key: id }} className={linkClass}>
-                    {label}
-                </Link>
-            )
+        if (kind === "issue") return <Link to="/$workspace/issue/$key" params={{ workspace, key: id }} />
         if (epic)
             return (
                 <Link
                     to="/$workspace/projects/$key/epics/$epic_id"
                     params={{ workspace, key: epic.project_key, epic_id: id }}
-                    className={linkClass}
-                >
-                    {label}
-                </Link>
+                />
             )
         if (release)
             return (
                 <Link
                     to="/$workspace/projects/$key/releases/$release_id"
                     params={{ workspace, key: release.project_key, release_id: id }}
-                    className={linkClass}
-                >
-                    {label}
-                </Link>
+                />
             )
-        if (pullRequest)
-            return (
-                <a href={pullRequest.url} target="_blank" rel="noreferrer" className={linkClass}>
-                    {label}
-                </a>
-            )
-        return label
+        // biome-ignore lint/a11y/useAnchorContent: the row renders the text inside the link
+        if (pullRequest) return <a href={pullRequest.url} target="_blank" rel="noreferrer" />
+        return undefined
     }
-
-    const waitingEpicIds = new Set(
-        overview.waiting.flatMap((item) => (item.kind === "review" ? (item.epic_id ?? []) : [])),
-    )
 
     const renderBlock = (block: OverviewBlock, index: number): ReactNode => {
         switch (block.type) {
-            case "text":
-                return <BlockText key={index} block={block} renderLink={renderLink} />
-            case "news":
-                return <NewsList key={index} heading={block.heading} items={block.items} renderLink={renderLink} />
+            case "list":
+                return (
+                    <ItemList
+                        key={index}
+                        heading={block.heading}
+                        items={block.items.map(({ text, link }) => ({ text, link: linkTo(link) }))}
+                    />
+                )
             case "goals": {
                 const epics = pick(overview.epics, ({ epic_id }) => epic_id, block.epic_ids)
                 return (
@@ -169,7 +165,6 @@ function OverviewContent({ workspace, project_key, viewer, overview }: OverviewC
                             workspace={workspace}
                             heading={block.heading}
                             epics={epics}
-                            waitingEpicIds={waitingEpicIds}
                             projectNames={projectNames}
                         />
                     )
@@ -205,57 +200,60 @@ function OverviewContent({ workspace, project_key, viewer, overview }: OverviewC
         }
     }
 
-    const firstOther = overview.blocks.findIndex((block) => block.type !== "text" || block.aside)
-    const opening = overview.blocks.slice(0, firstOther === -1 ? undefined : firstOther) as TextBlock[]
-    const rest = overview.blocks.slice(opening.length)
-    const aside = rest.filter((block) => block.aside)
-    const lastRun = loop?.last_run
+    const writingSessionId = loop?.is_in_flight ? lastRun?.session_id : undefined
+    const status = writingSessionId
+        ? sessionLink(writingSessionId, "Writing…")
+        : overview.written_at && `Updated ${ago(overview.written_at)}`
+    const notice =
+        loop && !agent && overview.written_at ? (
+            <>
+                The agent that wrote this page is gone.{" "}
+                {canEdit && (
+                    <button type="button" className={linkClass} onClick={chooseWriter}>
+                        Choose an agent
+                    </button>
+                )}
+            </>
+        ) : agent && lastRun?.is_runner_offline ? (
+            <>
+                The computer that runs {agent.name} is offline. {sessionLink(lastRun.session_id, "Open the session")}
+            </>
+        ) : agent && lastRun?.status === "error" && !loop?.is_in_flight ? (
+            <>The last page could not be written. {sessionLink(lastRun.session_id, "Open the session")}</>
+        ) : null
+    const isWritten = Boolean(agent || overview.written_at)
+    const main = overview.blocks.filter((block) => !block.aside)
+    const aside = overview.blocks.filter((block) => block.aside)
 
     return (
         <>
-            {(loop && agent) || overview.written_at ? (
-                <Briefing
-                    title={overview.title}
-                    placeholder={
-                        is_workspace_writer && agent && loop.enabled && !loop.is_in_flight
-                            ? `${agent.name} writes this page on its next run.`
-                            : undefined
-                    }
-                    texts={opening}
-                    renderLink={renderLink}
-                >
-                    <WriterLine
-                        workspace={workspace}
-                        authorName={overview.author?.name}
-                        writtenAt={overview.written_at}
-                        agent={
-                            loop && agent
-                                ? {
-                                      name: agent.name,
-                                      schedule: loop.enabled
-                                          ? describeRecurrence(fromRRule(loop.recurrence))
-                                          : "Paused",
-                                  }
-                                : undefined
-                        }
-                        canEdit={canEdit}
-                        isWorkspaceWriter={is_workspace_writer && Boolean(agent)}
-                        isStarting={isStarting}
-                        writingSessionId={loop?.is_in_flight ? lastRun?.session_id : undefined}
-                        problem={
-                            agent && lastRun?.is_runner_offline
-                                ? {
-                                      text: `The computer that runs ${agent.name} is offline.`,
-                                      session_id: lastRun.session_id,
-                                  }
-                                : agent && lastRun?.status === "error" && !loop?.is_in_flight
-                                  ? { text: "The last page could not be written.", session_id: lastRun.session_id }
-                                  : undefined
-                        }
-                        onWrite={write}
-                        onChoose={chooseWriter}
-                    />
-                </Briefing>
+            {renderHeader(
+                <>
+                    {status && <span className="whitespace-nowrap px-1 text-fg-tertiary text-meta">{status}</span>}
+                    {canEdit && (
+                        <RowMenu
+                            label="Overview actions"
+                            className="size-8"
+                            getActions={() => commandActions(OVERVIEW_COMMAND_IDS, { overview: overviewCommands })}
+                        />
+                    )}
+                </>,
+            )}
+            {isWritten ? (
+                <section className="flex max-w-[62ch] flex-col gap-1" aria-live="polite">
+                    {overview.title ? (
+                        <h2 className="wrap-anywhere text-balance font-semibold text-fg-primary text-title">
+                            {overview.title}
+                        </h2>
+                    ) : (
+                        <h2 className="text-body text-fg-tertiary">
+                            {agent && loop?.enabled && !loop.is_in_flight
+                                ? `${agent.name} writes this page on its next run.`
+                                : "No page yet."}
+                        </h2>
+                    )}
+                    {notice && <p className="text-fg-tertiary text-meta">{notice}</p>}
+                </section>
             ) : (
                 <NoWriter
                     workspace={workspace}
@@ -266,8 +264,11 @@ function OverviewContent({ workspace, project_key, viewer, overview }: OverviewC
             )}
             <div className="grid gap-7 @3xl/panel:grid-cols-[minmax(0,1fr)_14rem] @3xl/panel:gap-10">
                 <div className="flex min-w-0 flex-col gap-7">
-                    <WaitingList workspace={workspace} waiting={overview.waiting} projectNames={projectNames} />
-                    {rest.filter((block) => !block.aside).map(renderBlock)}
+                    {overview.waiting.length > 0 && (
+                        <WaitingList workspace={workspace} waiting={overview.waiting} projectNames={projectNames} />
+                    )}
+                    {overview.projects.length > 0 && <ProjectList workspace={workspace} projects={overview.projects} />}
+                    {main.map(renderBlock)}
                 </div>
                 {aside.length > 0 && <div className="flex min-w-0 flex-col gap-7">{aside.map(renderBlock)}</div>}
             </div>
@@ -281,6 +282,30 @@ function OverviewContent({ workspace, project_key, viewer, overview }: OverviewC
                 />
             )}
         </>
+    )
+}
+
+type NoWriterProps = { workspace: string; isProject: boolean; canEdit: boolean; onChoose: () => void }
+
+function NoWriter({ workspace, isProject, canEdit, onChoose }: NoWriterProps) {
+    return (
+        <section className="flex flex-col items-start gap-3">
+            <h2 className="text-balance font-semibold text-fg-primary text-title">
+                {canEdit ? "Choose who writes this page" : "No page yet"}
+            </h2>
+            {canEdit && (
+                <div className="flex flex-wrap gap-2">
+                    {isProject && (
+                        <Link to="/$workspace/" params={{ workspace }} className={buttonVariants()}>
+                            Choose for all projects
+                        </Link>
+                    )}
+                    <Button variant={isProject ? "outline" : "default"} onClick={onChoose}>
+                        {isProject ? "Choose for this project" : "Choose an agent"}
+                    </Button>
+                </div>
+            )}
+        </section>
     )
 }
 
@@ -316,7 +341,6 @@ function WriterDialog({ workspace, project_key, loop, onSave, onOpenChange }: Wr
             timeZone={timezone}
             defaults={defaults}
             isFirst={!loop?.agent}
-            isWorkspace={!project_key}
             agents={agents}
             agentsState={agentsState}
             onRetryAgents={retry}
