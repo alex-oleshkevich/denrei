@@ -46,6 +46,7 @@ pub mod repositories;
 pub mod runner;
 pub mod runners;
 pub mod search;
+pub mod secrets;
 pub mod sessions;
 pub mod spa;
 pub mod uploads;

@@ -10,6 +10,7 @@ use std::time::Duration;
 use clap::Parser;
 use common::Scratch;
 use denrei_client::login::{Credential, Credentials, prepare_directory, read_credentials, write_credentials};
+use denrei_runner::install_crypto_provider;
 use denrei_runner::options::{Cli, Command, RunOptions, base_url, credential_key};
 use denrei_runner::runner::{Timing, run};
 use futures_util::{SinkExt, StreamExt};
@@ -194,11 +195,6 @@ async fn binary(options: &RunOptions, home: &Home) -> (Child, Scratch) {
         .unwrap();
 
     (runner, scratch)
-}
-
-#[expect(deprecated, reason = "the only ring provider rustls 0.23.48 offers")]
-fn install_crypto_provider() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
 async fn within_limit<T>(what: &str, work: impl Future<Output = T>) -> T {
@@ -630,7 +626,7 @@ async fn check_host_retry(scratch: &Scratch) {
     std::fs::create_dir(&workspace).unwrap();
     std::fs::set_permissions(&workspace, std::fs::Permissions::from_mode(HOST_AGENT_MODE)).unwrap();
     let runner = tokio::process::Command::new(env!("CARGO_BIN_EXE_denrei-runner"))
-        .args(["run", "--url", options.url.as_str(), "--name", NAME, "--"])
+        .args(["run", "--proxy", "--url", options.url.as_str(), "--name", NAME, "--"])
         .current_dir(&workspace)
         .arg(&executable)
         .args(["with space", "-literal", "$HOME"])
@@ -660,7 +656,13 @@ async fn check_host_retry(scratch: &Scratch) {
     let failure = timeout(HOST_FAILURE_LIMIT, answer_of(&mut socket)).await.unwrap();
     assert_eq!(failure["params"]["error_reason"], "turn_failed");
 
-    std::fs::write(&executable, HOST_AGENT).unwrap();
+    let agent = HOST_AGENT.replace(
+        "set -eu",
+        r#"set -eu
+test -r "$SSL_CERT_FILE"
+printf '%s' "$HTTPS_PROXY" > proxy.url"#,
+    );
+    std::fs::write(&executable, agent).unwrap();
     std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(HOST_AGENT_MODE)).unwrap();
     let next = json!({ "session_id": SESSION_ID, "prompt_id": NEXT_PROMPT_ID, "text": "hi", "files": [] });
     socket
@@ -689,7 +691,12 @@ async fn check_host_retry(scratch: &Scratch) {
         ]
     );
     let pids = std::fs::read_to_string(work_dir.join("agent.pids")).unwrap();
+    let proxy = std::fs::read_to_string(work_dir.join("proxy.url")).unwrap();
+    let address = proxy.strip_prefix("http://").unwrap();
+    assert!(address.starts_with("127.0.0.1:"));
+    assert!(tokio::net::TcpStream::connect(address).await.is_ok());
     stop_runner(&mut socket, runner).await;
+    assert!(tokio::net::TcpStream::connect(address).await.is_err());
     assert_processes_stopped(&pids).await;
 }
 

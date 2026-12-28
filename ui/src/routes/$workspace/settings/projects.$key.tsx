@@ -4,7 +4,7 @@ import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Switch } from "@denrei/kit/components/ui/switch"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router"
-import { Boxes, GitMerge, Lightbulb, ListChecks, Tag, Wrench } from "lucide-react"
+import { Boxes, GitMerge, KeyRound, Lightbulb, ListChecks, Tag, Wrench } from "lucide-react"
 import { useMemo, useRef } from "react"
 import { usePageCommandContext } from "@/commands"
 import {
@@ -175,6 +175,19 @@ function ProjectSettingsRoute() {
                             />
                         }
                     />
+                    {MANAGER_ROLES.includes(role) && (
+                        <SettingsRow
+                            icon={<KeyRound />}
+                            title="Secrets"
+                            description="Control which credentials agents can use."
+                            render={
+                                <Link
+                                    to="/$workspace/settings/projects/$key/secrets"
+                                    params={{ workspace, key: project.key }}
+                                />
+                            }
+                        />
+                    )}
                     <SettingsRow
                         icon={<Lightbulb />}
                         title="Agent memories"

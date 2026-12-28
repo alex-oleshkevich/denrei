@@ -28,8 +28,13 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 RUN mkdir -p /storage/app/private
 
+FROM 1password/op:2.44.0@sha256:c10e5bcacebcfe076103a1346db6844b40951ddefb6c9c74b0f54ef7c0892a53 AS onepassword
+
 FROM gcr.io/distroless/cc-debian12:nonroot
 
+COPY --from=onepassword /usr/local/bin/op /usr/local/bin/op
+# op must write its config, and the deployed containers can write only to /tmp.
+ENV OP_CONFIG_DIR=/tmp/op
 COPY --from=build /denrei /denrei
 COPY --from=build --chown=nonroot:nonroot /storage /home/nonroot/storage
 COPY --chown=nonroot:nonroot resources/views /home/nonroot/resources/views

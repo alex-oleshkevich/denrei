@@ -1,11 +1,14 @@
 use crate::common::roster;
 
 use app::actions::oauth::{DEVICE_GRANT_TYPE, RUNNER_CLIENT_ID, app_url};
-use app::models::{Connection, OauthCode, Runner, User, Workspace, WorkspaceMember};
+use app::models::{
+    AgentSession, Connection, Environment, Hue, OauthCode, Project, Runner, SessionStatus, User, Workspace,
+    WorkspaceMember,
+};
 use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use roster::{a_workspace, an_agent};
+use roster::{a_workspace, an_agent, join};
 use serde_json::Value;
 
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
@@ -173,6 +176,192 @@ async fn assert_refused(response: TestResponse, message: &str) {
     let reply = response.assert_unprocessable().assert_invalid(&["agent_id"]).json();
 
     assert!(reply.to_string().contains(message), "{reply}");
+}
+
+async fn a_project(workspace: &Workspace) -> Project {
+    create!(Project {
+        workspace_id: workspace.id,
+        key: "PAY",
+        name: "Payments",
+        hue: Hue::Blue
+    })
+    .await
+    .expect("a project")
+}
+
+#[laravel::test]
+async fn proxy_secrets_require_an_agent_grant_and_an_allowed_host(app: Application) {
+    let Acme {
+        owner,
+        workspace,
+        builder,
+    } = acme().await;
+    let token = text(&device_tokens(&app, &owner, &builder).await, "access_token");
+    let project = a_project(&workspace).await;
+    let preview = create!(Environment {
+        workspace_id: workspace.id,
+        project_id: project.id,
+        name: "preview-7",
+        pull_request_url: "https://github.com/acme/pay/pull/7"
+    })
+    .await
+    .expect("a preview");
+    let now = laravel::now();
+    let session = create!(AgentSession {
+        workspace_id: workspace.id,
+        agent_id: builder.id,
+        project_id: project.id,
+        started_by_id: owner.id,
+        title: "Deploy",
+        status: SessionStatus::Running,
+        last_activity_at: &now,
+        started_at: &now
+    })
+    .await
+    .expect("a running session");
+    let path = format!("/api/workspaces/acme/projects/{}/secrets", project.id);
+    let value = "long-token".repeat(100);
+    let input = json!({"name":"TOKEN","description":"Preview credential","scope":"pattern","pattern":"preview-*",
+        "mode":"proxy","hosts":["api.example.com"],"source":value,"agent_ids":[builder.id]});
+    app.post(&path)
+        .token(&token)
+        .json(input.clone())
+        .await
+        .assert_unauthorized();
+    app.post(&path).acting_as(&owner).json(input.clone()).await.assert_ok();
+
+    let base = format!("/runner/sessions/{}/secrets", session.id);
+    let name = "preview-7/TOKEN";
+    let catalog = app
+        .post(format!("{base}/list"))
+        .token(&token)
+        .json(json!({}))
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(
+        catalog,
+        json!({"secrets":[{"name":name,"description":"Preview credential","mode":"proxy","hosts":["api.example.com"]}]})
+    );
+    let get = app
+        .post(format!("{base}/get"))
+        .token(&token)
+        .json(json!({"name":name}))
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(get, json!({"mode":"proxy","hosts":["api.example.com"]}));
+    let resolve = format!("{base}/resolve");
+    let request = json!({"name":name,"host":"api.example.com"});
+    app.post(&resolve)
+        .token(&token)
+        .json(json!({"name":name,"host":"other.example.com"}))
+        .await
+        .assert_forbidden();
+    app.post(&resolve)
+        .token(&token)
+        .json(request.clone())
+        .await
+        .assert_ok()
+        .assert_json_path("value", value.as_str());
+
+    let denied = with(
+        input,
+        json!({"scope":"exact","environment_id":preview.id,"pattern":null,"agent_ids":[]}),
+    );
+    app.post(&path).acting_as(&owner).json(denied).await.assert_ok();
+    app.post(&resolve).token(&token).json(request).await.assert_forbidden();
+
+    let direct = json!({"name":"LOCAL","description":"","scope":"project","mode":"direct","hosts":[],"source":"direct-test","agent_ids":[builder.id]});
+    app.post(&path).acting_as(&owner).json(direct).await.assert_ok();
+    app.post(format!("{base}/get"))
+        .token(&token)
+        .json(json!({"name":"LOCAL"}))
+        .await
+        .assert_ok()
+        .assert_json_path("value", "direct-test");
+    let settings = app.get(&path).acting_as(&owner).await.assert_ok().json();
+    assert!(
+        settings["secrets"]
+            .as_array()
+            .is_some_and(|rows| rows.len() == 3 && rows.iter().all(|row| row.get("source").is_none()))
+    );
+}
+
+#[laravel::test]
+async fn only_a_manager_connects_the_runner_of_an_agent_with_secrets(app: Application) {
+    let Acme {
+        owner,
+        workspace,
+        builder,
+    } = acme().await;
+    let member = a_person("Mia", "mia@example.com").await;
+    join(&workspace, &member, "member").await;
+    let project = a_project(&workspace).await;
+    let approved_before = approved_code(&app, &member, &builder).await;
+    let input = json!({"name":"LOCAL","description":"","scope":"project","mode":"direct","hosts":[],"source":"direct-test","agent_ids":[builder.id]});
+    app.post(format!("/api/workspaces/acme/projects/{}/secrets", project.id))
+        .acting_as(&owner)
+        .json(input)
+        .await
+        .assert_ok();
+    let agent = json!({ "agent_id": builder.id });
+
+    let device = started_device(&app).await;
+    let by_code = consent(&app, &member, RUNNER_CLIENT_ID, agent.clone()).await;
+    let by_device = decide_device(&app, &member, &device, agent).await;
+
+    assert_refused(by_code, "Ask an owner or admin").await;
+    assert_refused(by_device, "Ask an owner or admin").await;
+    exchange(&app, &approved_before).await.assert_status(400);
+    device_tokens(&app, &owner, &builder).await;
+}
+
+#[laravel::test]
+async fn a_removed_agent_does_not_regain_secret_grants(app: Application) {
+    let Acme {
+        owner,
+        workspace,
+        builder,
+    } = acme().await;
+    let project = a_project(&workspace).await;
+    let path = format!("/api/workspaces/acme/projects/{}/secrets", project.id);
+    let input = json!({"name":"LOCAL","description":"","scope":"project","mode":"direct","hosts":[],"source":"direct-test","agent_ids":[builder.id]});
+    app.post(&path).acting_as(&owner).json(input.clone()).await.assert_ok();
+    app.post(&path)
+        .acting_as(&owner)
+        .json(with(input, json!({"name": "UNEDITED"})))
+        .await
+        .assert_ok();
+
+    app.delete(format!("/api/workspaces/acme/agents/{}", builder.id))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+    let settings = app
+        .get(&path)
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_json_path("secrets.0.agent_ids", json!([]))
+        .json();
+    let saved = settings["secrets"][0].clone();
+    app.patch(format!("{path}/{}", text(&saved, "id")))
+        .acting_as(&owner)
+        .json(with(saved, json!({"description": "Still editable"})))
+        .await
+        .assert_ok();
+
+    app.patch(format!("/api/workspaces/acme/members/{}", builder.id))
+        .acting_as(&owner)
+        .json(json!({"status":"active"}))
+        .await
+        .assert_ok();
+    app.get(&path)
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_json_path("secrets.1.agent_ids", json!([]));
 }
 
 // AC-19
