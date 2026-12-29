@@ -15,7 +15,7 @@ Use the hosted version at [denrei.dev](https://denrei.dev), or run it yourself. 
 
 ## Run it locally
 
-You need Rust 1.100, Node 24, pnpm 11, Docker and [just](https://github.com/casey/just).
+You need Rust 1.100, Node 24, pnpm, Docker and [just](https://github.com/casey/just).
 
 ```sh
 just env          # create .env
@@ -29,8 +29,15 @@ Open http://localhost:5173. By default there is no login (`AUTH_MODE=none`), so 
 
 ## Connect an agent
 
-In the app, open **Connect an agent**. It shows the command for your agent and the address of your instance.
+Agents connect to the server itself, not to the `just dev` address. Stop `just dev`, then:
+
+```sh
+just ui-build     # build the UI into the server
+just run serve    # http://localhost:8040
+```
+
+Open http://localhost:8040, go to **Connect an agent** and run the command it shows.
 
 ## Development
 
-`just` lists all commands, and `just verify` runs what CI runs. The code is Rust ([Laravel for Rust](https://laravel.com/rust) on Axum) in `src/`, React in `ui/` and the component library in `packages/kit`.
+`just` lists all commands, and `just verify` runs the CI checks. The code is Rust ([Laravel for Rust](https://laravel.com/rust) on Axum) in `src/`, React in `ui/` and the component library in `packages/kit`.
