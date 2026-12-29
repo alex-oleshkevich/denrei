@@ -8,7 +8,7 @@ import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-stat
 import { Button, buttonVariants } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link, useLocation, useNavigate } from "@tanstack/react-router"
 import { Trash2 } from "lucide-react"
 import {
     cloneElement,
@@ -113,7 +113,7 @@ export function IssuePage({ workspace, issueKey, viewer }: IssuePageProps) {
             <ErrorState
                 message={error instanceof Error ? error.message : undefined}
                 onReload={() => location.reload()}
-                home={<Link to="/$workspace/inbox" params={{ workspace }} />}
+                home={<Link to="/$workspace/" params={{ workspace }} />}
             />
         )
     return <IssueNotFound workspace={workspace} />
@@ -134,7 +134,7 @@ function IssueNotFound({ workspace }: { workspace: string }) {
     return (
         <>
             <ShellHeader crumbs={[{ label: "Issue not found" }]} />
-            <NotFoundState line="Issue not found" home={<Link to="/$workspace/inbox" params={{ workspace }} />} />
+            <NotFoundState line="Issue not found" home={<Link to="/$workspace/" params={{ workspace }} />} />
         </>
     )
 }
@@ -305,7 +305,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
             <ErrorState
                 message={loadError instanceof Error ? loadError.message : undefined}
                 onReload={() => location.reload()}
-                home={<Link to="/$workspace/inbox" params={{ workspace }} />}
+                home={<Link to="/$workspace/" params={{ workspace }} />}
             />
         )
     }
@@ -534,7 +534,7 @@ function IssueCommands({ issue }: IssueCommandsProps) {
 
 type IssueFeedProps = Omit<
     IssueActivityProps,
-    "comments" | "activity" | "currentUserId" | "canManage" | "onPost" | "onDelete" | "onReact"
+    "comments" | "activity" | "linkedCommentId" | "currentUserId" | "canManage" | "onPost" | "onDelete" | "onReact"
 > & {
     viewer: IssuePageViewer
     workspace: string
@@ -549,10 +549,12 @@ function IssueFeed({ viewer, workspace, projectId, issueId, ...props }: IssueFee
         projectId,
         issueId,
     )
+    const linkedCommentId = useLocation({ select: ({ hash }) => /^comment-(.+)$/.exec(hash)?.[1] })
 
     return (
         <IssueActivity
             {...props}
+            linkedCommentId={linkedCommentId}
             status={<SectionStatus label="activity" isLoading={isLoading} hasError={hasError} onRetry={retry} />}
             resolveFile={resolveFile}
             upload={upload}

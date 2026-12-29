@@ -121,7 +121,7 @@ export default function EditorImpl({
             created.options.content = load(created, value, isFallback)
             created.options.editable = editable && !isFallback.current
         },
-        onCreate: () => variant === "doc" && scrollToHash(),
+        onCreate: ({ editor: created }) => variant === "doc" && scrollToHash(created.view.dom),
         shouldRerenderOnTransaction: false,
         onUpdate: () => {
             isDirty.current = true

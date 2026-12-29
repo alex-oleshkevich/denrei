@@ -57,6 +57,7 @@ pub fn epic_state(counts: &IssueCounts) -> EpicState {
 struct EpicRow {
     epic_id: Uuid,
     project_id: Uuid,
+    project_key: String,
     title: String,
     description: String,
     lead_id: Option<Uuid>,
@@ -76,6 +77,8 @@ struct EpicRow {
 pub struct EpicView {
     epic_id: Uuid,
     project_id: Uuid,
+    #[serde(skip)]
+    project_key: String,
     title: String,
     description: String,
     lead_id: Option<Uuid>,
@@ -102,6 +105,7 @@ impl From<EpicRow> for EpicView {
         Self {
             epic_id: row.epic_id,
             project_id: row.project_id,
+            project_key: row.project_key,
             title: row.title,
             description: row.description,
             lead_id: row.lead_id,
@@ -114,6 +118,29 @@ impl From<EpicRow> for EpicView {
             created_at: row.created_at,
             updated_at: row.updated_at,
             deleted_at: row.deleted_at,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct EpicSummary {
+    pub(crate) epic_id: Uuid,
+    project_key: String,
+    title: String,
+    state: EpicState,
+    done_count: i64,
+    total_count: i64,
+}
+
+impl From<EpicView> for EpicSummary {
+    fn from(epic: EpicView) -> Self {
+        Self {
+            epic_id: epic.epic_id,
+            project_key: epic.project_key,
+            title: epic.title,
+            state: epic.state,
+            done_count: epic.completed_issues,
+            total_count: epic.counted_issues,
         }
     }
 }
@@ -156,20 +183,21 @@ async fn epic_rows(
     let is_trashed = trash != EpicTrash::Live;
 
     db::query!(
-        "SELECT e.id AS epic_id, e.project_id, e.title, e.description, e.lead_id, e.start_date, e.target_date, e.hue, \
+        "SELECT e.id AS epic_id, e.project_id, p.key AS project_key, e.title, e.description, e.lead_id, e.start_date, e.target_date, e.hue, \
                 e.created_at, e.updated_at, e.deleted_at, \
                 count(i.id) AS issue_count, \
                 count(i.id) FILTER (WHERE s.category IN ('backlog', 'unstarted', 'started')) AS open_count, \
                 count(i.id) FILTER (WHERE s.category = 'started') AS started_count, \
                 count(i.id) FILTER (WHERE s.category = 'completed') AS completed_count \
          FROM epics e \
+         JOIN projects p ON p.id = e.project_id \
          LEFT JOIN issues i ON i.epic_id = e.id AND i.deleted_at IS NULL \
          LEFT JOIN statuses s ON s.id = i.status_id \
          WHERE e.workspace_id = {workspace_id} \
            AND (({is_live} AND e.deleted_at IS NULL) OR ({is_trashed} AND e.deleted_at IS NOT NULL)) \
            AND ({project_id}::uuid IS NULL OR e.project_id = {project_id}) \
            AND ({epic_ids}::text IS NULL OR e.id = ANY(string_to_array({epic_ids}, ',')::uuid[])) \
-         GROUP BY e.id \
+         GROUP BY e.id, p.key \
          ORDER BY e.target_date NULLS LAST, e.title, e.id \
          LIMIT {limit}"
     )
@@ -181,6 +209,20 @@ pub async fn project_epics(workspace_id: Uuid, project_id: Uuid, trash: EpicTras
     let rows = epic_rows(workspace_id, Some(project_id), None, trash).await?;
 
     Ok(rows.into_iter().map(EpicView::from).collect())
+}
+
+pub async fn live_epics(
+    workspace_id: Uuid,
+    project_id: Option<Uuid>,
+    epic_ids: Option<&[Uuid]>,
+) -> laravel::Result<Vec<EpicSummary>> {
+    if epic_ids.is_some_and(<[Uuid]>::is_empty) {
+        return Ok(Vec::new());
+    }
+
+    let rows = epic_rows(workspace_id, project_id, epic_ids, EpicTrash::Live).await?;
+
+    Ok(rows.into_iter().map(EpicView::from).map(EpicSummary::from).collect())
 }
 
 pub async fn epic_view(workspace_id: Uuid, epic_id: Uuid) -> laravel::Result<Option<EpicView>> {
