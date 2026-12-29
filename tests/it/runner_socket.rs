@@ -1777,6 +1777,38 @@ async fn a_hello_after_a_restart_sends_a_dispatched_prompt_again(app: Applicatio
     assert_eq!(next_prompt(&mut runner).await["params"]["prompt_id"], json!(entry_id));
 }
 
+// A terminal state confirms a prompt whose confirmation was lost.
+// GIVEN a runner that was sent a prompt and whose socket dropped before its answer arrived
+// WHEN it says hello again and reports idle with 5000 ms of usage for that prompt
+// THEN the prompt counts as sent, the usage is stored and the session is idle
+// AND a late "{}" for the prompt sent again leaves the session idle and sends nothing
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_terminal_state_confirms_a_prompt_whose_answer_was_lost(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let (session, prompt) = queued(&world, agent.id, "Say hello").await;
+    next_prompt(&mut runner).await;
+    drop(runner);
+    when_entry(prompt.id, |entry| entry.dispatched_at.is_none()).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let resent = next_prompt(&mut runner).await;
+
+    let state = json!({ "session_id": session.id, "state": "idle",
+        "usage": { "prompt_id": prompt.id, "active_ms": 5000 } });
+    let ended = session_after_state(&mut runner, session.id, state).await;
+
+    let confirmed = entry(prompt.id).await;
+    assert!(confirmed.sent_at.is_some());
+    assert_eq!(confirmed.sent_at, confirmed.dispatched_at);
+    assert_eq!((ended.status, ended.active_ms), (SessionStatus::Idle, 5000));
+
+    answer(&mut runner, &resent, json!({})).await;
+    probe(&mut runner).await;
+    nothing_within_quiet(&mut runner).await;
+    assert_eq!(session_status(session.id).await, SessionStatus::Idle);
+}
+
 async fn mark_dispatched() {
     db::query!("UPDATE session_entries SET dispatched_at = now() WHERE sent_at IS NULL")
         .statement()
