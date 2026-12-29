@@ -61,7 +61,11 @@ export function useEmailOnAgentStop(getToken: TokenGetter) {
         scope: { id: "email_on_agent_stop" },
         mutationFn: (email_on_agent_stop: boolean) =>
             api<CurrentUser>("PATCH", "/api/me", { email_on_agent_stop }, getToken),
-        onSuccess: (saved) => queryClient.setQueryData(meQueryKey, saved),
+        onSuccess: async (saved) => {
+            // A read that started before the save would bring the old value back.
+            await queryClient.cancelQueries({ queryKey: meQueryKey, exact: true })
+            queryClient.setQueryData(meQueryKey, saved)
+        },
         onError: (error) => toast.add({ title: error.message, type: "error" }),
     })
     const isOn = pending.at(-1) ?? me?.email_on_agent_stop
