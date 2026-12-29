@@ -31,7 +31,11 @@ function SettingsLayout() {
     return (
         <>
             <SidebarToggle className="absolute top-2.5 right-3 z-10" />
-            <SettingsHeader title={project ? title.replace("Project", project.name) : title} back={back} />
+            <SettingsHeader
+                title={project ? title.replace("Project", project.name) : title}
+                back={back}
+                isPageHeading={isList}
+            />
             <Outlet />
         </>
     )
