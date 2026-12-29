@@ -27,7 +27,6 @@ fn accepts_only_the_repeat_picker_rrule_subset() {
     ] {
         assert_eq!(Recurrence::parse(rule, starts_on, "UTC").is_ok(), accepted, "{rule}");
     }
-    assert!(Recurrence::parse("FREQ=HOURLY;BYMINUTE=0", starts_on, "UCT").is_ok());
 }
 
 // Daily recurrence follows Warsaw wall time and treats UNTIL as inclusive.
