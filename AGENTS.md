@@ -152,7 +152,9 @@ The `codebase-memory` MCP server answers questions about code structure: definit
 3. File Denrei issues for remaining work; update the status of what was worked on.
 4. `dev` is the merge train: merge your branch into `dev`, push, run `just deploy-dev` (it deploys
    `origin/dev` to https://dev.denrei.dev, never your tree) and check the change live.
-5. Open a pull request against `main`, titled `DEN-12 [area] …`, and have it reviewed.
+5. Open a pull request against `main`, titled `DEN-12 [area] …`, and have it reviewed. Merge it
+   yourself when the reviewer approved its current commit, the checks are green and you checked the
+   change live on dev: the merge deploys https://denrei.dev.
 6. Hand off: the pull request, what was verified, issue status.
 
 ## Releases
