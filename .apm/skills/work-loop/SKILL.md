@@ -45,11 +45,11 @@ Every round runs all of these against the whole batch:
      are revoked after the run. A blocked route means another tool, not a stop.
 3. **Security pass** for every change to auth, tenancy, policies, tokens, webhooks, MCP, file
    uploads or anything an outside client can reach: a read-only reviewer with live probes
-   (another workspace's id, a missing scope, an oversized body). Each finding gets a fix or a
-   Denrei issue.
+   (another workspace's id, a missing scope, an oversized body). Fix each finding in this
+   issue.
 4. **Record findings**: every failure, warning, wrong output, rough edge or gap against the
    acceptance criteria. Reviewers report correctness and spec gaps; style belongs to the linters.
-   A finding outside the batch's scope becomes a Denrei issue, not a fix.
+   Fix it in this issue, or mention it in the hand-off.
 
 ## 4. Fix and iterate
 
