@@ -501,11 +501,7 @@ async fn store_usage(
     if prompt.sent_at.is_none() {
         // Its answer came after the dispatch, so a later time would make it look unanswered.
         let sent_at = prompt.dispatched_at.unwrap_or_else(|| laravel::now().into());
-        update!(prompt {
-            sent_at,
-            steer: None,
-        })
-        .await?;
+        update!(prompt { sent_at, steer: None }).await?;
         changes.push(entry_change(prompt_id, Action::Update));
     }
     let mut body = prompt.body.take();
