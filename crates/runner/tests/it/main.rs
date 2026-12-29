@@ -11,5 +11,5 @@ mod connect;
 mod git;
 mod login;
 mod options;
-mod sandbox;
 mod text;
+mod workspace;
