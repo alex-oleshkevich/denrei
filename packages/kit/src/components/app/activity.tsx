@@ -83,12 +83,14 @@ export function ReactionBar({ reactions, onToggle }: ReactionBarProps) {
 }
 
 export type CommentReplyProps = Omit<CommentHeaderProps, "actions"> & {
+    id?: string
+    isMarked?: boolean
     body: ReactNode
     /** Undefined when the viewer may not delete the reply. */
     onDelete?: () => void
 }
 
-export function CommentReply({ body, onDelete, ...header }: CommentReplyProps) {
+export function CommentReply({ id, isMarked, body, onDelete, ...header }: CommentReplyProps) {
     const actions = onDelete && (
         <div className="-my-1 opacity-0 group-focus-within/reply:opacity-100 group-hover/reply:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
             <RowMenu
@@ -99,14 +101,21 @@ export function CommentReply({ body, onDelete, ...header }: CommentReplyProps) {
     )
 
     return (
-        <div className="group/reply mt-6 border-line-secondary border-t pt-4">
-            <CommentHeader {...header} actions={actions} />
-            <div className="mt-2 text-fg-primary wrap-anywhere">{body}</div>
+        <div id={id} className="group/reply mt-6 scroll-mt-4 border-line-secondary border-t pt-4">
+            <div
+                data-marked={isMarked || undefined}
+                className="-m-2 rounded-card p-2 data-marked:outline-2 data-marked:outline-brand"
+            >
+                <CommentHeader {...header} actions={actions} />
+                <div className="mt-2 text-fg-primary wrap-anywhere">{body}</div>
+            </div>
         </div>
     )
 }
 
 export type CommentCardProps = Omit<CommentHeaderProps, "actions"> & {
+    id?: string
+    isMarked?: boolean
     body: ReactNode
     reactions: readonly Reaction[]
     /** Adds the viewer's reaction, or removes it when it is already there. */
@@ -118,7 +127,17 @@ export type CommentCardProps = Omit<CommentHeaderProps, "actions"> & {
     children?: ReactNode
 }
 
-export function CommentCard({ body, reactions, onReact, onDelete, choices, children, ...header }: CommentCardProps) {
+export function CommentCard({
+    id,
+    isMarked,
+    body,
+    reactions,
+    onReact,
+    onDelete,
+    choices,
+    children,
+    ...header
+}: CommentCardProps) {
     const actions = (
         <div className="-my-1 flex items-center gap-0.5 opacity-0 group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
             <DropdownMenu orientation="horizontal">
@@ -162,7 +181,11 @@ export function CommentCard({ body, reactions, onReact, onDelete, choices, child
     )
 
     return (
-        <div className="group/comment my-3 flex flex-col rounded-card border border-line-secondary bg-card p-card shadow-card">
+        <div
+            id={id}
+            data-marked={isMarked || undefined}
+            className="group/comment my-3 flex scroll-mt-4 flex-col rounded-card border border-line-secondary bg-card p-card shadow-card data-marked:outline-2 data-marked:outline-brand data-marked:outline-offset-2"
+        >
             <CommentHeader {...header} actions={actions} />
             <div className="mt-2 text-fg-primary wrap-anywhere">{body}</div>
             <ReactionBar reactions={reactions} onToggle={onReact} />

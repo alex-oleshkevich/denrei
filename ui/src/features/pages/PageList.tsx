@@ -97,7 +97,6 @@ export type PageListProps = {
     onTrashPage: (page: PageSummaryData) => void
     homes?: MoveToPickerProps["homes"]
     onMovePageTo?: (page_id: string, change: Pick<PageChange, "project_id" | "parent_id">) => void
-    authors?: ReadonlyMap<string, string>
 }
 
 type RowFrameProps = PageRowProps & {
@@ -157,7 +156,6 @@ export function PageList({
     onTrashPage,
     homes,
     onMovePageTo,
-    authors,
 }: PageListProps) {
     const router = useRouter()
     const isMobile = useIsMobile()
@@ -393,7 +391,6 @@ export function PageList({
                                         dropZone={drop?.page_id === page.page_id ? drop.zone : undefined}
                                         measure={virtualizer.measureElement}
                                         page={page}
-                                        authorName={authors?.get(page.author_id)}
                                         reservesExpander={reservesExpander}
                                         workspace={workspace}
                                         depth={row.depth}

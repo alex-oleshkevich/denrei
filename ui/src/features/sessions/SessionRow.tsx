@@ -26,7 +26,8 @@ export type SessionRowProps = {
 
 export const SessionRow = memo(function SessionRow({ session, workspace, startTimeZone, ...props }: SessionRowProps) {
     const isMobile = useIsMobile()
-    if (isMobile) return <SessionPhoneRow session={session} workspace={workspace} {...props} />
+    if (isMobile)
+        return <SessionPhoneRow session={session} workspace={workspace} startTimeZone={startTimeZone} {...props} />
 
     const { context, model, effort } = session
     const agentName = agentNameOf(session)
@@ -79,12 +80,13 @@ export const SessionRow = memo(function SessionRow({ session, workspace, startTi
     )
 })
 
-type SessionPhoneRowProps = Omit<SessionRowProps, "startTimeZone">
-
-function SessionPhoneRow({ session, workspace, ...props }: SessionPhoneRowProps) {
+function SessionPhoneRow({ session, workspace, startTimeZone, ...props }: SessionRowProps) {
     const isOffline = isRunnerOffline(session.runner)
     const isAsking = session.status === "asking"
-    const details = [session.issue?.key, agentNameOf(session), ago(session.last_activity_at)].filter(Boolean)
+    const time = startTimeZone
+        ? formatRunTime(new Date(session.started_at), startTimeZone)
+        : ago(session.last_activity_at)
+    const details = [session.issue?.key, agentNameOf(session), time].filter(Boolean)
 
     return (
         <TwoLineRow

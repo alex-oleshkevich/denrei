@@ -44,14 +44,14 @@ export function headingAnchor(state: EditorState, pos: number) {
     return anchorsKey.getState(state)?.ids.get(pos)
 }
 
-export function scrollToHash() {
+export function scrollToHash(content: HTMLElement) {
     let id: string
     try {
         id = decodeURIComponent(location.hash.slice(1))
     } catch {
         return
     }
-    if (id) document.getElementById(id)?.scrollIntoView()
+    if (id) content.querySelector(`#${CSS.escape(id)}`)?.scrollIntoView()
 }
 
 export const headingAnchors = Extension.create({

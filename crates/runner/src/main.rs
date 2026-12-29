@@ -5,7 +5,7 @@ use clap::Parser;
 use denrei_client::login::credentials_path;
 use denrei_runner::options::{Cli, Command, RunOptions};
 use denrei_runner::runner::{self, Timing};
-use denrei_runner::{git, sandbox};
+use denrei_runner::{git, workspace};
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 
@@ -45,10 +45,10 @@ fn init_logging() {
 }
 
 async fn check_host(options: &mut RunOptions) -> Result<(), String> {
-    options.check_sandbox()?;
+    options.check_command()?;
     runner::check_labels(options)?;
     let name = runner::name_or_host(options.name.as_deref()).await?;
-    sandbox::prepare_host(options, &name).await?;
+    workspace::prepare_host(options).await?;
     options.name = Some(name);
 
     Ok(())

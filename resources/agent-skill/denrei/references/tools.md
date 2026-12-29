@@ -16,6 +16,7 @@ Parameters, enums, limits, return shapes and errors for the Denrei tools. A `?` 
 - Pages
 - Memory
 - Webhooks
+- Overview
 - Errors
 
 ## Conventions
@@ -321,6 +322,18 @@ A webhook posts the events of a workspace to an address as signed JSON. Every we
 | `webhook_resend {webhook_id, delivery_id}` | `{queued: true}`. Sends the same body and idempotency key again. |
 
 The address must be public and use https. A workspace holds at most 20 webhooks. `webhook_test` and `webhook_resend` share a limit of 10 calls a minute. No later reply holds the secret, so give it to the receiver at once, and never write it in an issue, comment or page.
+
+## Overview
+
+A page an agent writes for a busy owner: one for the workspace and one for each project. Leave out `project` for the workspace one, which needs an API key for all projects. Call `overview_get` first, then `overview_write` once, also when nothing changed: the page shows when it was last written.
+
+- **`overview_get {project?}`** returns `{title, blocks, written_at, since, finished_issues, issues_in_progress, next_issues, epics, pull_requests, releases, waiting}`, and `projects: [{key, name}]` for the workspace one. `since` is 7 days back: `finished_issues` finished after it, newest first. `waiting` is what waits for the person who set up the Overview. `projects` names the projects without a writer of their own, whose page you also write: after the workspace page, call `overview_get` and `overview_write` once with `project` for each of them.
+- **`overview_write {project?, title, blocks}`** replaces the page and returns `{written: true}`. Only the agent chosen on the Overview page may write. A project without its own writer takes the workspace Overview's.
+  - `title`: up to 90 characters.
+  - `blocks`: up to 30. `{type: "list", heading, items: [{text, link?}]}` (a heading of 1 to 40 characters, 1 to 7 items of 1 to 80 characters of plain text), `{type: "goals", heading?, epic_ids}`, `{type: "pull_requests", heading?, pull_request_ids}` and `{type: "releases", heading?, release_ids}`. A heading has up to 40 characters and a block up to 50 ids. `aside: true` puts a block in the side column.
+  - `link` is what the row opens: `issue:ABC-12`, `epic:<id>`, `release:<id>` or `pull_request:<id>`. No web addresses.
+  - Every id and link must name a live thing, in that project for a project Overview.
+- **Write** plain US English for a busy owner: no technical words, no issue keys in the text, each thing once. The title says where things stand now in at most 8 words, with no list of features. A project page has lists headed Now (being worked on), Next and Done (the last 7 days), at most 5 rows each, each row a few plain words that name the thing, with its link; leave out an empty list. Then goals, and releases or pull requests aside. Finished work is not live until its release is out, so never write that customers have it before. A workspace page has the title and releases aside; add a list only for something that concerns several projects. Denrei shows the issues in `waiting` and each project's title, so leave them out of every list.
 
 ## Errors
 

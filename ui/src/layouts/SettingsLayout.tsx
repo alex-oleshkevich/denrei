@@ -13,12 +13,17 @@ import { navItemClass } from "./sidebar-nav"
 
 type ProjectLinks = (query: string) => ReactNode[]
 
-type SettingsHeaderProps = { title: string; back: ReactElement }
+type SettingsHeaderProps = {
+    title: string
+    back: ReactElement
+    /** The page has no heading of its own, so this title is it. */
+    isPageHeading?: boolean
+}
 
-export function SettingsHeader({ title, back }: SettingsHeaderProps) {
+export function SettingsHeader({ title, back, isPageHeading }: SettingsHeaderProps) {
     return (
         <div className="shrink-0 bg-settings-panel pt-[env(safe-area-inset-top)] md:hidden">
-            <TitleHeader title={<span aria-hidden>{title}</span>} back={back} />
+            <TitleHeader title={isPageHeading ? title : <span aria-hidden>{title}</span>} back={back} />
         </div>
     )
 }
