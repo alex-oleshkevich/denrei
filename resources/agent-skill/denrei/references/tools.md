@@ -64,7 +64,7 @@ project_get {project: "ABC"}
 - **`release`**: a release id or `none`. An issue in a trashed release matches `none`.
 - **`app`**: a case-insensitive app name, a list of app names the issue must all have, or `none`.
 - **`parent`**: a parent issue key or `none`.
-- **`query`**: text in the title, or part of the key. At most 100 characters count. A key query also matches longer keys, so `ABC-1` finds `ABC-12`. Compare each hit.
+- **`query`**: text in the title, part of the key, or words in the title, description or comments. Each word matches by its start, and all words must be in the title and description together or in one comment. At most 100 characters count. A key query also matches longer keys, so `ABC-1` finds `ABC-12`. Compare each hit.
 - **`filter`**: `open` (backlog, unstarted or started), `ready` (backlog or unstarted, no open blocker, ordered by priority) or `blocked` (open, with an open blocker).
 - **`labels`**: a list of names. The issue must have all of them.
 - **`priority`**: `urgent`, `high`, `medium`, `low` or `none`.
@@ -74,7 +74,7 @@ project_get {project: "ABC"}
 
 Results come newest-created first, except `ready`, which sorts by priority first. An update never moves an issue in the list, so a walk by `next_cursor` skips none. To find recent changes, send `updated_since`. A reply is `{issues, next_cursor}`.
 
-Each issue summary has `key`, `title`, `type`, `status`, `priority`, `assignee {user_id, name}`, `delegate {user_id, name}`, `labels`, `epic`, `parent`, `updated_at`, `deleted_at`, `release` (`{release_id, version, name}` or null) and `apps` (app names).
+Each issue summary has `key`, `title`, `type`, `status`, `priority`, `assignee {user_id, name}`, `delegate {user_id, name}`, `labels`, `epic`, `parent`, `updated_at`, `deleted_at`, `release` (`{release_id, version, name}` or null) and `apps` (app names). In `issue_list`, each also has `text_match`: `{comment_id, snippet}` when `query` matched the description (`comment_id` is null) or a comment, and otherwise null. The snippet is plain text.
 
 To find work that changed since your last look, send `updated_since`. To find your open work in every project:
 

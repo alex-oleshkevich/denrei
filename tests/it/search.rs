@@ -5,7 +5,7 @@ use crate::common::http;
 use app::actions::pages::{NewPage, create_page, trash_page};
 use app::actions::projects::ProjectScope;
 use app::models::{AgentSession, Epic, Hue, Page, SessionStatus, User, Workspace};
-use http::{a_project, a_workspace_with_member, an_issue, issues_url};
+use http::{a_comment, a_project, a_workspace_with_member, an_issue, comments_url, issue_url, issues_url};
 use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
@@ -162,4 +162,103 @@ async fn trashed_items_are_not_listed(app: Application) {
     for kind in ["issues", "epics", "pages", "sessions"] {
         assert!(titles(&found, kind).is_empty(), "{kind}");
     }
+}
+
+async fn a_described_issue(app: &Application, slug: &str, project: &Value, user: &User, description: &str) -> Value {
+    let issue = an_issue(app, slug, project, user, "Plain title").await;
+    app.patch(issue_url(slug, project, &issue))
+        .json(json!({ "description": description }))
+        .acting_as(user)
+        .await
+        .assert_ok();
+
+    issue
+}
+
+// GIVEN PAY-1 with "refund" in its description and in a comment, and PAY-2 with "refund" only in a comment
+// WHEN a member searches "refund"
+// THEN each issue is listed once, the description match before the comment match
+// AND PAY-1 has a description snippet, and PAY-2 has a snippet with its comment id
+#[laravel::test]
+async fn a_word_in_a_description_or_a_comment_finds_the_issue_once(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let pay = a_project(&app, "acme", &member, "PAY").await;
+    let described = a_described_issue(
+        &app,
+        "acme",
+        &pay,
+        &member,
+        "The **refund** [fails](https://example.com/log)",
+    )
+    .await;
+    a_comment(
+        &app,
+        "acme",
+        &pay,
+        &described,
+        &member,
+        json!({ "body": "Refund again" }),
+    )
+    .await;
+    let commented = an_issue(&app, "acme", &pay, &member, "Other title").await;
+    let comment = a_comment(
+        &app,
+        "acme",
+        &pay,
+        &commented,
+        &member,
+        json!({ "body": "Ask about the refund" }),
+    )
+    .await;
+
+    let found = search(&app, &member, "refund").await;
+
+    let issues = found["issues"].as_array().expect("issues");
+    assert_eq!(issues.len(), 2);
+    assert_eq!(issues[0]["key"], "PAY-1");
+    assert!(issues[0]["text_match"]["comment_id"].is_null());
+    assert_eq!(issues[0]["text_match"]["snippet"], "The refund fails");
+    assert_eq!(issues[1]["key"], "PAY-2");
+    assert_eq!(issues[1]["text_match"]["comment_id"], comment["comment_id"]);
+    assert_eq!(issues[1]["text_match"]["snippet"], "Ask about the refund");
+}
+
+// GIVEN a trashed comment, a trashed issue and another workspace's issue that all contain "refund"
+// WHEN an acme member searches "refund"
+// THEN no issue is listed
+#[laravel::test]
+async fn text_that_is_trashed_or_foreign_is_not_searched(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let pay = a_project(&app, "acme", &member, "PAY").await;
+    let commented = an_issue(&app, "acme", &pay, &member, "Plain title").await;
+    let comment = a_comment(
+        &app,
+        "acme",
+        &pay,
+        &commented,
+        &member,
+        json!({ "body": "Refund comment" }),
+    )
+    .await;
+    app.delete(format!(
+        "{}/{}",
+        comments_url("acme", &pay, &commented),
+        comment["comment_id"].as_str().expect("a comment id")
+    ))
+    .acting_as(&member)
+    .await
+    .assert_no_content();
+    let trashed = a_described_issue(&app, "acme", &pay, &member, "Refund trashed").await;
+    app.delete(issue_url("acme", &pay, &trashed))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+    let outsider = a_user("outsider@example.com").await;
+    a_workspace(&outsider, "globex").await;
+    let other = a_project(&app, "globex", &outsider, "OTH").await;
+    a_described_issue(&app, "globex", &other, &outsider, "Refund foreign").await;
+
+    let found = search(&app, &member, "refund").await;
+
+    assert_eq!(found["issues"], json!([]));
 }
