@@ -1,20 +1,26 @@
 use std::ffi::OsString;
+use std::future::{Future, pending};
 use std::io;
 use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, absolute};
+use std::path::{Path, PathBuf, absolute};
 use std::process::Stdio;
+use std::sync::Arc;
 use std::time::Duration;
 
 use rustix::io::retry_on_intr;
 use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
-use tokio::process::{Child, Command};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
+use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
 use tokio::time::{sleep, timeout};
+use tracing::{info, warn};
 
-use super::{STOP_SECONDS, SandboxSpec};
 use crate::git;
+use crate::workspace::{check_session_id, check_workspace_path};
 
+const STOP_SECONDS: u32 = 10;
+const MAX_STDERR_BYTES: u64 = 64 * 1024;
 const GROUP_POLL: Duration = Duration::from_millis(100);
 
 pub struct Host {
@@ -41,11 +47,19 @@ impl Host {
         })
     }
 
-    pub(super) fn command(&self, spec: &SandboxSpec) -> Command {
+    pub async fn until_shutdown<T>(&self, work: impl Future<Output = T>) -> Option<T> {
+        tokio::select! {
+            biased;
+            () = self.shutting_down() => None,
+            output = work => Some(output),
+        }
+    }
+
+    fn command(&self, spec: &AgentSpec) -> Command {
         let mut command = Command::new(&self.executable);
         command
             .args(&self.arguments)
-            .current_dir(spec.cwd())
+            .current_dir(&spec.work_dir)
             .envs(spec.git_identity())
             .process_group(0);
         if let Some(run_dir) = &spec.git_run_dir {
@@ -58,11 +72,18 @@ impl Host {
         self.shutdown.send_replace(true);
     }
 
-    pub(super) async fn shutting_down(&self) {
+    async fn shutting_down(&self) {
         let _ = self.shutdown.subscribe().wait_for(|stopping| *stopping).await;
     }
 
-    pub(super) async fn wait_for_exit(child: &Child) -> io::Result<()> {
+    pub async fn wait_for_exit(child: &Child) {
+        if let Err(error) = Self::observe_exit(child).await {
+            warn!(%error, "cannot monitor agent exit, waiting for ACP to close");
+            pending::<()>().await;
+        }
+    }
+
+    async fn observe_exit(child: &Child) -> io::Result<()> {
         let pid = leader_pid(child)?;
         // Subscribe first so an exit between the probe and recv cannot be missed.
         let mut exits = signal(SignalKind::child())?;
@@ -76,7 +97,7 @@ impl Host {
         Ok(())
     }
 
-    pub(super) async fn finish(&self, child: &mut Child, abandoned: bool) -> io::Result<()> {
+    pub async fn finish(&self, child: &mut Child, abandoned: bool) -> io::Result<()> {
         let group_id = leader_pid(child)?;
         if !abandoned {
             let graceful = async {
@@ -131,4 +152,69 @@ async fn group_is_running(group_id: Pid) -> io::Result<bool> {
         fields.next().and_then(|id| id.parse().ok()) == Some(group_id.as_raw_pid())
             && fields.next().is_some_and(|state| !state.starts_with('Z'))
     }))
+}
+
+pub struct AgentSpec {
+    pub host: Arc<Host>,
+    pub session_id: String,
+    pub work_dir: PathBuf,
+    pub agent_name: String,
+    pub agent_email: String,
+    pub git_run_dir: Option<PathBuf>,
+}
+
+impl AgentSpec {
+    fn git_identity(&self) -> [(&'static str, &str); 4] {
+        [
+            ("GIT_AUTHOR_NAME", &self.agent_name),
+            ("GIT_AUTHOR_EMAIL", &self.agent_email),
+            ("GIT_COMMITTER_NAME", &self.agent_name),
+            ("GIT_COMMITTER_EMAIL", &self.agent_email),
+        ]
+    }
+}
+
+pub struct AgentProcess {
+    pub child: Child,
+    pub stdin: ChildStdin,
+    pub stdout: ChildStdout,
+}
+
+pub fn start(spec: &AgentSpec) -> io::Result<AgentProcess> {
+    check_session_id(&spec.session_id)?;
+    check_workspace_path(&spec.work_dir)?;
+    let mut child = spec
+        .host
+        .command(spec)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()?;
+
+    let (Some(stdin), Some(stdout), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take())
+    else {
+        return Err(io::Error::other("the agent process did not open its pipes"));
+    };
+    tokio::spawn(log_stderr(spec.session_id.clone(), stderr));
+
+    Ok(AgentProcess { child, stdin, stdout })
+}
+
+async fn log_stderr(session_id: String, stderr: ChildStderr) {
+    let mut logged = BufReader::new(stderr.take(MAX_STDERR_BYTES));
+    let mut line = Vec::new();
+
+    loop {
+        line.clear();
+        match logged.read_until(b'\n', &mut line).await {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {
+                let text = String::from_utf8_lossy(&line);
+                info!(%session_id, line = ?text.trim_end(), "agent stderr");
+            }
+        }
+    }
+
+    let _ = tokio::io::copy(&mut logged.into_inner().into_inner(), &mut tokio::io::sink()).await;
 }

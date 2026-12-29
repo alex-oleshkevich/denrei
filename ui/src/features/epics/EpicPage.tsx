@@ -59,7 +59,7 @@ function EpicNotFound({ workspace }: { workspace: string }) {
     return (
         <>
             <ShellHeader crumbs={[{ label: "Epic not found" }]} />
-            <NotFoundState line="Epic not found" home={<Link to="/$workspace/inbox" params={{ workspace }} />} />
+            <NotFoundState line="Epic not found" home={<Link to="/$workspace/" params={{ workspace }} />} />
         </>
     )
 }
@@ -104,7 +104,7 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
                 <ErrorState
                     message={error.message}
                     onReload={retry}
-                    home={<Link to="/$workspace/inbox" params={{ workspace }} />}
+                    home={<Link to="/$workspace/" params={{ workspace }} />}
                 />
             )
         return <EpicNotFound workspace={workspace} />

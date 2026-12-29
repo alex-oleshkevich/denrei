@@ -17,6 +17,7 @@ mod label;
 mod loop_;
 mod mcp_server;
 mod oauth;
+mod overview;
 mod page;
 mod project;
 mod pull_request;
@@ -54,6 +55,7 @@ pub use mcp_server::{
     McpServerTool,
 };
 pub use oauth::{Connection, OauthClient, OauthCode};
+pub use overview::{Overview, OverviewBlock};
 pub use page::Page;
 pub use project::{Hue, Project, VersionScheme};
 pub use pull_request::{PullRequest, PullRequestChecks, PullRequestIssue, PullRequestState};

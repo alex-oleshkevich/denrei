@@ -60,9 +60,9 @@ function FocusOnMount({ target }: { target?: RefObject<HTMLElement | null> }) {
     return null
 }
 
+const formClass = "flex min-h-0 flex-col"
 // On phones the content ends at the top of the on-screen keyboard, so the footer stays in view.
-const formClass = "flex min-h-0 flex-col max-md:mb-(--keyboard-inset)"
-const fullScreenFormClass = "max-md:flex-1"
+const fullScreenFormClass = "max-md:mb-(--keyboard-inset) max-md:flex-1"
 
 const solidDangerClass = (primary: NonNullable<DialogShellProps["primary"]>) =>
     primary.tone === "danger" && !primary.disabled && "bg-error text-background shadow-none hover:bg-error"

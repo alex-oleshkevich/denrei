@@ -87,7 +87,7 @@ export function WorkspaceNav({ workspace, children }: WorkspaceNavProps) {
         <nav aria-label="Workspace" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
             <div className="flex flex-col gap-px">
                 {primaryLinks.map((l) => (
-                    <NavLink key={l.to} to={l.to} params={{ workspace }}>
+                    <NavLink key={l.to} to={l.to} params={{ workspace }} fuzzy={l.fuzzy}>
                         <l.icon />
                         <span className="truncate">{l.label}</span>
                     </NavLink>
