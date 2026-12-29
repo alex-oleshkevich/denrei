@@ -61,5 +61,7 @@ Fix every finding, then run step 3 again on the whole batch. **At most three rou
   best hypothesis. Wait for the user.
 - **Clean round: run `accept-work`, then open the pull request per AGENTS.md "Finishing"** and
   have it reviewed and merged. Report the pull request, what each round found and fixed, and the
-  final evidence (commands and their output, screenshots).
+  final evidence (commands and their output, screenshots). The `accept-work` handback does not
+  apply to git or issue status here: commit and push your branch, and keep the issue open through
+  review (the `denrei` skill sets its status).
 - **When the user asks "why"**, answer with concrete inputs and outputs, before and after.
