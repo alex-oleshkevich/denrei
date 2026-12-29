@@ -53,11 +53,11 @@ function linkProof(
     const address = pullRequestOf(url)
     const pullRequest = address && pullRequests.find(({ href }) => pullRequestOf(href) === address)
     if (pullRequest) {
-        const { number, checks, href, isLastKnown } = pullRequest
+        const { number, checks, isLastKnown } = pullRequest
         return {
             name: `#${number}`,
             icon: <GitPullRequest />,
-            link: { url: href, text: `Pull request #${number}` },
+            link: { url, text: `Pull request #${number}` },
             state: checks ? CHECKS_LABELS[checks] : undefined,
             isFailed: checks === "failing",
             isLastKnown,
