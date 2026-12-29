@@ -90,7 +90,7 @@ issue_list {delegate: "me", query: "ABC-12"}
 
 ### issue_get
 
-`issue_get {key}` returns `{issue, description, comments, relations, criteria, references, environments}`. `environments` is `[{environment_id, project_key, name, url, pull_request_url, latest_deployment}]`: where the issue is deployed, and the previews of its pull requests. See [Environments and deployments](#environments-and-deployments). `references` holds at most 200, oldest first; see [References](#references). The description is raw Markdown. `criteria` is `{issue_id, criteria: [{criterion_id, text, status}]}`, in order. An issue holds at most 50 criteria. Status is `open`, `passed` or `failed`. `comments` holds the 1,000 newest, newest first. `relations` holds at most 500, oldest first. Comments carry `comment_id`, `parent_id`, `author_id`, `body` and `created_at`.
+`issue_get {key}` returns `{issue, description, comments, relations, criteria, references, environments}`. `environments` is `[{environment_id, project_key, name, url, pull_request_url, latest_deployment}]`: where the issue is deployed, and the previews of its pull requests. See [Environments and deployments](#environments-and-deployments). `references` holds at most 200, oldest first; see [References](#references). The description is raw Markdown. `criteria` is `{issue_id, criteria: [{criterion_id, text, status, evidence_url, evidence_reference_id, evidence_note}]}`, in order. An issue holds at most 50 criteria. Status is `open`, `passed` or `failed`. `comments` holds the 1,000 newest, newest first. `relations` holds at most 500, oldest first. Comments carry `comment_id`, `parent_id`, `author_id`, `body` and `created_at`.
 
 ### issue_create
 
@@ -137,7 +137,8 @@ issue_update {key: "ABC-12", delegate: "me", status: "In Progress"}
 `criteria_update {key, add?, mark?, edit?, remove?}` changes the acceptance criteria of an issue in one transaction. Use one call for each live check.
 
 - **`add`**: a list of strings, each at most 500 characters. They go after the existing criteria.
-- **`mark`**: a list of `{criterion_id, status}`. Status is `open`, `passed` or `failed`. Set `passed` or `failed` only from a real live check.
+- **`mark`**: a list of `{criterion_id, status, evidence_url?, evidence_reference_id?, evidence_note?}`. Status is `open`, `passed` or `failed`. Set `passed` or `failed` only from a real live check.
+- **Evidence** goes with `passed` only. Give one proof, an `evidence_url` (an `http` or `https` link) or an `evidence_reference_id` (a reference of this issue), and an `evidence_note` of at most 500 characters. New evidence replaces all three fields. Another status clears them.
 - **`edit`**: a list of `{criterion_id, text}`. It changes the text and keeps the status. Text is at most 500 characters. Edit only criteria you wrote.
 - **`remove`**: a list of criterion ids. It deletes them for good. Remove only criteria you wrote.
 - No tool reorders criteria. People reorder them in the UI.
