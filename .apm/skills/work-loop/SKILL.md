@@ -59,7 +59,8 @@ Fix every finding, then run step 3 again on the whole batch. **At most three rou
 
 - **Still failing after three rounds: stop.** Report what fails, what each round tried, and the
   best hypothesis. Wait for the user.
-- **Clean round: run `accept-work`, then ask the user to review.** Report changed files, what
-  each round found and fixed, and the final evidence (commands and their output, screenshots). Do not close issues or start
-  the next batch until the user has reviewed.
+- **Clean round: run `accept-work`, open the pull request per AGENTS.md "Finishing", then ask the
+  user to review.** Report the pull request, what each round found and fixed, and the final evidence
+  (commands and their output, screenshots). Do not close issues or start the next batch until the
+  user has reviewed.
 - **When the user asks "why"**, answer with concrete inputs and outputs, before and after.

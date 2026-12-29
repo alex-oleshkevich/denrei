@@ -24,7 +24,7 @@ about layout, flow or speed. A step that did not run is never a pass.
 
 ## Before the run
 
-1. The change is deployed: `just deploy-dev`, then `https://dev.denrei.dev/up` answers 200.
+1. The change is deployed: merged into `dev` and pushed, then `just deploy-dev`, then `https://dev.denrei.dev/up` answers 200.
 2. Read the issue (`issue_get`), its acceptance criteria and the pinned decisions
    (`memory_list {pinned_only: true}`).
 3. Write the script: every happy path, every error path below that applies, the boundary
