@@ -14,7 +14,7 @@ const meRefused = (status: number, message: string) =>
 const meta = preview.meta({
     title: "Pages/Auth/Sign in refused",
     parameters: screen,
-    render: () => <AppAt to="/acme/inbox" auth={clerkSession} user={undefined} />,
+    render: () => <AppAt to="/acme" auth={clerkSession} user={undefined} />,
 })
 
 export const SignupClosed = meta.story({

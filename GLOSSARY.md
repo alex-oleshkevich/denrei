@@ -36,6 +36,19 @@ only. A new term goes here before a schema or code uses it.
   issue key prefix (`DEN`), epics, apps, releases and pages. Every issue is in exactly one project.
   Linear's "team" maps to a project.
 
+**Overview**
+: A page an agent writes as a title and a list of blocks: one for the workspace, the first page,
+  and one for each project. A loop chooses the agent, how often it writes and what about. A project
+  whose Overview has no loop of its own is written by the workspace Overview's loop. Denrei
+  puts what waits for the reader, work to review and agents that ask, right after the title, and
+  the workspace page lists the title of each project's page.
+  _Avoid_: inbox, home, dashboard
+
+**Block**
+: One part of the Overview: a list of short linked rows, or a list of goals, pull requests or
+  releases by id.
+  Denrei shows their current names and states.
+
 **App**
 : One part of a product, such as `server`, `ios` or `cli`, inside one project. An issue affects
   any number of apps.
