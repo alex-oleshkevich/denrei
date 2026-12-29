@@ -475,7 +475,9 @@ pub async fn refresh_mcp_token(mcp_server_id: Uuid, only_if_due: bool) -> larave
 /// With `only_if_due`, a token that is not close to its expiry is left alone. The provider call runs outside any
 /// transaction, because it can take 30 seconds. The change reaches the runners as a new snapshot.
 async fn renew_token(mcp_server_id: Uuid, only_if_due: bool) -> laravel::Result<()> {
-    let Some(server) = McpServer::first_where(McpServer::id.eq(mcp_server_id)).await? else {
+    let Some(server) =
+        McpServer::first_where(McpServer::id.eq(mcp_server_id) & in_live_workspace("mcp_servers.workspace_id")).await?
+    else {
         return Ok(());
     };
     let is_connected = matches!(server.status, McpServerStatus::Connected | McpServerStatus::Unreachable);

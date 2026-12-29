@@ -504,7 +504,9 @@ fn guarded_client_for(url: &str) -> Option<Client> {
 }
 
 pub async fn list_mcp_server_tools(mcp_server_id: Uuid, after_refresh: bool) -> laravel::Result<()> {
-    let Some(server) = McpServer::first_where(McpServer::id.eq(mcp_server_id)).await? else {
+    let Some(server) =
+        McpServer::first_where(McpServer::id.eq(mcp_server_id) & in_live_workspace("mcp_servers.workspace_id")).await?
+    else {
         return Ok(());
     };
     let Some(headers) = server.request_headers() else {
