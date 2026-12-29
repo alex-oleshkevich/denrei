@@ -10,15 +10,15 @@ const SHELL_ROUTE = "/$workspace"
 const isShellDescendant = (routeId: string | undefined) => routeId?.startsWith(`${SHELL_ROUTE}/`) ?? false
 const isInShell = (routeId: string | undefined) => routeId === SHELL_ROUTE || isShellDescendant(routeId)
 
-function useInboxLink() {
+function useOverviewLink() {
     const { workspace } = useParams({ strict: false })
-    return workspace ? <Link to="/$workspace/inbox" params={{ workspace }} /> : <Link to="/" />
+    return workspace ? <Link to="/$workspace/" params={{ workspace }} /> : <Link to="/" />
 }
 
 // A `notFoundComponent` on the root route would win the not-found lookup and drop the shell, so keep it a router default.
 export function RouteNotFound() {
     const inShell = useMatch({ strict: false, select: ({ routeId }) => isInShell(routeId) })
-    const home = useInboxLink()
+    const home = useOverviewLink()
     return (
         <>
             {inShell && <ShellHeader crumbs={[{ label: "Page not found" }]} />}
@@ -30,7 +30,7 @@ export function RouteNotFound() {
 export function RouteError({ error, reset }: ErrorComponentProps) {
     // An error in the shell route itself replaces the shell; only its descendants render inside the panel.
     const inShell = useMatch({ strict: false, select: ({ routeId }) => isShellDescendant(routeId) })
-    const home = useInboxLink()
+    const home = useOverviewLink()
     const router = useRouter()
     const reload = () => {
         reset()

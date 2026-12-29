@@ -70,11 +70,6 @@ runner *args:
     cargo run --quiet -p denrei-runner -- "$@"
 
 [group("server")]
-[doc("Build an agent image from images/<agent>, e.g. just agent-image claude 0.117.1")]
-agent-image agent version:
-    docker build --build-arg ADAPTER_VERSION="$2" --tag "denrei-agent-$1:$2" "images/$1"
-
-[group("server")]
 [doc("Build the runner workbench image: just workbench-image --build-arg AGENTS='claude grok'")]
 workbench-image *args:
     docker build --tag denrei-workbench "$@" images/workbench
@@ -203,13 +198,6 @@ alias deploy-prod := release
 [doc("Build the Linux runner for this CPU from origin/main and publish it to GitHub Releases")]
 release-runners:
     scripts/release-runners.sh
-
-[group("deploy")]
-[doc("Build the Claude and Codex Linux images from origin/main and push them to GHCR")]
-[arg("claude", pattern='[0-9]+\.[0-9]+\.[0-9]+')]
-[arg("codex", pattern='[0-9]+\.[0-9]+\.[0-9]+')]
-release-runners-images claude="0.119.0" codex="2.15.0":
-    scripts/release-runners-images.sh "$@"
 
 [group("deploy")]
 [doc("Run Terraform on the DNS and zone settings in deploy/terraform: just infra plan")]

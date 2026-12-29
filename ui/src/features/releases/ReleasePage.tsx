@@ -51,7 +51,7 @@ function ReleaseNotFound({ workspace }: { workspace: string }) {
     return (
         <>
             <ShellHeader crumbs={[{ label: "Release not found" }]} />
-            <NotFoundState line="Release not found" home={<Link to="/$workspace/inbox" params={{ workspace }} />} />
+            <NotFoundState line="Release not found" home={<Link to="/$workspace/" params={{ workspace }} />} />
         </>
     )
 }
@@ -79,7 +79,7 @@ function ProjectReleasePage({ workspace, project, release_id }: ProjectReleasePa
                     <ErrorState
                         message={error.message}
                         onReload={retry}
-                        home={<Link to="/$workspace/inbox" params={{ workspace }} />}
+                        home={<Link to="/$workspace/" params={{ workspace }} />}
                     />
                 </>
             )

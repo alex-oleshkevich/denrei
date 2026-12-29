@@ -48,7 +48,7 @@ dark, and a live run on dev (skill `live-testing`).
 | Pure logic with real branching: parsing, status transitions, permission rules | plain `#[test]` in `tests/it/` |
 | An endpoint, a policy, a job, a workflow | `#[laravel::test]` in `tests/it/<area>.rs`: real HTTP through the app, fresh Postgres per test (`refresh_database`), fakes for mail, queue and time |
 | The live-sync wire (`/api/ws`: resume, ordering, reconnect) | `#[laravel::test]` with a real socket client against the running app |
-| The runner or the client crate | `crates/runner/tests/it/*.rs`, `crates/client/tests/it/*.rs` against a fake host or fake docker |
+| The runner or the client crate | `crates/runner/tests/it/*.rs`, `crates/client/tests/it/*.rs` against a fake host |
 | Any UI: a component, a page, a flow | no test: a visual story and a live run |
 
 **Rust tests live in `tests/it/*.rs` and go through the public surface** (routes, console commands,

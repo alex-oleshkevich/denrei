@@ -36,6 +36,19 @@ only. A new term goes here before a schema or code uses it.
   issue key prefix (`DEN`), epics, apps, releases and pages. Every issue is in exactly one project.
   Linear's "team" maps to a project.
 
+**Overview**
+: A page an agent writes as a title and a list of blocks: one for the workspace, the first page,
+  and one for each project. A loop chooses the agent, how often it writes and what about. A project
+  whose Overview has no loop of its own is written by the workspace Overview's loop. Denrei
+  puts what waits for the reader, work to review and agents that ask, right after the title, and
+  the workspace page lists the title of each project's page.
+  _Avoid_: inbox, home, dashboard
+
+**Block**
+: One part of the Overview: a list of short linked rows, or a list of goals, pull requests or
+  releases by id.
+  Denrei shows their current names and states.
+
 **App**
 : One part of a product, such as `server`, `ios` or `cli`, inside one project. An issue affects
   any number of apps.
@@ -132,7 +145,7 @@ only. A new term goes here before a schema or code uses it.
   status is `open`, `passed` or `failed`. People and agents set the status; an agent sets it
   when it checks its work on a running app. While one is open or failed, an agent cannot move
   the issue to In Review or a completed status, unless the project turns that off. People, the
-  REST API and a pull request merge are not blocked.
+  REST API and a pull request merge are not blocked. An API key cannot change that switch.
   _Avoid_: requirement, AC item
 
 **Comment**
@@ -187,16 +200,14 @@ only. A new term goes here before a schema or code uses it.
   issues; the person who connected it is accountable. It is created by a member in Settings → Agents and has
   at most one Runner.
 
-**Sandbox mode**
-: How a Runner starts an agent session: Host (the default, a trusted local command running with the owner's permissions) or Docker (container isolation, selected with `--sandbox docker`).
-
 **Runner**
 : A program on a person's machine that signs in as one agent of one workspace through OAuth,
-  speaks Denrei's runner protocol over one outbound connection, and runs each of the agent's
-  sessions directly on the host by default, or in its own Docker container when selected.
+  speaks Denrei's runner protocol over one outbound connection, and starts the agent with the
+  runner's permissions and environment. To isolate the runner and its sessions from the host,
+  run the whole runner in a container or VM. Sessions on the same runner share access to its files.
 
 **Runner label**
-: A `key=value` pair on a runner. The runner sends its machine's `os`, `arch` and `sandbox` mode, and any
+: A `key=value` pair on a runner. The runner sends its machine's `os` and `arch`, `sandbox=host` for compatibility, and any
   `--label key=value` flags. Members filter runners by label. An agent has no role. Settings →
   Agents shows each agent's labels, taken from its runners.
 

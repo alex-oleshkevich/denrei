@@ -10,8 +10,8 @@ use crate::http::handlers::{
     activity, agent_sessions, agents, comment_reactions, comments, config, connections, criteria, epic_activity,
     epic_comments, epic_pages, epics, favorites, files, github, invitations, issue_labels, issue_mentions,
     issue_relations, issue_restores, issues, label_merges, labels, link_targets, live, loops, mcp_servers, me, members,
-    memories, oauth, pages, password_resets, projects, references, registrations, repositories, runners, search,
-    sessions, spa, uploads, webhooks, workspaces,
+    memories, oauth, overviews, pages, password_resets, projects, references, registrations, repositories, runners,
+    search, sessions, spa, uploads, webhooks, workspaces,
 };
 use crate::http::middleware::reject_nul_bytes;
 use crate::http::principal::authenticate_token;
@@ -345,6 +345,8 @@ fn loop_routes(route: &mut Router) {
     route.delete(loop_path, loops::destroy);
     route.post("/workspaces/{slug}/loops/{loop_id}/duplicate", loops::duplicate);
     route.post("/workspaces/{slug}/loops/{loop_id}/runs", loops::run);
+    route.get("/workspaces/{slug}/overview", overviews::show);
+    route.put("/workspaces/{slug}/overview", overviews::update);
 }
 
 fn consent_routes(route: &mut Router) {

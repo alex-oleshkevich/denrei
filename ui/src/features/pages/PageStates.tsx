@@ -9,7 +9,7 @@ export function PagesNotFound({ workspace }: PagesNotFoundProps) {
     return (
         <>
             <ShellHeader crumbs={[{ label: "Page not found" }]} />
-            <NotFoundState line="Page not found" home={<Link to="/$workspace/inbox" params={{ workspace }} />} />
+            <NotFoundState line="Page not found" home={<Link to="/$workspace/" params={{ workspace }} />} />
         </>
     )
 }

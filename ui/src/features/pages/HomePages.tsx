@@ -7,7 +7,6 @@ import { useNavigate } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
 import { useMemo, useState } from "react"
 import { usePageCommandContext } from "@/commands"
-import { useWorkspacePeople } from "@/features/issues"
 import { ProjectHeader } from "@/features/projects"
 import { pageLink } from "@/lib/page-path"
 import { PageFilters } from "./PageFilters"
@@ -56,8 +55,6 @@ function HomePagesList({ workspace, projectKey, project_id, viewerId, search, on
     const movePage = useMovePage(workspace, project_id)
     const newPage = useNewPage(workspace, project_id)
     const homes = useHomes(workspace)
-    const { people } = useWorkspacePeople(workspace)
-    const authors = useMemo(() => new Map(people.map((person) => [person.id, person.name])), [people])
     usePageCommandContext({ pages: { create: newPage } })
     const report = (failure: unknown) =>
         toast.add({ title: failure instanceof Error ? failure.message : "Could not change the page", type: "error" })
@@ -134,7 +131,6 @@ function HomePagesList({ workspace, projectKey, project_id, viewerId, search, on
                 onDuplicatePage={duplicate}
                 onTrashPage={trash}
                 homes={homes}
-                authors={authors}
                 onMovePageTo={(page_id, change) => updatePage(page_id, change).catch(report)}
             />
         </>
