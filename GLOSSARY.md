@@ -145,7 +145,7 @@ only. A new term goes here before a schema or code uses it.
   status is `open`, `passed` or `failed`. People and agents set the status; an agent sets it
   when it checks its work on a running app. While one is open or failed, an agent cannot move
   the issue to In Review or a completed status, unless the project turns that off. People, the
-  REST API and a pull request merge are not blocked.
+  REST API and a pull request merge are not blocked. An API key cannot change that switch.
   _Avoid_: requirement, AC item
 
 **Comment**
