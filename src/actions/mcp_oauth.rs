@@ -24,6 +24,7 @@ use serde_json::Value;
 use crate::actions::mcp_servers::{ListMcpServerTools, McpServerView, find_mcp_server, mcp_server_view};
 use crate::actions::members::lock_workspace;
 use crate::actions::oauth::app_url;
+use crate::actions::workspaces::in_live_workspace;
 use crate::config::mcp::Mcp;
 use crate::http::principal::is_active_member;
 use crate::models::{
@@ -431,7 +432,8 @@ pub async fn queue_expiring_mcp_tokens() -> laravel::Result<()> {
             McpServer::auth_kind.eq(McpAuthKind::Oauth)
                 & (McpServer::status.eq(McpServerStatus::Connected)
                     | McpServer::status.eq(McpServerStatus::Unreachable))
-                & McpServer::expires_at.lt(due_before),
+                & McpServer::expires_at.lt(due_before)
+                & in_live_workspace("mcp_servers.workspace_id"),
         )
         .cursor();
     while let Some(server) = servers.try_next().await? {

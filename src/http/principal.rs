@@ -10,6 +10,7 @@ use laravel::str::Uuid;
 use crate::actions::connections::{TOKEN_PREFIX, TokenKind, parse_token, secret_matches};
 use crate::actions::oauth::{RUNNER_CLIENT_ID, app_url, project_key_of};
 use crate::actions::projects::{ProjectScope, find_project_by_key};
+use crate::actions::workspaces::in_live_workspace;
 use crate::models::{Connection, User, UserKind, Workspace, WorkspaceMember};
 
 const UNAUTHORIZED_CHALLENGE: &str = r#"Bearer error="invalid_token""#;
@@ -52,7 +53,8 @@ pub async fn active_member(workspace_id: Uuid, user_id: Uuid) -> laravel::Result
     WorkspaceMember::first_where(
         WorkspaceMember::workspace_id.eq(workspace_id)
             & WorkspaceMember::user_id.eq(user_id)
-            & WorkspaceMember::removed_at.is_null(),
+            & WorkspaceMember::removed_at.is_null()
+            & in_live_workspace("workspace_members.workspace_id"),
     )
     .await
 }

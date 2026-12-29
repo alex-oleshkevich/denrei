@@ -294,6 +294,8 @@ fn file_routes(route: &mut Router) {
 fn workspace_routes(route: &mut Router) {
     route.get("/workspaces/{slug}", workspaces::show);
     route.patch("/workspaces/{slug}", workspaces::update);
+    route.delete("/workspaces/{slug}", workspaces::destroy);
+    route.post("/workspaces/{slug}/restore", workspaces::restore);
     route.get("/workspaces/{slug}/members", members::index);
     route.post("/workspaces/{slug}/members", members::store);
     route.patch("/workspaces/{slug}/members/{user_id}", members::update);
