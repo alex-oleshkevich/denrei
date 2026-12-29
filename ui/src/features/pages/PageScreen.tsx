@@ -72,7 +72,7 @@ function PageError({ workspace, error }: { workspace: string; error: Error }) {
             <ErrorState
                 message={error.message}
                 onReload={() => location.reload()}
-                home={<Link to="/$workspace/inbox" params={{ workspace }} />}
+                home={<Link to="/$workspace/" params={{ workspace }} />}
             />
         </>
     )

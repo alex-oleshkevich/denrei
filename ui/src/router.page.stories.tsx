@@ -23,7 +23,7 @@ export const NotFound = meta.story({
 const malformedUser = { ...sampleUser, workspaces: [{ ...sampleWorkspaces[0], name: null }] } as unknown as CurrentUser
 
 export const ServerError = meta.story({
-    render: () => <AppAt to="/acme/inbox" user={malformedUser} />,
+    render: () => <AppAt to="/acme" user={malformedUser} />,
 })
 
 export const ServerErrorDark = meta.story({ ...ServerError.input, globals: { theme: "dark" } })

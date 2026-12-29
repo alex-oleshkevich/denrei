@@ -32,6 +32,7 @@ export function PanelLayout({ children }: PanelLayoutProps) {
     const [toolbar, setToolbar] = useState<HTMLElement | null>(null)
     const slots = useMemo(() => ({ header, toolbar }), [header, toolbar])
     const scrollsInside = useScrollsInside()
+    const hasCreateButton = useMatches({ select: (matches) => matches.at(-1)?.staticData.createCommand !== undefined })
 
     return (
         <PanelSlotsContext value={slots}>
@@ -45,7 +46,8 @@ export function PanelLayout({ children }: PanelLayoutProps) {
                     <div
                         className={cn(
                             "flex min-h-0 min-w-0 flex-1 flex-col overflow-auto",
-                            !scrollsInside && "max-md:overflow-visible max-md:pb-create-button",
+                            !scrollsInside && "max-md:overflow-visible",
+                            !scrollsInside && hasCreateButton && "max-md:pb-create-button",
                         )}
                     >
                         {children}
