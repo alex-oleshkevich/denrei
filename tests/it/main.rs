@@ -7,6 +7,7 @@ mod fake_mcp;
 mod activity;
 mod agent_sessions;
 mod agent_skill;
+mod agent_stopped;
 mod agents;
 mod apps;
 mod clerk;

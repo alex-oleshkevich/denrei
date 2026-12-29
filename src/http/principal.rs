@@ -112,8 +112,9 @@ fn is_in_scope(path: &str, workspace: &Workspace) -> bool {
 }
 
 fn is_open_to_limited(project_ids: &[Uuid], method: &Method, path: &str, workspace: &Workspace) -> bool {
+    let is_read = matches!(*method, Method::GET | Method::HEAD);
     if path == "/api/me" {
-        return true;
+        return is_read;
     }
     let own = format!("/api/workspaces/{}", workspace.slug);
     let rest = if path == own {
@@ -126,7 +127,6 @@ fn is_open_to_limited(project_ids: &[Uuid], method: &Method, path: &str, workspa
     } else {
         rest.split('/').collect()
     };
-    let is_read = matches!(*method, Method::GET | Method::HEAD);
 
     match segments.as_slice() {
         [] | ["members"] | ["projects"] | ["issues", _] | ["issues", _, "pull-requests" | "environments"] => is_read,

@@ -1,4 +1,6 @@
+use laravel::model::update;
 use laravel::prelude::*;
+use laravel::validation::ValidRequest;
 use serde::Serialize;
 
 use crate::http::handlers::sessions::UserView;
@@ -10,6 +12,7 @@ use crate::models::{User, WorkspaceMember};
 pub struct Me {
     #[serde(flatten)]
     user: UserView,
+    email_on_agent_stop: bool,
     workspaces: Vec<WorkspaceView>,
 }
 
@@ -31,6 +34,30 @@ pub async fn show(Authenticated(user): Authenticated<User>, request: Request) ->
 
     Ok(Json(Me {
         user: UserView::from(&user),
+        email_on_agent_stop: user.email_on_agent_stop,
         workspaces,
     }))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct MeChange {
+    email_on_agent_stop: bool,
+}
+
+pub async fn update(
+    Authenticated(mut user): Authenticated<User>,
+    input: ValidRequest<MeChange>,
+) -> laravel::Result<Json<Me>> {
+    let (change, request) = input.into_parts();
+    // A key must not decide what reaches its owner's inbox.
+    if request.extension::<Principal>().is_some() {
+        return Err(laravel::abort(403));
+    }
+    update!(user {
+        email_on_agent_stop: change.email_on_agent_stop
+    })
+    .await?;
+
+    show(Authenticated(user), request).await
 }
