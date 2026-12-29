@@ -4,6 +4,7 @@ import { useAuthAdapter } from "@/auth/adapter"
 import { type LoopView, useLoopActions } from "@/features/loops"
 import { api } from "@/lib/api"
 import { useLiveFetch } from "@/lib/live"
+import type { Change } from "@/lib/live/frames"
 import { workspaceQueryKey } from "@/lib/live/sync"
 
 const LIVE_MODELS = [
@@ -16,6 +17,7 @@ const LIVE_MODELS = [
     "issue_pull_requests",
     "releases",
     "projects",
+    "workspace_members",
 ] as const
 
 type Placed = { heading?: string; aside?: boolean }
@@ -79,6 +81,7 @@ export type OverviewView = {
     written_at: string | null
     loop: LoopView | null
     is_workspace_writer: boolean
+    is_agent_offline: boolean
     waiting: Waiting[]
     epics: OverviewEpic[]
     pull_requests: OverviewPullRequest[]
@@ -91,10 +94,29 @@ export type OverviewWriter = { agent_id: string; recurrence: string; starts_on: 
 const overviewPath = (slug: string, project_key?: string) =>
     `/api/workspaces/${encodeURIComponent(slug)}/overview${project_key ? `?project=${encodeURIComponent(project_key)}` : ""}`
 
+const isShown = ({ id, data }: Change, { loop, waiting }: OverviewView) =>
+    data?.status === "asking" ||
+    (loop !== null && data?.loop_id === loop.loop_id) ||
+    waiting.some((item) => item.kind === "answer" && item.session_id === id)
+
 export function useOverview(slug: string, project_key?: string) {
     const { getToken } = useAuthAdapter()
-    const query = useLiveFetch(slug, LIVE_MODELS, project_key ?? "", () =>
-        api<OverviewView>("GET", overviewPath(slug, project_key), undefined, getToken),
+    const queryClient = useQueryClient()
+    const queryKey = workspaceQueryKey(slug, "overviews", project_key ?? "")
+    const query = useLiveFetch(
+        slug,
+        LIVE_MODELS,
+        project_key ?? "",
+        () => api<OverviewView>("GET", overviewPath(slug, project_key), undefined, getToken),
+        {
+            // A working agent changes its session with every line it writes.
+            patch: (model, changes) => {
+                const overview = queryClient.getQueryData<OverviewView>(queryKey)
+                if (model === "agent_sessions" && overview && !changes.some((change) => isShown(change, overview)))
+                    return
+                void queryClient.invalidateQueries({ queryKey, exact: true })
+            },
+        },
     )
 
     return {

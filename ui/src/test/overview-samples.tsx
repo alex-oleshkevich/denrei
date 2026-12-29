@@ -62,6 +62,7 @@ export const sampleOverview = (overrides: Partial<OverviewView> = {}): OverviewV
     written_at: hoursAgo(2),
     loop: overviewLoop,
     is_workspace_writer: false,
+    is_agent_offline: false,
     waiting: [
         {
             kind: "review",

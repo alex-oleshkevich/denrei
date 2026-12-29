@@ -171,6 +171,10 @@ pub struct EpicChange {
     pub hue: Sometimes<Hue>,
 }
 
+pub(super) fn joined_ids(ids: &[Uuid]) -> String {
+    ids.iter().map(Uuid::to_string).collect::<Vec<_>>().join(",")
+}
+
 async fn epic_rows(
     workspace_id: Uuid,
     project_id: Option<Uuid>,
@@ -178,7 +182,7 @@ async fn epic_rows(
     trash: EpicTrash,
 ) -> laravel::Result<Vec<EpicRow>> {
     let limit = EPICS_PER_PROJECT;
-    let epic_ids = epic_ids.map(|ids| ids.iter().map(Uuid::to_string).collect::<Vec<_>>().join(","));
+    let epic_ids = epic_ids.map(joined_ids);
     let is_live = trash != EpicTrash::Only;
     let is_trashed = trash != EpicTrash::Live;
 

@@ -10,11 +10,13 @@ use laravel::validation::{Sometimes, Validate, invalid};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::actions::epics::{EpicSummary, live_epics};
+use crate::actions::agents::find_active_agent;
+use crate::actions::epics::{EpicSummary, joined_ids, live_epics};
 use crate::actions::loops::{LoopChange, LoopView, create_loop, loop_view, update_loop};
 use crate::actions::members::lock_workspace;
 use crate::models::{Loop, Overview, OverviewBlock, Project, PullRequestState, User, Workspace};
 use crate::rules::is_hidden;
+use crate::runner::{RunnerKey, RunnerRegistry};
 use crate::sync::{Action, Change, record_change};
 
 const MAX_BLOCKS: usize = 30;
@@ -46,6 +48,7 @@ pub struct OverviewView {
     #[serde(rename = "loop")]
     loop_: Option<LoopView>,
     is_workspace_writer: bool,
+    is_agent_offline: bool,
     waiting: Vec<Waiting>,
     epics: Vec<EpicSummary>,
     pull_requests: Vec<OverviewPullRequest>,
@@ -167,12 +170,20 @@ pub async fn overview_view(
         Some(loop_id) => Some(loop_view(workspace, loop_id).await?),
         None => None,
     };
+    let is_agent_offline = match loop_.as_ref().and_then(|loop_| loop_.agent.as_ref()) {
+        Some(agent) => !laravel::resolve::<RunnerRegistry>().await?.accepts_work(&RunnerKey {
+            workspace_id: workspace.id,
+            user_id: agent.user_id,
+        }),
+        None => false,
+    };
 
     Ok(OverviewView {
         written_at: overview.as_ref().and_then(|overview| overview.written_at),
         title: overview.and_then(|overview| overview.title),
         loop_,
         is_workspace_writer: writer.is_workspace_writer,
+        is_agent_offline,
         waiting: waiting(workspace.id, project_id, viewer_id).await?,
         epics: live_epics(workspace.id, project_id, Some(&named.epic_ids)).await?,
         pull_requests: pull_requests(workspace.id, project_id, Some(&named.pull_request_ids), None).await?,
@@ -196,7 +207,6 @@ pub async fn set_overview_writer(
         agent_id: Sometimes::Present(writer.agent_id),
         recurrence: Sometimes::Present(writer.recurrence),
         starts_on: Sometimes::Present(writer.starts_on),
-        enabled: Sometimes::Present(true),
         ..Default::default()
     };
     change.validate().await?;
@@ -208,7 +218,20 @@ pub async fn set_overview_writer(
 
         let loop_id = match overview.as_ref().and_then(|overview| overview.loop_id) {
             Some(loop_id) => {
-                update_loop(workspace_id, user, loop_id, change).await?;
+                let agent_id = find_loop(workspace_id, Some(loop_id))
+                    .await?
+                    .and_then(|loop_| loop_.agent_id);
+                let has_agent = match agent_id {
+                    Some(agent_id) => find_active_agent(workspace_id, agent_id).await?.is_some(),
+                    None => false,
+                };
+                // A paused Overview stays paused, but one whose agent was removed starts again with the new one.
+                let enabled = if has_agent {
+                    Sometimes::Missing
+                } else {
+                    Sometimes::Present(true)
+                };
+                update_loop(workspace_id, user, loop_id, LoopChange { enabled, ..change }).await?;
 
                 loop_id
             }
@@ -217,6 +240,7 @@ pub async fn set_overview_writer(
                 let new_loop = LoopChange {
                     title: Sometimes::Present(Some(title)),
                     project_id: Sometimes::Present(project_id),
+                    enabled: Sometimes::Present(true),
                     ..change
                 };
 
@@ -544,7 +568,7 @@ async fn pull_requests(
     }
 
     let limit = ids.map_or(DIGEST_LIMIT, |ids| ids.len() as i64);
-    let ids = ids.map(joined);
+    let ids = ids.map(joined_ids);
 
     db::query!(
         "SELECT * FROM ( \
@@ -579,7 +603,7 @@ async fn releases(
     }
 
     let limit = ids.map_or(DIGEST_LIMIT, |ids| ids.len() as i64);
-    let ids = ids.map(joined);
+    let ids = ids.map(joined_ids);
 
     db::query!(
         "SELECT r.id AS release_id, p.key AS project_key, COALESCE(r.name, r.version) AS name, \
@@ -594,10 +618,6 @@ async fn releases(
     )
     .select_as::<OverviewRelease>()
     .await
-}
-
-fn joined(ids: &[Uuid]) -> String {
-    ids.iter().map(Uuid::to_string).collect::<Vec<_>>().join(",")
 }
 
 async fn finished_issues(
