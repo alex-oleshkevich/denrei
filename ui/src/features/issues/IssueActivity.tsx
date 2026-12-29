@@ -12,7 +12,7 @@ import { Button } from "@denrei/kit/components/ui/button"
 import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { GitFork } from "lucide-react"
-import { memo, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { compactAgo } from "@/lib/dates"
 import { type ActivityLookups, describeActivity } from "./activity-text"
 import { CommentBox } from "./CommentBox"
@@ -36,6 +36,7 @@ export type IssueActivityProps = ActivityLookups & {
     comments: readonly CommentData[]
     activity: readonly ActivityData[]
     status?: React.ReactNode
+    linkedCommentId?: string
     currentUserId: string
     canManage: boolean
     references?: readonly ReferenceSource[]
@@ -53,6 +54,7 @@ export const IssueActivity = memo(function IssueActivity({
     comments,
     activity,
     status,
+    linkedCommentId,
     people,
     statuses,
     labels,
@@ -74,6 +76,7 @@ export const IssueActivity = memo(function IssueActivity({
     const [openReplyIds, setOpenReplyIds] = useState<readonly string[]>([])
     const section = useRef<HTMLElement>(null)
     const dock = useRef<HTMLDivElement>(null)
+    const scrolledCommentId = useRef<string>(undefined)
     const isMobile = useIsMobile()
 
     // On phones the comment box is fixed to the screen, so the section ends with room for it.
@@ -89,6 +92,15 @@ export const IssueActivity = memo(function IssueActivity({
             list.style.paddingBottom = ""
         }
     }, [isMobile])
+
+    // biome-ignore lint/correctness/useExhaustiveDependencies: the linked comment can arrive after the link opens
+    useEffect(() => {
+        if (scrolledCommentId.current === linkedCommentId) return
+        const linked = document.getElementById(`comment-${linkedCommentId}`)
+        if (linkedCommentId && !linked) return
+        linked?.scrollIntoView()
+        scrolledCommentId.current = linkedCommentId
+    }, [linkedCommentId, comments])
 
     const entries = useMemo(() => {
         const topLevel = comments.filter((comment) => !comment.parent_id)
@@ -127,7 +139,12 @@ export const IssueActivity = memo(function IssueActivity({
         }))
 
     return (
-        <section ref={section} aria-label="Activity" className="mt-6 flex flex-col border-line-secondary border-t pt-5">
+        // Positioned, so the comment box's sr-only legend cannot stretch the shell, which scrollIntoView then shifts.
+        <section
+            ref={section}
+            aria-label="Activity"
+            className="relative mt-6 flex flex-col border-line-secondary border-t pt-5"
+        >
             <h2 className="mb-2 font-medium text-body text-fg-primary">Activity</h2>
             {status}
             {entries.map((entry) => {
@@ -175,6 +192,8 @@ export const IssueActivity = memo(function IssueActivity({
                 return (
                     <CommentCard
                         key={entry.id}
+                        id={`comment-${comment.comment_id}`}
+                        isMarked={comment.comment_id === linkedCommentId}
                         person={personOf(comment.author_id)}
                         name={nameOf(comment.author_id)}
                         time={compactAgo(comment.created_at)}
@@ -190,6 +209,8 @@ export const IssueActivity = memo(function IssueActivity({
                         {entry.replies.map((reply) => (
                             <CommentReply
                                 key={reply.comment_id}
+                                id={`comment-${reply.comment_id}`}
+                                isMarked={reply.comment_id === linkedCommentId}
                                 person={personOf(reply.author_id)}
                                 name={nameOf(reply.author_id)}
                                 time={compactAgo(reply.created_at)}

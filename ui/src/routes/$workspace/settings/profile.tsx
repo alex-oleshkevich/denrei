@@ -9,7 +9,7 @@ function ProfilePage() {
 
     return (
         <SettingsPage>
-            <SettingsTitle title="Profile" description="Your name, email and password will be edited here." />
+            <SettingsTitle title="Profile" description="How Denrei looks for you." />
             <AppearanceSection theme={theme} onChangeTheme={setTheme} />
         </SettingsPage>
     )
