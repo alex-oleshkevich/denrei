@@ -7,7 +7,7 @@ use crate::common;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use common::{DOCKER_OK, Scratch, fake_docker};
+use common::Scratch;
 use denrei_client::login::read_credentials;
 use fake_http::fake_http;
 use serde_json::json;
@@ -80,21 +80,19 @@ async fn login_with_a_device_code_stores_the_credential() {
 #[tokio::test]
 async fn start_up_checks_run_before_the_sign_in_check() {
     let scratch = Scratch::new("start-up");
-    fake_docker(&scratch, DOCKER_OK);
     let path = fake_uname(&scratch, "#!/bin/sh\n[ \"$1\" = -n ] || exit 1\necho nobody\n");
     let workspace = scratch.root.join("nested/workspace");
 
     let output = runner(&scratch.root.join("config"))
         .args(["run", "--workspace"])
         .arg(&workspace)
-        .args(["--sandbox", "docker", "--", "denrei-agent-claude:0.117.1"])
+        .args(["--", "/bin/false"])
         .env("PATH", path)
         .env("HOME", &scratch.root)
         .output()
         .await
         .unwrap();
 
-    let docker_log = std::fs::read_to_string(scratch.root.join("bin").join("docker.log")).unwrap();
     assert_eq!(output.status.code(), Some(2));
     assert!(
         String::from_utf8_lossy(&output.stderr)
@@ -106,12 +104,4 @@ async fn start_up_checks_run_before_the_sign_in_check() {
             0o700
         );
     }
-    assert_eq!(
-        docker_log.lines().collect::<Vec<_>>(),
-        [
-            "info --format {{json .Runtimes}}",
-            "image inspect denrei-agent-claude:0.117.1",
-            "ps -aq --filter label=denrei.runner=nobody",
-        ]
-    );
 }

@@ -8,7 +8,7 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use clap::Parser;
-use common::{DOCKER_OK, Scratch, fake_docker};
+use common::Scratch;
 use denrei_client::login::{Credential, Credentials, prepare_directory, read_credentials, write_credentials};
 use denrei_runner::options::{Cli, Command, RunOptions, base_url, credential_key};
 use denrei_runner::runner::{Timing, run};
@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::process::Child;
-use tokio::time::{Instant, sleep, timeout};
+use tokio::time::{Instant, timeout};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tokio_tungstenite::tungstenite::http::StatusCode;
@@ -36,7 +36,6 @@ const BURST_SESSIONS: usize = 45;
 const RECONNECT_CLOSE: u16 = 1012;
 pub(crate) const POLL: Duration = Duration::from_millis(20);
 const UNAUTHORIZED: StatusCode = StatusCode::UNAUTHORIZED;
-const IMAGE: &str = "denrei-agent-claude:0.117.1";
 pub(crate) const HELLO_ANSWER: &str = r#"{"jsonrpc":"2.0","id":1,"result":{"sessions":[]}}"#;
 const OVER_THE_LIMIT: usize = 6 * 1024 * 1024;
 pub(crate) const SESSION_ID: &str = "0192f0a0-1111-7000-8000-000000000001";
@@ -64,6 +63,30 @@ while IFS= read -r line; do
             printf '%s\n' "$quota" "$quota"
             printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"host-session","update":{"sessionUpdate":"config_option_update","configOptions":[{"type":"select","id":"model","category":"model","name":"Model","currentValue":"deep","options":[{"value":"deep","name":"Deep"}]}]}}}'
             printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"host-session","update":{"sessionUpdate":"usage_update","used":32,"size":128}}}\n'
+            result='{"stopReason":"end_turn"}'
+            ;;
+        *) exit 1 ;;
+    esac
+    printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "${rpc_id%\}}" "$result"
+done
+"#;
+const ENTRY_AGENT: &str = r#"#!/bin/sh
+set -eu
+update() {
+    printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"host-session","update":%s}}\n' "$1"
+}
+while IFS= read -r line; do
+    rpc_id=${line#*\"id\":}
+    rpc_id=${rpc_id%%,*}
+    case "$line" in
+        *\"method\":\"initialize\"*) result='{"protocolVersion":1}' ;;
+        *\"method\":\"session/new\"*) result='{"sessionId":"host-session","modes":{"currentModeId":"bypassPermissions","availableModes":[{"id":"bypassPermissions","name":"Bypass permissions"}]}}' ;;
+        *\"method\":\"session/set_mode\"*) result='{}' ;;
+        *\"method\":\"session/prompt\"*)
+            update '{"sessionUpdate":"tool_call","toolCallId":"t1","title":"ls","kind":"execute","status":"in_progress"}'
+            update '{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Hello"}}'
+            /bin/sleep 1
+            update '{"sessionUpdate":"tool_call_update","toolCallId":"t1","status":"completed"}'
             result='{"stopReason":"end_turn"}'
             ;;
         *) exit 1 ;;
@@ -142,10 +165,8 @@ fn options(url: &str) -> RunOptions {
         "team=infra",
         "--workspace",
         "/tmp",
-        "--sandbox",
-        "docker",
         "--",
-        IMAGE,
+        "/bin/false",
     ];
 
     match Cli::parse_from(arguments).command {
@@ -156,17 +177,16 @@ fn options(url: &str) -> RunOptions {
 
 async fn binary(options: &RunOptions, home: &Home) -> (Child, Scratch) {
     let scratch = Scratch::new(&format!("connect-{}", options.url.port().unwrap()));
-    let path = fake_docker(&scratch, DOCKER_OK);
     let workspace = scratch.root.join("workspace");
+    std::fs::write(scratch.root.join("starts"), "").unwrap();
 
     let runner = tokio::process::Command::new(env!("CARGO_BIN_EXE_denrei-runner"))
         .args(["run", "--url", options.url.as_str(), "--name", NAME])
         .arg("--workspace")
         .arg(&workspace)
-        .args(["--sandbox", "docker", "--", IMAGE, "--privileged", "$HOME"])
+        .args(["--", "/bin/sh", "-c", r#"printf '%s\n' "${PWD##*/}" >> "$HOME/starts""#])
         .env("XDG_CONFIG_HOME", &home.root)
         .env("HOME", &scratch.root)
-        .env("PATH", path)
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
@@ -330,7 +350,7 @@ async fn sends_the_key_then_the_hello_message() {
                 "labels": [
                     format!("os={}", std::env::consts::OS),
                     format!("arch={}", std::env::consts::ARCH),
-                    "sandbox=docker",
+                    "sandbox=host",
                     "team=infra",
                 ],
                 "runner_version": "0.4.0",
@@ -552,19 +572,11 @@ pub(crate) async fn stop_runner(socket: &mut HostSocket, mut runner: Child) {
     assert_eq!(timeout(LIMIT, runner.wait()).await.unwrap().unwrap().code(), Some(1));
 }
 
-fn docker_lines(scratch: &Scratch) -> Vec<String> {
-    std::fs::read_to_string(scratch.root.join("bin").join("docker.log"))
+fn agent_starts(scratch: &Scratch) -> usize {
+    std::fs::read_to_string(scratch.root.join("starts"))
         .unwrap()
         .lines()
-        .filter(|line| !line.contains("00000000-0000-0000-0000-000000000000"))
-        .map(str::to_owned)
-        .collect()
-}
-
-fn started_containers(scratch: &Scratch) -> usize {
-    docker_lines(scratch)
-        .iter()
-        .filter(|line| line.starts_with("run "))
+        .filter(|session| *session != "00000000-0000-0000-0000-000000000000")
         .count()
 }
 
@@ -612,7 +624,7 @@ async fn host_runs_the_local_command_and_shuts_it_down() {
 
 async fn check_host_retry(scratch: &Scratch) {
     let (listener, options, home) = host().await;
-    let path = format!(".:{}", fake_docker(scratch, DOCKER_OK));
+    let path = ".:/usr/bin:/bin";
     let workspace = scratch.root.join("workspace");
     let executable = scratch.root.join("fake agent");
     std::fs::create_dir(&workspace).unwrap();
@@ -625,7 +637,7 @@ async fn check_host_retry(scratch: &Scratch) {
         .env("XDG_CONFIG_HOME", &home.root)
         .env("HOME", &scratch.root)
         .env("DENREI_TEST_SENTINEL", "inherited")
-        .env("PATH", &path)
+        .env("PATH", path)
         .kill_on_drop(true)
         .spawn()
         .unwrap();
@@ -669,7 +681,7 @@ async fn check_host_retry(scratch: &Scratch) {
             "$HOME",
             scratch.root.to_str().unwrap(),
             "inherited",
-            path.as_str(),
+            path,
             "Builder",
             "builder@agents.127.0.0.1",
             "Builder",
@@ -679,7 +691,6 @@ async fn check_host_retry(scratch: &Scratch) {
     let pids = std::fs::read_to_string(work_dir.join("agent.pids")).unwrap();
     stop_runner(&mut socket, runner).await;
     assert_processes_stopped(&pids).await;
-    assert!(!scratch.root.join("bin/docker.log").exists());
 }
 
 async fn check_turn_and_reconnect(mut socket: HostSocket, listener: &TcpListener) -> HostSocket {
@@ -757,17 +768,21 @@ async fn assert_run_rejected(workspace: &Path, flags: &[&str], path: Option<&str
 async fn a_bare_host_command_requires_an_absolute_search_path() {
     let scratch = Scratch::new("host-search-path");
     let workspace = scratch.root.join("workspace");
-    let flags = ["--sandbox", "host", "--", "trusted-agent"];
+    let flags = ["--", "trusted-agent"];
     let error = "use a path for the agent executable when PATH contains relative entries";
     for path in [".:/usr/bin:/bin", ":/usr/bin:/bin"] {
         assert_run_rejected(&workspace, &flags, Some(path), error).await;
     }
 }
 
-async fn wait_for_stop(scratch: &Scratch) {
-    while !docker_lines(scratch).iter().any(|line| line.starts_with("stop ")) {
-        sleep(POLL).await;
-    }
+// GIVEN a command that expects Docker isolation
+// WHEN the runner receives --sandbox docker
+// THEN it refuses the command before preparing the workspace
+#[tokio::test]
+async fn a_docker_command_cannot_fall_back_to_host_execution() {
+    let scratch = Scratch::new("legacy-docker");
+    let flags = ["--sandbox", "docker", "--", "/bin/true"];
+    assert_run_rejected(&scratch.root.join("workspace"), &flags, None, "--sandbox").await;
 }
 
 async fn hello_running(socket: &mut HostSocket) -> Value {
@@ -776,60 +791,15 @@ async fn hello_running(socket: &mut HostSocket) -> Value {
     hello["params"]["running"].clone()
 }
 
-// GIVEN a host that answers the hello, sends a session/prompt, and sends it again after the fake docker log shows the container stopped
-// WHEN the runner answers both
-// THEN both answers are {"jsonrpc":"2.0","id":<id>,"result":{}}
-// AND the runner asks /api/me only once
-// AND the fake docker log has exactly one line that starts with "run "
-#[tokio::test]
-async fn the_same_prompt_twice_starts_one_container() {
-    let (listener, options, home) = host().await;
-    let (runner, scratch) = binary(&options, &home).await;
-    let (mut socket, _) = accept(&listener).await;
-    hello_back(&mut socket).await;
-
-    socket
-        .send(Message::text(prompt_request(10, SESSION_ID)))
-        .await
-        .unwrap();
-    let first = answer_of(&mut socket).await;
-    timeout(LIMIT, answer_me(&listener, "Builder")).await.unwrap();
-    let state = answer_of(&mut socket).await;
-    timeout(LIMIT, wait_for_stop(&scratch)).await.unwrap();
-    socket
-        .send(Message::text(prompt_request(11, SESSION_ID)))
-        .await
-        .unwrap();
-    let second = answer_of(&mut socket).await;
-
-    assert_eq!(state["method"], "session/state");
-    assert_eq!(first, json!({ "jsonrpc": "2.0", "id": 10, "result": {} }));
-    assert_eq!(second, json!({ "jsonrpc": "2.0", "id": 11, "result": {} }));
-    assert!(timeout(SETTLE, answer_me(&listener, "Builder")).await.is_err());
-    assert_eq!(started_containers(&scratch), 1);
-    let work_dir = scratch
-        .root
-        .canonicalize()
-        .unwrap()
-        .join("workspace/sessions")
-        .join(SESSION_ID);
-    assert!(work_dir.is_dir());
-    assert!(docker_lines(&scratch).iter().any(|line| {
-        line.starts_with("run ")
-            && line.contains(&format!("-v {}:/work", work_dir.display()))
-            && line.ends_with(&format!("{IMAGE} --privileged $HOME"))
-    }));
-    stop_runner(&mut socket, runner).await;
-}
-
 // GIVEN a host that answers the hello, sends a session/prompt, and sends it again after the runner sent the session/state
 // WHEN the runner answers both
 // THEN the second answer is {"jsonrpc":"2.0","id":11,"result":{}}
 // AND the next frame is the same session/state frame again
+// AND the agent starts only once
 #[tokio::test]
 async fn a_duplicate_prompt_after_its_turn_ended_gets_the_state_again() {
     let (listener, options, home) = host().await;
-    let (runner, _scratch) = binary(&options, &home).await;
+    let (runner, scratch) = binary(&options, &home).await;
     let (mut socket, _) = accept(&listener).await;
     hello_back(&mut socket).await;
 
@@ -851,6 +821,7 @@ async fn a_duplicate_prompt_after_its_turn_ended_gets_the_state_again() {
     assert_eq!(state["method"], "session/state");
     assert_eq!(second, json!({ "jsonrpc": "2.0", "id": 11, "result": {} }));
     assert_eq!(resent, state);
+    assert_eq!(agent_starts(&scratch), 1);
 }
 
 // GIVEN a runner that was handed a prompt and whose first connection dropped before it sent the session/state
@@ -886,6 +857,127 @@ async fn the_hello_lists_the_sessions_that_have_not_reported_a_state() {
     assert_eq!(second, json!([SESSION_ID]));
     assert_eq!(state["method"], "session/state");
     assert_eq!(third, json!([]));
+}
+
+// The next entries, state or reply to the host, without answering anything.
+async fn next_report(socket: &mut HostSocket) -> Value {
+    loop {
+        let frame: Value = serde_json::from_str(&first_text(socket).await).unwrap();
+        if frame["method"] != "runner/options" {
+            return frame;
+        }
+    }
+}
+
+// Every frame up to the receipt request that follows a terminal state.
+async fn turn_frames(socket: &mut HostSocket) -> Vec<Value> {
+    let mut frames = Vec::new();
+    loop {
+        let frame = next_report(socket).await;
+        if frame["params"]["entries"] == json!([]) {
+            return frames;
+        }
+        if frame["method"] == "session/entries" || frame["params"]["state"] == "idle" {
+            frames.push(frame);
+        }
+    }
+}
+
+async fn reconnect(socket: HostSocket, listener: &TcpListener) -> HostSocket {
+    drop(socket);
+    let (mut socket, _) = timeout(LIMIT, accept(listener)).await.unwrap();
+    hello_back(&mut socket).await;
+
+    socket
+}
+
+// The reply to an unknown request proves the runner has read everything sent before it.
+async fn sync(socket: &mut HostSocket) {
+    socket
+        .send(Message::text(request(90, "unknown", &json!({}))))
+        .await
+        .unwrap();
+    while next_report(socket).await["id"] != 90 {}
+}
+
+// GIVEN a turn that sent a tool entry, a reply entry and then the finished tool entry, none confirmed
+// WHEN the socket drops and the runner says hello again
+// THEN it sends the finished tool entry and then the reply entry, one per request, before the idle state
+// AND once the host confirms one and refuses the other, the next connection sends neither
+// AND the unconfirmed entries of a released session are not sent either
+#[tokio::test]
+async fn unconfirmed_entries_are_sent_again_until_the_host_answers() {
+    let scratch = Scratch::new("resend");
+    let (listener, options, home) = host().await;
+    let workspace = scratch.root.join("workspace");
+    let executable = scratch.root.join("agent");
+    std::fs::create_dir(&workspace).unwrap();
+    std::fs::set_permissions(&workspace, std::fs::Permissions::from_mode(HOST_AGENT_MODE)).unwrap();
+    std::fs::write(&executable, ENTRY_AGENT).unwrap();
+    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(HOST_AGENT_MODE)).unwrap();
+    let runner = tokio::process::Command::new(env!("CARGO_BIN_EXE_denrei-runner"))
+        .args(["run", "--url", options.url.as_str(), "--name", NAME, "--"])
+        .current_dir(&workspace)
+        .arg(&executable)
+        .env("XDG_CONFIG_HOME", &home.root)
+        .env("HOME", &scratch.root)
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let (mut socket, _) = timeout(LIMIT, accept(&listener)).await.unwrap();
+    hello_back(&mut socket).await;
+    socket
+        .send(Message::text(prompt_request(10, SESSION_ID)))
+        .await
+        .unwrap();
+    timeout(LIMIT, answer_me(&listener, "Builder")).await.unwrap();
+    let sent = turn_frames(&mut socket).await;
+    assert_eq!(sent.len(), 3, "{sent:?}");
+
+    let mut socket = reconnect(socket, &listener).await;
+    let resent = turn_frames(&mut socket).await;
+
+    let finished_tool = &sent[1]["params"]["entries"][0];
+    let reply = &sent[0]["params"]["entries"][1];
+    assert_eq!(finished_tool["body"]["tool"]["status"], "completed");
+    assert_eq!(resent.len(), 3, "{resent:?}");
+    assert_eq!(resent[0]["params"]["entries"], json!([finished_tool]));
+    assert_eq!(resent[1]["params"]["entries"], json!([reply]));
+    assert_eq!(resent[2], sent[2]);
+
+    for (frame, answer) in [
+        (&resent[0], json!({ "result": {} })),
+        (
+            &resent[1],
+            json!({ "error": { "code": -32602, "message": "unknown session" } }),
+        ),
+    ] {
+        let mut answer = answer;
+        answer["jsonrpc"] = json!("2.0");
+        answer["id"] = frame["id"].clone();
+        socket.send(Message::text(answer.to_string())).await.unwrap();
+    }
+    sync(&mut socket).await;
+    let mut socket = reconnect(socket, &listener).await;
+    assert_eq!(turn_frames(&mut socket).await, [sent[2].clone()]);
+
+    let next = json!({ "session_id": SESSION_ID, "prompt_id": NEXT_PROMPT_ID, "text": "next", "files": [] });
+    socket
+        .send(Message::text(request(11, "session/prompt", &next)))
+        .await
+        .unwrap();
+    assert!(!turn_frames(&mut socket).await.is_empty());
+    let release = json!({ "jsonrpc": "2.0", "method": "session/release", "params": { "session_id": SESSION_ID } });
+    socket.send(Message::text(release.to_string())).await.unwrap();
+    sync(&mut socket).await;
+    let mut socket = reconnect(socket, &listener).await;
+    socket
+        .send(Message::text(request(91, "unknown", &json!({}))))
+        .await
+        .unwrap();
+    assert_eq!(next_report(&mut socket).await["id"], 91);
+
+    stop_runner(&mut socket, runner).await;
 }
 
 // A terminal notification is retained until an ordered receipt or a new prompt proves delivery.
@@ -964,7 +1056,7 @@ async fn terminal_replay_tracks_the_original_prompt_until_receipted() {
 // GIVEN a host that answers the hello
 // WHEN it sends a session/prompt with session_id "../x"
 // THEN the answer is -32602 "invalid prompt"
-// AND the fake docker log has no line that starts with "run "
+// AND the agent does not start
 #[tokio::test]
 async fn a_prompt_with_a_bad_session_id_is_refused() {
     let (listener, options, home) = host().await;
@@ -980,13 +1072,13 @@ async fn a_prompt_with_a_bad_session_id_is_refused() {
         answer,
         json!({ "jsonrpc": "2.0", "id": 7, "error": { "code": -32602, "message": "invalid prompt" } })
     );
-    assert_eq!(started_containers(&scratch), 0);
+    assert_eq!(agent_starts(&scratch), 0);
 }
 
 // GIVEN a host that answers the hello
 // WHEN it sends a session/steer for a session the runner never started
 // THEN the answer, with the same id, says the steer is refused for that session and prompt
-// AND the fake docker log has no line that starts with "run "
+// AND the agent does not start
 #[tokio::test]
 async fn a_steer_for_an_unknown_session_is_refused() {
     let (listener, options, home) = host().await;
@@ -1000,7 +1092,7 @@ async fn a_steer_for_an_unknown_session_is_refused() {
 
     let result = json!({ "session_id": SESSION_ID, "prompt_id": PROMPT_ID, "outcome": "refused" });
     assert_eq!(answer, json!({ "jsonrpc": "2.0", "id": 8, "result": result }));
-    assert_eq!(started_containers(&scratch), 0);
+    assert_eq!(agent_starts(&scratch), 0);
 }
 
 // GIVEN a host that answers the hello
@@ -1097,7 +1189,7 @@ async fn assert_sign_in_hint(runner: tokio::process::Child, options: &RunOptions
 // WHEN it sends a session/stop for a session the runner never started
 // THEN the answer is {"jsonrpc":"2.0","id":8,"result":{}}
 // AND the next frame is a session/state idle with the stop reason "cancelled" for that session
-// AND the fake docker log has no line that starts with "run "
+// AND the agent does not start
 #[tokio::test]
 async fn a_stop_for_an_unknown_session_is_answered_and_reported_idle() {
     let (listener, options, home) = host().await;
@@ -1116,16 +1208,15 @@ async fn a_stop_for_an_unknown_session_is_answered_and_reported_idle() {
         state["params"],
         json!({ "session_id": SESSION_ID, "state": "idle", "stop_reason": "cancelled" })
     );
-    assert_eq!(started_containers(&scratch), 0);
+    assert_eq!(agent_starts(&scratch), 0);
 }
 
 // GIVEN a host that sends a session/prompt and a session/stop while the runner still waits for /api/me
 // WHEN the runner starts the session
 // THEN the stop is answered {} first, then the runner reports session/state idle with the stop reason "cancelled"
-// AND the fake docker log shows "rm -f" of the session's container before that state
-// AND a new prompt for the same session starts one more container
+// AND a new prompt for the same session starts a new agent
 #[tokio::test]
-async fn a_stop_while_the_session_starts_removes_the_container_and_the_next_prompt_runs() {
+async fn a_stop_while_the_session_starts_allows_the_next_prompt_to_run() {
     let (listener, options, home) = host().await;
     let (runner, scratch) = binary(&options, &home).await;
     let (mut socket, _) = accept(&listener).await;
@@ -1140,10 +1231,7 @@ async fn a_stop_while_the_session_starts_removes_the_container_and_the_next_prom
     let answer = answer_of(&mut socket).await;
     timeout(LIMIT, answer_me(&listener, "Builder")).await.unwrap();
     let state = answer_of(&mut socket).await;
-    let removed = docker_lines(&scratch)
-        .iter()
-        .any(|line| line == &format!("rm -f denrei-laptop-{SESSION_ID}"));
-    let started_before = started_containers(&scratch);
+    let started_before = agent_starts(&scratch);
 
     let next = json!({ "session_id": SESSION_ID, "prompt_id": NEXT_PROMPT_ID, "text": "hi", "files": [] });
     socket
@@ -1161,6 +1249,5 @@ async fn a_stop_while_the_session_starts_removes_the_container_and_the_next_prom
         json!({ "session_id": SESSION_ID, "state": "idle", "stop_reason": "cancelled",
             "usage": { "prompt_id": PROMPT_ID, "active_ms": 0, "context": null, "tokens": null, "cost_micro_usd": null } })
     );
-    assert!(removed);
-    assert_eq!(started_containers(&scratch), started_before + 1);
+    assert_eq!(agent_starts(&scratch), started_before + 1);
 }
