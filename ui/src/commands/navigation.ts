@@ -144,7 +144,7 @@ export const navigationCommands: readonly Command[] = [
         id: "go-project-overview",
         title: "Go to project overview",
         section: "Navigation",
-        hotkey: ["G", "V"],
+        hotkey: ["G", "I"],
         keywords: ["briefing", "summary"],
         scope: "global",
         when: hasProject,

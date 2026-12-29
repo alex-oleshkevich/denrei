@@ -163,6 +163,8 @@ async fn a_question(workspace: &Workspace, agent: &User, asker: &User, project_i
 // WHEN its owner sets one up with an agent, then again with another agent
 // THEN one enabled loop of that project, owned by the caller, powers it and now has the other agent
 // AND a member who neither owns the loop nor manages the workspace gets 403
+// AND a paused Overview stays paused when it is saved
+// AND an Overview whose agent was removed has no agent, and starts again with a new one
 #[laravel::test]
 async fn setting_up_an_overview_again_changes_its_one_loop(app: Application) {
     let acme = acme(&app).await;
@@ -185,6 +187,25 @@ async fn setting_up_an_overview_again_changes_its_one_loop(app: Application) {
     assert_eq!(first["loop"]["project"]["project_id"], acme.project["project_id"]);
     assert_eq!(second["loop"]["loop_id"], first["loop"]["loop_id"]);
     assert_eq!(second["loop"]["agent"]["user_id"], other.id.to_string());
+
+    let loop_id = first["loop"]["loop_id"].as_str().expect("a loop id");
+    app.patch(format!("/api/workspaces/acme/loops/{loop_id}"))
+        .json(json!({ "enabled": false }))
+        .acting_as(&acme.owner)
+        .await
+        .assert_ok();
+    let paused = set_up(&app, &url, &acme.owner, &other).await;
+    assert_eq!(paused["loop"]["enabled"], false);
+
+    app.delete(format!("/api/workspaces/acme/agents/{}", other.id))
+        .acting_as(&acme.owner)
+        .await
+        .assert_ok();
+    let abandoned = seen_by(&app, &url, &acme.owner).await;
+    assert_eq!(abandoned["loop"]["agent"], Value::Null);
+    let resumed = set_up(&app, &url, &acme.owner, &acme.agent).await;
+    assert_eq!(resumed["loop"]["enabled"], true);
+
     app.assert_database_count("loops", 1).await;
     app.assert_database_count("overviews", 1).await;
 }
@@ -323,6 +344,7 @@ async fn the_chosen_agent_reads_the_facts_and_writes_the_page(app: Application) 
         view,
         json!({
             "title": "News", "blocks": blocks, "written_at": LATER, "is_workspace_writer": false,
+            "is_agent_offline": true,
             "waiting": waiting, "epics": epics, "pull_requests": pull_requests, "releases": releases,
             "projects": [],
         })

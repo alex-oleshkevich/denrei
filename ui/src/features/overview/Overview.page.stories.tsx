@@ -61,16 +61,7 @@ export const Writing = meta.story(
     ),
 )
 
-export const AgentOffline = meta.story(
-    overviewOf(
-        sampleOverview({
-            loop: {
-                ...overviewLoop,
-                last_run: overviewLoop.last_run && { ...overviewLoop.last_run, is_runner_offline: true },
-            },
-        }),
-    ),
-)
+export const AgentOffline = meta.story(overviewOf(sampleOverview({ is_agent_offline: true })))
 
 export const Paused = meta.story(overviewOf(sampleOverview({ loop: { ...overviewLoop, enabled: false } })))
 
@@ -81,7 +72,14 @@ export const WritingFirstPage = meta.story(
 export const LastRunFailed = meta.story(
     overviewOf(
         sampleOverview({
-            loop: { ...overviewLoop, last_run: overviewLoop.last_run && { ...overviewLoop.last_run, status: "error" } },
+            loop: {
+                ...overviewLoop,
+                last_run: overviewLoop.last_run && {
+                    ...overviewLoop.last_run,
+                    status: "error",
+                    started_at: new Date().toISOString(),
+                },
+            },
         }),
     ),
 )
