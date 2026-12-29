@@ -1278,8 +1278,8 @@ const WorkspaceSettingsProjectsKeyRouteChildren: WorkspaceSettingsProjectsKeyRou
     WorkspaceSettingsProjectsKeyMemoriesRoute:
       WorkspaceSettingsProjectsKeyMemoriesRoute,
     WorkspaceSettingsProjectsKeySecretsRoute:
-    WorkspaceSettingsProjectsKeyStatusesRoute:
       WorkspaceSettingsProjectsKeySecretsRoute,
+    WorkspaceSettingsProjectsKeyStatusesRoute:
       WorkspaceSettingsProjectsKeyStatusesRoute,
   }
 
