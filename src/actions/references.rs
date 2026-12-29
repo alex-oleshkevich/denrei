@@ -181,7 +181,7 @@ pub async fn remove_reference(
         )
         .statement()
         .await?;
-        db::query!(
+        let cleared = db::query!(
             tx,
             "UPDATE acceptance_criteria SET evidence_reference_id = NULL WHERE evidence_reference_id = {reference_id} AND issue_id = {issue_id}"
         )
@@ -199,6 +199,13 @@ pub async fn remove_reference(
             update!(reference { updated_at }).await?;
         }
         let mut changes = vec![issue_change(issue.id)];
+        if cleared.rows_affected() > 0 {
+            changes.push(Change {
+                model: "acceptance_criteria",
+                id: issue.id,
+                action: Action::Update,
+            });
+        }
         changes.extend(attachment_activity(&reference, issue.id, actor_id, "attachment.removed").await?);
         record_change(tx, workspace_id, &changes).await?;
 
