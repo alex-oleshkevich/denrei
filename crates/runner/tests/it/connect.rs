@@ -921,7 +921,6 @@ async fn unconfirmed_entries_are_sent_again_until_the_host_answers() {
         .arg(&executable)
         .env("XDG_CONFIG_HOME", &home.root)
         .env("HOME", &scratch.root)
-        .env("PATH", fake_docker(&scratch, DOCKER_OK))
         .kill_on_drop(true)
         .spawn()
         .unwrap();
