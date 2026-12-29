@@ -17,7 +17,7 @@ use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
 use crate::actions::release_statuses::{ReleaseStatusView, first_status, release_status_rows};
 use crate::actions::release_versions::{CalverFormat, Semver, VersionBump};
-use crate::models::{App, AppVersion, Issue, NewAppVersion, Project, Release, ReleaseStage, VersionScheme};
+use crate::models::{Activity, App, AppVersion, Issue, NewAppVersion, Project, Release, ReleaseStage, VersionScheme};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change, trash_action};
 
