@@ -23,7 +23,7 @@ RUN --mount=type=bind,from=downloads,source=/selkies.rpm,target=/selkies.rpm \
         sway xorg-x11-server-Xwayland dbus-daemon at-spi2-core glib2 libxkbcommon pipewire-libs \
         chromium xorg-x11-server-Xvfb xauth vulkan-loader xdg-utils \
         pulseaudio-libs libX11-xcb libXcursor libXi libXtst libxkbfile \
-        git-core perl-interpreter perl-Socket openssh-clients curl ripgrep jq just gh procps-ng gcc glibc-devel make unzip xz nodejs nodejs-npm \
+        git-core openssh-clients curl ripgrep jq just gh procps-ng gcc glibc-devel make unzip xz nodejs nodejs-npm \
         /selkies.rpm \
     && dnf clean all \
     && setcap -r /usr/bin/sway

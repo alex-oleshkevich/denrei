@@ -100,7 +100,7 @@ done
 "#;
 
 // The branches the running turn may push besides the session's own, "<repository> <branch>" a line. The hook reads the
-// file when it runs, so a push opened during the turn cannot use it later. The agent's container does not mount it.
+// file when it runs, so a push opened during the turn cannot use it later.
 #[derive(Clone, Default)]
 pub struct TurnBranches(PathBuf);
 
@@ -371,8 +371,7 @@ impl Session {
             )
             .await;
         }
-        // A push keeps the lock to its end: a fetch would move its branch, and a crafted push can make git use much
-        // memory outside the container's limit.
+        // A push keeps the lock to its end: a fetch would move its branch, and a crafted push can use much memory.
         let busy = self.busy.lock().await;
 
         let url = format!("https://{name}");
