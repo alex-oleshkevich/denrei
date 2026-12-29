@@ -181,6 +181,12 @@ pub async fn remove_reference(
         )
         .statement()
         .await?;
+        db::query!(
+            tx,
+            "UPDATE acceptance_criteria SET evidence_reference_id = NULL WHERE evidence_reference_id = {reference_id} AND issue_id = {issue_id}"
+        )
+        .statement()
+        .await?;
         let remaining = db::query!(
             tx,
             "SELECT count(*) FROM reference_targets WHERE reference_id = {reference_id}"

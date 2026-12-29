@@ -298,6 +298,7 @@ async fn a_switched_off_project_moves_with_open_criteria(app: Application) {
 // WHEN it is marked passed with a link and a note, then with that reference, then with only a note, then failed
 // THEN each reply holds only the newest evidence, and none after failed
 // AND each call records one criterion.marked whose data has only the evidence keys that are set
+// AND when the reference is removed from the issue, only the note stays
 #[laravel::test]
 async fn evidence_is_stored_replaced_and_cleared(app: Application) {
     let owner = a_user("owner@example.com").await;
@@ -353,6 +354,26 @@ async fn evidence_is_stored_replaced_and_cleared(app: Application) {
     let mut third = marked("passed", "passed");
     third["evidence_note"] = json!("Seen");
     assert_eq!(data, Some(json!([first, second, third, marked("passed", "failed")])));
+
+    let mark =
+        json!({ "criterion_id": id, "status": "passed", "evidence_reference_id": reference, "evidence_note": "Seen" });
+    tool(
+        &app,
+        &token,
+        "criteria_update",
+        json!({ "key": "DEN-1", "mark": [mark] }),
+    )
+    .await;
+    app.delete(format!(
+        "{}/references/{reference}",
+        issue_url("acme", &project, &issue)
+    ))
+    .acting_as(&owner)
+    .await
+    .assert_no_content();
+    let left = criteria_of(&app, &token, "DEN-1").await;
+    assert_eq!(left[0]["evidence_note"], "Seen");
+    assert!(left[0]["evidence_reference_id"].is_null());
 }
 
 // Evidence must belong to a passed criterion and point at this issue or a safe link.

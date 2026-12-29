@@ -195,6 +195,16 @@ pub async fn ensure_criteria_passed(
         .into())
 }
 
+impl From<&AcceptanceCriterion> for Evidence {
+    fn from(row: &AcceptanceCriterion) -> Self {
+        Self {
+            evidence_url: row.evidence_url.clone(),
+            evidence_reference_id: row.evidence_reference_id,
+            evidence_note: row.evidence_note.clone(),
+        }
+    }
+}
+
 async fn ensure_evidence_allowed(
     workspace_id: Uuid,
     issue_id: Uuid,
@@ -236,11 +246,7 @@ async fn mark(
 ) -> laravel::Result<Option<serde_json::Value>> {
     ensure_evidence_allowed(workspace_id, row.issue_id, status, &sent).await?;
 
-    let stored = Evidence {
-        evidence_url: row.evidence_url.clone(),
-        evidence_reference_id: row.evidence_reference_id,
-        evidence_note: row.evidence_note.clone(),
-    };
+    let stored = Evidence::from(&*row);
     // New evidence replaces all three fields; a status that is not passed keeps none.
     let evidence = if sent != Evidence::default() || status != CriterionStatus::Passed {
         sent
@@ -374,7 +380,10 @@ pub async fn change_criteria(
                 usize::try_from(position).unwrap_or(0).min(rows.len())
             });
             let row = create_criterion(workspace_id, issue.id, position, new).await?;
-            notes.push(("criterion.added", json!({ "criterion_id": row.id, "text": row.text })));
+            let mut data = json!(Evidence::from(&row));
+            data["criterion_id"] = json!(row.id);
+            data["text"] = json!(row.text);
+            notes.push(("criterion.added", data));
             rows.insert(position, row);
             wrote = true;
         }
