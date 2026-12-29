@@ -86,7 +86,7 @@ them into `.apm/skills/`, then `just install-skills`.
 - **Over ~400 changed lines** (lockfiles and generated files aside): stop and say why before
   going further.
 - **Never commit or push to `main`**: a push there deploys https://denrei.dev. Commit and push to
-  your own branch and to `dev`. Merge a pull request only when the user asks.
+  your own branch and to `dev`.
 - **No custom table without a schema the user approved**: before a migration or model change to
   our own tables, propose the tables, columns, types, keys, indexes and constraints, then wait.
   Tables and columns that ship with Laravel Rust need no approval. A new domain term goes into
