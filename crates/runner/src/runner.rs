@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use denrei_client::login::{self as oauth, LoginError};
 use denrei_protocol::{
-    self as protocol, ErrorReason, Hello, Incoming, MAX_CHECKOUTS, MAX_LIVE_SESSIONS, McpConfig, Prompt, Release,
-    SessionState, State, SteerOutcome, is_valid_id,
+    self as protocol, Entries, Entry, ErrorReason, Hello, Incoming, MAX_CHECKOUTS, MAX_LIVE_SESSIONS, McpConfig,
+    Prompt, Release, SessionState, State, SteerOutcome, is_valid_id,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -295,11 +295,18 @@ struct TerminalState {
     frame: String,
 }
 
+struct Unconfirmed {
+    request_id: u64,
+    session_id: String,
+    entry: Entry,
+}
+
 struct Agents {
     sessions: HashMap<String, SessionChannels>,
     seen_prompts: HashSet<String>,
     live: BTreeSet<String>,
     last_states: HashMap<String, TerminalState>,
+    unconfirmed: Vec<Unconfirmed>,
     options: Option<protocol::AgentOptions>,
     discovery: Option<AbortHandle>,
     quota: Option<String>,
@@ -405,6 +412,31 @@ impl Agents {
         }
     }
 
+    fn track(&mut self, request_id: u64, entries: &Entries) {
+        for entry in &entries.entries {
+            let stored = self
+                .unconfirmed
+                .iter_mut()
+                .find(|stored| stored.session_id == entries.session_id && stored.entry.entry_id == entry.entry_id);
+            // In place: a tool that started first can finish last, and the chat keeps first-sent order.
+            match stored {
+                Some(stored) => {
+                    stored.request_id = request_id;
+                    stored.entry = entry.clone();
+                }
+                None => self.unconfirmed.push(Unconfirmed {
+                    request_id,
+                    session_id: entries.session_id.clone(),
+                    entry: entry.clone(),
+                }),
+            }
+        }
+    }
+
+    fn confirm(&mut self, request_id: u64) {
+        self.unconfirmed.retain(|stored| stored.request_id != request_id);
+    }
+
     fn running(&self) -> Vec<String> {
         self.live.iter().chain(self.last_states.keys()).cloned().collect()
     }
@@ -461,6 +493,7 @@ impl Agents {
         info!(session_id, "session released");
         self.live.remove(session_id);
         self.last_states.remove(session_id);
+        self.unconfirmed.retain(|stored| stored.session_id != session_id);
         let is_deferred = self.sessions.remove(session_id).is_some_and(|channels| {
             let _ = channels.stops.send(());
             channels.release.send(()).is_ok()
@@ -608,6 +641,26 @@ impl SendWindow {
         )
     }
 
+    // Request ids restart on each socket, so every entry gets a new one. One entry each keeps a frame under the limit.
+    fn resend(&mut self, unconfirmed: &mut [Unconfirmed]) -> Vec<String> {
+        unconfirmed
+            .iter_mut()
+            .map(|stored| {
+                stored.request_id = self.next_id;
+                self.next_id += 1;
+
+                protocol::request(
+                    stored.request_id,
+                    protocol::SESSION_ENTRIES,
+                    &Entries {
+                        session_id: stored.session_id.clone(),
+                        entries: vec![stored.entry.clone()],
+                    },
+                )
+            })
+            .collect()
+    }
+
     async fn send_outbound(
         &mut self,
         socket: &mut Socket,
@@ -620,6 +673,10 @@ impl SendWindow {
             return Ok(());
         }
         agents.observe(&mut message);
+        // Before the send, which can fail.
+        if let Outbound::Entries(entries) = &message {
+            agents.track(self.next_id, entries);
+        }
         let frame = outbound_frame(&message, &mut self.next_id);
         if matches!(message, Outbound::Quota(_)) {
             if agents.quota.as_ref() == Some(&frame) {
@@ -677,13 +734,16 @@ fn route(agents: &mut Agents, text: &str, answered: &mut bool, window: &mut Send
     }
     if let Some(id) = message.id.as_ref().and_then(Value::as_u64)
         && (message.result.is_some() || message.error.is_some())
-        && let Some((session_id, prompt_id)) = window.receipts.remove(&id)
-        && agents
-            .last_states
-            .get(&session_id)
-            .is_some_and(|state| state.prompt_id == prompt_id)
     {
-        agents.last_states.remove(&session_id);
+        agents.confirm(id);
+        if let Some((session_id, prompt_id)) = window.receipts.remove(&id)
+            && agents
+                .last_states
+                .get(&session_id)
+                .is_some_and(|state| state.prompt_id == prompt_id)
+        {
+            agents.last_states.remove(&session_id);
+        }
     }
 
     if message.id == Some(json!(HELLO_ID)) && message.result.is_some() {
@@ -705,6 +765,7 @@ fn route(agents: &mut Agents, text: &str, answered: &mut bool, window: &mut Send
                 .collect();
         }
         frames.extend(agents.quota.iter().cloned());
+        frames.extend(window.resend(&mut agents.unconfirmed));
         for (session_id, state) in &agents.last_states {
             frames.push(state.frame.clone());
             frames.push(window.receipt(session_id, state));
@@ -867,6 +928,7 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
         seen_prompts: HashSet::new(),
         live: BTreeSet::new(),
         last_states: HashMap::new(),
+        unconfirmed: Vec::new(),
         options: None,
         discovery: None,
         quota: None,

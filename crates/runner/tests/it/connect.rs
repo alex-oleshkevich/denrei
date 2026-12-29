@@ -71,6 +71,30 @@ while IFS= read -r line; do
     printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "${rpc_id%\}}" "$result"
 done
 "#;
+const ENTRY_AGENT: &str = r#"#!/bin/sh
+set -eu
+update() {
+    printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"host-session","update":%s}}\n' "$1"
+}
+while IFS= read -r line; do
+    rpc_id=${line#*\"id\":}
+    rpc_id=${rpc_id%%,*}
+    case "$line" in
+        *\"method\":\"initialize\"*) result='{"protocolVersion":1}' ;;
+        *\"method\":\"session/new\"*) result='{"sessionId":"host-session","modes":{"currentModeId":"bypassPermissions","availableModes":[{"id":"bypassPermissions","name":"Bypass permissions"}]}}' ;;
+        *\"method\":\"session/set_mode\"*) result='{}' ;;
+        *\"method\":\"session/prompt\"*)
+            update '{"sessionUpdate":"tool_call","toolCallId":"t1","title":"ls","kind":"execute","status":"in_progress"}'
+            update '{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Hello"}}'
+            /bin/sleep 1
+            update '{"sessionUpdate":"tool_call_update","toolCallId":"t1","status":"completed"}'
+            result='{"stopReason":"end_turn"}'
+            ;;
+        *) exit 1 ;;
+    esac
+    printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "${rpc_id%\}}" "$result"
+done
+"#;
 
 pub(crate) type HostSocket = WebSocketStream<TcpStream>;
 
@@ -886,6 +910,128 @@ async fn the_hello_lists_the_sessions_that_have_not_reported_a_state() {
     assert_eq!(second, json!([SESSION_ID]));
     assert_eq!(state["method"], "session/state");
     assert_eq!(third, json!([]));
+}
+
+// The next entries, state or reply to the host, without answering anything.
+async fn next_report(socket: &mut HostSocket) -> Value {
+    loop {
+        let frame: Value = serde_json::from_str(&first_text(socket).await).unwrap();
+        if frame["method"] != "runner/options" {
+            return frame;
+        }
+    }
+}
+
+// Every frame up to the receipt request that follows a terminal state.
+async fn turn_frames(socket: &mut HostSocket) -> Vec<Value> {
+    let mut frames = Vec::new();
+    loop {
+        let frame = next_report(socket).await;
+        if frame["params"]["entries"] == json!([]) {
+            return frames;
+        }
+        if frame["method"] == "session/entries" || frame["params"]["state"] == "idle" {
+            frames.push(frame);
+        }
+    }
+}
+
+async fn reconnect(socket: HostSocket, listener: &TcpListener) -> HostSocket {
+    drop(socket);
+    let (mut socket, _) = timeout(LIMIT, accept(listener)).await.unwrap();
+    hello_back(&mut socket).await;
+
+    socket
+}
+
+// The reply to an unknown request proves the runner has read everything sent before it.
+async fn sync(socket: &mut HostSocket) {
+    socket
+        .send(Message::text(request(90, "unknown", &json!({}))))
+        .await
+        .unwrap();
+    while next_report(socket).await["id"] != 90 {}
+}
+
+// GIVEN a turn that sent a tool entry, a reply entry and then the finished tool entry, none confirmed
+// WHEN the socket drops and the runner says hello again
+// THEN it sends the finished tool entry and then the reply entry, one per request, before the idle state
+// AND once the host confirms one and refuses the other, the next connection sends neither
+// AND the unconfirmed entries of a released session are not sent either
+#[tokio::test]
+async fn unconfirmed_entries_are_sent_again_until_the_host_answers() {
+    let scratch = Scratch::new("resend");
+    let (listener, options, home) = host().await;
+    let workspace = scratch.root.join("workspace");
+    let executable = scratch.root.join("agent");
+    std::fs::create_dir(&workspace).unwrap();
+    std::fs::set_permissions(&workspace, std::fs::Permissions::from_mode(HOST_AGENT_MODE)).unwrap();
+    std::fs::write(&executable, ENTRY_AGENT).unwrap();
+    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(HOST_AGENT_MODE)).unwrap();
+    let runner = tokio::process::Command::new(env!("CARGO_BIN_EXE_denrei-runner"))
+        .args(["run", "--url", options.url.as_str(), "--name", NAME, "--"])
+        .current_dir(&workspace)
+        .arg(&executable)
+        .env("XDG_CONFIG_HOME", &home.root)
+        .env("HOME", &scratch.root)
+        .env("PATH", fake_docker(&scratch, DOCKER_OK))
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let (mut socket, _) = timeout(LIMIT, accept(&listener)).await.unwrap();
+    hello_back(&mut socket).await;
+    socket
+        .send(Message::text(prompt_request(10, SESSION_ID)))
+        .await
+        .unwrap();
+    timeout(LIMIT, answer_me(&listener, "Builder")).await.unwrap();
+    let sent = turn_frames(&mut socket).await;
+    assert_eq!(sent.len(), 3, "{sent:?}");
+
+    let mut socket = reconnect(socket, &listener).await;
+    let resent = turn_frames(&mut socket).await;
+
+    let finished_tool = &sent[1]["params"]["entries"][0];
+    let reply = &sent[0]["params"]["entries"][1];
+    assert_eq!(finished_tool["body"]["tool"]["status"], "completed");
+    assert_eq!(resent.len(), 3, "{resent:?}");
+    assert_eq!(resent[0]["params"]["entries"], json!([finished_tool]));
+    assert_eq!(resent[1]["params"]["entries"], json!([reply]));
+    assert_eq!(resent[2], sent[2]);
+
+    for (frame, answer) in [
+        (&resent[0], json!({ "result": {} })),
+        (
+            &resent[1],
+            json!({ "error": { "code": -32602, "message": "unknown session" } }),
+        ),
+    ] {
+        let mut answer = answer;
+        answer["jsonrpc"] = json!("2.0");
+        answer["id"] = frame["id"].clone();
+        socket.send(Message::text(answer.to_string())).await.unwrap();
+    }
+    sync(&mut socket).await;
+    let mut socket = reconnect(socket, &listener).await;
+    assert_eq!(turn_frames(&mut socket).await, [sent[2].clone()]);
+
+    let next = json!({ "session_id": SESSION_ID, "prompt_id": NEXT_PROMPT_ID, "text": "next", "files": [] });
+    socket
+        .send(Message::text(request(11, "session/prompt", &next)))
+        .await
+        .unwrap();
+    assert!(!turn_frames(&mut socket).await.is_empty());
+    let release = json!({ "jsonrpc": "2.0", "method": "session/release", "params": { "session_id": SESSION_ID } });
+    socket.send(Message::text(release.to_string())).await.unwrap();
+    sync(&mut socket).await;
+    let mut socket = reconnect(socket, &listener).await;
+    socket
+        .send(Message::text(request(91, "unknown", &json!({}))))
+        .await
+        .unwrap();
+    assert_eq!(next_report(&mut socket).await["id"], 91);
+
+    stop_runner(&mut socket, runner).await;
 }
 
 // A terminal notification is retained until an ordered receipt or a new prompt proves delivery.
