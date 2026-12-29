@@ -135,6 +135,7 @@ impl LoopRow {
 }
 
 #[laravel::input(fills = Loop)]
+#[derive(Default)]
 #[validate(authenticated)]
 pub struct LoopChange {
     #[fill(skip)]
