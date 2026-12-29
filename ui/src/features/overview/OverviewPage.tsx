@@ -205,7 +205,7 @@ function OverviewContent({ workspace, project_key, viewer, renderHeader, overvie
         ? sessionLink(writingSessionId, "Writing…")
         : overview.written_at && `Updated ${ago(overview.written_at)}`
     const notice =
-        loop && !agent && overview.written_at ? (
+        !agent && overview.written_at ? (
             <>
                 The agent that wrote this page is gone.{" "}
                 {canEdit && (
@@ -213,6 +213,17 @@ function OverviewContent({ workspace, project_key, viewer, renderHeader, overvie
                         Choose an agent
                     </button>
                 )}
+            </>
+        ) : loop && !loop.enabled ? (
+            <>
+                Updates are paused.{" "}
+                <Link
+                    to="/$workspace/loops/$loop_id"
+                    params={{ workspace, loop_id: loop.loop_id }}
+                    className={linkClass}
+                >
+                    Open the loop
+                </Link>
             </>
         ) : agent && lastRun?.is_runner_offline ? (
             <>
@@ -247,9 +258,11 @@ function OverviewContent({ workspace, project_key, viewer, renderHeader, overvie
                         </h2>
                     ) : (
                         <h2 className="text-body text-fg-tertiary">
-                            {agent && loop?.enabled && !loop.is_in_flight
-                                ? `${agent.name} writes this page on its next run.`
-                                : "No page yet."}
+                            {agent && loop?.is_in_flight
+                                ? `${agent.name} is writing this page.`
+                                : agent && loop?.enabled
+                                  ? `${agent.name} writes this page on its next run.`
+                                  : "No page yet."}
                         </h2>
                     )}
                     {notice && <p className="text-fg-tertiary text-meta">{notice}</p>}

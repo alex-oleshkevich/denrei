@@ -236,7 +236,9 @@ export function List({ onKeyDown, className, ...props }: ListProps) {
                 const current = target.closest<HTMLElement>(ROW_SELECTOR)
                 if (!current) return
                 const rows = [...event.currentTarget.querySelectorAll<HTMLElement>(ROW_SELECTOR)]
-                const next = rows[rows.indexOf(current) + (event.key === "ArrowDown" ? 1 : -1)]
+                const index = rows.indexOf(current)
+                const ahead = event.key === "ArrowDown" ? rows.slice(index + 1) : rows.slice(0, index).reverse()
+                const next = ahead.find(rowFocusTarget)
                 const focus = next && rowFocusTarget(next)
                 if (!focus) return
                 event.preventDefault()

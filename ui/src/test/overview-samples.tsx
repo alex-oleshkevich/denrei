@@ -68,7 +68,6 @@ export const sampleOverview = (overrides: Partial<OverviewView> = {}): OverviewV
             issue_key: "MOB-44",
             title: "Send the receipt by email after each payment",
             project_key: "MOB",
-            epic_id: CHECKOUT,
             since: hoursAgo(3),
             pull_requests: [{ number: 91, url: "https://github.com/acme/mobile/pull/91" }],
         },
@@ -85,7 +84,6 @@ export const sampleOverview = (overrides: Partial<OverviewView> = {}): OverviewV
             issue_key: "PAY-12",
             title: "Refund part of a payment from the order page",
             project_key: "PAY",
-            epic_id: null,
             since: hoursAgo(20),
             pull_requests: [
                 { number: 204, url: "https://github.com/acme/payments/pull/204" },
@@ -188,6 +186,7 @@ export const unwrittenOverview = sampleOverview({
     epics: [],
     pull_requests: [],
     releases: [],
+    projects: [],
 })
 
 export const sampleProjectNames = Object.fromEntries(sampleProjects.map(({ key, name }) => [key, name]))

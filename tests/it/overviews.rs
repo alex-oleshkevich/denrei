@@ -261,7 +261,7 @@ async fn the_chosen_agent_reads_the_facts_and_writes_the_page(app: Application) 
 
     let url = "https://github.com/acme/api/pull/7";
     let waiting = json!([{
-        "kind": "review", "issue_key": "DEN-2", "title": "Cap retries", "project_key": "DEN", "epic_id": null,
+        "kind": "review", "issue_key": "DEN-2", "title": "Cap retries", "project_key": "DEN",
         "since": LATER, "pull_requests": [{ "number": 7, "url": url }],
     }]);
     let epics = json!([{

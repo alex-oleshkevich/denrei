@@ -49,7 +49,7 @@ export function OverviewWriterDialog({
     const agentName = runsAsName(agents, agentsState, agentId)
     const hint = runsAsHint(agentsState, onRetryAgents, agents, agentId)
     useLateDefaults(form, defaults)
-    const saveLabel = isFirst ? "Save and write the first page" : "Save"
+    const saveLabel = isFirst ? "Save and write the page" : "Save"
 
     return (
         <DialogShell

@@ -74,7 +74,6 @@ struct Review {
     issue_key: String,
     title: String,
     project_key: String,
-    epic_id: Option<Uuid>,
     since: Timestamp,
     pull_requests: Json<Vec<Value>>,
 }
@@ -666,7 +665,7 @@ async fn written_projects(workspace_id: Uuid) -> laravel::Result<Vec<OverviewPro
 async fn waiting(workspace_id: Uuid, project_id: Option<Uuid>, user_id: Uuid) -> laravel::Result<Vec<Waiting>> {
     let limit = MAX_WAITING as i64;
     let reviews = db::query!(
-        "SELECT p.key || '-' || i.number AS issue_key, i.title, p.key AS project_key, e.id AS epic_id, moved.at AS since, \
+        "SELECT p.key || '-' || i.number AS issue_key, i.title, p.key AS project_key, moved.at AS since, \
                 COALESCE(( \
                     SELECT jsonb_agg(jsonb_build_object('number', pr.number, \
                                'url', 'https://github.com/' || r.path || '/pull/' || pr.number) ORDER BY pr.number) \
@@ -678,7 +677,6 @@ async fn waiting(workspace_id: Uuid, project_id: Option<Uuid>, user_id: Uuid) ->
          FROM issues i \
          JOIN statuses s ON s.id = i.status_id AND s.name = 'In Review' \
          JOIN projects p ON p.id = i.project_id \
-         LEFT JOIN epics e ON e.id = i.epic_id AND e.deleted_at IS NULL \
          CROSS JOIN LATERAL ( \
              SELECT COALESCE(max(a.created_at), i.created_at) AS at FROM activity a \
              WHERE a.issue_id = i.id AND a.kind = 'issue.changed' AND a.data ->> 'field' = 'status_id' \

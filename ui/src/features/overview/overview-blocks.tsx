@@ -107,6 +107,7 @@ function WaitingRow({ workspace, item, projectName }: WaitingRowProps) {
                   href={url}
                   target="_blank"
                   rel="noreferrer"
+                  aria-label={`Pull request #${number}`}
                   className="relative z-[1] rounded-sm hover:text-fg-secondary focus-visible:outline-2 focus-visible:outline-focus"
               >
                   #{number}

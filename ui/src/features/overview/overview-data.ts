@@ -32,7 +32,6 @@ export type Waiting =
           issue_key: string
           title: string
           project_key: string
-          epic_id: string | null
           since: string
           pull_requests: { number: number; url: string }[]
       }
