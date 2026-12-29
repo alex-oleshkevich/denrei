@@ -136,7 +136,9 @@ fn with_names(value: &Value, is_id: bool, names: &HashMap<String, String>) -> Va
         },
         Value::Array(items) => items.iter().map(|item| with_names(item, is_id, names)).collect(),
         Value::Object(fields) => {
-            let changes_id = fields.get("field").and_then(Value::as_str).is_some_and(is_id_field);
+            // Issues that join or leave a release come from or go to another release, by its id.
+            let changes_id = fields.contains_key("issue_ids")
+                || fields.get("field").and_then(Value::as_str).is_some_and(is_id_field);
             fields
                 .iter()
                 .map(|(key, item)| {
