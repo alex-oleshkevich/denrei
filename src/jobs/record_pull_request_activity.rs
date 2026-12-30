@@ -90,7 +90,7 @@ impl RecordPullRequestActivity {
         }
         let head = GithubHead::deserialize(&pull["head"])
             .ok()
-            .and_then(|head| PullRequestHead::new(&head, repository_id, pull["draft"] == true));
+            .and_then(|head| PullRequestHead::new(&head, repository_id, pull["draft"].as_bool()?));
 
         Some(Self {
             workspace_id: host.workspace_id,

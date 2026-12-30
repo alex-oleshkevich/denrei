@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::actions::issues::{IssueChange, update_issue};
 use crate::actions::projects::ProjectScope;
-use crate::actions::webhook_deliveries::queue_event;
+use crate::actions::webhook_deliveries::{has_webhook, queue_event};
 use crate::actions::webhook_messages::issue_item;
 use crate::actions::workspaces::in_live_workspace;
 use crate::http::github::{GithubHead, GithubPullRequest, valid_head_sha};
@@ -108,6 +108,10 @@ pub(crate) async fn queue_checks_event(
         Some(PullRequestChecks::Failing) => "pull_request.ci_failed",
         Some(PullRequestChecks::Running) | None => return Ok(()),
     };
+    if !has_webhook(workspace_id).await? {
+        return Ok(());
+    }
+
     let head = PullRequestHead::new(&pull.head, pull.base.repo.id, pull.draft);
     let place = (pull.base.repo.full_name.as_str(), pull.number);
     let change = pull_request_data("GitHub", place, title, &ci_event_key(pull), head.as_ref());

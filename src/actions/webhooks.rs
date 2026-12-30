@@ -95,7 +95,7 @@ pub const EVENTS: &[&str] = &[
 ];
 
 /// A subscription to every event, also to the ones added later.
-const ALL_EVENTS: &str = "*";
+pub const ALL_EVENTS: &str = "*";
 
 /// `issue.changed` with the field `status_id` is the event `issue.status_changed`; other kinds are their own event.
 pub fn event_name(kind: &str, data: &Value) -> String {

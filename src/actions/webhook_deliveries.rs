@@ -17,7 +17,7 @@ use sha2::Sha256;
 use crate::actions::activity::{TEXT_EDIT_WINDOW_MINUTES, TEXT_EDITS};
 use crate::actions::members::lock_workspace;
 use crate::actions::webhook_messages::{direct_message, message};
-use crate::actions::webhooks::{EVENTS, allow_private_urls, event_name, find_webhook, webhook_change};
+use crate::actions::webhooks::{ALL_EVENTS, EVENTS, allow_private_urls, event_name, find_webhook, webhook_change};
 use crate::jobs::send_webhook::SendWebhook;
 use crate::models::{Activity, Webhook, WebhookDelivery, WebhookDeliveryState, Workspace};
 use crate::sync::{Action, record_change};
@@ -58,13 +58,16 @@ pub struct DeliveryDetail {
     body: Option<String>,
 }
 
-/// Runs inside the transaction of the change, so a rollback removes the deliveries too.
-pub async fn queue_deliveries(workspace_id: Uuid, activity_ids: Vec<Uuid>) -> laravel::Result<()> {
-    let has_webhook = Webhook::query()
+pub async fn has_webhook(workspace_id: Uuid) -> laravel::Result<bool> {
+    Webhook::query()
         .filter(Webhook::workspace_id.eq(workspace_id) & Webhook::is_enabled.eq(true))
         .exists()
-        .await?;
-    if !has_webhook {
+        .await
+}
+
+/// Runs inside the transaction of the change, so a rollback removes the deliveries too.
+pub async fn queue_deliveries(workspace_id: Uuid, activity_ids: Vec<Uuid>) -> laravel::Result<()> {
+    if !has_webhook(workspace_id).await? {
         return Ok(());
     }
 
@@ -310,10 +313,11 @@ pub async fn send_delivery(delivery_id: Uuid, earlier_attempts: u32, attempt: u3
 }
 
 async fn subscribed(webhook: &Webhook, delivery: &WebhookDelivery, body: &str) -> laravel::Result<bool> {
-    let Some(activity_id) = delivery.activity_id else {
-        return Ok(delivery.event == "webhook.test");
-    };
-    if !webhook.events.contains(&delivery.event) {
+    if delivery.event == "webhook.test" {
+        return Ok(true);
+    }
+    let is_chosen = |event: &String| *event == delivery.event || event == ALL_EVENTS;
+    if !webhook.events.iter().any(is_chosen) {
         return Ok(false);
     }
     if webhook.all_projects {
@@ -323,12 +327,12 @@ async fn subscribed(webhook: &Webhook, delivery: &WebhookDelivery, body: &str) -
     // Both the page and the subscription can change while a saved message awaits a retry.
     let payload: serde_json::Value = serde_json::from_str(body)?;
     let project_id = payload["project"]["id"].as_str().and_then(|id| id.parse::<Uuid>().ok());
+    let activity_id = delivery.activity_id;
     let allowed = db::query!(
         "WITH allowed AS (SELECT project_id FROM webhook_projects WHERE webhook_id = {webhook.id})
-         SELECT EXISTS (
+         SELECT {project_id}::uuid IN (SELECT project_id FROM allowed) AND ({activity_id}::uuid IS NULL OR EXISTS (
              SELECT 1 FROM activity a
              WHERE a.workspace_id = {webhook.workspace_id} AND a.id = {activity_id}
-               AND {project_id}::uuid IN (SELECT project_id FROM allowed)
                AND (a.page_id IS NULL OR EXISTS (
                    SELECT 1 FROM pages p WHERE p.id = a.page_id AND p.project_id IN (SELECT project_id FROM allowed)))
                AND (a.kind <> 'page.moved' OR (
@@ -336,7 +340,7 @@ async fn subscribed(webhook: &Webhook, delivery: &WebhookDelivery, body: &str) -
                    AND (a.data->'to'->>'project_id')::uuid IN (SELECT project_id FROM allowed)))
                AND (a.kind NOT LIKE 'relation.%' OR EXISTS (
                    SELECT 1 FROM issues i WHERE i.id = (a.data->>'issue_id')::uuid
-                     AND i.project_id IN (SELECT project_id FROM allowed))))"
+                     AND i.project_id IN (SELECT project_id FROM allowed)))))"
     )
     .scalar::<bool>()
     .await?;
