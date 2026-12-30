@@ -30,7 +30,12 @@ import { Route as WorkspaceAssistantSession_idRouteImport } from './routes/$work
 import { Route as WorkspaceIssueKeyRouteImport } from './routes/$workspace/issue.$key'
 import { Route as WorkspaceLoopsIndexRouteImport } from './routes/$workspace/loops.index'
 import { Route as WorkspaceLoopsLoop_idRouteImport } from './routes/$workspace/loops.$loop_id'
+import { Route as WorkspaceMockupsIndexRouteImport } from './routes/$workspace/mockups.index'
+import { Route as WorkspaceMockupsMockup_keyRouteImport } from './routes/$workspace/mockups.$mockup_key'
 import { Route as WorkspacePagesPage_refRouteImport } from './routes/$workspace/pages.$page_ref'
+import { Route as WorkspacePlansIndexRouteImport } from './routes/$workspace/plans.index'
+import { Route as WorkspacePlansPlan_idRouteImport } from './routes/$workspace/plans.$plan_id'
+import { Route as WorkspacePlansNewRouteImport } from './routes/$workspace/plans.new'
 import { Route as WorkspaceSessionsIndexRouteImport } from './routes/$workspace/sessions.index'
 import { Route as WorkspaceSessionsSession_idRouteImport } from './routes/$workspace/sessions.$session_id'
 import { Route as WorkspaceSessionsNewRouteImport } from './routes/$workspace/sessions.new'
@@ -176,9 +181,35 @@ const WorkspaceLoopsLoop_idRoute = WorkspaceLoopsLoop_idRouteImport.update({
   path: '/loops/$loop_id',
   getParentRoute: () => WorkspaceRouteRoute,
 } as any)
+const WorkspaceMockupsIndexRoute = WorkspaceMockupsIndexRouteImport.update({
+  id: '/mockups/',
+  path: '/mockups/',
+  getParentRoute: () => WorkspaceRouteRoute,
+} as any)
+const WorkspaceMockupsMockup_keyRoute =
+  WorkspaceMockupsMockup_keyRouteImport.update({
+    id: '/mockups/$mockup_key',
+    path: '/mockups/$mockup_key',
+    getParentRoute: () => WorkspaceRouteRoute,
+  } as any)
 const WorkspacePagesPage_refRoute = WorkspacePagesPage_refRouteImport.update({
   id: '/pages/$page_ref',
   path: '/pages/$page_ref',
+  getParentRoute: () => WorkspaceRouteRoute,
+} as any)
+const WorkspacePlansIndexRoute = WorkspacePlansIndexRouteImport.update({
+  id: '/plans/',
+  path: '/plans/',
+  getParentRoute: () => WorkspaceRouteRoute,
+} as any)
+const WorkspacePlansPlan_idRoute = WorkspacePlansPlan_idRouteImport.update({
+  id: '/plans/$plan_id',
+  path: '/plans/$plan_id',
+  getParentRoute: () => WorkspaceRouteRoute,
+} as any)
+const WorkspacePlansNewRoute = WorkspacePlansNewRouteImport.update({
+  id: '/plans/new',
+  path: '/plans/new',
   getParentRoute: () => WorkspaceRouteRoute,
 } as any)
 const WorkspaceSessionsIndexRoute = WorkspaceSessionsIndexRouteImport.update({
@@ -424,7 +455,10 @@ export interface FileRoutesByFullPath {
   '/$workspace/assistant/$session_id': typeof WorkspaceAssistantSession_idRoute
   '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
   '/$workspace/loops/$loop_id': typeof WorkspaceLoopsLoop_idRoute
+  '/$workspace/mockups/$mockup_key': typeof WorkspaceMockupsMockup_keyRoute
   '/$workspace/pages/$page_ref': typeof WorkspacePagesPage_refRoute
+  '/$workspace/plans/$plan_id': typeof WorkspacePlansPlan_idRoute
+  '/$workspace/plans/new': typeof WorkspacePlansNewRoute
   '/$workspace/sessions/$session_id': typeof WorkspaceSessionsSession_idRoute
   '/$workspace/sessions/new': typeof WorkspaceSessionsNewRoute
   '/$workspace/settings/agents': typeof WorkspaceSettingsAgentsRoute
@@ -440,6 +474,8 @@ export interface FileRoutesByFullPath {
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
   '/$workspace/assistant/': typeof WorkspaceAssistantIndexRoute
   '/$workspace/loops/': typeof WorkspaceLoopsIndexRoute
+  '/$workspace/mockups/': typeof WorkspaceMockupsIndexRoute
+  '/$workspace/plans/': typeof WorkspacePlansIndexRoute
   '/$workspace/sessions/': typeof WorkspaceSessionsIndexRoute
   '/$workspace/settings/': typeof WorkspaceSettingsIndexRoute
   '/$workspace/wiki/': typeof WorkspaceWikiIndexRoute
@@ -484,7 +520,10 @@ export interface FileRoutesByTo {
   '/$workspace/assistant/$session_id': typeof WorkspaceAssistantSession_idRoute
   '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
   '/$workspace/loops/$loop_id': typeof WorkspaceLoopsLoop_idRoute
+  '/$workspace/mockups/$mockup_key': typeof WorkspaceMockupsMockup_keyRoute
   '/$workspace/pages/$page_ref': typeof WorkspacePagesPage_refRoute
+  '/$workspace/plans/$plan_id': typeof WorkspacePlansPlan_idRoute
+  '/$workspace/plans/new': typeof WorkspacePlansNewRoute
   '/$workspace/sessions/$session_id': typeof WorkspaceSessionsSession_idRoute
   '/$workspace/sessions/new': typeof WorkspaceSessionsNewRoute
   '/$workspace/settings/agents': typeof WorkspaceSettingsAgentsRoute
@@ -500,6 +539,8 @@ export interface FileRoutesByTo {
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
   '/$workspace/assistant': typeof WorkspaceAssistantIndexRoute
   '/$workspace/loops': typeof WorkspaceLoopsIndexRoute
+  '/$workspace/mockups': typeof WorkspaceMockupsIndexRoute
+  '/$workspace/plans': typeof WorkspacePlansIndexRoute
   '/$workspace/sessions': typeof WorkspaceSessionsIndexRoute
   '/$workspace/settings': typeof WorkspaceSettingsIndexRoute
   '/$workspace/wiki': typeof WorkspaceWikiIndexRoute
@@ -547,7 +588,10 @@ export interface FileRoutesById {
   '/$workspace/assistant/$session_id': typeof WorkspaceAssistantSession_idRoute
   '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
   '/$workspace/loops/$loop_id': typeof WorkspaceLoopsLoop_idRoute
+  '/$workspace/mockups/$mockup_key': typeof WorkspaceMockupsMockup_keyRoute
   '/$workspace/pages/$page_ref': typeof WorkspacePagesPage_refRoute
+  '/$workspace/plans/$plan_id': typeof WorkspacePlansPlan_idRoute
+  '/$workspace/plans/new': typeof WorkspacePlansNewRoute
   '/$workspace/sessions/$session_id': typeof WorkspaceSessionsSession_idRoute
   '/$workspace/sessions/new': typeof WorkspaceSessionsNewRoute
   '/$workspace/settings/agents': typeof WorkspaceSettingsAgentsRoute
@@ -563,6 +607,8 @@ export interface FileRoutesById {
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
   '/$workspace/assistant/': typeof WorkspaceAssistantIndexRoute
   '/$workspace/loops/': typeof WorkspaceLoopsIndexRoute
+  '/$workspace/mockups/': typeof WorkspaceMockupsIndexRoute
+  '/$workspace/plans/': typeof WorkspacePlansIndexRoute
   '/$workspace/sessions/': typeof WorkspaceSessionsIndexRoute
   '/$workspace/settings/': typeof WorkspaceSettingsIndexRoute
   '/$workspace/wiki/': typeof WorkspaceWikiIndexRoute
@@ -611,7 +657,10 @@ export interface FileRouteTypes {
     | '/$workspace/assistant/$session_id'
     | '/$workspace/issue/$key'
     | '/$workspace/loops/$loop_id'
+    | '/$workspace/mockups/$mockup_key'
     | '/$workspace/pages/$page_ref'
+    | '/$workspace/plans/$plan_id'
+    | '/$workspace/plans/new'
     | '/$workspace/sessions/$session_id'
     | '/$workspace/sessions/new'
     | '/$workspace/settings/agents'
@@ -627,6 +676,8 @@ export interface FileRouteTypes {
     | '/$workspace/settings/workspace'
     | '/$workspace/assistant/'
     | '/$workspace/loops/'
+    | '/$workspace/mockups/'
+    | '/$workspace/plans/'
     | '/$workspace/sessions/'
     | '/$workspace/settings/'
     | '/$workspace/wiki/'
@@ -671,7 +722,10 @@ export interface FileRouteTypes {
     | '/$workspace/assistant/$session_id'
     | '/$workspace/issue/$key'
     | '/$workspace/loops/$loop_id'
+    | '/$workspace/mockups/$mockup_key'
     | '/$workspace/pages/$page_ref'
+    | '/$workspace/plans/$plan_id'
+    | '/$workspace/plans/new'
     | '/$workspace/sessions/$session_id'
     | '/$workspace/sessions/new'
     | '/$workspace/settings/agents'
@@ -687,6 +741,8 @@ export interface FileRouteTypes {
     | '/$workspace/settings/workspace'
     | '/$workspace/assistant'
     | '/$workspace/loops'
+    | '/$workspace/mockups'
+    | '/$workspace/plans'
     | '/$workspace/sessions'
     | '/$workspace/settings'
     | '/$workspace/wiki'
@@ -733,7 +789,10 @@ export interface FileRouteTypes {
     | '/$workspace/assistant/$session_id'
     | '/$workspace/issue/$key'
     | '/$workspace/loops/$loop_id'
+    | '/$workspace/mockups/$mockup_key'
     | '/$workspace/pages/$page_ref'
+    | '/$workspace/plans/$plan_id'
+    | '/$workspace/plans/new'
     | '/$workspace/sessions/$session_id'
     | '/$workspace/sessions/new'
     | '/$workspace/settings/agents'
@@ -749,6 +808,8 @@ export interface FileRouteTypes {
     | '/$workspace/settings/workspace'
     | '/$workspace/assistant/'
     | '/$workspace/loops/'
+    | '/$workspace/mockups/'
+    | '/$workspace/plans/'
     | '/$workspace/sessions/'
     | '/$workspace/settings/'
     | '/$workspace/wiki/'
@@ -940,11 +1001,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceLoopsLoop_idRouteImport
       parentRoute: typeof WorkspaceRouteRoute
     }
+    '/$workspace/mockups/': {
+      id: '/$workspace/mockups/'
+      path: '/mockups'
+      fullPath: '/$workspace/mockups/'
+      preLoaderRoute: typeof WorkspaceMockupsIndexRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
+    '/$workspace/mockups/$mockup_key': {
+      id: '/$workspace/mockups/$mockup_key'
+      path: '/mockups/$mockup_key'
+      fullPath: '/$workspace/mockups/$mockup_key'
+      preLoaderRoute: typeof WorkspaceMockupsMockup_keyRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
     '/$workspace/pages/$page_ref': {
       id: '/$workspace/pages/$page_ref'
       path: '/pages/$page_ref'
       fullPath: '/$workspace/pages/$page_ref'
       preLoaderRoute: typeof WorkspacePagesPage_refRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
+    '/$workspace/plans/': {
+      id: '/$workspace/plans/'
+      path: '/plans'
+      fullPath: '/$workspace/plans/'
+      preLoaderRoute: typeof WorkspacePlansIndexRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
+    '/$workspace/plans/$plan_id': {
+      id: '/$workspace/plans/$plan_id'
+      path: '/plans/$plan_id'
+      fullPath: '/$workspace/plans/$plan_id'
+      preLoaderRoute: typeof WorkspacePlansPlan_idRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
+    '/$workspace/plans/new': {
+      id: '/$workspace/plans/new'
+      path: '/plans/new'
+      fullPath: '/$workspace/plans/new'
+      preLoaderRoute: typeof WorkspacePlansNewRouteImport
       parentRoute: typeof WorkspaceRouteRoute
     }
     '/$workspace/sessions/': {
@@ -1344,11 +1440,16 @@ interface WorkspaceRouteRouteChildren {
   WorkspaceAssistantSession_idRoute: typeof WorkspaceAssistantSession_idRoute
   WorkspaceIssueKeyRoute: typeof WorkspaceIssueKeyRoute
   WorkspaceLoopsLoop_idRoute: typeof WorkspaceLoopsLoop_idRoute
+  WorkspaceMockupsMockup_keyRoute: typeof WorkspaceMockupsMockup_keyRoute
   WorkspacePagesPage_refRoute: typeof WorkspacePagesPage_refRoute
+  WorkspacePlansPlan_idRoute: typeof WorkspacePlansPlan_idRoute
+  WorkspacePlansNewRoute: typeof WorkspacePlansNewRoute
   WorkspaceSessionsSession_idRoute: typeof WorkspaceSessionsSession_idRoute
   WorkspaceSessionsNewRoute: typeof WorkspaceSessionsNewRoute
   WorkspaceAssistantIndexRoute: typeof WorkspaceAssistantIndexRoute
   WorkspaceLoopsIndexRoute: typeof WorkspaceLoopsIndexRoute
+  WorkspaceMockupsIndexRoute: typeof WorkspaceMockupsIndexRoute
+  WorkspacePlansIndexRoute: typeof WorkspacePlansIndexRoute
   WorkspaceSessionsIndexRoute: typeof WorkspaceSessionsIndexRoute
   WorkspaceWikiIndexRoute: typeof WorkspaceWikiIndexRoute
   WorkspaceProjectsKeySectionRoute: typeof WorkspaceProjectsKeySectionRoute
@@ -1372,11 +1473,16 @@ const WorkspaceRouteRouteChildren: WorkspaceRouteRouteChildren = {
   WorkspaceAssistantSession_idRoute: WorkspaceAssistantSession_idRoute,
   WorkspaceIssueKeyRoute: WorkspaceIssueKeyRoute,
   WorkspaceLoopsLoop_idRoute: WorkspaceLoopsLoop_idRoute,
+  WorkspaceMockupsMockup_keyRoute: WorkspaceMockupsMockup_keyRoute,
   WorkspacePagesPage_refRoute: WorkspacePagesPage_refRoute,
+  WorkspacePlansPlan_idRoute: WorkspacePlansPlan_idRoute,
+  WorkspacePlansNewRoute: WorkspacePlansNewRoute,
   WorkspaceSessionsSession_idRoute: WorkspaceSessionsSession_idRoute,
   WorkspaceSessionsNewRoute: WorkspaceSessionsNewRoute,
   WorkspaceAssistantIndexRoute: WorkspaceAssistantIndexRoute,
   WorkspaceLoopsIndexRoute: WorkspaceLoopsIndexRoute,
+  WorkspaceMockupsIndexRoute: WorkspaceMockupsIndexRoute,
+  WorkspacePlansIndexRoute: WorkspacePlansIndexRoute,
   WorkspaceSessionsIndexRoute: WorkspaceSessionsIndexRoute,
   WorkspaceWikiIndexRoute: WorkspaceWikiIndexRoute,
   WorkspaceProjectsKeySectionRoute: WorkspaceProjectsKeySectionRoute,

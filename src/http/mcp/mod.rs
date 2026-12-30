@@ -7,8 +7,10 @@ mod epics;
 mod issues;
 mod labels;
 mod memories;
+mod mockups;
 mod overviews;
 mod pages;
+mod plans;
 mod references;
 mod relations;
 mod releases;
@@ -43,7 +45,8 @@ use serde_json::{Value, json};
 use crate::actions::issues::{PRIORITY_NAMES, find_issue_by_key, project_statuses};
 use crate::actions::labels::{ensure_label_cap, usable_labels};
 use crate::actions::links::resolve_page_titles;
-use crate::actions::oauth::app_url;
+use crate::actions::oauth::{RUNNER_CLIENT_ID, app_url};
+use crate::actions::plans::replies::{Author, Origin};
 use crate::actions::projects::{ProjectScope, find_project_by_key};
 use crate::http::middleware::authority;
 use crate::http::principal::Principal;
@@ -166,9 +169,18 @@ struct Caller {
     user_kind: UserKind,
     workspace_id: Uuid,
     projects: ProjectScope,
+    origin: Origin,
 }
 
 impl Caller {
+    fn author(&self) -> Author {
+        Author {
+            workspace_id: self.workspace_id,
+            agent_id: self.user_id,
+            origin: self.origin,
+        }
+    }
+
     fn check(&self, project_id: Option<Uuid>) -> Result<(), ToolError> {
         if self.projects.allows_home(project_id) {
             Ok(())
@@ -198,8 +210,10 @@ impl<C: AsRequestContext> FromContextPart<C> for Caller {
             return Ok(caller.clone());
         }
         let principal = principal(context.as_request_context())?;
+        let is_runner = principal.connection.client_id.as_deref() == Some(RUNNER_CLIENT_ID);
 
         Ok(Self {
+            origin: if is_runner { Origin::Runner } else { Origin::Outside },
             user_id: principal.user.id,
             user_kind: principal.user.kind,
             workspace_id: principal.connection.workspace_id,
@@ -358,6 +372,8 @@ impl Denrei {
                 + Self::memory_router()
                 + Self::overview_router()
                 + Self::criteria_router()
+                + Self::plan_router()
+                + Self::mockup_router()
                 + Self::webhook_router(),
             context: Context::current().ok_or_else(|| std::io::Error::other("outside a request"))?,
         })

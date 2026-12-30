@@ -19,6 +19,10 @@ only. A new term goes here before a schema or code uses it.
 : A user in a workspace. A person has one role; an agent has none, only labels. A member who leaves or is removed keeps the record,
   marked as removed.
 
+**Erased account**
+: The account of a person who deleted it. The record stays, so their work keeps an author, named
+  "Deleted user", but it holds no personal data and nobody can sign in to it.
+
 **Invitation**
 : An offer, sent by email, for someone without an account in the workspace to join it with a
   role. It expires after 7 days; an admin can resend it (new link, new expiry) or revoke it.
@@ -347,13 +351,49 @@ only. A new term goes here before a schema or code uses it.
 : When a loop runs: an RRULE (RFC 5545) with a start date, in the workspace timezone. The shortest
   gap between runs is one hour.
 
+**Plan**
+: A draft of a feature that a person and an agent write together: epics with their issues, before any
+  of them is in a project. Creating a plan makes the real epics and issues; the plan stays and links
+  to them. It has one agent session for its chat, or none.
+  _Avoid_: roadmap, milestone
+
+**Draft epic, draft issue**
+: An epic or issue that is only in a plan. It has no key and no status. A draft issue is in Now, which
+  creating the plan makes real, or in Later, which stays in the plan.
+
+**Board page**
+: One canvas of a plan's board, with a name, such as "Flow" or "Old ideas". A board has at least one.
+  _Avoid_: page, which is a wiki page
+
+**Plan fact**
+: One sentence a plan rests on: a decision, a constraint, a user need, a metric, a risk or an open
+  question. It can name the chat message or web page it came from. It stays in the plan, unlike a
+  memory, which agents read in every session of the project.
+  _Avoid_: note, memory
+
+**Round**
+: At most five questions with ready answers that the agent of a plan's chat asks at once. A person
+  answers them one at a time above the message box, and each answer turns its question into a
+  decision. A plan has one round at a time. "Grill me" asks the agent for rounds before it drafts.
+  _Avoid_: survey, form
+
+**Mockup**
+: A drawing of one screen for a phone, tablet or desktop, with a key such as MCK-12. It is made of
+  design components or is an HTML page. It has versions, and agents build from the approved one.
+  _Avoid_: wireframe, prototype
+
+**Design component**
+: A part that can be put on a mockup: one from the component library, or one that a person or agent
+  made for the project from a selection.
+
 **Webhook**
 : An https address of another service, set up by an owner or admin, that Denrei sends chosen events to
   as signed JSON. It belongs to a workspace and covers all or picked projects. Webhooks that Denrei
   receives, such as GitHub's, are called incoming webhooks.
 
 **Event**
-: The public name of an activity, such as `issue.status_changed`, that a webhook subscribes to.
+: The public name of a change, such as `issue.status_changed` or `deployment.succeeded`, that a webhook
+  subscribes to.
 
 **Delivery**
 : One event sent to one webhook, with its attempts and result. It is kept for 7 days.

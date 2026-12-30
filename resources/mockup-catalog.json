@@ -1,0 +1,1244 @@
+{
+  "components": [
+    {
+      "type": "Stack",
+      "label": "Stack",
+      "group": "Layout",
+      "options": {
+        "direction": {
+          "kind": "choice",
+          "values": [
+            "column",
+            "row"
+          ],
+          "fallback": "column"
+        },
+        "gap": {
+          "kind": "choice",
+          "values": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "6",
+            "8"
+          ],
+          "fallback": "2"
+        },
+        "padding": {
+          "kind": "choice",
+          "values": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "6",
+            "8"
+          ],
+          "fallback": "0"
+        },
+        "align": {
+          "kind": "choice",
+          "values": [
+            "stretch",
+            "start",
+            "center",
+            "end"
+          ],
+          "fallback": "stretch"
+        },
+        "justify": {
+          "kind": "choice",
+          "values": [
+            "start",
+            "center",
+            "end",
+            "between"
+          ],
+          "fallback": "start"
+        },
+        "surface": {
+          "kind": "choice",
+          "values": [
+            "none",
+            "band",
+            "card",
+            "outline"
+          ],
+          "fallback": "none"
+        },
+        "wrap": {
+          "kind": "flag",
+          "fallback": false
+        }
+      },
+      "slots": [
+        {
+          "name": "children",
+          "label": "Content"
+        }
+      ]
+    },
+    {
+      "type": "Card",
+      "label": "Card",
+      "group": "Layout",
+      "options": {
+        "title": {
+          "kind": "text",
+          "fallback": "Route 14"
+        },
+        "description": {
+          "kind": "text",
+          "fallback": "8 stops left today"
+        },
+        "size": {
+          "kind": "choice",
+          "values": [
+            "default",
+            "sm"
+          ],
+          "fallback": "default"
+        }
+      },
+      "slots": [
+        {
+          "name": "children",
+          "label": "Content"
+        },
+        {
+          "name": "footer",
+          "label": "Footer"
+        }
+      ]
+    },
+    {
+      "type": "Section",
+      "label": "Section",
+      "group": "Layout",
+      "options": {
+        "title": {
+          "kind": "text",
+          "fallback": "Notifications"
+        },
+        "description": {
+          "kind": "text",
+          "fallback": "Choose what reaches you on the road."
+        }
+      },
+      "slots": [
+        {
+          "name": "children",
+          "label": "Content"
+        },
+        {
+          "name": "actions",
+          "label": "Actions"
+        }
+      ]
+    },
+    {
+      "type": "Divider",
+      "label": "Divider",
+      "group": "Layout",
+      "options": {
+        "orientation": {
+          "kind": "choice",
+          "values": [
+            "horizontal",
+            "vertical"
+          ],
+          "fallback": "horizontal"
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Image",
+      "label": "Image",
+      "group": "Layout",
+      "options": {
+        "label": {
+          "kind": "text",
+          "fallback": "Map of the route"
+        },
+        "ratio": {
+          "kind": "choice",
+          "values": [
+            "wide",
+            "square",
+            "tall",
+            "banner"
+          ],
+          "fallback": "wide"
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Heading",
+      "label": "Heading",
+      "group": "Text",
+      "options": {
+        "text": {
+          "kind": "text",
+          "fallback": "Today’s route"
+        },
+        "level": {
+          "kind": "choice",
+          "values": [
+            "title",
+            "section",
+            "label"
+          ],
+          "fallback": "section"
+        },
+        "align": {
+          "kind": "choice",
+          "values": [
+            "start",
+            "center",
+            "end"
+          ],
+          "fallback": "start"
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Text",
+      "label": "Text",
+      "group": "Text",
+      "options": {
+        "text": {
+          "kind": "text",
+          "fallback": "Saved on this phone. It is sent when you are back online."
+        },
+        "size": {
+          "kind": "choice",
+          "values": [
+            "meta",
+            "ui",
+            "body"
+          ],
+          "fallback": "ui"
+        },
+        "tone": {
+          "kind": "choice",
+          "values": [
+            "primary",
+            "secondary",
+            "tertiary",
+            "brand",
+            "danger"
+          ],
+          "fallback": "secondary"
+        },
+        "weight": {
+          "kind": "choice",
+          "values": [
+            "normal",
+            "medium"
+          ],
+          "fallback": "normal"
+        },
+        "align": {
+          "kind": "choice",
+          "values": [
+            "start",
+            "center",
+            "end"
+          ],
+          "fallback": "start"
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Link",
+      "label": "Link",
+      "group": "Text",
+      "options": {
+        "text": {
+          "kind": "text",
+          "fallback": "See all stops"
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Icon",
+      "label": "Icon",
+      "group": "Text",
+      "options": {
+        "name": {
+          "kind": "icon",
+          "fallback": "truck"
+        },
+        "size": {
+          "kind": "choice",
+          "values": [
+            "sm",
+            "default",
+            "lg"
+          ],
+          "fallback": "default"
+        },
+        "tone": {
+          "kind": "choice",
+          "values": [
+            "primary",
+            "secondary",
+            "tertiary",
+            "brand",
+            "danger"
+          ],
+          "fallback": "secondary"
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Button",
+      "label": "Button",
+      "group": "Actions",
+      "options": {
+        "text": {
+          "kind": "text",
+          "fallback": "Send now"
+        },
+        "variant": {
+          "kind": "choice",
+          "values": [
+            "default",
+            "outline",
+            "secondary",
+            "ghost",
+            "destructive",
+            "link"
+          ],
+          "fallback": "default"
+        },
+        "size": {
+          "kind": "choice",
+          "values": [
+            "xs",
+            "sm",
+            "default",
+            "lg"
+          ],
+          "fallback": "default"
+        },
+        "icon": {
+          "kind": "icon",
+          "fallback": ""
+        },
+        "disabled": {
+          "kind": "flag",
+          "fallback": false
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "IconButton",
+      "label": "Icon button",
+      "group": "Actions",
+      "options": {
+        "icon": {
+          "kind": "icon",
+          "fallback": "more"
+        },
+        "label": {
+          "kind": "text",
+          "fallback": "More actions"
+        },
+        "variant": {
+          "kind": "choice",
+          "values": [
+            "default",
+            "outline",
+            "secondary",
+            "ghost",
+            "destructive",
+            "link"
+          ],
+          "fallback": "ghost"
+        },
+        "size": {
+          "kind": "choice",
+          "values": [
+            "icon-xs",
+            "icon-sm",
+            "icon",
+            "icon-lg"
+          ],
+          "fallback": "icon"
+        },
+        "disabled": {
+          "kind": "flag",
+          "fallback": false
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Chip",
+      "label": "Chip",
+      "group": "Actions",
+      "options": {
+        "label": {
+          "kind": "text",
+          "fallback": "Today"
+        },
+        "icon": {
+          "kind": "icon",
+          "fallback": "calendar"
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "FormField",
+      "label": "Form field",
+      "group": "Forms",
+      "options": {
+        "label": {
+          "kind": "text",
+          "fallback": "Recipient"
+        },
+        "hint": {
+          "kind": "text",
+          "fallback": ""
+        }
+      },
+      "slots": [
+        {
+          "name": "children",
+          "label": "Control"
+        }
+      ]
+    },
+    {
+      "type": "Input",
+      "label": "Input",
+      "group": "Forms",
+      "options": {
+        "value": {
+          "kind": "text",
+          "fallback": ""
+        },
+        "placeholder": {
+          "kind": "text",
+          "fallback": "Search or type a name"
+        },
+        "invalid": {
+          "kind": "flag",
+          "fallback": false
+        },
+        "disabled": {
+          "kind": "flag",
+          "fallback": false
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Textarea",
+      "label": "Text area",
+      "group": "Forms",
+      "options": {
+        "value": {
+          "kind": "text",
+          "fallback": ""
+        },
+        "placeholder": {
+          "kind": "text",
+          "fallback": "Add a note for the dispatcher"
+        },
+        "invalid": {
+          "kind": "flag",
+          "fallback": false
+        },
+        "disabled": {
+          "kind": "flag",
+          "fallback": false
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "SearchField",
+      "label": "Search field",
+      "group": "Forms",
+      "options": {
+        "value": {
+          "kind": "text",
+          "fallback": ""
+        },
+        "placeholder": {
+          "kind": "text",
+          "fallback": "Search stops"
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Select",
+      "label": "Select",
+      "group": "Forms",
+      "options": {
+        "value": {
+          "kind": "text",
+          "fallback": "By distance"
+        },
+        "disabled": {
+          "kind": "flag",
+          "fallback": false
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Checkbox",
+      "label": "Checkbox",
+      "group": "Forms",
+      "options": {
+        "label": {
+          "kind": "text",
+          "fallback": "Leave with a neighbor"
+        },
+        "checked": {
+          "kind": "flag",
+          "fallback": true
+        },
+        "disabled": {
+          "kind": "flag",
+          "fallback": false
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Radio",
+      "label": "Radio button",
+      "group": "Forms",
+      "options": {
+        "label": {
+          "kind": "text",
+          "fallback": "Deliver today"
+        },
+        "checked": {
+          "kind": "flag",
+          "fallback": true
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Switch",
+      "label": "Switch",
+      "group": "Forms",
+      "options": {
+        "label": {
+          "kind": "text",
+          "fallback": "Notify the customer"
+        },
+        "checked": {
+          "kind": "flag",
+          "fallback": true
+        },
+        "size": {
+          "kind": "choice",
+          "values": [
+            "sm",
+            "default"
+          ],
+          "fallback": "default"
+        },
+        "disabled": {
+          "kind": "flag",
+          "fallback": false
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "AppBar",
+      "label": "App bar",
+      "group": "Navigation",
+      "options": {
+        "title": {
+          "kind": "text",
+          "fallback": "Queued actions"
+        }
+      },
+      "slots": [
+        {
+          "name": "leading",
+          "label": "Left"
+        },
+        {
+          "name": "actions",
+          "label": "Right"
+        }
+      ]
+    },
+    {
+      "type": "BottomBar",
+      "label": "Bottom bar",
+      "group": "Navigation",
+      "options": {},
+      "slots": [
+        {
+          "name": "children",
+          "label": "Content"
+        }
+      ]
+    },
+    {
+      "type": "BottomBarItem",
+      "label": "Bottom bar item",
+      "group": "Navigation",
+      "options": {
+        "label": {
+          "kind": "text",
+          "fallback": "Route"
+        },
+        "icon": {
+          "kind": "icon",
+          "fallback": "truck"
+        },
+        "active": {
+          "kind": "flag",
+          "fallback": false
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Sidebar",
+      "label": "Sidebar",
+      "group": "Navigation",
+      "options": {},
+      "slots": [
+        {
+          "name": "children",
+          "label": "Content"
+        }
+      ]
+    },
+    {
+      "type": "SidebarItem",
+      "label": "Sidebar item",
+      "group": "Navigation",
+      "options": {
+        "label": {
+          "kind": "text",
+          "fallback": "Inbox"
+        },
+        "icon": {
+          "kind": "icon",
+          "fallback": "inbox"
+        },
+        "active": {
+          "kind": "flag",
+          "fallback": false
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Tabs",
+      "label": "Tabs",
+      "group": "Navigation",
+      "options": {
+        "items": {
+          "kind": "list",
+          "fallback": [
+            "Waiting",
+            "Sent",
+            "Failed"
+          ]
+        },
+        "current": {
+          "kind": "number",
+          "fallback": 1,
+          "max": 8
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Breadcrumb",
+      "label": "Breadcrumb",
+      "group": "Navigation",
+      "options": {
+        "items": {
+          "kind": "list",
+          "fallback": [
+            "Couriers",
+            "Mira Patel"
+          ]
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "List",
+      "label": "List",
+      "group": "Data",
+      "options": {},
+      "slots": [
+        {
+          "name": "children",
+          "label": "Rows"
+        }
+      ]
+    },
+    {
+      "type": "Row",
+      "label": "Row",
+      "group": "Data",
+      "options": {
+        "title": {
+          "kind": "text",
+          "fallback": "Photo of parcel 4821"
+        },
+        "description": {
+          "kind": "text",
+          "fallback": ""
+        },
+        "detail": {
+          "kind": "text",
+          "fallback": "2 min"
+        },
+        "icon": {
+          "kind": "icon",
+          "fallback": "clock"
+        },
+        "selected": {
+          "kind": "flag",
+          "fallback": false
+        }
+      },
+      "slots": [
+        {
+          "name": "trailing",
+          "label": "Right"
+        }
+      ]
+    },
+    {
+      "type": "GroupBand",
+      "label": "Group heading",
+      "group": "Data",
+      "options": {
+        "label": {
+          "kind": "text",
+          "fallback": "Waiting to send"
+        },
+        "icon": {
+          "kind": "icon",
+          "fallback": ""
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "SettingsRow",
+      "label": "Settings row",
+      "group": "Data",
+      "options": {
+        "title": {
+          "kind": "text",
+          "fallback": "Send over mobile data"
+        },
+        "description": {
+          "kind": "text",
+          "fallback": "Photos wait for Wi-Fi when this is off."
+        },
+        "icon": {
+          "kind": "icon",
+          "fallback": ""
+        }
+      },
+      "slots": [
+        {
+          "name": "control",
+          "label": "Control"
+        }
+      ]
+    },
+    {
+      "type": "Property",
+      "label": "Property",
+      "group": "Data",
+      "options": {
+        "label": {
+          "kind": "text",
+          "fallback": "Courier"
+        },
+        "value": {
+          "kind": "text",
+          "fallback": "Mira Patel"
+        },
+        "icon": {
+          "kind": "icon",
+          "fallback": "user"
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Table",
+      "label": "Table",
+      "group": "Data",
+      "options": {
+        "columns": {
+          "kind": "list",
+          "fallback": [
+            "Courier",
+            "Waiting",
+            "Last seen"
+          ]
+        },
+        "rows": {
+          "kind": "list",
+          "fallback": [
+            "Mira Patel | 4 actions | 2 min ago",
+            "Jonas Weber | 1 action | 14 min ago",
+            "Ada Okafor | None | Now"
+          ]
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Avatar",
+      "label": "Avatar",
+      "group": "Data",
+      "options": {
+        "name": {
+          "kind": "text",
+          "fallback": "Mira Patel"
+        },
+        "size": {
+          "kind": "choice",
+          "values": [
+            "sm",
+            "default",
+            "lg"
+          ],
+          "fallback": "default"
+        },
+        "agent": {
+          "kind": "flag",
+          "fallback": false
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Pill",
+      "label": "Pill",
+      "group": "Data",
+      "options": {
+        "text": {
+          "kind": "text",
+          "fallback": "Waiting"
+        },
+        "tone": {
+          "kind": "choice",
+          "values": [
+            "neutral",
+            "brand",
+            "danger"
+          ],
+          "fallback": "neutral"
+        },
+        "dot": {
+          "kind": "flag",
+          "fallback": true
+        },
+        "icon": {
+          "kind": "icon",
+          "fallback": ""
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Label",
+      "label": "Label",
+      "group": "Data",
+      "options": {
+        "name": {
+          "kind": "text",
+          "fallback": "Fragile"
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Kbd",
+      "label": "Key",
+      "group": "Data",
+      "options": {
+        "text": {
+          "kind": "text",
+          "fallback": "K"
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Dialog",
+      "label": "Dialog",
+      "group": "Overlays",
+      "options": {
+        "title": {
+          "kind": "text",
+          "fallback": "Delete this action?"
+        },
+        "description": {
+          "kind": "text",
+          "fallback": "The photo is only on this phone. It cannot be restored."
+        }
+      },
+      "slots": [
+        {
+          "name": "children",
+          "label": "Content"
+        },
+        {
+          "name": "footer",
+          "label": "Footer"
+        }
+      ]
+    },
+    {
+      "type": "Sheet",
+      "label": "Sheet",
+      "group": "Overlays",
+      "options": {
+        "title": {
+          "kind": "text",
+          "fallback": "Parcel 4821"
+        },
+        "side": {
+          "kind": "choice",
+          "values": [
+            "bottom",
+            "right",
+            "left"
+          ],
+          "fallback": "bottom"
+        }
+      },
+      "slots": [
+        {
+          "name": "children",
+          "label": "Content"
+        },
+        {
+          "name": "footer",
+          "label": "Footer"
+        }
+      ]
+    },
+    {
+      "type": "Menu",
+      "label": "Menu",
+      "group": "Overlays",
+      "options": {},
+      "slots": [
+        {
+          "name": "trigger",
+          "label": "Button"
+        },
+        {
+          "name": "children",
+          "label": "Items"
+        }
+      ]
+    },
+    {
+      "type": "MenuItem",
+      "label": "Menu item",
+      "group": "Overlays",
+      "options": {
+        "text": {
+          "kind": "text",
+          "fallback": "Send now"
+        },
+        "icon": {
+          "kind": "icon",
+          "fallback": ""
+        },
+        "shortcut": {
+          "kind": "text",
+          "fallback": ""
+        },
+        "focused": {
+          "kind": "flag",
+          "fallback": false
+        },
+        "danger": {
+          "kind": "flag",
+          "fallback": false
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Popover",
+      "label": "Popover",
+      "group": "Overlays",
+      "options": {},
+      "slots": [
+        {
+          "name": "trigger",
+          "label": "Button"
+        },
+        {
+          "name": "children",
+          "label": "Content"
+        }
+      ]
+    },
+    {
+      "type": "Tooltip",
+      "label": "Tooltip",
+      "group": "Overlays",
+      "options": {
+        "text": {
+          "kind": "text",
+          "fallback": "Waiting for a connection"
+        }
+      },
+      "slots": [
+        {
+          "name": "trigger",
+          "label": "Pointed at"
+        }
+      ]
+    },
+    {
+      "type": "Banner",
+      "label": "Banner",
+      "group": "Feedback",
+      "options": {
+        "text": {
+          "kind": "text",
+          "fallback": "You are offline. We send everything when you are back."
+        },
+        "tone": {
+          "kind": "choice",
+          "values": [
+            "info",
+            "warning",
+            "danger",
+            "success"
+          ],
+          "fallback": "warning"
+        },
+        "icon": {
+          "kind": "icon",
+          "fallback": "wifi-off"
+        }
+      },
+      "slots": [
+        {
+          "name": "actions",
+          "label": "Actions"
+        }
+      ]
+    },
+    {
+      "type": "Toast",
+      "label": "Toast",
+      "group": "Feedback",
+      "options": {
+        "title": {
+          "kind": "text",
+          "fallback": "Sent 4 actions"
+        },
+        "description": {
+          "kind": "text",
+          "fallback": ""
+        },
+        "type": {
+          "kind": "choice",
+          "values": [
+            "none",
+            "success",
+            "info",
+            "warning",
+            "error"
+          ],
+          "fallback": "success"
+        }
+      },
+      "slots": [
+        {
+          "name": "action",
+          "label": "Action"
+        }
+      ]
+    },
+    {
+      "type": "EmptyState",
+      "label": "Empty state",
+      "group": "Feedback",
+      "options": {
+        "title": {
+          "kind": "text",
+          "fallback": "Nothing is waiting"
+        },
+        "description": {
+          "kind": "text",
+          "fallback": "Everything you did today was sent."
+        },
+        "icon": {
+          "kind": "icon",
+          "fallback": "circle-check"
+        }
+      },
+      "slots": [
+        {
+          "name": "action",
+          "label": "Action"
+        }
+      ]
+    },
+    {
+      "type": "ProgressBar",
+      "label": "Progress bar",
+      "group": "Feedback",
+      "options": {
+        "value": {
+          "kind": "number",
+          "fallback": 60,
+          "max": 100
+        },
+        "tone": {
+          "kind": "choice",
+          "values": [
+            "normal",
+            "warning",
+            "danger"
+          ],
+          "fallback": "normal"
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "ProgressRing",
+      "label": "Progress ring",
+      "group": "Feedback",
+      "options": {
+        "value": {
+          "kind": "number",
+          "fallback": 60,
+          "max": 100
+        },
+        "tone": {
+          "kind": "choice",
+          "values": [
+            "normal",
+            "warning",
+            "danger"
+          ],
+          "fallback": "normal"
+        }
+      },
+      "slots": []
+    },
+    {
+      "type": "Skeleton",
+      "label": "Skeleton",
+      "group": "Feedback",
+      "options": {
+        "shape": {
+          "kind": "choice",
+          "values": [
+            "line",
+            "title",
+            "block",
+            "circle"
+          ],
+          "fallback": "line"
+        }
+      },
+      "slots": []
+    }
+  ],
+  "icons": [
+    "arrow-left",
+    "arrow-right",
+    "bell",
+    "bookmark",
+    "box",
+    "calendar",
+    "chart",
+    "check",
+    "chevron-down",
+    "chevron-left",
+    "chevron-right",
+    "circle-alert",
+    "circle-check",
+    "clock",
+    "cloud",
+    "cloud-off",
+    "credit-card",
+    "download",
+    "external-link",
+    "eye",
+    "file",
+    "flag",
+    "folder",
+    "heart",
+    "help",
+    "home",
+    "image",
+    "inbox",
+    "info",
+    "link",
+    "list",
+    "lock",
+    "mail",
+    "map-pin",
+    "menu",
+    "message",
+    "mic",
+    "more",
+    "package",
+    "paperclip",
+    "pencil",
+    "phone",
+    "play",
+    "plus",
+    "refresh",
+    "search",
+    "send",
+    "settings",
+    "share",
+    "cart",
+    "sliders",
+    "star",
+    "tag",
+    "trash",
+    "warning",
+    "truck",
+    "upload",
+    "user",
+    "users",
+    "wifi-off",
+    "x",
+    "zap"
+  ]
+}

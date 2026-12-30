@@ -25,9 +25,13 @@ type PanelSlots = { header: HTMLElement | null; toolbar: HTMLElement | null }
 
 const PanelSlotsContext = createContext<PanelSlots | undefined>(undefined)
 
-type PanelLayoutProps = { children: ReactNode }
+type PanelLayoutProps = {
+    /** The page fills the panel and draws no header. */
+    isZen?: boolean
+    children: ReactNode
+}
 
-export function PanelLayout({ children }: PanelLayoutProps) {
+export function PanelLayout({ isZen, children }: PanelLayoutProps) {
     const [header, setHeader] = useState<HTMLElement | null>(null)
     const [toolbar, setToolbar] = useState<HTMLElement | null>(null)
     const slots = useMemo(() => ({ header, toolbar }), [header, toolbar])
@@ -37,7 +41,12 @@ export function PanelLayout({ children }: PanelLayoutProps) {
     return (
         <PanelSlotsContext value={slots}>
             <div className="@container/panel flex min-h-0 flex-1 flex-col">
-                <div className="flex shrink-0 items-center border-line-secondary has-[header]:border-b max-md:sticky max-md:top-0 max-md:z-10 max-md:border-b-0! max-md:bg-panel max-md:pt-[env(safe-area-inset-top)]">
+                <div
+                    className={cn(
+                        "flex shrink-0 items-center border-line-secondary has-[header]:border-b max-md:sticky max-md:top-0 max-md:z-10 max-md:border-b-0! max-md:bg-panel max-md:pt-[env(safe-area-inset-top)]",
+                        isZen && "not-has-[header]:hidden",
+                    )}
+                >
                     <SidebarToggle className="ml-2 shrink-0" />
                     <div ref={setHeader} className="min-w-0 flex-1" />
                 </div>

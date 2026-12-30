@@ -7,18 +7,14 @@ use laravel::time::Timestamp;
 use laravel::validation::InvalidInput;
 use serde::{Deserialize, Serialize};
 
-use crate::actions::connections::{close_runners, revoke, revoke_granted_runners};
-use crate::actions::mcp_oauth::release_member_servers;
+use crate::actions::connections::close_runners;
 use crate::actions::members::{
-    InvitationView, MemberView, issue, lock_workspace, manager, member_view, member_views, take_invitation_quota,
+    InvitationView, MemberView, disable_member, issue, lock_workspace, manager, member_view, member_views,
+    take_invitation_quota,
 };
-use crate::actions::oauth::RUNNER_CLIENT_ID;
 use crate::actions::projects::ProjectScope;
-use crate::actions::runners::delete_agent_runners;
-use crate::actions::secrets::revoke_agent;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
-use crate::models::{Connection, User, UserKind, WorkspaceInvitation, WorkspaceMember};
-use crate::runner::RunnerKey;
+use crate::models::{User, UserKind, WorkspaceInvitation, WorkspaceMember};
 use crate::sync::{Action, Change, record_change};
 
 #[derive(Serialize)]
@@ -178,22 +174,9 @@ pub async fn update(
     Valid(change): Valid<MemberChange>,
 ) -> laravel::Result<Json<MemberChanged>> {
     let (workspace, _) = manager(&user, &slug).await?;
-    let target = WorkspaceMember::query()
-        .filter(WorkspaceMember::workspace_id.eq(workspace.id) & WorkspaceMember::user_id.eq(user_id))
-        .first()
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
-    if target.user_id == user.id || target.role == "owner" {
-        return Err(laravel::abort(403));
-    }
     let is_agent = User::first_where(User::id.eq(user_id) & User::kind.eq(UserKind::Agent))
         .await?
         .is_some();
-    if change.role.is_some() && is_agent {
-        return Err(InvalidInput::new()
-            .with("role", "An agent's role cannot be changed.")
-            .into());
-    }
 
     let (changed, closed_runners) = db::transaction(async |tx| {
         lock_workspace(workspace.id).await?;
@@ -202,42 +185,41 @@ pub async fn update(
             WorkspaceMember::query()
                 .filter(WorkspaceMember::workspace_id.eq(workspace.id) & WorkspaceMember::user_id.eq(user_id))
         };
+        // Under the lock: a deleted account hands its role to somebody at any moment.
+        let target = target_row().first().await?.ok_or_else(|| laravel::abort(404))?;
+        if target.user_id == user.id || target.role == "owner" {
+            return Err(laravel::abort(403));
+        }
+        if change.role.is_some() && is_agent {
+            return Err(InvalidInput::new()
+                .with("role", "An agent's role cannot be changed.")
+                .into());
+        }
+
         if let Some(role) = &change.role {
             update!(target_row() { role: role.as_str() }).await?;
         }
-        match change.status.as_deref() {
-            Some("disabled") => update!(target_row() { removed_at: laravel::now() }).await?,
-            Some(_) => update!(target_row() { removed_at: None::<Timestamp> }).await?,
-            None => 0,
-        };
-
-        let member = member_view(workspace.id, user_id)
-            .await?
-            .ok_or_else(|| laravel::Error::msg("the member vanished"))?;
         let mut changes = vec![Change {
             model: "workspace_members",
             id: user_id,
             action: Action::Update,
         }];
         let mut closed_runners = Vec::new();
-        if change.status.as_deref() == Some("disabled") {
-            if is_agent {
-                changes.extend(delete_agent_runners(tx, workspace.id, user_id).await?);
-                changes.extend(revoke_agent(tx, workspace.id, user_id).await?);
-                revoke(
-                    Connection::workspace_id.eq(workspace.id)
-                        & Connection::user_id.eq(user_id)
-                        & Connection::client_id.eq(RUNNER_CLIENT_ID),
-                )
-                .await?;
-                closed_runners.push(RunnerKey {
-                    workspace_id: workspace.id,
-                    user_id,
-                });
+        match change.status.as_deref() {
+            Some("disabled") => {
+                let (released, runners) = disable_member(tx, workspace.id, user_id, is_agent).await?;
+                changes.extend(released);
+                closed_runners = runners;
             }
-            closed_runners.extend(revoke_granted_runners(workspace.id, user_id).await?);
-            changes.extend(release_member_servers(workspace.id, user_id).await?);
+            Some(_) => {
+                update!(target_row() { removed_at: None::<Timestamp> }).await?;
+            }
+            None => {}
         }
+
+        let member = member_view(workspace.id, user_id)
+            .await?
+            .ok_or_else(|| laravel::Error::msg("the member vanished"))?;
         let sync_id = record_change(tx, workspace.id, &changes).await?;
 
         Ok((MemberChanged { member, sync_id }, closed_runners))

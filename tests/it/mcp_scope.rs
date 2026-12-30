@@ -249,6 +249,34 @@ fn reference_outside_calls() -> [(&'static str, Value, &'static str); 3] {
     ]
 }
 
+fn plan_outside_calls(plan_id: &str, mockup_id: &str) -> [(&'static str, Value, &'static str); 7] {
+    [
+        ("plan_get", json!({ "plan": plan_id }), "Not found."),
+        (
+            "plan_write",
+            json!({ "plan": plan_id, "facts": [{ "id": "f", "kind": "decision", "text": "New" }] }),
+            "Not found.",
+        ),
+        (
+            "plan_draw",
+            json!({ "plan": plan_id, "items": [{ "id": "s", "kind": "sticky" }] }),
+            "Not found.",
+        ),
+        ("mockup_get", json!({ "mockup": mockup_id }), "Not found."),
+        ("mockup_get", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
+        (
+            "mockup_write",
+            json!({ "plan": plan_id, "name": "New", "parts": {} }),
+            "Not found.",
+        ),
+        (
+            "mockup_write",
+            json!({ "mockup": mockup_id, "edits": [] }),
+            "Not found.",
+        ),
+    ]
+}
+
 fn environment_outside_calls(deployment_id: &str) -> [(&'static str, Value, &'static str); 4] {
     [
         ("environment_list", json!({ "project": "WEB" }), "Not found."),
@@ -271,6 +299,7 @@ fn environment_outside_calls(deployment_id: &str) -> [(&'static str, Value, &'st
 }
 
 fn outside_calls(
+    plan: (&str, &str),
     epic_id: &str,
     page_id: &str,
     memory_id: &str,
@@ -281,6 +310,7 @@ fn outside_calls(
     calls.extend(reference_outside_calls());
     calls.extend(app_outside_calls(epic_id));
     calls.extend(release_outside_calls(epic_id));
+    calls.extend(plan_outside_calls(plan.0, plan.1));
     calls.extend(environment_outside_calls(epic_id));
     calls.extend(webhook_outside_calls());
     calls.extend(overview_outside_calls());
@@ -567,12 +597,36 @@ async fn every_mcp_tool_has_a_row_aimed_at_another_project(app: Application) {
     let listed = rpc(&site.app, &site.limited, LEGACY_VERSION, "tools/list", json!({})).await;
 
     let mut listed_names = tool_names(&listed);
-    let mut row_names: Vec<&str> = outside_calls("", "", "", "").iter().map(|(name, ..)| *name).collect();
+    let mut row_names: Vec<&str> = outside_calls(("", ""), "", "", "", "")
+        .iter()
+        .map(|(name, ..)| *name)
+        .collect();
     listed_names.retain(|name| *name != "project_list");
     listed_names.sort_unstable();
     row_names.sort_unstable();
     row_names.dedup();
     assert_eq!(listed_names, row_names);
+}
+
+async fn a_web_plan(site: &Site) -> (String, String) {
+    let plan = site
+        .app
+        .post("/api/workspaces/acme/plans")
+        .json(json!({ "project_id": site.web_id }))
+        .acting_as(&site.owner)
+        .await
+        .assert_created()
+        .json();
+    let plan_id = text(&plan, "plan_id");
+    let screen = site
+        .call(
+            "mockup_write",
+            json!({ "plan": plan_id, "name": "Web screen", "parts": {} }),
+        )
+        .await;
+    let mockup_id = text(structured(&screen), "mockup_id");
+
+    (plan_id, mockup_id)
 }
 
 // AC-9
@@ -615,8 +669,9 @@ async fn mcp_ids_outside_the_scope_are_not_found(app: Application) {
         .await;
     let memory_id = text(&structured(&memory)["memory"], "memory_id");
     let missing = "00000000-0000-4000-8000-000000000000";
+    let (plan_id, mockup_id) = a_web_plan(&site).await;
 
-    let outside = outside_calls(&epic_id, &page_id, &memory_id, &comment_id);
+    let outside = outside_calls((&plan_id, &mockup_id), &epic_id, &page_id, &memory_id, &comment_id);
     for (name, arguments, message) in outside {
         let result = site.limited_call(name, arguments).await;
         assert_eq!(failure_text(&result), message, "{name}");

@@ -16,21 +16,19 @@ export function useCommandHotkeys(env: CommandEnv) {
     useBoundCommandIds(env)
     useHotkeys(
         boundCommands(getCommandContext(env)).flatMap((command) =>
-            command.hotkey
-                ? [
-                      {
-                          hotkey: command.hotkey,
-                          callback: (event: KeyboardEvent) => {
-                              if (command.ignoresRepeat && event.repeat) return
-                              if (
-                                  (!isOverlayOpen() && !isOverlayRequestPending()) ||
-                                  (command.inOverlay && (isOverlayActive("command") || isShellDrawerOpen()))
-                              )
-                                  runCommand(command, env)
-                          },
-                      },
-                  ]
-                : [],
+            [command.hotkey, command.otherHotkey]
+                .filter((hotkey) => hotkey !== undefined)
+                .map((hotkey) => ({
+                    hotkey,
+                    callback: (event: KeyboardEvent) => {
+                        if (command.ignoresRepeat && event.repeat) return
+                        if (
+                            (!isOverlayOpen() && !isOverlayRequestPending()) ||
+                            (command.inOverlay && (isOverlayActive("command") || isShellDrawerOpen()))
+                        )
+                            runCommand(command, env)
+                    },
+                })),
         ),
     )
 }

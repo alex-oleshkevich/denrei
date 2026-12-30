@@ -80,7 +80,12 @@ workbench-image *args:
 
 [group("verify")]
 [doc("Everything CI runs: UI build, format check, types, lint, tests, for Rust and the UI")]
-verify: ui-build fmt-check lint test ui-lint
+verify: ui-build fmt-check lint test ui-lint (mockup-catalog "--check")
+
+[group("verify")]
+[doc("Write resources/mockup-catalog.json from the UI's component catalog; --check fails when it is old")]
+mockup-catalog *args:
+    pnpm --dir ui exec node scripts/mockup-catalog.mjs "$@"
 
 [group("verify")]
 [doc("Format Rust and the UI in place")]
@@ -186,16 +191,6 @@ release-dev *args:
     scripts/deploy-dev.sh "$@"
 
 alias deploy-dev := release-dev
-
-[group("deploy")]
-[doc("Run an open pull request on the local Uncloud cluster, e.g. just preview-up 139")]
-preview-up pull_request:
-    scripts/preview-up.sh "$@"
-
-[group("deploy")]
-[doc("Remove the preview of a pull request")]
-preview-down pull_request:
-    scripts/preview-down.sh "$@"
 
 [group("deploy")]
 [doc("Deploy to https://denrei.dev only from a clean main matching the latest origin/main")]

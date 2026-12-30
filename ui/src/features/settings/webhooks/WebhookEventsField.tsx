@@ -1,9 +1,10 @@
 import { Checkbox } from "@denrei/kit/components/app/settings/controls"
-import { SettingsBox, SettingsGroup } from "@denrei/kit/components/app/settings/layout"
+import { SettingsBox, SettingsGroup, SettingsRow } from "@denrei/kit/components/app/settings/layout"
 import { Button } from "@denrei/kit/components/ui/button"
 import { FieldError } from "@denrei/kit/components/ui/field"
+import { Switch } from "@denrei/kit/components/ui/switch"
 import { memo } from "react"
-import { WEBHOOK_EVENT_GROUPS } from "./webhooks-data"
+import { ALL_EVENTS, WEBHOOK_EVENT_GROUPS } from "./webhooks-data"
 
 export type WebhookEventsFieldProps = {
     value: readonly string[]
@@ -11,12 +12,13 @@ export type WebhookEventsFieldProps = {
     error?: string
 }
 
-/** Every event as a checkbox, one settings group per event group. */
+/** One switch for all events, or every event as a checkbox, one settings group per event group. */
 export const WebhookEventsField = memo(function WebhookEventsField({
     value,
     onChange,
     error,
 }: WebhookEventsFieldProps) {
+    const hasAllEvents = value.includes(ALL_EVENTS)
     const toggle = (name: string, isChecked: boolean) =>
         onChange(isChecked ? [...value, name] : value.filter((current) => current !== name))
 
@@ -30,7 +32,22 @@ export const WebhookEventsField = memo(function WebhookEventsField({
         <>
             {note && <div className="mt-8 px-4 max-md:px-0">{note}</div>}
             <div className={note ? "mt-3" : "mt-8"}>
-                {WEBHOOK_EVENT_GROUPS.map((eventGroup) => {
+                <SettingsBox>
+                    <SettingsRow
+                        title="All events"
+                        description="Also events that Denrei adds later."
+                        control={
+                            <Switch
+                                checked={hasAllEvents}
+                                onCheckedChange={(isOn) => onChange(isOn ? [ALL_EVENTS] : [])}
+                                aria-label="All events"
+                            />
+                        }
+                    />
+                </SettingsBox>
+            </div>
+            <div className="mt-8">
+                {(hasAllEvents ? [] : WEBHOOK_EVENT_GROUPS).map((eventGroup) => {
                     const names = eventGroup.events.map((event) => event.name)
                     const hasAll = names.every((name) => value.includes(name))
                     const rest = value.filter((name) => !names.includes(name))

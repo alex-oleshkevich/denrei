@@ -8,9 +8,7 @@ use laravel::validation::{InvalidInput, Sometimes, invalid};
 use serde::Serialize;
 use tracing::error;
 
-use crate::actions::files::{
-    PURGE_AFTER_MARK_SECONDS, drop_orphaned_references, mark_project_files, project_reference_ids, purge_file,
-};
+use crate::actions::files::{drop_orphaned_references, mark_project_files, project_reference_ids, purge_file};
 use crate::actions::members::lock_workspace;
 use crate::actions::pull_requests::delete_orphaned_pull_requests;
 use crate::actions::release_versions::CalverFormat;
@@ -19,6 +17,9 @@ use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
 pub const MAX_CONNECTION_PROJECTS: usize = 100;
+
+// purge_file re-checks deleted_at < cutoff, so the cutoff must sit after the mark.
+const PURGE_AFTER_MARK_SECONDS: i64 = 1;
 
 #[laravel::input]
 #[validate(authenticated)]

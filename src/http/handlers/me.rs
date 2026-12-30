@@ -1,10 +1,16 @@
+use laravel::http::NoContent;
 use laravel::model::update;
 use laravel::prelude::*;
+use laravel::session::Session;
 use laravel::time::Timestamp;
 use laravel::validation::ValidRequest;
 use serde::Serialize;
 
+use crate::actions::accounts::{OwnedWorkspace, erase_account, owned_workspaces};
 use crate::actions::workspaces::restorable_since;
+use crate::config::auth::{Auth, AuthMode};
+use crate::config::clerk::Clerk;
+use crate::http::clerk;
 use crate::http::handlers::sessions::UserView;
 use crate::http::handlers::workspaces::WorkspaceView;
 use crate::http::principal::Principal;
@@ -87,4 +93,48 @@ pub async fn update(
     .await?;
 
     show(Authenticated(user), request).await
+}
+
+pub async fn deletion(
+    Authenticated(user): Authenticated<User>,
+    request: Request,
+) -> laravel::Result<Json<Vec<OwnedWorkspace>>> {
+    signed_in_person_only(&request)?;
+
+    Ok(Json(owned_workspaces(user.id).await?))
+}
+
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    request: Request,
+) -> laravel::Result<NoContent> {
+    signed_in_person_only(&request)?;
+    let config = laravel::config();
+
+    // Clerk goes first: if it fails, nothing has changed here and the person can try again.
+    if config.section::<Auth>().mode == AuthMode::Clerk
+        && let Some(external_id) = &user.external_id
+        && let Err(error) = clerk::delete_user(external_id, config.section::<Clerk>()).await
+    {
+        tracing::warn!(user_id = %user.id, error = %format_args!("{error:#}"), "Clerk did not delete the account");
+
+        return Err(laravel::abort_with(
+            502,
+            "Your sign-in could not be deleted. Try again.",
+        ));
+    }
+    erase_account(user.id).await?;
+    session.invalidate()?;
+
+    Ok(NoContent)
+}
+
+// A key must not delete its owner, and mode `none` has no sign-in to show who asks.
+fn signed_in_person_only(request: &Request) -> laravel::Result<()> {
+    if request.extension::<Principal>().is_some() || laravel::config().section::<Auth>().mode == AuthMode::None {
+        return Err(laravel::abort(403));
+    }
+
+    Ok(())
 }

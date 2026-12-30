@@ -14,6 +14,12 @@ if [[ $EUID == 0 ]]; then
   exec setpriv --reuid agent --regid "$(stat --format %g /work)" --init-groups "$0" "$@"
 fi
 
+# Docker can run us as any workspace UID. Seed the volume as that user.
+if [[ ! -e $HOME/.workbench-ready ]]; then
+  tar --no-same-owner --skip-old-files -xf /opt/agent-home.tar -C "$HOME"
+  touch "$HOME/.workbench-ready"
+fi
+
 mkdir -p -m 700 "$XDG_RUNTIME_DIR"
 
 if [[ -n ${SELKIES_BASIC_AUTH_PASSWORD:-} ]]; then

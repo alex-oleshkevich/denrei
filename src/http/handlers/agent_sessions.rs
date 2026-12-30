@@ -54,6 +54,8 @@ pub struct SendInput {
     #[validate(required)]
     text: String,
     file_ids: Vec<Uuid>,
+    /// What is selected on the board of the plan: items, or a part as `mockup id/part id`.
+    plan_item_ids: Option<Vec<String>>,
     mode: Option<SendMode>,
 }
 
@@ -116,10 +118,12 @@ pub async fn store(
             agent_id: input.agent_id,
             text: input.text,
             file_ids: input.file_ids,
+            plan_item_ids: Vec::new(),
             model: input.model,
             effort: input.effort,
             title: None,
             loop_id: None,
+            plan_id: None,
         },
     )
     .await?;
@@ -161,6 +165,7 @@ pub async fn message(
         user.id,
         &input.text,
         &input.file_ids,
+        input.plan_item_ids.as_deref().unwrap_or_default(),
         input.mode.unwrap_or(SendMode::Queue),
     )
     .await?;

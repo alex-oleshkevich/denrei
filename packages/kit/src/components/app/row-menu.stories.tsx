@@ -1,4 +1,4 @@
-import { Copy, Shield, UserX } from "lucide-react"
+import { ChevronDown, Copy, Shield, UserX } from "lucide-react"
 import { type ComponentProps, useState } from "react"
 import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
@@ -58,6 +58,22 @@ export const TextOnly = meta.story({
 
 export const WithShortcut = meta.story({
     args: { getActions: () => [{ id: "status", label: "Change status…", shortcut: <kbd>S</kbd>, onSelect }] },
+})
+
+/** A button that says which choice is on, with a short title over the sheet on phones. */
+export const NamedButton = meta.story({
+    args: {
+        label: "Role, Member is chosen",
+        title: "Role",
+        className: "w-auto px-2",
+        children: (
+            <>
+                Member
+                <ChevronDown />
+            </>
+        ),
+        getActions: () => roles.map((role) => ({ id: role, label: role, checked: role === "Member", onSelect })),
+    },
 })
 
 export const LinkItem = meta.story({

@@ -18,7 +18,7 @@ use crate::actions::loops::is_loop_in_flight;
 use crate::actions::members::lock_workspace;
 use crate::actions::oauth::app_url;
 use crate::actions::projects::{ProjectView, ensure_project, find_project, projects_by_id};
-use crate::actions::pull_requests::github_user_id;
+use crate::actions::pull_requests::{PullRequestHead, ci_event_key, github_user_id, pull_request_data};
 use crate::actions::runners::{AgentRow, active_agents};
 use crate::http::github::GithubPullRequest;
 use crate::jobs::assistant::RunAssistant;
@@ -40,6 +40,8 @@ const CI_PROMPT_START: &str = "CI failed on pull request";
 const MENTION_OPEN: &str = "[[user:";
 const UUID_LENGTH: usize = 36;
 const MICRO_USD_PER_USD: f64 = 1_000_000.0;
+const MAX_SELECTED_ITEMS: usize = 200;
+const MAX_SELECTED_ID_BYTES: usize = 128;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "lowercase")]
@@ -164,10 +166,13 @@ pub struct NewSession {
     pub agent_id: Uuid,
     pub text: String,
     pub file_ids: Vec<Uuid>,
+    /// What the person selected on the board of the plan.
+    pub plan_item_ids: Vec<String>,
     pub model: Option<String>,
     pub effort: Option<String>,
     pub title: Option<String>,
     pub loop_id: Option<Uuid>,
+    pub plan_id: Option<Uuid>,
 }
 
 pub async fn find_session(workspace_id: Uuid, session_id: Uuid) -> laravel::Result<Option<AgentSession>> {
@@ -359,6 +364,7 @@ pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession)
             agent_id: input.agent_id,
             project_id: input.project_id,
             loop_id: input.loop_id,
+            plan_id: input.plan_id,
             started_by_id: user_id,
             title,
             status: SessionStatus::Idle,
@@ -376,7 +382,11 @@ pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession)
             workspace_id,
             &session,
             user_id,
-            prompt_body(&session, &input.text, &files)?,
+            with_selection(
+                &session,
+                prompt_body(&session, &input.text, &files)?,
+                &input.plan_item_ids,
+            ),
             0,
             None,
         )
@@ -402,6 +412,7 @@ pub async fn send_prompt(
     user_id: Uuid,
     text: &str,
     file_ids: &[Uuid],
+    plan_item_ids: &[String],
     mode: SendMode,
 ) -> laravel::Result<Uuid> {
     first_line(text)?;
@@ -410,7 +421,15 @@ pub async fn send_prompt(
         lock_workspace(workspace_id).await?;
         let session = open_session(workspace_id, session_id).await?;
         let files = attachable_files(workspace_id, user_id, file_ids, None).await?;
+        let body = with_selection(&session, prompt_body(&session, text, &files)?, plan_item_ids);
         let changes = append_prompt(workspace_id, session, user_id, text, &files, mode).await?;
+        if body.get(PLAN_ITEM_IDS).is_some() {
+            SessionEntry::query()
+                .filter(SessionEntry::id.eq(changes[1].id))
+                .update()
+                .body(body)
+                .await?;
+        }
 
         record_change(tx, workspace_id, &changes).await?;
 
@@ -554,6 +573,9 @@ pub async fn change_prompt(
             let mut body = prompt_body(&session, &text, &files)?;
             detach_files_from_entry(entry.id, &file_ids).await?;
             attach_files_to_entry(entry.id, &files).await?;
+            if let Some(plan_item_ids) = entry.body.get(PLAN_ITEM_IDS) {
+                body[PLAN_ITEM_IDS] = plan_item_ids.clone();
+            }
             if let Some(is_delegation) = entry.body.get("is_delegation") {
                 body["is_delegation"] = is_delegation.clone();
             }
@@ -753,7 +775,7 @@ pub(crate) enum Wake {
 impl Wake {
     fn event_key(&self, pull: &GithubPullRequest) -> String {
         match self {
-            Self::CiFailure => format!("ci:{}:{}", pull.base.repo.id, pull.head.sha),
+            Self::CiFailure => ci_event_key(pull),
             Self::Review { review_id, .. } => format!("review:{review_id}"),
         }
     }
@@ -798,19 +820,6 @@ pub(crate) async fn wake_session(
         return Ok(None);
     }
 
-    let github_id = github_user_id().await?;
-    // A closed session sends nothing until it reopens, so its old prompt must not block the wake.
-    // A waiting CI prompt already covers a later failure. Nothing stands in for a review.
-    let is_prompt_waiting = !is_review
-        && session.status != SessionStatus::Closed
-        && SessionEntry::query()
-            .filter(
-                is_waiting(workspace_id, session.id)
-                    & SessionEntry::author_id.eq(github_id)
-                    & db::raw!("starts_with(session_entries.body ->> 'text', {CI_PROMPT_START})"),
-            )
-            .exists()
-            .await?;
     let event_key = wake.event_key(pull);
     let is_spent = db::query!(
         "SELECT count(*) FILTER (WHERE kind IN ('pull_request.ci_failed', 'pull_request.reviewed') AND created_at > now() - interval '1 day') >= {MAX_WAKES_PER_DAY}
@@ -821,7 +830,7 @@ pub(crate) async fn wake_session(
     .await?
     .unwrap_or_default();
 
-    Ok((!is_prompt_waiting && !is_spent).then_some(session))
+    Ok((!is_spent).then_some(session))
 }
 
 pub(crate) async fn wake_agent(
@@ -841,17 +850,32 @@ pub(crate) async fn wake_agent(
         Wake::CiFailure => ("pull_request.ci_failed", "GitHub"),
         Wake::Review { login, .. } => ("pull_request.reviewed", login.as_str()),
     };
-    let data = json!({
-        "login": login, "path": path, "number": number,
-        "title": title, "event_key": wake.event_key(pull),
-    });
+    let head = PullRequestHead::new(&pull.head, pull.base.repo.id, pull.draft);
+    let data = pull_request_data(login, (path, number), title, &wake.event_key(pull), head.as_ref());
     let recorded = record_activity(workspace_id, issue_id, github_id, None, kind, data, None).await?;
     let Some(recorded) = recorded else {
         return Ok(Vec::new());
     };
 
+    let mut held = None;
     if session.status == SessionStatus::Closed {
         reopen(&mut session).await?;
+        if SessionEntry::query()
+            .filter(is_waiting(workspace_id, session.id))
+            .exists()
+            .await?
+        {
+            let stop = create!(SessionEntry {
+                workspace_id,
+                session_id: session.id,
+                kind: SessionEntryKind::Stop,
+                author_id: github_id,
+                body: json!({ "holds_queue": true, "is_pending": false, "earlier_only": true }),
+                sent_at: laravel::now(),
+            })
+            .await?;
+            held = Some(entry_change(stop.id, Action::Insert));
+        }
     }
 
     let issue = find_issue(workspace_id, issue_id)
@@ -890,6 +914,7 @@ pub(crate) async fn wake_agent(
         .statement()
         .await?;
     }
+    changes.extend(held);
     changes.push(recorded);
     notify_runner(tx, &key).await?;
 
@@ -1184,6 +1209,9 @@ pub(crate) async fn insert_prompt(
     Ok(entry)
 }
 
+/// What a message in a plan's chat is about.
+const PLAN_ITEM_IDS: &str = "plan_item_ids";
+
 async fn wake_session_executor(session: &AgentSession) -> laravel::Result<()> {
     if session.provider_id.is_some() {
         return RunAssistant::enqueue(session).await;
@@ -1206,6 +1234,19 @@ fn prompt_body(session: &AgentSession, text: &str, files: &[File]) -> laravel::R
     let attachments: Vec<AttachmentRef> = files.iter().map(AttachmentRef::from).collect();
 
     Ok(json!({ "text": text, "attachments": attachments }))
+}
+
+fn with_selection(session: &AgentSession, mut body: Value, plan_item_ids: &[String]) -> Value {
+    let selected: Vec<&String> = plan_item_ids
+        .iter()
+        .filter(|id| session.plan_id.is_some() && id.len() <= MAX_SELECTED_ID_BYTES)
+        .take(MAX_SELECTED_ITEMS)
+        .collect();
+    if !selected.is_empty() {
+        body[PLAN_ITEM_IDS] = json!(selected);
+    }
+
+    body
 }
 
 pub(crate) fn attached_file_ids(body: &Value) -> Vec<Uuid> {

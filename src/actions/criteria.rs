@@ -9,7 +9,7 @@ use crate::actions::activity::record_activity;
 use crate::actions::issues::find_live_issue_in_project;
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
-use crate::actions::references::find_reference;
+use crate::actions::references::{Target, find_reference};
 use crate::models::{AcceptanceCriterion, CriterionStatus, Status, StatusCategory};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
@@ -228,7 +228,9 @@ async fn ensure_evidence_allowed(
             .into());
     }
     if let Some(reference_id) = evidence.evidence_reference_id
-        && find_reference(workspace_id, issue_id, reference_id).await?.is_none()
+        && find_reference(workspace_id, Target::Issue(issue_id), reference_id)
+            .await?
+            .is_none()
     {
         return Err(InvalidInput::new()
             .with("evidence_reference_id", "Choose a reference of this issue.")

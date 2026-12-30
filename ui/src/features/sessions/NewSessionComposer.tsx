@@ -1,7 +1,7 @@
-import { Composer } from "@denrei/kit/components/app/composer"
+import { Composer, type ComposerHandle } from "@denrei/kit/components/app/composer"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, type Ref, useState } from "react"
 import { apiErrorMessage } from "@/lib/api"
 import { type AgentsState, agentSetupHint } from "./agent-setup-hint"
 import { PromptAttachments } from "./PromptAttachments"
@@ -18,6 +18,7 @@ export type NewSessionComposerProps = {
     autoFocus?: boolean
     onStart: (input: NewSessionInput) => Promise<void>
     projectChip?: ReactNode
+    ref?: Ref<ComposerHandle>
 }
 
 export function NewSessionComposer({
@@ -29,6 +30,7 @@ export function NewSessionComposer({
     autoFocus,
     onStart,
     projectChip,
+    ref,
 }: NewSessionComposerProps) {
     const [agentId, setAgentId] = useState<string | null>(null)
     const files = useAttachments(workspace)
@@ -60,6 +62,7 @@ export function NewSessionComposer({
 
     return (
         <Composer
+            ref={ref}
             aria-label="Describe a task"
             placeholder={isMobile ? "Describe a task…" : `Describe a task for ${agent?.name ?? "an agent"}…`}
             disabled={!agent}

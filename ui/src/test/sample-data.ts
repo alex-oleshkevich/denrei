@@ -52,6 +52,8 @@ const sampleProject = (project_id: string, key: string, name: string, hue: Proje
     close_on_merge: true,
     require_passed_criteria: true,
     wake_on_ci_errors: false,
+    wake_on_reviews: false,
+    repositories: [],
     version_scheme: "none",
     calver_format: "YYYYMMDD.PATCH",
 })
@@ -647,7 +649,7 @@ export const sampleWebhooks = [
     webhook(3, {
         name: "Data warehouse",
         url: "https://ingest.acme.dev/v2/events",
-        events: ["issue.created", "issue.status_changed", "comment.created"],
+        events: ["*"],
         failing_since: minutesAgo(180),
     }),
     webhook(4, {

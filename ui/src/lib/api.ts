@@ -3,6 +3,8 @@ import { ApiError } from "@denrei/kit/lib/api-error"
 /** The server's validation messages are text from outside: show them, but cap their length. */
 const MAX_MESSAGE_LENGTH = 300
 const HTTP_TOO_MANY_REQUESTS = 429
+/** From here on the answer is of a proxy, not of the server. */
+const HTTP_BAD_GATEWAY = 502
 const SECONDS_PER_MINUTE = 60
 export const NETWORK_ERROR_MESSAGE = "Could not reach the server. Check your connection and try again."
 const XSRF_COOKIE = "XSRF-TOKEN"
@@ -87,6 +89,9 @@ export async function api<T>(
     if (!response.ok) throw toApiError(response, await response.json().catch(() => null))
     return response.status === 204 ? (undefined as T) : response.json()
 }
+
+/** The server refused the request. After any other failure it may have done what was asked. */
+export const isRefusal = (error: unknown) => error instanceof ApiError && error.status < HTTP_BAD_GATEWAY
 
 /** The message for `field`, or for the first field with one when `field` is left out. */
 export function apiErrorMessage(error: unknown, field?: string): string {

@@ -1,13 +1,15 @@
-use laravel::db;
+use laravel::db::{self, Transaction};
 use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::{InvalidInput, Sometimes};
 use serde::Serialize;
+use serde_json::{Value, json};
 
 use crate::actions::deployments::{DeploymentData, IssueRef};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::{ProjectScope, find_project};
+use crate::actions::webhook_deliveries::queue_event;
 use crate::models::Environment;
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
@@ -237,16 +239,50 @@ pub async fn update_environment(
     .await
 }
 
-pub async fn delete_environment(workspace_id: Uuid, project_id: Uuid, environment_id: Uuid) -> laravel::Result<()> {
+pub fn environment_item(environment: &Environment) -> Value {
+    json!({
+        "environment_id": environment.id,
+        "name": environment.name,
+        "url": environment.url,
+        "pull_request_url": environment.pull_request_url,
+    })
+}
+
+/// Records the change, so it must be the last statement of the transaction.
+pub async fn remove_environment(
+    tx: &mut Transaction<'_>,
+    environment: &Environment,
+    actor_id: Uuid,
+) -> laravel::Result<()> {
+    let workspace_id = environment.workspace_id;
+    db::query!(tx, "DELETE FROM environments WHERE id = {environment.id}")
+        .statement()
+        .await?;
+    let fields = json!({ "environment": environment_item(environment) });
+    queue_event(
+        workspace_id,
+        environment.project_id,
+        actor_id,
+        "environment.deleted",
+        fields,
+    )
+    .await?;
+    record_change(tx, workspace_id, &[environment_change(environment.id, Action::Delete)]).await?;
+
+    Ok(())
+}
+
+pub async fn delete_environment(
+    workspace_id: Uuid,
+    project_id: Uuid,
+    environment_id: Uuid,
+    actor_id: Uuid,
+) -> laravel::Result<()> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
-        find_environment(workspace_id, project_id, environment_id).await?;
-        db::query!(tx, "DELETE FROM environments WHERE id = {environment_id}")
-            .statement()
-            .await?;
-        record_change(tx, workspace_id, &[environment_change(environment_id, Action::Delete)]).await?;
+        let environment = find_environment(workspace_id, project_id, environment_id).await?;
 
-        Ok(())
+        remove_environment(tx, &environment, actor_id).await
     })
     .await
 }

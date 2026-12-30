@@ -61,6 +61,10 @@ export const LongContent = meta.story({
     },
 })
 
+export const Renamable = meta.story({ args: { onNameChange: fn() } })
+
+export const ReadOnly = meta.story({ args: { onSummaryChange: undefined, onRemove: undefined } })
+
 export const MenuActions = meta.story({
     args: { url: "https://example.com/checkout-flow.png" },
 })

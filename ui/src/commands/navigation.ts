@@ -6,6 +6,8 @@ type WorkspaceRoute =
     | "/$workspace/sessions"
     | "/$workspace/assistant"
     | "/$workspace/loops"
+    | "/$workspace/plans"
+    | "/$workspace/mockups"
     | "/$workspace/wiki"
     | "/$workspace/connect"
     | "/$workspace/settings/workspace"
@@ -70,6 +72,24 @@ export const navigationCommands: readonly Command[] = [
         scope: "global",
         when: hasWorkspace,
         run: goTo("/$workspace/loops"),
+    },
+    {
+        id: "go-plans",
+        title: "Go to Plans",
+        section: "Navigation",
+        keywords: ["features", "epics", "drafts"],
+        scope: "global",
+        when: hasWorkspace,
+        run: goTo("/$workspace/plans"),
+    },
+    {
+        id: "go-mockups",
+        title: "Go to Mockups",
+        section: "Navigation",
+        keywords: ["screens", "designs"],
+        scope: "global",
+        when: hasWorkspace,
+        run: goTo("/$workspace/mockups"),
     },
     {
         id: "go-wiki",

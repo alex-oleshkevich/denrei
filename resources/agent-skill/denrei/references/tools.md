@@ -11,6 +11,7 @@ Parameters, enums, limits, return shapes and errors for the Denrei tools. A `?` 
 - References
 - Epics
 - Apps and releases
+- Plans and mockups
 - Environments and deployments
 - Labels
 - Pages
@@ -28,7 +29,7 @@ Parameters, enums, limits, return shapes and errors for the Denrei tools. A `?` 
 - **`none`** clears a field. It works where a parameter says so.
 - **Omitted fields** stay as they are in every `*_update` tool.
 - **Limits** hold for text fields: titles 255 characters, descriptions, bodies and comments 100,000 characters.
-- **Read-only API keys** list and run only read tools, including `app_list`, `app_versions`, `release_list`, `release_get`, `environment_list` and `deployment_get`.
+- **Read-only API keys** list and run only read tools, including `app_list`, `app_versions`, `release_list`, `release_get`, `plan_get`, `mockup_get`, `environment_list` and `deployment_get`.
 - **Replies** are structured JSON. Ids appear as `<entity>_id` fields, as `superseded_by` on a memory, and as `forgotten` in a `memory_forget` reply.
 - **Scoped API keys** reach only the projects the API key was given. Other projects answer "Unknown project" or "Not found."
 - **Paging** works on `project_list`, `issue_list`, `page_search`, `memory_list`, `app_list`, `app_versions` and `release_list`. Send `limit` (1 to 100, default 50). Pass the reply's `next_cursor` as `cursor` for the next page. A null `next_cursor` ends the list.
@@ -91,7 +92,7 @@ issue_list {delegate: "me", query: "ABC-12"}
 
 ### issue_get
 
-`issue_get {key}` returns `{issue, description, comments, relations, criteria, references, environments}`. `environments` is `[{environment_id, project_key, name, url, pull_request_url, latest_deployment}]`: where the issue is deployed, and the previews of its pull requests. See [Environments and deployments](#environments-and-deployments). `references` holds at most 200, oldest first; see [References](#references). The description is raw Markdown. `criteria` is `{issue_id, criteria: [{criterion_id, text, status, evidence_url, evidence_reference_id, evidence_note}]}`, in order. An issue holds at most 50 criteria. Status is `open`, `passed` or `failed`. `comments` holds the 1,000 newest, newest first. `relations` holds at most 500, oldest first. Comments carry `comment_id`, `parent_id`, `author_id`, `body` and `created_at`.
+`issue_get {key}` returns `{issue, description, comments, relations, criteria, references, environments, mockups}`. `mockups` is `[{mockup_id, key, name, is_approved}]`: the screens the issue is built from. Read each with `mockup_get` before you build it. `environments` is `[{environment_id, project_key, name, url, pull_request_url, latest_deployment}]`: where the issue is deployed, and the previews of its pull requests. See [Environments and deployments](#environments-and-deployments). `references` holds at most 200, oldest first; see [References](#references). The description is raw Markdown. `criteria` is `{issue_id, criteria: [{criterion_id, text, status, evidence_url, evidence_reference_id, evidence_note}]}`, in order. An issue holds at most 50 criteria. Status is `open`, `passed` or `failed`. `comments` holds the 1,000 newest, newest first. `relations` holds at most 500, oldest first. Comments carry `comment_id`, `parent_id`, `author_id`, `body` and `created_at`.
 
 ### issue_create
 
@@ -240,6 +241,33 @@ To put an issue in an epic, use `issue_update {key, epic}`.
 
 `project` is the project key. Dates use `YYYY-MM-DD`. Release writes take `apps` as `[{app_id, version?}]`. Passing it replaces the set, and an omitted app version takes the release version. An app whose version changes returns to pending. See [Plan and record a release](releases.md) for a workflow and CI example.
 
+## Plans and mockups
+
+A plan is where a person and an agent shape a feature before any epic or issue exists. Read [Planning](planning.md) before you write. No tool creates epics or issues from a plan, approves a mockup or deletes a plan.
+
+| Tool | Reply and behavior |
+|---|---|
+| `plan_get {plan}` | `{plan, facts, board, screens, references, repositories, scratchpad}`. `plan` holds the title, project, `epics` and `issues` (with criteria, `blocked_by`, `is_later` and the created issue key). `board` items have no positions; an image has a link and a drawn line some of its `points`. `screens` have no parts. The link of an image or a file reference lives 60 minutes. |
+| `plan_write {plan, title?, epics?, issues?, facts?}` | `{ids, epics, issues, facts}`: the id of each new name, and the ids the plan has now. All or nothing. |
+| `plan_draw {plan, page?, items?, remove?}` | `{ids, blocked}`: the id of each new name, and the blockers that arrows between draft issues set. All or nothing. |
+| `mockup_get {mockup?, plan?, project?}` | With `mockup`: `{mockup, build}`, the parts and comments and, for a screen, what to build. Without: `{catalog, own_components}`. |
+| `mockup_write {mockup?, plan?, kind?, name?, device?, parts?, html?, source_path?, edits?}` | The mockup. |
+
+- **Ids in `plan_write` and `plan_draw`**: an `id` that is a UUID names what exists. Anything else is a new name, at most 64 characters. A call holds at most 200 entries in each list.
+- **`epics`**: `{id, title?, description?, existing_epic_id?, remove?}`. `existing_epic_id` picks an epic that exists, and `none` clears it.
+- **`issues`**: `{id, epic?, title?, description?, criteria?, later?, blocked_by?, remove?}`. A new issue needs `epic` and `title`. `criteria` and `blocked_by` replace the whole list.
+- **`facts`**: `{id, kind?, text?, pinned?, source?, issue_item_ids?, options?, recommended?, remove?}`. `kind` is `decision`, `constraint`, `user`, `metric`, `risk` or `question`. `source` is an http or https address, or the id of a message of the plan's chat. `issue_item_ids` names the draft issues that wait for a question, by id or new name. `options` (2 to 4 of `{label, hint?}`) and `recommended` (an index from 0) make a question part of a round that the person answers above the message box: at most five in one call, and only from the agent in the plan's chat.
+- **After Create**, the title, text, criteria and order of a created issue or epic are refused, and so is its removal. The message names the issue to edit. A draft can still block a created issue: send `blocked_by` with the created blockers it has now, plus the drafts. The next Create makes the relation.
+- **`items`**: `{id, kind?, text?, shape?, hue?, from?, to?, frame?}`. `kind` is `sticky`, `shape`, `text`, `frame` or `arrow`. `shape` is `box`, `step`, `ellipse`, `decision`, `actor`, `triangle`, `io` or `data`. `from` and `to` name an item or a draft issue. `frame` is for new items. A position is refused.
+- **`mockup_write` to create**: `plan` and `name`, then `parts` or `html`. A part is `{type, place: {parent, slot, order}, props}`. A part at the top has `parent: null` and `slot: "children"`. `type` is a component of the catalog, or `own:<mockup_id>`. `kind: component` makes a component of the plan's project.
+- **`mockup_write` to change**: `mockup` and `edits`: `{op: "add", part_id, part}`, `{op: "set", part_id, props}` (`null` removes an option), `{op: "move", part_id, place}`, `{op: "link", part_id, opens_id}` or `{op: "remove", part_id}`.
+- An unknown component, option, slot or value fails the whole call, and the message lists the valid ones. Parts nest at most 64 levels deep.
+- **`build`**: `{approved_version, device, code, components, note}`. Build from `code`: it is the newest approved version, and later edits do not change it. When `approved_version` is null, `code` is the live screen, which nobody approved. `components` is `[{name, source_path, code?}]`: the project's own components in `code`, the nested ones too. Each has the file of it in the repository, or else its `code`.
+
+```
+mockup_write {mockup: "MCK-12", edits: [{op: "set", part_id: "retry", props: {variant: "outline"}}]}
+```
+
 ## Environments and deployments
 
 | Tool | Reply and behavior |
@@ -312,8 +340,8 @@ A webhook posts the events of a workspace to an address as signed JSON. Every we
 
 | Call | Reply |
 | --- | --- |
-| `webhook_list {}` | `{webhooks, events}`. `events` holds every event name. A webhook has `webhook_id`, `name`, `url`, `events`, `project_ids` (null means every project and the wiki), `is_enabled`, `failing_since` and `disabled_reason`. |
-| `webhook_create {name, url, events, projects?}` | `{webhook}` with its `secret`. `projects` is a list of project keys. Omit it for every project. |
+| `webhook_list {}` | `{webhooks, events}`. `events` holds every event name. A webhook subscribed to `*` gets every event, also ones added later. A webhook has `webhook_id`, `name`, `url`, `events`, `project_ids` (null means every project and the wiki), `is_enabled`, `failing_since` and `disabled_reason`. |
+| `webhook_create {name, url, events, projects?}` | `{webhook}` with its `secret`. `events` is a list of names from `webhook_list`, or `["*"]`. `projects` is a list of project keys. Omit it for every project. |
 | `webhook_update {webhook_id, name?, url?, events?, projects?, all_projects?, is_enabled?}` | `{webhook}`. `events` and `projects` replace the set. `all_projects: true` covers every project. |
 | `webhook_delete {webhook_id}` | `{deleted}`. It cannot be restored, and its delivery log goes with it. |
 | `webhook_replace_secret {webhook_id}` | `{secret}`. The old secret stops working at once. |

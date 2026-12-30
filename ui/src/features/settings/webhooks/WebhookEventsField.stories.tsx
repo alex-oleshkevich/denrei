@@ -15,6 +15,8 @@ const meta = preview.meta({
 
 export const Default = meta.story({})
 
+export const AllEvents = meta.story({ args: { value: ["*"] } })
+
 export const Empty = meta.story({ args: { value: [] } })
 
 export const ServerError = meta.story({ args: { value: [], error: "Choose at most 100 events." } })

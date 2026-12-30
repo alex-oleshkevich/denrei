@@ -5,6 +5,7 @@ import {
     type ResolveFile,
     type UploadFile,
 } from "@denrei/editor"
+import { useSavedText } from "@denrei/kit/lib/use-saved-text"
 import { memo, type ReactNode, useEffect, useRef } from "react"
 import { type IssueChange, type IssueData, TITLE_MAX_LENGTH } from "./issues-data"
 import type { IssueChangeHandler } from "./use-issue-properties"
@@ -18,18 +19,6 @@ export type IssueMainProps = {
     resolveFile?: ResolveFile
     properties?: ReactNode
     children?: ReactNode
-}
-
-export function useSavedText(saved: string) {
-    const field = useRef<HTMLTextAreaElement>(null)
-    const lastSaved = useRef(saved)
-
-    useEffect(() => {
-        if (field.current && field.current.value === lastSaved.current) field.current.value = saved
-        lastSaved.current = saved
-    }, [saved])
-
-    return field
 }
 
 export const IssueMain = memo(function IssueMain({

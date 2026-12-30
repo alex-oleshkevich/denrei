@@ -76,6 +76,6 @@ pub async fn update(
     let workspace_id = workspace_id(&params.slug, user.id).await?;
 
     Ok(Json(
-        report_progress(workspace_id, params.project_id, params.deployment_id, report).await?,
+        report_progress(workspace_id, params.project_id, params.deployment_id, user.id, report).await?,
     ))
 }

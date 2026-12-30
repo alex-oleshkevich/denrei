@@ -39,6 +39,8 @@ export const LongNames = meta.story({
                 close_on_merge: true,
                 require_passed_criteria: true,
                 wake_on_ci_errors: false,
+                wake_on_reviews: false,
+                repositories: [],
                 version_scheme: "none",
                 calver_format: "YYYYMMDD.PATCH",
             },

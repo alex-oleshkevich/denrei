@@ -79,7 +79,7 @@ pub async fn destroy(
     request: Request,
 ) -> laravel::Result<NoContent> {
     let workspace_id = managed_workspace(&user, &params.slug, &request).await?;
-    delete_environment(workspace_id, params.project_id, params.environment_id).await?;
+    delete_environment(workspace_id, params.project_id, params.environment_id, user.id).await?;
 
     Ok(NoContent)
 }

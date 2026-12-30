@@ -203,6 +203,108 @@ async fn unacceptable_tokens_are_unauthorized(app: Application) {
     app.assert_database_count("users", 1).await;
 }
 
+// GIVEN a Clerk user whose deletion Clerk answers with 500, then with 404
+// WHEN they delete their account twice
+// THEN the first reply is 502 and nothing changed
+// AND the second is 204 and the account is erased
+#[laravel::test(app = app_in_clerk_mode)]
+async fn an_account_is_erased_only_after_clerk_dropped_the_sign_in(app: Application) {
+    let _http = client::fake()
+        .with("api.clerk.com/v1/jwks", jwks_with_kid(KEY_ID))
+        .with("api.clerk.com/v1/users/*", client::sequence().push(500).push(404));
+    let user = create!(User {
+        name: "Ada",
+        email: "ada@example.com",
+        external_id: SUBJECT,
+    })
+    .await
+    .expect("a linked user");
+    let delete = async || {
+        app.delete("/api/me")
+            .header("Accept", "application/json")
+            .header("Authorization", format!("Bearer {}", valid_token()))
+            .await
+    };
+
+    delete()
+        .await
+        .assert_status(502)
+        .assert_json(json!({ "message": "Your sign-in could not be deleted. Try again." }));
+    let kept = User::find(user.id).await.expect("a query").expect("the user");
+    assert_eq!(
+        (kept.email.as_str(), kept.external_id.as_deref()),
+        ("ada@example.com", Some(SUBJECT))
+    );
+
+    delete().await.assert_no_content();
+    let erased = User::find(user.id).await.expect("a query").expect("the user");
+    assert!(erased.is_erased() && erased.external_id.is_none());
+}
+
+async fn linked_user() -> User {
+    create!(User {
+        name: "Ada",
+        email: "ada@example.com",
+        external_id: SUBJECT,
+    })
+    .await
+    .expect("a linked user")
+}
+
+async fn deletion_event(app: &Application) -> laravel::testing::TestResponse {
+    app.post("/hooks/clerk")
+        .json(json!({ "type": "user.deleted", "data": { "id": SUBJECT } }))
+        .await
+}
+
+// GIVEN a linked user Clerk answers 404 for
+// WHEN the user.deleted event arrives twice
+// THEN both are 202, the account is erased, and Clerk was asked once
+#[laravel::test(app = app_in_clerk_mode)]
+async fn a_user_deleted_at_clerk_is_erased(app: Application) {
+    let http = client::fake()
+        .with(
+            "api.clerk.com/v1/users/*",
+            client::response()
+                .status(404)
+                .json(json!({ "errors": [{ "code": "resource_not_found" }] })),
+        )
+        .prevent_stray_requests();
+    let user = linked_user().await;
+
+    deletion_event(&app).await.assert_status(202);
+    deletion_event(&app).await.assert_status(202);
+
+    let erased = User::find(user.id).await.expect("a query").expect("the user");
+    assert!(erased.is_erased() && erased.external_id.is_none());
+    http.assert_sent_count(1);
+}
+
+// GIVEN a linked user Clerk still knows, then a Clerk that answers 500, then a wrong address that answers 404
+// WHEN a user.deleted event arrives for each
+// THEN the first is 202 and the others are server errors
+// AND the account is unchanged
+#[laravel::test(app = app_in_clerk_mode)]
+async fn a_deletion_clerk_does_not_confirm_changes_nothing(app: Application) {
+    let _http = client::fake()
+        .with(
+            "api.clerk.com/v1/users/*",
+            client::sequence().push(clerk_user()).push(500).push(404),
+        )
+        .prevent_stray_requests();
+    let user = linked_user().await;
+
+    deletion_event(&app).await.assert_status(202);
+    deletion_event(&app).await.assert_server_error();
+    deletion_event(&app).await.assert_server_error();
+
+    let kept = User::find(user.id).await.expect("a query").expect("the user");
+    assert_eq!(
+        (kept.email.as_str(), kept.external_id.as_deref()),
+        ("ada@example.com", Some(SUBJECT))
+    );
+}
+
 // GIVEN another user already has the email Clerk reports for a new sub
 // WHEN /api/me is called with that sub's valid token, twice
 // THEN both are 409 with a message, the accounts are not linked, and no row is added

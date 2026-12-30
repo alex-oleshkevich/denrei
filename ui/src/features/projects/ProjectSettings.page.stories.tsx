@@ -21,6 +21,29 @@ export const Default = meta.story({
     render: projectAt("MOB"),
 })
 
+export const Repositories = meta.story({
+    render: projectAt("MOB", "linked"),
+    beforeEach({ msw }) {
+        const repositories = [{ repository_id: "1", path: "acme/mobile" }]
+        msw.use(
+            http.get("/api/workspaces/linked/projects", () =>
+                HttpResponse.json(
+                    sampleProjects.map((project) => ({ ...project, repositories, wake_on_reviews: true })),
+                ),
+            ),
+            http.get("/api/workspaces/linked/github", () =>
+                HttpResponse.json({
+                    is_configured: true,
+                    data: [{ code_host_id: "h", account_name: "acme", state: "active" }],
+                }),
+            ),
+            http.get("/api/workspaces/linked/projects/:project_id/repositories/available", () =>
+                HttpResponse.json([{ code_host_id: "h", host_repository_id: 3, path: "acme/web" }]),
+            ),
+        )
+    },
+})
+
 export const CloseOnMergeOff = meta.story({
     render: projectAt("MOB", "keeps-open"),
     beforeEach({ msw }) {
