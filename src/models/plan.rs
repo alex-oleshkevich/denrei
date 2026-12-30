@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use laravel::db::Json;
 use laravel::model::model;
@@ -6,6 +6,7 @@ use laravel::prelude::Enum;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::Validate;
+use rmcp::schemars;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -55,8 +56,31 @@ pub struct PlanItemBody {
     pub fact: Option<FactBody>,
     /// The look and the content of a board item.
     pub board: Option<BoardBody>,
+    /// Set on a fact while it is a question of the current round.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asked: Option<Asked>,
     /// The screens whose approval named this draft; Create links them to its issue.
     pub mockup_ids: Vec<Uuid>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AnswerOption {
+    pub label: String,
+    /// What follows from it, in a few words.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Asked {
+    /// An answered question is a decision that says both, so this keeps it for a change of mind.
+    pub question: String,
+    pub options: Vec<AnswerOption>,
+    /// The index of the option that the agent would take.
+    pub recommended: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
@@ -206,10 +230,19 @@ pub struct BoardBody {
     pub target: Option<CardRef>,
 }
 
-/// `plan`, `item:<id>` and `screen:<id>`, each with what it was before the reply and after it.
-pub type PlanChanges = BTreeMap<String, (Value, Value)>;
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlanChanges {
+    #[serde(default)]
+    pub agent_id: Option<Uuid>,
+    /// The rows where a person changed what the agent had written before it wrote again.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub kept: BTreeSet<String>,
+    /// `plan`, `item:<id>` and `screen:<id>` (a component too), each with what it was before the reply and after it.
+    #[serde(flatten)]
+    pub rows: BTreeMap<String, (Value, Value)>,
+}
 
-/// One agent reply, as what it changed.
+/// One agent reply, or one call of an agent outside the chat, as what it changed.
 #[model]
 pub struct PlanChange {
     pub id: Uuid,

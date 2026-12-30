@@ -371,6 +371,12 @@ only. A new term goes here before a schema or code uses it.
   memory, which agents read in every session of the project.
   _Avoid_: note, memory
 
+**Round**
+: At most five questions with ready answers that the agent of a plan's chat asks at once. A person
+  answers them one at a time above the message box, and each answer turns its question into a
+  decision. A plan has one round at a time. "Grill me" asks the agent for rounds before it drafts.
+  _Avoid_: survey, form
+
 **Mockup**
 : A drawing of one screen for a phone, tablet or desktop, with a key such as MCK-12. It is made of
   design components or is an HTML page. It has versions, and agents build from the approved one.

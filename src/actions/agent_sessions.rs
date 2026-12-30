@@ -166,6 +166,8 @@ pub struct NewSession {
     pub agent_id: Uuid,
     pub text: String,
     pub file_ids: Vec<Uuid>,
+    /// What the person selected on the board of the plan.
+    pub plan_item_ids: Vec<String>,
     pub model: Option<String>,
     pub effort: Option<String>,
     pub title: Option<String>,
@@ -380,7 +382,11 @@ pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession)
             workspace_id,
             &session,
             user_id,
-            prompt_body(&session, &input.text, &files)?,
+            with_selection(
+                &session,
+                prompt_body(&session, &input.text, &files)?,
+                &input.plan_item_ids,
+            ),
             0,
             None,
         )
@@ -415,15 +421,9 @@ pub async fn send_prompt(
         lock_workspace(workspace_id).await?;
         let session = open_session(workspace_id, session_id).await?;
         let files = attachable_files(workspace_id, user_id, file_ids, None).await?;
-        let selected: Vec<&String> = plan_item_ids
-            .iter()
-            .filter(|id| session.plan_id.is_some() && id.len() <= MAX_SELECTED_ID_BYTES)
-            .take(MAX_SELECTED_ITEMS)
-            .collect();
-        let mut body = prompt_body(&session, text, &files)?;
+        let body = with_selection(&session, prompt_body(&session, text, &files)?, plan_item_ids);
         let changes = append_prompt(workspace_id, session, user_id, text, &files, mode).await?;
-        if !selected.is_empty() {
-            body[PLAN_ITEM_IDS] = json!(selected);
+        if body.get(PLAN_ITEM_IDS).is_some() {
             SessionEntry::query()
                 .filter(SessionEntry::id.eq(changes[1].id))
                 .update()
@@ -1236,6 +1236,19 @@ fn prompt_body(session: &AgentSession, text: &str, files: &[File]) -> laravel::R
     let attachments: Vec<AttachmentRef> = files.iter().map(AttachmentRef::from).collect();
 
     Ok(json!({ "text": text, "attachments": attachments }))
+}
+
+fn with_selection(session: &AgentSession, mut body: Value, plan_item_ids: &[String]) -> Value {
+    let selected: Vec<&String> = plan_item_ids
+        .iter()
+        .filter(|id| session.plan_id.is_some() && id.len() <= MAX_SELECTED_ID_BYTES)
+        .take(MAX_SELECTED_ITEMS)
+        .collect();
+    if !selected.is_empty() {
+        body[PLAN_ITEM_IDS] = json!(selected);
+    }
+
+    body
 }
 
 pub(crate) fn attached_file_ids(body: &Value) -> Vec<Uuid> {

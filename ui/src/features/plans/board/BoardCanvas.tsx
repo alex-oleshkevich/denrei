@@ -66,7 +66,16 @@ const PRO_OPTIONS = { hideAttribution: true }
 
 export type BoardCanvasProps = Pick<
     PlanPaneProps,
-    "workspace" | "plan" | "toolbar" | "onSelect" | "onAsk" | "onChange" | "page" | "onPageChange"
+    | "workspace"
+    | "plan"
+    | "toolbar"
+    | "onSelect"
+    | "onAsk"
+    | "onChange"
+    | "page"
+    | "onPageChange"
+    | "reveal"
+    | "onRevealed"
 > & {
     /** The screens of the plan and the components of its project. */
     mockups: readonly Mockup[]
@@ -127,7 +136,17 @@ function Surface(props: BoardCanvasProps) {
     )
 }
 
-function useNewBoard({ workspace, plan, mockups, view, page, onPageChange, onAsk }: BoardCanvasProps) {
+function useNewBoard({
+    workspace,
+    plan,
+    mockups,
+    view,
+    page,
+    onPageChange,
+    reveal,
+    onRevealed,
+    onAsk,
+}: BoardCanvasProps) {
     const planId = plan.plan_id
     const rf = useReactFlow<BoardNode, ArrowEdge>()
     const root = useRef<HTMLElement>(null)
@@ -200,6 +219,18 @@ function useNewBoard({ workspace, plan, mockups, view, page, onPageChange, onAsk
     useEffect(() => {
         if (openPage !== page) onPageChange?.(openPage)
     }, [openPage, page, onPageChange])
+
+    useEffect(() => {
+        const first = reveal?.[0]
+        if (!first) return
+        onRevealed?.()
+        const show = () => {
+            board.endTwin()
+            screens.goTo(first, () => board.fit(reveal))
+        }
+        // A board that has just opened draws its items after this.
+        requestAnimationFrame(() => requestAnimationFrame(show))
+    }, [reveal, onRevealed, board, screens])
     return { board, dialogs }
 }
 

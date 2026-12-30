@@ -1,15 +1,19 @@
 import { HttpResponse, http } from "msw"
-import type { UndoneReply } from "@/features/plans/plans-data"
+import type { PlanReply, UndoneReply } from "@/features/plans/plans-data"
 
 const REPLIES_PATH = "/api/workspaces/:slug/plans/:plan_id/replies"
+const NOT_FOUND = 404
 
-export function mockPlanReplies(entryIds: readonly string[]) {
-    let undoable = [...entryIds]
+export function mockPlanReplies(replies: readonly PlanReply[]) {
+    let undoable = [...replies]
 
     return [
         http.get(REPLIES_PATH, () => HttpResponse.json(undoable)),
-        http.post(`${REPLIES_PATH}/:entry_id/undo`, ({ params }) => {
-            undoable = undoable.filter((entryId) => entryId !== params.entry_id)
+        http.post(`${REPLIES_PATH}/:change_id/undo`, ({ params }) => {
+            const rest = undoable.filter(({ change_id }) => change_id !== params.change_id)
+            if (rest.length === undoable.length)
+                return HttpResponse.json({ message: "Not found" }, { status: NOT_FOUND })
+            undoable = rest
             const undone: UndoneReply = {
                 kept: ["Show the map without a connection"],
                 has_kept_changes: true,

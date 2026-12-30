@@ -63,8 +63,8 @@ pub use oauth::{Connection, OauthClient, OauthCode};
 pub use overview::{Overview, OverviewBlock};
 pub use page::Page;
 pub use plan::{
-    ArrowHeads, BoardBody, BoardShape, CardKind, CardRef, FactBody, FactKind, FactSource, LineStyle, Plan, PlanChange,
-    PlanChanges, PlanItem, PlanItemBody, PlanItemKind, SavedMemory,
+    AnswerOption, ArrowHeads, Asked, BoardBody, BoardShape, CardKind, CardRef, FactBody, FactKind, FactSource,
+    LineStyle, Plan, PlanChange, PlanChanges, PlanItem, PlanItemBody, PlanItemKind, SavedMemory,
 };
 pub use project::{Hue, Project, VersionScheme};
 pub use pull_request::{PullRequest, PullRequestChecks, PullRequestIssue, PullRequestState};

@@ -59,6 +59,8 @@ export type CommandScope =
     | "newPlan"
     | "planChat"
     | "planReply"
+    | "planChange"
+    | "planRound"
     | "planItem"
     | "planCriterion"
     | "planScratchpad"
@@ -243,11 +245,19 @@ export type CommandContext = {
         rename?(): void
         remove(): void
     }
-    newPlan?: { startEmpty(): void }
-    /** The chat of the plan has ended, so a new one can take its place. */
-    planChat?: { startNew(): void }
+    newPlan?: { startEmpty(): void; isGrilled: boolean; toggleGrill(): void }
+    planChat?: {
+        /** The chat of the plan has ended, so a new one can take its place. */
+        startNew?(): void
+        /** Opens the chat and puts the text in the message box. */
+        ask?(prompt: string): void
+    }
     /** The newest reply of the agent whose changes to the plan can be undone, or the one a button stands on. */
-    planReply?: { undo(): void }
+    planReply?: { undo(): void; show?(): void }
+    /** The newest change of an agent that this chat does not show. */
+    planChange?: { undo(): void }
+    /** The question that the agent asks above the message box. */
+    planRound?: { isLast: boolean; goOn?(): void; goBack?(): void; acceptAll(): void; draft(): void }
     planBoard?: PlanBoardContext
     planPlay?: PlanPlayContext
     planDesign?: PlanDesignContext

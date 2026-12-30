@@ -1,32 +1,34 @@
-//! Undo of one agent reply: what a plan was before and after it, merged back field by field.
+mod merge;
+mod rows;
+mod screens;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::future::Future;
 
-use laravel::db::{self, Json};
+use laravel::db::{self, Json, Transaction};
 use laravel::model::{create, update};
 use laravel::prelude::ToSpan;
 use laravel::str::Uuid;
 use laravel::time::{Dates, Timestamp};
 use laravel::validation::invalid;
 use serde::Serialize;
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
+use self::merge::{folded, is_same_content, rebased, without_reply};
+use self::rows::ItemUndo;
+use self::screens::take_back_screens;
+use crate::actions::agent_sessions::MemberRef;
 use crate::actions::members::lock_workspace;
-use crate::actions::mockups::parts;
 use crate::actions::plans::find_plan;
 use crate::actions::projects::ProjectScope;
-use crate::models::{Parts, Plan, PlanChange, PlanChanges};
+use crate::models::{Epic, Plan, PlanChange, PlanChanges, User};
 use crate::sync::{Action, Change, record_change};
 
 pub const CHANGE_RETENTION_DAYS: i64 = 30;
 const MAX_CHANGES_BYTES: usize = 8 * 1024 * 1024;
-const MAX_LISTED_REPLIES: u64 = 500;
+const MAX_LISTED_REPLIES: i64 = 200;
 const MAX_KEPT_NAMES: usize = 3;
 const MAX_NAME_CHARS: usize = 60;
-/// Moving an item is no reason to keep what the agent added.
-const PLACE_FIELDS: [&str; 6] = ["x", "y", "w", "h", "z", "sort_order"];
-const LINK_FIELDS: [&str; 4] = ["epic_item_id", "frame_id", "from_id", "to_id"];
 
 type Rows = BTreeMap<String, Value>;
 
@@ -62,7 +64,42 @@ fn cutoff() -> Timestamp {
     laravel::now().minus(CHANGE_RETENTION_DAYS.days()).into()
 }
 
-async fn running_prompt(workspace_id: Uuid, agent_id: Uuid, plan_id: Uuid) -> laravel::Result<Option<Uuid>> {
+/// Where a tool call comes from, which decides whose changes it makes.
+#[derive(Clone, Copy)]
+pub enum Origin {
+    /// An assistant of this server, which knows the prompt that it answers.
+    Prompt {
+        plan_id: Option<Uuid>,
+        prompt_entry_id: Uuid,
+    },
+    /// All sessions of an agent on a runner share one token, so its running chat of the plan stands for the call.
+    Runner,
+    /// A terminal or a key, which answers no chat.
+    Outside,
+}
+
+#[derive(Clone, Copy)]
+pub struct Author {
+    pub workspace_id: Uuid,
+    pub agent_id: Uuid,
+    pub origin: Origin,
+}
+
+pub(super) async fn running_prompt(author: &Author, plan_id: Uuid) -> laravel::Result<Option<Uuid>> {
+    let Author {
+        workspace_id,
+        agent_id,
+        origin,
+    } = *author;
+    match origin {
+        Origin::Prompt {
+            plan_id: own_plan_id,
+            prompt_entry_id,
+        } => return Ok((own_plan_id == Some(plan_id)).then_some(prompt_entry_id)),
+        Origin::Outside => return Ok(None),
+        Origin::Runner => {}
+    }
+
     db::query!(
         "SELECT e.id FROM agent_sessions s JOIN session_entries e ON e.workspace_id = s.workspace_id AND e.session_id = s.id \
          WHERE s.workspace_id = {workspace_id} AND s.plan_id = {plan_id} AND s.agent_id = {agent_id} \
@@ -73,15 +110,21 @@ async fn running_prompt(workspace_id: Uuid, agent_id: Uuid, plan_id: Uuid) -> la
     .await
 }
 
-/// Everything of a plan that an agent can write, with only the screens asked for.
-async fn snapshot(plan_id: Uuid, screen_ids: &[Uuid]) -> laravel::Result<Rows> {
-    let screen_ids = screen_ids.iter().map(Uuid::to_string).collect::<Vec<_>>().join(",");
+/// Everything of a plan that an agent can write, with only the screens and project components asked for.
+async fn snapshot(plan_id: Uuid, mockup_ids: &[Uuid]) -> laravel::Result<Rows> {
+    let mockup_ids = mockup_ids.iter().map(Uuid::to_string).collect::<Vec<_>>().join(",");
     let text = db::query!(
         "SELECT jsonb_strip_nulls(jsonb_build_object( \
-             'plan', (SELECT jsonb_build_object('title', title, 'project_id', project_id) FROM plans WHERE id = {plan_id}), \
+             'plan', (SELECT jsonb_build_object('title', title) FROM plans WHERE id = {plan_id}), \
              'items', (SELECT jsonb_object_agg(id, to_jsonb(i) - 'updated_at') FROM plan_items i WHERE plan_id = {plan_id}), \
-             'screens', (SELECT jsonb_object_agg(id, jsonb_build_object('name', name, 'parts', parts, 'deleted_at', deleted_at)) \
-                 FROM mockups WHERE plan_id = {plan_id} AND id = ANY(string_to_array({screen_ids}, ',')::uuid[]))))::text"
+             'screens', (SELECT jsonb_object_agg(m.id, jsonb_build_object( \
+                     'kind', m.kind, 'name', m.name, 'device', m.device, 'parts', m.parts, 'html', md5(m.html), \
+                     'created_at', m.created_at, 'deleted_at', m.deleted_at, \
+                     'approved', (SELECT max(number) FROM mockup_versions WHERE mockup_id = m.id AND approved_at IS NOT NULL), \
+                     'comments', (SELECT NULLIF(count(*), 0) FROM mockup_comments WHERE mockup_id = m.id AND deleted_at IS NULL))) \
+                 FROM mockups m JOIN plans p ON p.id = {plan_id} AND p.workspace_id = m.workspace_id \
+                 WHERE m.id = ANY(string_to_array({mockup_ids}, ',')::uuid[]) \
+                   AND (m.plan_id = p.id OR (m.kind = 'component' AND m.project_id IS NOT DISTINCT FROM p.project_id)))))::text"
     )
     .scalar::<String>()
     .await?
@@ -99,69 +142,6 @@ async fn snapshot(plan_id: Uuid, screen_ids: &[Uuid]) -> laravel::Result<Rows> {
     Ok(rows)
 }
 
-fn field<'a>(value: &'a Value, name: &str) -> &'a Value {
-    value.get(name).unwrap_or(&Value::Null)
-}
-
-fn field_names(values: &[&Value]) -> BTreeSet<String> {
-    values
-        .iter()
-        .filter_map(|value| value.as_object())
-        .flat_map(|fields| fields.keys().cloned())
-        .collect()
-}
-
-/// For each field the agent touched: the oldest value before and the newest after.
-fn folded(first: &Value, last: &Value, before: &Value, after: &Value) -> (Value, Value) {
-    if before == after {
-        return (first.clone(), last.clone());
-    }
-    if [first, last, before, after].iter().all(|value| value.is_object()) {
-        let (mut oldest, mut newest) = (Map::new(), Map::new());
-        for name in field_names(&[first, last, before, after]) {
-            let (old, new) = folded(
-                field(first, &name),
-                field(last, &name),
-                field(before, &name),
-                field(after, &name),
-            );
-            if !old.is_null() {
-                oldest.insert(name.clone(), old);
-            }
-            if !new.is_null() {
-                newest.insert(name, new);
-            }
-        }
-
-        return (Value::Object(oldest), Value::Object(newest));
-    }
-    let oldest = if first == last { before } else { first };
-
-    (oldest.clone(), after.clone())
-}
-
-/// What `now` is without the reply; a field that changed since stays and sets `is_kept`.
-fn without_reply(now: &Value, before: &Value, after: &Value, is_kept: &mut bool) -> Value {
-    if before == after || now == before {
-        return now.clone();
-    }
-    if now == after {
-        return before.clone();
-    }
-    if [now, before, after].iter().all(|value| value.is_object()) {
-        let fields = field_names(&[now, before, after]).into_iter().filter_map(|name| {
-            let value = without_reply(field(now, &name), field(before, &name), field(after, &name), is_kept);
-
-            (!value.is_null()).then_some((name, value))
-        });
-
-        return Value::Object(fields.collect());
-    }
-    *is_kept = true;
-
-    now.clone()
-}
-
 fn record(changes: &mut PlanChanges, before: &Rows, after: &Rows) {
     let keys: BTreeSet<&String> = before.keys().chain(after.keys()).collect();
     for key in keys {
@@ -170,38 +150,64 @@ fn record(changes: &mut PlanChanges, before: &Rows, after: &Rows) {
         if was == is {
             continue;
         }
-        let (first, last) = changes.get(key).map_or((was, was), |(first, last)| (first, last));
-        let entry = folded(first, last, was, is);
-        if entry.0 == entry.1 {
-            changes.remove(key);
+        let (first, last) = changes.rows.get(key).map_or((was, was), |(first, last)| (first, last));
+        // Only its place changed since the reply added it.
+        let last = if first.is_null() && is_same_content(last, was) {
+            was
         } else {
-            changes.insert(key.clone(), entry);
+            last
+        };
+        let mut is_taken = false;
+        let entry = folded(first, last, was, is, &mut is_taken);
+        if is_taken {
+            changes.kept.insert(key.clone());
+        }
+        if entry.0 == entry.1 {
+            changes.rows.remove(key);
+        } else {
+            changes.rows.insert(key.clone(), entry);
         }
     }
 }
 
+fn replies_change(plan_id: Uuid) -> Change {
+    Change {
+        model: "plan_changes",
+        id: plan_id,
+        action: Action::Update,
+    }
+}
+
 async fn save_changes(
-    workspace_id: Uuid,
+    tx: &mut Transaction<'_>,
+    author: &Author,
     plan_id: Uuid,
-    prompt_entry_id: Uuid,
     before: Rows,
     after: Rows,
 ) -> laravel::Result<()> {
-    let row = PlanChange::first_where(
-        PlanChange::workspace_id.eq(workspace_id) & PlanChange::prompt_entry_id.eq(prompt_entry_id),
-    )
-    .await?;
-    // A reply that was undone while the agent still worked starts again, so Undo takes back the rest.
-    let mut changes = row
+    let workspace_id = author.workspace_id;
+    let prompt_entry_id = running_prompt(author, plan_id).await?;
+    let row = match prompt_entry_id {
+        Some(prompt_entry_id) => {
+            PlanChange::first_where(
+                PlanChange::workspace_id.eq(workspace_id) & PlanChange::prompt_entry_id.eq(prompt_entry_id),
+            )
+            .await?
+        }
+        None => None,
+    };
+    // A reply that was undone and still went on starts again, so Undo takes back the rest.
+    let recorded = row
         .as_ref()
         .filter(|row| row.undone_at.is_none())
         .map(|row| row.changes.0.clone())
         .unwrap_or_default();
-    let recorded = changes.clone();
+    let mut changes = recorded.clone();
     record(&mut changes, &before, &after);
     if changes == recorded {
         return Ok(());
     }
+    changes.agent_id = Some(author.agent_id);
     if serde_json::to_vec(&changes)?.len() > MAX_CHANGES_BYTES {
         invalid!(items => "This reply changes too much to be undone. Ask the person to send another message.");
     }
@@ -218,60 +224,62 @@ async fn save_changes(
             create!(PlanChange {
                 workspace_id,
                 plan_id,
-                prompt_entry_id: Some(prompt_entry_id),
+                prompt_entry_id,
                 changes: Json(changes),
             })
             .await?;
         }
     }
+    record_change(tx, workspace_id, &[replies_change(plan_id)]).await?;
 
     Ok(())
 }
 
-fn replies_change(plan_id: Uuid) -> Change {
-    Change {
-        model: "plan_changes",
-        id: plan_id,
-        action: Action::Update,
-    }
-}
-
-/// Runs `write` and, when the caller is the agent of a running chat of the plan, adds what it changed to that reply.
+/// Runs `write` and keeps what it changed, so it can be undone: with the reply of the chat that made the call, or
+/// as a change of its own. `mockup_id` is the screen or component that it edits, `made` finds the one that it adds.
 pub async fn recorded<T>(
-    workspace_id: Uuid,
-    agent_id: Uuid,
+    author: Author,
     plan_id: Uuid,
-    screen_id: Option<Uuid>,
+    mockup_id: Option<Uuid>,
+    made: fn(&T) -> Option<Uuid>,
     write: impl Future<Output = laravel::Result<T>>,
 ) -> laravel::Result<T> {
     // The write nests two more transactions; on the stack that overflows a worker thread of a debug build.
     let write = Box::pin(write);
     db::transaction(async |tx| {
-        lock_workspace(workspace_id).await?;
-        let Some(prompt_entry_id) = running_prompt(workspace_id, agent_id, plan_id).await? else {
-            return write.await;
-        };
-
-        let mut screen_ids: Vec<Uuid> = screen_id.into_iter().collect();
-        let before = snapshot(plan_id, &screen_ids).await?;
+        lock_workspace(author.workspace_id).await?;
+        let mut mockup_ids: Vec<Uuid> = mockup_id.into_iter().collect();
+        let before = snapshot(plan_id, &mockup_ids).await?;
         let reply = write.await?;
-        let mut after = snapshot(plan_id, &screen_ids).await?;
-        // A screen that the write made is known only by its new place on the board.
-        let made: Vec<Uuid> = after
-            .iter()
-            .filter(|(key, _)| !before.contains_key(*key))
-            .filter_map(|(_, row)| row["mockup_id"].as_str()?.parse().ok())
-            .collect();
-        if !made.is_empty() {
-            screen_ids.extend(made);
-            after = snapshot(plan_id, &screen_ids).await?;
-        }
-
-        save_changes(workspace_id, plan_id, prompt_entry_id, before, after).await?;
-        record_change(tx, workspace_id, &[replies_change(plan_id)]).await?;
+        mockup_ids.extend(made(&reply));
+        let after = snapshot(plan_id, &mockup_ids).await?;
+        save_changes(tx, &author, plan_id, before, after).await?;
 
         Ok(reply)
     })
+    .await
+}
+
+/// The plan whose chat makes the call, if that plan uses the components of this project.
+pub async fn chat_plan(author: &Author, project_id: Option<Uuid>) -> laravel::Result<Option<Uuid>> {
+    let Author {
+        workspace_id, agent_id, ..
+    } = *author;
+    let prompt_entry_id = match author.origin {
+        Origin::Outside => return Ok(None),
+        Origin::Runner => None,
+        Origin::Prompt { prompt_entry_id, .. } => Some(prompt_entry_id),
+    };
+
+    db::query!(
+        "SELECT p.id FROM agent_sessions s JOIN plans p ON p.id = s.plan_id AND p.deleted_at IS NULL \
+         JOIN session_entries e ON e.workspace_id = s.workspace_id AND e.session_id = s.id \
+         WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.closed_at IS NULL \
+         AND s.status IN ('running', 'asking') AND p.project_id IS NOT DISTINCT FROM {project_id} \
+         AND e.kind = 'prompt' AND e.sent_at IS NOT NULL AND e.id = COALESCE({prompt_entry_id}, e.id) \
+         ORDER BY e.sent_at DESC, e.id DESC LIMIT 1"
+    )
+    .scalar::<Uuid>()
     .await
 }
 
@@ -279,266 +287,168 @@ fn undoable(plan_id: Uuid) -> laravel::db::Condition {
     PlanChange::plan_id.eq(plan_id) & PlanChange::undone_at.is_null() & PlanChange::created_at.gt(cutoff())
 }
 
-/// The prompts whose reply can be undone.
-pub async fn undoable_replies(plan: &Plan) -> laravel::Result<Vec<Uuid>> {
-    Ok(PlanChange::query()
-        .filter(undoable(plan.id) & PlanChange::workspace_id.eq(plan.workspace_id))
-        .order_by(PlanChange::created_at.desc())
-        .limit(MAX_LISTED_REPLIES)
-        .pluck(PlanChange::prompt_entry_id)
+#[derive(db::FromRow)]
+struct ReplyRow {
+    id: Uuid,
+    prompt_entry_id: Option<Uuid>,
+    created_at: Timestamp,
+    agent_id: Option<String>,
+    keys: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct PlanReply {
+    change_id: Uuid,
+    /// The chat message it answers; none for an agent outside the chat.
+    prompt_entry_id: Option<Uuid>,
+    agent: Option<MemberRef>,
+    created_at: Timestamp,
+    /// What it changed and the board still shows.
+    board_item_ids: Vec<Uuid>,
+    has_facts: bool,
+}
+
+/// What agents changed and a person can undo, newest first.
+pub async fn undoable_replies(plan: &Plan) -> laravel::Result<Vec<PlanReply>> {
+    let (workspace_id, plan_id, cutoff) = (plan.workspace_id, plan.id, cutoff());
+    let rows = db::query!(
+        "SELECT id, prompt_entry_id, created_at, changes->>'agent_id' AS agent_id, \
+             (SELECT string_agg(key, ',') FROM jsonb_object_keys(changes) key) AS keys \
+         FROM plan_changes \
+         WHERE workspace_id = {workspace_id} AND plan_id = {plan_id} AND undone_at IS NULL AND created_at > {cutoff} \
+         ORDER BY created_at DESC LIMIT {MAX_LISTED_REPLIES}"
+    )
+    .select_as::<ReplyRow>()
+    .await?;
+    if rows.is_empty() {
+        return Ok(Vec::new());
+    }
+    let agent_ids: Vec<Uuid> = rows
+        .iter()
+        .filter_map(|row| row.agent_id.as_ref()?.parse().ok())
+        .collect();
+    let agents: HashMap<String, String> = User::query()
+        .filter(User::id.is_in(agent_ids))
+        .get()
         .await?
         .into_iter()
-        .flatten()
+        .map(|user| (user.id.to_string(), user.name))
+        .collect();
+    let items = db::query!(
+        "SELECT id, kind = 'fact', mockup_id FROM plan_items \
+         WHERE plan_id = {plan_id} AND deleted_at IS NULL AND kind NOT IN ('epic', 'page')"
+    )
+    .select_as::<(Uuid, bool, Option<Uuid>)>()
+    .await?;
+    let mut shown: HashMap<String, (Uuid, bool)> = HashMap::new();
+    for (item_id, is_fact, mockup_id) in items {
+        shown.insert(format!("item:{item_id}"), (item_id, is_fact));
+        if let Some(mockup_id) = mockup_id {
+            shown.insert(format!("screen:{mockup_id}"), (item_id, is_fact));
+        }
+    }
+
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let keys = row.keys.unwrap_or_default();
+            let changed: BTreeSet<(Uuid, bool)> = keys.split(',').filter_map(|key| shown.get(key).copied()).collect();
+
+            PlanReply {
+                change_id: row.id,
+                prompt_entry_id: row.prompt_entry_id,
+                agent: row.agent_id.and_then(|agent_id| {
+                    Some(MemberRef {
+                        name: agents.get(&agent_id)?.clone(),
+                        user_id: agent_id.parse().ok()?,
+                    })
+                }),
+                created_at: row.created_at,
+                has_facts: changed.iter().any(|(_, is_fact)| *is_fact),
+                board_item_ids: changed
+                    .into_iter()
+                    .filter(|(_, is_fact)| !is_fact)
+                    .map(|(item_id, _)| item_id)
+                    .collect(),
+            }
+        })
         .collect())
 }
 
-/// The rows of the plan to write and to delete so that the reply is gone from them.
-struct ItemUndo {
-    rows: BTreeMap<String, Value>,
-    written: BTreeSet<String>,
-    deleted: BTreeSet<String>,
-}
-
-impl ItemUndo {
-    fn new(now: &Rows) -> Self {
-        let rows = now
-            .iter()
-            .filter_map(|(key, row)| Some((key.strip_prefix("item:")?.to_owned(), row.clone())))
-            .collect();
-
-        Self {
-            rows,
-            written: BTreeSet::new(),
-            deleted: BTreeSet::new(),
-        }
-    }
-
-    fn take_back(&mut self, item_id: &str, before: &Value, after: &Value, reply: &mut UndoneReply) {
-        let now = self.rows.get(item_id).cloned().unwrap_or_default();
-        let is_created = !now["issue_id"].is_null() || !now["body"]["made_at"].is_null();
-        if now.is_null() {
-            if after.is_null() {
-                self.rows.insert(item_id.to_owned(), before.clone());
-                self.written.insert(item_id.to_owned());
-            } else if !before.is_null() {
-                reply.keep(after);
-            }
-        } else if is_created {
-            reply.has_kept_created = true;
-        } else if before.is_null() {
-            // The row of a screen stays; its mockup goes to the trash.
-            if now["kind"] == "screen" {
-                return;
-            }
-            let content = |row: &Value| {
-                let mut row = row.clone();
-                if let Some(fields) = row.as_object_mut() {
-                    fields.retain(|name, _| !PLACE_FIELDS.contains(&name.as_str()));
-                }
-
-                row
-            };
-            if content(&now) == content(after) {
-                self.deleted.insert(item_id.to_owned());
-            } else {
-                reply.keep(&now);
-            }
-        } else {
-            let mut is_kept = false;
-            let restored = without_reply(&now, before, after, &mut is_kept);
-            if is_kept {
-                reply.keep(&now);
-            }
-            if restored != now {
-                self.rows.insert(item_id.to_owned(), restored);
-                self.written.insert(item_id.to_owned());
-            }
-        }
-    }
-
-    /// An added item that something of a person now hangs on stays, or that would go with it.
-    fn keep_depended_on(&mut self, reply: &mut UndoneReply) {
-        loop {
-            let needed: Vec<String> = self
-                .rows
-                .iter()
-                .filter(|(item_id, _)| !self.deleted.contains(*item_id))
-                .flat_map(|(_, row)| LINK_FIELDS.iter().filter_map(|name| row[*name].as_str()))
-                .filter(|target| self.deleted.contains(*target))
-                .map(str::to_owned)
-                .collect();
-            if needed.is_empty() {
-                return;
-            }
-            for item_id in needed {
-                self.deleted.remove(&item_id);
-                reply.keep(&self.rows[&item_id]);
-            }
-        }
-    }
-
-    /// What comes back may name what a person removed since.
-    fn mend_links(&mut self, reply: &mut UndoneReply) {
-        let present: BTreeSet<String> = self
-            .rows
-            .keys()
-            .filter(|item_id| !self.deleted.contains(*item_id))
-            .cloned()
-            .collect();
-        let held: BTreeSet<String> = self
-            .rows
-            .iter()
-            .filter(|(item_id, _)| !self.written.contains(*item_id))
-            .filter_map(|(_, row)| row["epic_id"].as_str().map(str::to_owned))
-            .collect();
-        let is_gone = |id: &Value| id.as_str().is_some_and(|id| !present.contains(id));
-
-        let written: Vec<String> = self.written.iter().cloned().collect();
-        for item_id in written {
-            let Some(row) = self.rows.get_mut(&item_id).and_then(Value::as_object_mut) else {
-                continue;
-            };
-            if ["from_id", "to_id"]
-                .iter()
-                .any(|end| row.get(*end).is_some_and(is_gone))
-            {
-                self.written.remove(&item_id);
-                reply.has_kept_changes = true;
-                continue;
-            }
-            for name in ["epic_item_id", "frame_id", "page_id"] {
-                if row.get(name).is_some_and(is_gone) {
-                    row.remove(name);
-                }
-            }
-            if row
-                .get("epic_id")
-                .and_then(Value::as_str)
-                .is_some_and(|id| held.contains(id))
-            {
-                row.remove("epic_id");
-                reply.has_kept_changes = true;
-            }
-        }
-    }
-
-    async fn save(self, plan_id: Uuid) -> laravel::Result<()> {
-        let deleted: Vec<Uuid> = self.deleted.iter().filter_map(|id| id.parse().ok()).collect();
-        if !deleted.is_empty() {
-            let deleted = deleted.iter().map(Uuid::to_string).collect::<Vec<_>>().join(",");
-            db::query!(
-                "DELETE FROM plan_items WHERE plan_id = {plan_id} AND id = ANY(string_to_array({deleted}, ',')::uuid[])"
-            )
-            .statement()
-            .await?;
-        }
-
-        let updated_at: Timestamp = laravel::now().into();
-        let mut rows: Vec<Value> = self
-            .written
-            .iter()
-            .filter_map(|item_id| self.rows.get(item_id).cloned())
-            .collect();
-        if rows.is_empty() {
-            return Ok(());
-        }
-        for row in &mut rows {
-            row["updated_at"] = json!(updated_at);
-        }
-        // A row that lets go of an epic is written before the one that takes it back.
-        rows.sort_by_key(|row| !row["epic_id"].is_null());
-        let rows = serde_json::to_string(&rows)?;
-        db::query!(
-            "INSERT INTO plan_items SELECT * FROM jsonb_populate_recordset(NULL::plan_items, {rows}::jsonb) \
-             ON CONFLICT (id) DO UPDATE SET body = EXCLUDED.body, sort_order = EXCLUDED.sort_order, \
-             epic_item_id = EXCLUDED.epic_item_id, epic_id = EXCLUDED.epic_id, x = EXCLUDED.x, y = EXCLUDED.y, \
-             w = EXCLUDED.w, h = EXCLUDED.h, z = EXCLUDED.z, page_id = EXCLUDED.page_id, \
-             frame_id = EXCLUDED.frame_id, from_id = EXCLUDED.from_id, to_id = EXCLUDED.to_id, \
-             deleted_at = EXCLUDED.deleted_at, updated_at = EXCLUDED.updated_at \
-             WHERE plan_items.plan_id = EXCLUDED.plan_id"
-        )
-        .statement()
-        .await?;
-
-        Ok(())
-    }
-}
-
-async fn take_back_screen(
-    plan_id: Uuid,
-    screen_id: &str,
-    now: &Value,
-    before: &Value,
-    after: &Value,
-    reply: &mut UndoneReply,
-) -> laravel::Result<()> {
-    let Ok(screen_id) = screen_id.parse::<Uuid>() else {
-        return Ok(());
-    };
-    if now.is_null() {
-        return Ok(());
-    }
-    if before.is_null() {
-        if now == after {
-            db::query!("UPDATE mockups SET deleted_at = now(), updated_at = now() WHERE id = {screen_id} AND plan_id = {plan_id}")
-                .statement()
-                .await?;
-        } else if now["deleted_at"].is_null() {
-            reply.keep(now);
-        }
-
-        return Ok(());
-    }
-
-    let mut is_kept = false;
-    let restored = without_reply(now, before, after, &mut is_kept);
-    if is_kept {
-        reply.keep(now);
-    }
-    if restored["parts"] == now["parts"] {
-        return Ok(());
-    }
-    // A part that a person added may hang on one that the reply added.
-    let is_valid =
-        serde_json::from_value::<Parts>(restored["parts"].clone()).is_ok_and(|value| parts::validate(&value).is_ok());
-    if !is_valid {
-        reply.keep(now);
-
-        return Ok(());
-    }
-    let value = restored["parts"].to_string();
-    db::query!(
-        "UPDATE mockups SET parts = {value}::jsonb, revision = revision + 1, updated_at = now() \
-         WHERE id = {screen_id} AND plan_id = {plan_id}"
+/// Whether the agent still works on the answer to this prompt.
+async fn is_running(workspace_id: Uuid, prompt_entry_id: Uuid) -> laravel::Result<bool> {
+    let running = db::query!(
+        "SELECT EXISTS ( \
+             SELECT 1 FROM session_entries e \
+             JOIN agent_sessions s ON s.workspace_id = e.workspace_id AND s.id = e.session_id \
+             WHERE e.workspace_id = {workspace_id} AND e.id = {prompt_entry_id} AND s.closed_at IS NULL \
+             AND s.status IN ('running', 'asking') AND NOT EXISTS ( \
+                 SELECT 1 FROM session_entries later WHERE later.workspace_id = e.workspace_id \
+                 AND later.session_id = e.session_id AND later.kind = 'prompt' AND later.sent_at > e.sent_at))"
     )
-    .statement()
+    .scalar::<bool>()
     .await?;
 
-    Ok(())
+    Ok(running.unwrap_or_default())
 }
 
-async fn take_back_plan(
-    plan: &mut Plan,
-    now: &Value,
-    before: &Value,
-    after: &Value,
+/// The epics among `epic_ids` that a row of the plan may link.
+async fn linkable_epics(plan: &Plan, epic_ids: Vec<Uuid>) -> laravel::Result<BTreeSet<String>> {
+    let Some(project_id) = plan.project_id else {
+        return Ok(BTreeSet::new());
+    };
+    let found = Epic::query()
+        .filter(
+            Epic::workspace_id.eq(plan.workspace_id)
+                & Epic::project_id.eq(project_id)
+                & Epic::id.is_in(epic_ids)
+                & Epic::deleted_at.is_null(),
+        )
+        .pluck(Epic::id)
+        .await?;
+
+    Ok(found.iter().map(Uuid::to_string).collect())
+}
+
+async fn take_back_items(
+    plan: &Plan,
+    now: &Rows,
+    changes: &PlanChanges,
     reply: &mut UndoneReply,
 ) -> laravel::Result<()> {
-    let mut is_kept = false;
-    let restored = without_reply(now, before, after, &mut is_kept);
-    reply.has_kept_changes |= is_kept;
-    let title = restored["title"]
-        .as_str()
-        .map_or_else(|| plan.title.clone(), str::to_owned);
-    // A project that Create used stays with what it made.
-    let project_id = if reply.has_kept_created {
-        plan.project_id
-    } else {
-        restored["project_id"].as_str().and_then(|id| id.parse().ok())
-    };
+    let mut items = ItemUndo::new(now);
+    for (key, (before, after)) in &changes.rows {
+        if let Some(item_id) = key.strip_prefix("item:") {
+            items.take_back(item_id, before, after, reply);
+        }
+    }
+    let epic_ids = linkable_epics(plan, items.restored_epic_ids()).await?;
+    items.mend(&epic_ids, reply);
+    for key in &changes.kept {
+        if let Some(row) = key.strip_prefix("item:").and_then(|item_id| items.row(item_id)) {
+            reply.keep(row);
+        }
+    }
+
+    items.save(plan.id).await
+}
+
+/// Only the title: the project stays, because screens, the chat and what Create made follow it.
+async fn take_back_title(
+    plan: &mut Plan,
+    now: &Rows,
+    changes: &PlanChanges,
+    reply: &mut UndoneReply,
+) -> laravel::Result<()> {
+    let mut title = plan.title.clone();
+    if let (Some(now), Some((before, after))) = (now.get("plan"), changes.rows.get("plan")) {
+        let mut is_kept = false;
+        let restored = without_reply(&now["title"], &before["title"], &after["title"], &mut is_kept);
+        reply.has_kept_changes |= is_kept;
+        title = restored.as_str().map_or(title, str::to_owned);
+    }
     update!(plan {
         title,
-        project_id,
         updated_at: laravel::now(),
     })
     .await?;
@@ -546,48 +456,64 @@ async fn take_back_plan(
     Ok(())
 }
 
+/// What a newer reply found is no longer what this one left.
+async fn rebase_newer(undone: &PlanChange) -> laravel::Result<()> {
+    let newer = PlanChange::query()
+        .filter(undoable(undone.plan_id) & PlanChange::created_at.gt(undone.created_at))
+        .get()
+        .await?;
+    for mut row in newer {
+        let mut changes = row.changes.0.clone();
+        for (key, (before, after)) in &undone.changes.0.rows {
+            if let Some((start, end)) = changes.rows.get_mut(key) {
+                *start = rebased(start, end, before, after);
+            }
+        }
+        if changes != row.changes.0 {
+            update!(row { changes: Json(changes) }).await?;
+        }
+    }
+
+    Ok(())
+}
+
 pub async fn undo_reply(
     workspace_id: Uuid,
     plan_id: Uuid,
-    prompt_entry_id: Uuid,
+    change_id: Uuid,
     scope: &ProjectScope,
 ) -> laravel::Result<UndoneReply> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut plan = find_plan(workspace_id, plan_id, scope, false).await?;
         let mut row = PlanChange::first_where(
-            undoable(plan.id)
-                & PlanChange::workspace_id.eq(workspace_id)
-                & PlanChange::prompt_entry_id.eq(prompt_entry_id),
+            undoable(plan.id) & PlanChange::workspace_id.eq(workspace_id) & PlanChange::id.eq(change_id),
         )
         .await?
         .ok_or_else(|| laravel::abort(404))?;
+        if let Some(prompt_entry_id) = row.prompt_entry_id
+            && is_running(workspace_id, prompt_entry_id).await?
+        {
+            return Err(laravel::abort_with(409, "The agent is still working on this reply."));
+        }
         let changes = row.changes.0.clone();
-        let screen_ids: Vec<Uuid> = changes
+        let mockup_ids: Vec<Uuid> = changes
+            .rows
             .keys()
             .filter_map(|key| key.strip_prefix("screen:")?.parse().ok())
             .collect();
-        let now = snapshot(plan.id, &screen_ids).await?;
+        let now = snapshot(plan.id, &mockup_ids).await?;
 
         let mut reply = UndoneReply::default();
-        let mut items = ItemUndo::new(&now);
-        for (key, (before, after)) in &changes {
-            if let Some(item_id) = key.strip_prefix("item:") {
-                items.take_back(item_id, before, after, &mut reply);
+        take_back_items(&plan, &now, &changes, &mut reply).await?;
+        take_back_screens(workspace_id, &now, &changes, &mut reply).await?;
+        for key in changes.kept.iter().filter(|key| key.starts_with("screen:")) {
+            if let Some(mockup) = now.get(key) {
+                reply.keep(mockup);
             }
         }
-        items.keep_depended_on(&mut reply);
-        items.mend_links(&mut reply);
-        items.save(plan.id).await?;
-        for (key, (before, after)) in &changes {
-            if let Some(screen_id) = key.strip_prefix("screen:") {
-                let current = now.get(key).unwrap_or(&Value::Null);
-                take_back_screen(plan.id, screen_id, current, before, after, &mut reply).await?;
-            }
-        }
-        let (before, after) = changes.get("plan").cloned().unwrap_or_default();
-        let current = now.get("plan").cloned().unwrap_or_default();
-        take_back_plan(&mut plan, &current, &before, &after, &mut reply).await?;
+        take_back_title(&mut plan, &now, &changes, &mut reply).await?;
+        rebase_newer(&row).await?;
         let undone_at: Option<Timestamp> = Some(laravel::now().into());
         update!(row { undone_at }).await?;
 
@@ -599,7 +525,7 @@ pub async fn undo_reply(
                 action: Action::Update,
             })
             .collect();
-        synced.extend(screen_ids.into_iter().map(|id| Change {
+        synced.extend(mockup_ids.into_iter().map(|id| Change {
             model: "mockups",
             id,
             action: Action::Update,

@@ -1,12 +1,14 @@
 import { delay, HttpResponse, http } from "msw"
 import { fn } from "storybook/test"
 import { mockPlanReplies } from "@/test/plan-reply-handlers"
+import { mockPlanRound } from "@/test/plan-round-handlers"
 import { ScreenAt } from "@/test/screen-story"
 import { mockAgentChoices, mockSession } from "@/test/session-handlers"
 import { sampleSessionDetails } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
+import { sampleRound } from "./grill/round-sample"
 import { PlanChat } from "./PlanChat"
-import { samplePlanSession } from "./plans-sample"
+import { outsideChanges, samplePlanReply, samplePlanSession } from "./plans-sample"
 
 const SESSION_URL = "/api/workspaces/:slug/sessions/:session_id"
 const working = sampleSessionDetails.filter(({ session_id }) => session_id === "session-1")
@@ -22,6 +24,7 @@ const meta = preview.meta({
         tab: "outline",
         selection: [],
         onSelect: fn(),
+        onOpen: fn(),
     },
     parameters: { layout: "fullscreen" },
     decorators: [
@@ -34,7 +37,7 @@ const meta = preview.meta({
         ),
     ],
     beforeEach({ msw }) {
-        msw.use(...mockPlanReplies([]), ...mockSession(samplePlanSession), ...mockAgentChoices())
+        msw.use(...mockPlanReplies([]), ...mockPlanRound(), ...mockSession(samplePlanSession), ...mockAgentChoices())
     },
 })
 
@@ -42,7 +45,19 @@ export const Waiting = meta.story({})
 
 export const ChangedThePlan = meta.story({
     beforeEach({ msw }) {
-        msw.use(...mockPlanReplies(["plan-1"]))
+        msw.use(...mockPlanReplies([samplePlanReply]))
+    },
+})
+
+export const ChangedOutside = meta.story({
+    beforeEach({ msw }) {
+        msw.use(...mockPlanReplies([...outsideChanges, samplePlanReply]))
+    },
+})
+
+export const AsksQuestions = meta.story({
+    beforeEach({ msw }) {
+        msw.use(...mockPlanRound(sampleRound))
     },
 })
 
@@ -53,15 +68,12 @@ export const AgentWorking = meta.story({
     },
 })
 
-export const WithSelection = meta.story({
-    args: {
-        tab: "board",
-        selection: [
-            { item_id: "sticky-1", label: "How long do we keep saved deliveries?" },
-            { item_id: "issue-map", label: "Show the map without a connection" },
-        ],
-    },
-})
+const selection = [
+    { item_id: "sticky-1", label: "How long do we keep saved deliveries?" },
+    { item_id: "issue-map", label: "Show the map without a connection" },
+]
+
+export const WithSelection = meta.story({ args: { tab: "board", selection } })
 
 export const Closed = meta.story({
     beforeEach({ msw }) {
@@ -70,6 +82,8 @@ export const Closed = meta.story({
 })
 
 export const NoSession = meta.story({ args: { sessionId: null } })
+
+export const NoSessionWithSelection = meta.story({ args: { sessionId: null, tab: "board", selection } })
 
 export const NoAgents = meta.story({
     args: { sessionId: null },

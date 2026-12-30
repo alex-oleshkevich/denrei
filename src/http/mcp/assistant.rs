@@ -1,15 +1,31 @@
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
+use laravel::str::Uuid;
 use serde_json::{Value, json};
 
 use super::{Caller, Denrei, service};
+use crate::actions::mockups::mockup_by_ref;
 use crate::actions::oauth::app_url;
+use crate::actions::plans::find_plan;
+use crate::actions::plans::replies::Origin;
 use crate::actions::projects::ProjectScope;
-use crate::models::{AgentSession, UserKind};
+use crate::models::{AgentSession, MockupKind, UserKind};
 
 const MAX_TOOL_BYTES: usize = 1024 * 1024;
 
-fn allowed(name: &str) -> bool {
+fn is_plan_tool(name: &str) -> bool {
+    matches!(
+        name,
+        "plan_get" | "plan_write" | "plan_draw" | "mockup_get" | "mockup_write"
+    )
+}
+
+/// The plan tools only in the chat of a plan.
+fn allowed(session: &AgentSession, name: &str) -> bool {
+    if is_plan_tool(name) {
+        return session.plan_id.is_some();
+    }
+
     matches!(
         name,
         "project_list"
@@ -38,27 +54,65 @@ pub(crate) fn writes(name: &str) -> bool {
             | "epic_update"
             | "memory_record"
             | "criteria_update"
+            | "plan_write"
+            | "plan_draw"
+            | "mockup_write"
     )
 }
 
-pub(crate) fn tools() -> laravel::Result<Vec<Value>> {
+pub(crate) fn tools(session: &AgentSession) -> laravel::Result<Vec<Value>> {
     Ok(Denrei::new()?.tool_router.list_all().into_iter()
-        .filter(|tool| allowed(&tool.name))
+        .filter(|tool| allowed(session, &tool.name))
         .map(|tool| json!({"type":"function","function":{"name":tool.name,"description":tool.description,"parameters":tool.input_schema.as_ref()}}))
         .collect())
 }
 
-pub(crate) async fn call(session: &AgentSession, name: &str, arguments: Value) -> laravel::Result<Value> {
-    if !allowed(name) {
+/// The plan tools reach the chat's own plan and nothing else, also while it has no project.
+async fn plan_scope(session: &AgentSession, plan_id: Uuid, arguments: &Value) -> laravel::Result<ProjectScope> {
+    let plan = find_plan(session.workspace_id, plan_id, &ProjectScope::All, false).await?;
+    let is_own = match (arguments["mockup"].as_str(), arguments["plan"].as_str()) {
+        (Some(mockup_ref), _) => mockup_by_ref(session.workspace_id, mockup_ref)
+            .await?
+            .is_some_and(|mockup| {
+                mockup.plan_id == Some(plan.id)
+                    || (mockup.kind == MockupKind::Component && mockup.project_id == plan.project_id)
+            }),
+        (None, Some(id)) => id == plan.id.to_string(),
+        (None, None) => arguments["project"].is_null(),
+    };
+    if !is_own {
+        return Err(laravel::abort(404));
+    }
+
+    Ok(plan
+        .project_id
+        .map_or(ProjectScope::All, |id| ProjectScope::Only(vec![id])))
+}
+
+pub(crate) async fn call(
+    session: &AgentSession,
+    prompt_entry_id: Uuid,
+    name: &str,
+    arguments: Value,
+) -> laravel::Result<Value> {
+    if !allowed(session, name) {
         return Err(laravel::abort(403));
     }
+    let projects = match session.plan_id.filter(|_| is_plan_tool(name)) {
+        Some(plan_id) => plan_scope(session, plan_id, &arguments).await?,
+        None => session
+            .project_id
+            .map_or(ProjectScope::All, |id| ProjectScope::Only(vec![id])),
+    };
     let caller = Caller {
         workspace_id: session.workspace_id,
         user_id: session.agent_id,
         user_kind: UserKind::Agent,
-        projects: session
-            .project_id
-            .map_or(ProjectScope::All, |id| ProjectScope::Only(vec![id])),
+        projects,
+        origin: Origin::Prompt {
+            plan_id: session.plan_id,
+            prompt_entry_id,
+        },
     };
     let body = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":arguments}});
     let request = Request::post(format!("{}/mcp", app_url()))

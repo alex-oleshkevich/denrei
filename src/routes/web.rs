@@ -10,8 +10,8 @@ use crate::http::handlers::{
     activity, agent_sessions, agents, comment_reactions, comments, config, connections, criteria, epic_activity,
     epic_comments, epic_pages, epics, favorites, files, github, invitations, issue_labels, issue_mentions,
     issue_relations, issue_restores, issues, label_merges, labels, link_targets, live, loops, mcp_servers, me, members,
-    memories, mockups, oauth, overviews, pages, password_resets, plan_board, plan_content, plans, projects, references,
-    registrations, repositories, runners, search, sessions, spa, uploads, webhooks, workspaces,
+    memories, mockups, oauth, overviews, pages, password_resets, plan_board, plan_content, plan_round, plans, projects,
+    references, registrations, repositories, runners, search, sessions, spa, uploads, webhooks, workspaces,
 };
 use crate::http::middleware::reject_nul_bytes;
 use crate::http::principal::authenticate_token;
@@ -444,7 +444,7 @@ fn plan_routes(route: &mut Router) {
     route.post("/workspaces/{slug}/plans/{plan_id}/create/undo", plans::undo);
     route.get("/workspaces/{slug}/plans/{plan_id}/replies", plans::replies);
     route.post(
-        "/workspaces/{slug}/plans/{plan_id}/replies/{entry_id}/undo",
+        "/workspaces/{slug}/plans/{plan_id}/replies/{change_id}/undo",
         plans::undo_reply_changes,
     );
     plan_tab_routes(route);
@@ -453,6 +453,7 @@ fn plan_routes(route: &mut Router) {
 fn plan_tab_routes(route: &mut Router) {
     let board_path = "/workspaces/{slug}/plans/{plan_id}/board";
     let fact_path = "/workspaces/{slug}/plans/{plan_id}/facts/{plan_item_id}";
+    let round_path = "/workspaces/{slug}/plans/{plan_id}/round";
     let scratchpad_path = "/workspaces/{slug}/plans/{plan_id}/scratchpad";
     let reference_path = "/workspaces/{slug}/plans/{plan_id}/references/{reference_id}";
     route.get(board_path, plan_board::show);
@@ -464,6 +465,12 @@ fn plan_tab_routes(route: &mut Router) {
     route.post(
         "/workspaces/{slug}/plans/{plan_id}/facts/{plan_item_id}/restore",
         plan_content::restore_fact,
+    );
+    route.get(round_path, plan_round::show);
+    route.post(round_path, plan_round::end);
+    route.post(
+        "/workspaces/{slug}/plans/{plan_id}/round/{plan_item_id}",
+        plan_round::answer,
     );
     route.get(scratchpad_path, plan_content::scratchpad);
     route.put(scratchpad_path, plan_content::update_scratchpad);

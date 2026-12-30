@@ -1,7 +1,7 @@
 import type { SessionDetail, SessionEntry } from "@/features/sessions"
 import { sampleMembers, sampleProjects, sampleUser } from "@/test/sample-data"
 import { sampleSessionDetails } from "@/test/session-samples"
-import type { PlanIssue, PlanView } from "./plans-data"
+import type { PlanIssue, PlanReply, PlanView } from "./plans-data"
 
 const MINUTE_MS = 60_000
 const HOUR_MINUTES = 60
@@ -218,3 +218,26 @@ export const samplePlanSession: SessionDetail = {
     started_by: me,
     entries: planEntries,
 }
+
+const claude = { user_id: "01900000-0000-7000-8000-0000000007a1", name: "Claude Code" }
+
+export const samplePlanReply: PlanReply = {
+    change_id: "change-draft",
+    prompt_entry_id: "plan-1",
+    agent: claude,
+    created_at: minutesAgo(11),
+    board_item_ids: ["board-note"],
+    has_facts: true,
+}
+
+/** From a terminal, and from an agent that has left the workspace. */
+export const outsideChanges: PlanReply[] = [
+    { ...samplePlanReply, change_id: "change-terminal", prompt_entry_id: null, created_at: minutesAgo(3) },
+    {
+        ...samplePlanReply,
+        change_id: "change-old",
+        prompt_entry_id: null,
+        agent: null,
+        created_at: minutesAgo(3 * DAY_MINUTES),
+    },
+]

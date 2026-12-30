@@ -11,10 +11,11 @@ use serde_json::{Value, json};
 
 use crate::actions::members::lock_workspace;
 use crate::actions::plans::facts::{FactChange, NewFact, fact_rows, insert_fact, set_fact_trashed, update_fact};
+use crate::actions::plans::grill::ask_round;
 use crate::actions::plans::items::{NewItemKind, NewPlanItem, PlanItemChange, change_row, insert_item, trash_item};
 use crate::actions::plans::{PlanRename, find_plan, move_plan, plan_rows, save, save_content};
 use crate::actions::projects::ProjectScope;
-use crate::models::{FactSource, Plan, PlanItem, PlanItemKind};
+use crate::models::{AnswerOption, FactSource, Plan, PlanItem, PlanItemKind};
 use crate::sync::Action;
 
 /// For each list of a call.
@@ -118,6 +119,11 @@ pub struct FactEntry {
     pub source: Option<String>,
     /// For a question: the draft issues that wait for its answer, by id or by new name. With none it goes to the epic.
     pub issue_item_ids: Option<Vec<String>>,
+    /// For a question: 2 to 4 answers that the person chooses from. The questions with options of one call are a round
+    /// of at most five, which replaces the round before it.
+    pub options: Option<Vec<AnswerOption>>,
+    /// For a question with options: the one you recommend, counted from 0.
+    pub recommended: Option<usize>,
     pub remove: Option<bool>,
 }
 
@@ -378,6 +384,7 @@ pub async fn write_plan(
         };
         add_entries(&plan, &names, &write, &mut rows).await?;
         change_entries(tx, &mut plan, &names, &write, &mut rows, scope).await?;
+        ask_round(&names, &write.facts, &mut rows.facts).await?;
         remove_entries(&plan, &names, &write, &mut rows).await?;
 
         if !write.facts.is_empty() {

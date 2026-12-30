@@ -75,6 +75,17 @@ export type CreateFromPlanInput = { project_id: string; release_id: string | nul
 /** Names what one press of Create made, for Undo. Nothing when it made nothing. */
 export type CreateBatch = number | null
 
+/** What an agent changed and a person can undo. Without a prompt it came from outside the plan's chat. */
+export type PlanReply = {
+    change_id: string
+    prompt_entry_id: string | null
+    agent: MemberRef | null
+    created_at: string
+    /** The changed items that the board still shows. */
+    board_item_ids: string[]
+    has_facts: boolean
+}
+
 export type UndoneReply = { kept: string[]; has_kept_changes: boolean; has_kept_created: boolean }
 
 // One request at a time per plan, so the server gets the changes in the order the person made them.
@@ -151,11 +162,11 @@ export function usePlan(slug: string, planId: string) {
     }
 }
 
-/** The prompts whose reply changed the plan and can be undone. */
+/** The newest first. */
 export function usePlanReplies(slug: string, planId: string) {
     const { getToken } = useAuthAdapter()
     const query = useLiveFetch(slug, "plan_changes", planId, () =>
-        api<string[]>("GET", `${planPath(slug, planId)}/replies`, undefined, getToken),
+        api<PlanReply[]>("GET", `${planPath(slug, planId)}/replies`, undefined, getToken),
     )
 
     return query.data
@@ -290,8 +301,8 @@ export function usePlanActions(slug: string) {
                     toast.add({ title: apiErrorMessage(failure), type: "error" })
                 }
             },
-            undoReply: async (planId: string, entryId: string) => {
-                const path = `${planPath(slug, planId)}/replies/${encodeURIComponent(entryId)}/undo`
+            undoReply: async (planId: string, changeId: string) => {
+                const path = `${planPath(slug, planId)}/replies/${encodeURIComponent(changeId)}/undo`
                 try {
                     return await planRequests.sendAfterSaves(queueKey(slug, planId), () =>
                         send<UndoneReply>("POST", path),
