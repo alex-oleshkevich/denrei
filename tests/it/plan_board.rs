@@ -382,6 +382,43 @@ async fn undo_of_a_page_keeps_what_others_put_on_it(app: Application) {
     }
 }
 
+// GIVEN a page with a screen, which one person deleted by the page alone and brought back with Undo
+// WHEN another person renames the screen and the first one presses Redo
+// THEN the screen and its page stay
+// AND both go once the screen has its old name again
+#[laravel::test]
+async fn redo_keeps_a_screen_that_someone_changed(app: Application) {
+    let plan = a_plan(&app).await;
+    let mockup = a_screen(&plan).await;
+    let (page, screen) = (uuid(), uuid());
+    let upsert = vec![
+        item(page, "page", json!({ "sort_order": 0.0 })),
+        item(screen, "screen", json!({ "page_id": page, "mockup_id": mockup })),
+    ];
+    change_board(&app, &plan, upsert, vec![]).await.assert_ok();
+    let before = read(&app, &plan, "board").await;
+    let removed = save_board(&app, &plan, json!({ "upsert": [], "remove": [page] })).await["removed"].clone();
+    let undo = json!({ "upsert": removed, "remove": [], "is_undo": true });
+    save_board(&app, &plan, undo).await;
+    let rename = async |name: &str| {
+        app.patch(format!("/api/workspaces/acme/mockups/{mockup}"))
+            .json(json!({ "name": name }))
+            .acting_as(&plan.owner)
+            .await
+            .assert_ok();
+    };
+    let redo = json!({ "upsert": [], "remove": [page, screen], "was": removed, "is_undo": true });
+
+    rename("Theirs").await;
+    let kept = save_board(&app, &plan, redo.clone()).await["kept"].clone();
+    assert_eq!(kept.as_array().map(Vec::len), Some(2));
+    assert_eq!(read(&app, &plan, "board").await, before);
+
+    rename("Home").await;
+    assert_eq!(save_board(&app, &plan, redo).await["kept"], json!([]));
+    assert_eq!(read(&app, &plan, "board").await, json!([]));
+}
+
 // GIVEN facts of a plan
 // WHEN one is edited, pinned, moved, deleted and restored
 // THEN each reply lists the facts as they are now

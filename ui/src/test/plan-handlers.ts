@@ -4,6 +4,7 @@ import { changeItem, removeItem } from "@/features/plans/plan-order"
 import {
     type CreateFromPlanInput,
     type CriterionEdit,
+    type KnownItem,
     type NewPlanItem,
     type PlanEpic,
     type PlanIssue,
@@ -76,6 +77,18 @@ function edited(criteria: readonly string[] = [], { was, text }: CriterionEdit) 
     if (was === undefined) return text === undefined ? [...criteria] : [...criteria, text]
     const at = criteria.indexOf(was)
     return criteria.flatMap((other, index) => (index !== at ? [other] : text === undefined ? [] : [text]))
+}
+
+function isAsKnown({ epics, issues }: PlanView, id: string, { title, description, criteria }: KnownItem) {
+    const epic = epics.find(({ plan_item_id }) => plan_item_id === id)
+    const issue = issues.find(({ plan_item_id }) => plan_item_id === id)
+    const item = epic ? { ...epic, criteria: [], issue: epic.epic } : issue
+    const look = [title, description, criteria, null]
+    return (
+        item !== undefined &&
+        !issues.some(({ epic_item_id }) => epic_item_id === id) &&
+        JSON.stringify([item.title, item.description, item.criteria, item.issue]) === JSON.stringify(look)
+    )
 }
 
 export type MockPlansOptions = {
@@ -218,9 +231,11 @@ export function mockPlans(initial: readonly PlanView[], { failsToSave, createErr
         http.get("/api/workspaces/:slug/projects/:project_id/epics", ({ params }) =>
             HttpResponse.json(planEpics.filter(({ project_id }) => project_id === params.project_id)),
         ),
-        http.delete(ITEM_PATH, ({ params }) => {
+        http.delete(ITEM_PATH, async ({ params, request }) => {
+            const { known } = (await request.json()) as { known?: KnownItem }
             const id = String(params.plan_item_id)
             return change(params.plan_id, (plan) => {
+                if (known && !isAsKnown(plan, id, known)) return plan
                 beforeRemoval.set(id, plan)
                 return removeItem(plan, id)
             })

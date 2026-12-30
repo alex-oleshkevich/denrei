@@ -15,6 +15,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use self::carry::{Carried, carry, definitions_of};
 use self::comments::{CommentView, comments_of};
@@ -78,6 +79,9 @@ pub struct MockupSummary {
 pub struct MockupView {
     #[serde(flatten)]
     summary: MockupSummary,
+    /// The board sends it back with Undo. A saved component of a version has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    look: Option<String>,
     content: ScreenContent,
     comments: Vec<CommentView>,
 }
@@ -189,22 +193,47 @@ async fn summaries(workspace_id: Uuid, heads: Vec<MockupHead>) -> laravel::Resul
         .collect())
 }
 
+/// Stands for the name, the device and the content of a mockup, so two of them can be compared without the content.
+fn look_of(mockup: &Mockup) -> laravel::Result<String> {
+    let parts = mockup.parts.as_ref().map(|parts| &parts.0);
+    let shown = serde_json::to_vec(&(&mockup.name, mockup.device, parts, &mockup.html))?;
+
+    Ok(hex::encode(Sha256::digest(shown)))
+}
+
+pub async fn looks_of(workspace_id: Uuid, mockup_ids: Vec<Uuid>) -> laravel::Result<HashMap<Uuid, String>> {
+    if mockup_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+
+    Mockup::query()
+        .filter(Mockup::workspace_id.eq(workspace_id) & Mockup::id.is_in(mockup_ids))
+        .get()
+        .await?
+        .iter()
+        .map(|mockup| Ok((mockup.id, look_of(mockup)?)))
+        .collect()
+}
+
 pub async fn views(workspace_id: Uuid, mockups: Vec<Mockup>) -> laravel::Result<Vec<MockupView>> {
     let mut comments = comments_of(workspace_id, &mockups).await?;
     let summaries = summaries(workspace_id, mockups.iter().map(MockupHead::from).collect()).await?;
 
-    Ok(summaries
+    summaries
         .into_iter()
         .zip(mockups)
-        .map(|(summary, mockup)| MockupView {
-            comments: comments.remove(&mockup.id).unwrap_or_default(),
-            content: ScreenContent {
-                parts: mockup.parts.map(|parts| parts.0),
-                html: mockup.html,
-            },
-            summary,
+        .map(|(summary, mockup)| {
+            Ok(MockupView {
+                look: Some(look_of(&mockup)?),
+                comments: comments.remove(&mockup.id).unwrap_or_default(),
+                content: ScreenContent {
+                    parts: mockup.parts.map(|parts| parts.0),
+                    html: mockup.html,
+                },
+                summary,
+            })
         })
-        .collect())
+        .collect()
 }
 
 pub async fn view(mockup: Mockup) -> laravel::Result<MockupView> {

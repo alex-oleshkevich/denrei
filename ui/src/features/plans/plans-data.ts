@@ -66,6 +66,9 @@ export type PlanItemChange = Partial<
     Pick<PlanIssue, "title" | "description" | "criteria" | "is_later" | "epic_item_id">
 > & { position?: number; epic_id?: string | null; criterion?: CriterionEdit; blockers?: BlockersEdit }
 
+/** What Undo or Redo knew of an item. One that says or holds something else by now stays. */
+export type KnownItem = Pick<PlanIssue, "title" | "description" | "criteria">
+
 export type NewPlanItem =
     | { kind: "epic"; plan_item_id: string; title: string }
     | { kind: "issue"; plan_item_id: string; title: string; epic_item_id: string }
@@ -279,12 +282,19 @@ export function usePlanActions(slug: string) {
                     () => send("PATCH", itemPath(planId, itemId), change),
                     (plan) => changeItem(plan, itemId, change),
                 ),
-            removeItem: (planId: string, itemId: string) =>
-                save(
+            removeItem: async (planId: string, itemId: string, known?: KnownItem) => {
+                let isKept = false
+                const isSaved = await save(
                     planId,
-                    () => send("DELETE", itemPath(planId, itemId)),
+                    async () => {
+                        const plan = await send("DELETE", itemPath(planId, itemId), { known })
+                        isKept = [...plan.epics, ...plan.issues].some(({ plan_item_id }) => plan_item_id === itemId)
+                        return plan
+                    },
                     (plan) => removeItem(plan, itemId),
-                ),
+                )
+                return isKept ? "kept" : isSaved
+            },
             restoreItem: (planId: string, itemId: string, expected?: (plan: PlanView) => PlanView) =>
                 save(planId, () => send("POST", `${itemPath(planId, itemId)}/restore`), expected),
             createIssues: async (planId: string, input: CreateFromPlanInput) => {

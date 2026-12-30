@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 use crate::actions::files::usable_files;
 use crate::actions::members::lock_workspace;
+use crate::actions::mockups::looks_of;
 use crate::actions::plans::board::merge::settle;
 use crate::actions::plans::{find_plan, linked_issues, save_content};
 use crate::actions::projects::{ProjectScope, projects_by_id};
@@ -103,6 +104,9 @@ pub struct BoardItemInput {
     pub(super) mockup_id: Option<Uuid>,
     pub(super) page_id: Option<Uuid>,
     pub(super) sort_order: Option<f64>,
+    /// How the person knew the screen. It is compared, never saved.
+    #[serde(default, skip_serializing)]
+    pub(super) look: Option<String>,
 }
 
 #[laravel::input]
@@ -145,6 +149,9 @@ pub struct BoardItemView {
     mockup_id: Option<Uuid>,
     page_id: Option<Uuid>,
     sort_order: Option<f64>,
+    /// Only of a screen that went, so Redo can say which one it takes away.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    look: Option<String>,
 }
 
 impl BoardItemView {
@@ -236,6 +243,7 @@ fn stored_item(row: &PlanItem) -> Option<BoardItemInput> {
         mockup_id: row.mockup_id,
         page_id: row.page_id,
         sort_order: row.sort_order.filter(|_| is_page),
+        look: None,
     })
 }
 
@@ -365,6 +373,7 @@ async fn item_views(
                 mockup_id: item.mockup_id,
                 page_id: item.page_id,
                 sort_order: item.sort_order,
+                look: None,
             })
         })
         .collect()
@@ -721,6 +730,22 @@ fn ensure_change(change: &BoardChange) -> laravel::Result<()> {
     Ok(())
 }
 
+/// The looks of the screens that the change can take away: the named ones, and the ones on a named page.
+async fn looks_at_stake(
+    plan: &Plan,
+    rows: &[PlanItem],
+    change: &BoardChange,
+) -> laravel::Result<HashMap<Uuid, String>> {
+    let named: HashSet<Uuid> = change.remove.iter().copied().collect();
+    let mockup_ids = rows
+        .iter()
+        .filter(|row| named.contains(&row.id) || row.page_id.is_some_and(|id| named.contains(&id)))
+        .filter_map(|row| row.mockup_id)
+        .collect();
+
+    looks_of(plan.workspace_id, mockup_ids).await
+}
+
 /// What another plan, the outline or a blocker has answers like it is missing.
 async fn ensure_known(rows: &[PlanItem], change: &BoardChange) -> laravel::Result<()> {
     let by_id: HashMap<Uuid, &PlanItem> = rows.iter().map(|row| (row.id, row)).collect();
@@ -796,7 +821,8 @@ pub async fn change_board(
         ensure_known(&rows, &change).await?;
         let mut screens = live_screen_ids(&plan).await?;
         let is_undo = change.is_undo;
-        let mut settled = settle(&rows, &screens, change)?;
+        let mut looks = looks_at_stake(&plan, &rows, &change).await?;
+        let mut settled = settle(&rows, &screens, &looks, change)?;
         if is_undo {
             let trashed = settled
                 .upsert
@@ -814,7 +840,10 @@ pub async fn change_board(
         card_of(workspace_id, &by_id, &mut settled.upsert, scope).await?;
 
         let gone: Vec<&PlanItem> = rows.iter().filter(|row| settled.gone.contains(&row.id)).collect();
-        let removed = item_views(workspace_id, &gone, scope).await?;
+        let mut removed = item_views(workspace_id, &gone, scope).await?;
+        for item in &mut removed {
+            item.look = item.mockup_id.and_then(|id| looks.remove(&id));
+        }
         save_items(&plan, &by_id, settled.upsert).await?;
         remove_items(tx, &plan, &gone).await?;
 

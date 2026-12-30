@@ -7,6 +7,7 @@ import {
     type BoardSaved,
     invertChange,
     isEmptyChange,
+    type PlanSaved,
     type SaveBoard,
 } from "./board-data"
 import { newItem } from "./board-edits"
@@ -24,6 +25,7 @@ export function sizeOfScreen({ kind, device }: Mockup): Size {
 export const screenItem = (mockup: Mockup, { x, y }: { x: number; y: number }, z: number): BoardItem => ({
     ...newItem("screen", {}, { x, y, ...sizeOfScreen(mockup) }, z),
     mockup_id: mockup.mockup_id,
+    look: mockup.look,
 })
 
 /** Screens that nobody placed stand on the first page beside the last one, or under everything when there is none. */
@@ -107,7 +109,7 @@ export function createBoardItems(saveBoard: SaveBoard, ui: BoardUi, mockups: () 
     const isComponent = (id: string | null) =>
         mockups().some((mockup) => mockup.mockup_id === id && mockup.kind === "component")
 
-    const save = async (change: BoardSave, planSaved: Promise<boolean>): Promise<BoardSaved | undefined> => {
+    const save = async (change: BoardSave, planSaved: PlanSaved): Promise<BoardSaved | undefined> => {
         const { openItems } = ui.get()
         // An open component has the id of its mockup, also for its arrows.
         const isOwn = ({ mockup_id, from_id, to_id }: BoardItem) => [mockup_id, from_id, to_id].some(isComponent)
@@ -131,6 +133,12 @@ export function createBoardItems(saveBoard: SaveBoard, ui: BoardUi, mockups: () 
             const touched = new Set([...idsOf(shared), ...saved.remove])
             saved.upsert = [...places.filter(({ plan_item_id }) => !touched.has(plan_item_id)), ...shared]
         }
+        // Only what has a place can go.
+        const unplaced = places.filter(({ plan_item_id }) => saved.remove.includes(plan_item_id))
+        void saveBoard.save(
+            { upsert: unplaced, remove: [], was: [], is_undo: false },
+            Promise.resolve(new Set<string>()),
+        )
         const reply = await saveBoard.save(saved, planSaved)
         if (!reply && !isEmptyChange(ownBack)) ui.set({ openItems: applyChange(ui.get().openItems, ownBack) })
         return reply

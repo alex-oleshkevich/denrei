@@ -2,7 +2,6 @@ import type { PlanPagesContext } from "@/commands/plan-board-commands"
 import type { Board } from "../board"
 import type { BoardChange } from "../board-data"
 import { heldFrames, newItem } from "../board-edits"
-import type { BoardScreens } from "../board-screens"
 import { CARD_SIZE, roomOf } from "../geometry"
 import { type BoardPage, movePage, moveToPage, newPage, savedPages, savePages } from "./page-items"
 
@@ -12,7 +11,7 @@ export const NEW_PAGE = "new"
 export type BoardPages = ReturnType<typeof createBoardPages>
 
 /** What a person does with the pages of the board. Every change is one step for Undo. */
-export function createBoardPages(board: Board, screens: BoardScreens) {
+export function createBoardPages(board: Board) {
     const { ui, pages, page, openPage } = board
     const indexNow = () => pages().findIndex(({ page_id }) => page_id === page().page_id)
     const neighbor = (step: 1 | -1): BoardPage | undefined => pages()[indexNow() + step]
@@ -37,12 +36,8 @@ export function createBoardPages(board: Board, screens: BoardScreens) {
         const gone = page()
         const next = neighbor(-1) ?? neighbor(1)
         if (!next) return
-        const items = board.items()
-        const trashed = items.flatMap(({ plan_item_id, mockup_id }) =>
-            screens.mockupOf(mockup_id)?.kind === "screen" ? [screens.trashStep(plan_item_id, mockup_id ?? "")] : [],
-        )
-        const ids = items.map(({ plan_item_id }) => plan_item_id)
-        editAndOpen({ upsert: [], remove: [gone.page_id, ...ids] }, next.page_id, { plan: trashed })
+        const ids = board.items().map(({ plan_item_id }) => plan_item_id)
+        editAndOpen({ upsert: [], remove: [gone.page_id, ...ids] }, next.page_id)
     }
 
     const move = (step: 1 | -1) => () => {

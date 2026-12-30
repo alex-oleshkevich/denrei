@@ -1,5 +1,4 @@
 import { toast } from "@denrei/kit/components/ui/toast"
-import { hashKey } from "@tanstack/react-query"
 import type { ScreenPanel } from "@/commands/plan-design-commands"
 import { apiErrorMessage } from "@/lib/api"
 import type { Mockup } from "../design/design-types"
@@ -9,7 +8,6 @@ import type { MockupActions } from "../design/mockups/mockups-data"
 import type { Board } from "./board"
 import { type BoardChange, type BoardItem, NO_CHANGE, type Point } from "./board-data"
 import { topOf } from "./board-edits"
-import { makeStep, type PlanStep } from "./board-history"
 import { screenItem, sizeOfScreen } from "./board-items"
 import { type Box, freeSpot, inReadingOrder, roomOf, SCREEN_GAP, SCREEN_HEAD, snap } from "./geometry"
 
@@ -19,9 +17,6 @@ const PANEL_FOCUS: Record<ScreenPanel, string> = {
     layers: "[role=tree]",
     options: ":is(button, input, textarea)",
 }
-
-/** What Undo would lose with a screen. The order of the parts in the object says nothing. */
-const lookOf = ({ name, device, content }: Mockup) => hashKey([name, device, content])
 
 export type BoardScreens = ReturnType<typeof createBoardScreens>
 
@@ -44,28 +39,6 @@ export function createBoardScreens(board: Board, actions: MockupActions) {
         const { x, y } = freeSpot(roomOf("screen", { ...spot, ...size }), board.boxes(), box ? "right" : "bottom")
         return { x, y: y + SCREEN_HEAD }
     }
-
-    // A step can run after its board has closed, so it never reads what a board has drawn.
-    const { plan_id } = board.plan()
-    const mockupNow = (mockup_id: string) => actions.shownIn(plan_id).find((mockup) => mockup.mockup_id === mockup_id)
-    // Someone may have deleted it, or brought it back, from its own page.
-    const trash = async (mockup_id: string) => !mockupNow(mockup_id) || actions.trash(mockup_id)
-    const restore = async (mockup_id: string) => mockupNow(mockup_id) !== undefined || actions.restore(mockup_id)
-    const isChangedSince = (before: Mockup | undefined) => {
-        if (!before) return false
-        const now = mockupNow(before.mockup_id)
-        return now !== undefined && lookOf(now) !== lookOf(before)
-    }
-
-    /** The server has just made it, so only Undo and Redo have something to do. */
-    const madeStep = (id: string, mockup: Mockup) =>
-        makeStep(
-            id,
-            async () => true,
-            () => restore(mockup.mockup_id),
-            () => trash(mockup.mockup_id),
-            (direction) => direction === "back" && isChangedSince(mockup),
-        )
 
     const makeAgain = ({ name, device, content, project }: Mockup) =>
         actions
@@ -197,21 +170,12 @@ export function createBoardScreens(board: Board, actions: MockupActions) {
         mockupOf,
         itemOfMockup,
         openComponent,
-        trashStep: (id: string, mockup_id: string): PlanStep => {
-            const before = mockupNow(mockup_id)
-            return {
-                id,
-                run: () => trash(mockup_id),
-                back: () => restore(mockup_id),
-                isKept: (direction) => direction === "forward" && isChangedSince(before),
-            }
-        },
         /** Puts a new screen beside the one it is a variant of, or where a person asked for it. */
         place: (mockup: Mockup, at?: Point) => {
             if (mockup.kind === "component") return openComponent(mockup)
             board.endTwin()
             const item = screenItem(mockup, placeFor(mockup, itemOfMockup(mockup.variant_of_id), at), topOf(items()))
-            void board.add([item], { plan: [madeStep(item.plan_item_id, mockup)] })
+            void board.add([item])
             requestAnimationFrame(() => show(item.plan_item_id))
         },
         /**
@@ -228,12 +192,12 @@ export function createBoardScreens(board: Board, actions: MockupActions) {
                 made.set(plan_item_id, (await copy) ?? undefined)
             }
             const isGone = (id: string | null) => id !== null && made.has(id) && !made.get(id)
-            return {
-                upsert: copies
-                    .filter(({ plan_item_id, from_id, to_id }) => ![plan_item_id, from_id, to_id].some(isGone))
-                    .map((item) => ({ ...item, mockup_id: made.get(item.plan_item_id)?.mockup_id ?? null })),
-                plan: [...made].flatMap(([id, mockup]) => (mockup ? [madeStep(id, mockup)] : [])),
-            }
+            return copies
+                .filter(({ plan_item_id, from_id, to_id }) => ![plan_item_id, from_id, to_id].some(isGone))
+                .map((item) => {
+                    const mockup = made.get(item.plan_item_id)
+                    return { ...item, mockup_id: mockup?.mockup_id ?? null, look: mockup?.look }
+                })
         },
         closeComponent: (id: string) => {
             closeComponents([id])

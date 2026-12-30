@@ -59,6 +59,8 @@ export type Mockup = {
     key: string | null
     name: string
     device: Device
+    /** Stands for the name, the device and the content. The board sends it back with Undo. */
+    look?: string
     content: ScreenContent
     plan: { plan_id: string; title: string } | null
     project: { project_id: string; key: string; name: string } | null

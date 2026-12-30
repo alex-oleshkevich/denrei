@@ -7,7 +7,9 @@ use super::apps::workspace_id;
 use super::workspaces::{SlugParam, human_workspace};
 use crate::actions::agent_sessions::NewSession;
 use crate::actions::plans::create::{CreateChoices, CreatedPlan, UndoneCreate, create_from_plan, undo_create};
-use crate::actions::plans::items::{NewPlanItem, PlanItemChange, add_item, change_item, remove_item, restore_item};
+use crate::actions::plans::items::{
+    NewPlanItem, PlanItemChange, PlanItemRemoval, add_item, change_item, remove_item, restore_item,
+};
 use crate::actions::plans::replies::{PlanReply, UndoneReply, undo_reply, undoable_replies};
 use crate::actions::plans::{
     NewPlan, PlanRename, PlanSummary, PlanView, create_plan, find_plan, list_plans, plan_view, rename_plan,
@@ -241,11 +243,12 @@ pub async fn destroy_item(
     Authenticated(user): Authenticated<User>,
     Params(params): Params<PlanItemParams>,
     scope: ProjectScope,
+    Valid(input): Valid<PlanItemRemoval>,
 ) -> laravel::Result<Json<PlanView>> {
     let workspace_id = workspace_id(&params.slug, user.id).await?;
 
     Ok(Json(
-        remove_item(workspace_id, params.plan_id, params.plan_item_id, &scope).await?,
+        remove_item(workspace_id, params.plan_id, params.plan_item_id, input.known, &scope).await?,
     ))
 }
 

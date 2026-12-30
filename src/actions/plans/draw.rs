@@ -142,6 +142,7 @@ fn new_input(plan_item_id: Uuid, kind: BoardItemKind, body: BoardBody, rect: Rec
         mockup_id: None,
         page_id: None,
         sort_order: None,
+        look: None,
     }
 }
 

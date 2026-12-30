@@ -60,6 +60,21 @@ pub struct BlockersEdit {
     pub remove: Vec<Uuid>,
 }
 
+#[derive(Clone, Debug, Deserialize, Validate)]
+#[serde(deny_unknown_fields)]
+pub struct KnownItem {
+    pub title: String,
+    pub description: Option<String>,
+    pub criteria: Vec<String>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct PlanItemRemoval {
+    /// What Undo or Redo knew of the item. One that says or holds something else by now stays.
+    pub known: Option<KnownItem>,
+}
+
 #[laravel::input]
 #[validate(authenticated)]
 pub struct PlanItemChange {
@@ -570,17 +585,41 @@ pub(super) async fn change_row(
     Ok(project_id)
 }
 
+fn is_as_known(rows: &[PlanItem], item: &PlanItem, known: &KnownItem) -> bool {
+    let body = &item.body;
+    // The text of a request arrives trimmed.
+    let is_same = |a: &str, b: &str| a.trim() == b.trim();
+    let has_drafts = rows
+        .iter()
+        .any(|row| row.epic_item_id == Some(item.id) && row.deleted_at.is_none());
+
+    !has_drafts
+        && item.issue_id.is_none()
+        && item.epic_id.is_none()
+        && is_same(&body.title, &known.title)
+        && is_same(&body.description, known.description.as_deref().unwrap_or_default())
+        && body.criteria.len() == known.criteria.len()
+        && body.criteria.iter().zip(&known.criteria).all(|(a, b)| is_same(a, b))
+}
+
 /// An epic takes its drafts along, stamped with the same time so restore brings back exactly those.
+/// The plan that it answers with still has an item that stays because of `known`.
 pub async fn remove_item(
     workspace_id: Uuid,
     plan_id: Uuid,
     item_id: Uuid,
+    known: Option<KnownItem>,
     scope: &ProjectScope,
 ) -> laravel::Result<PlanView> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut plan = find_plan(workspace_id, plan_id, scope, false).await?;
         let mut rows = plan_rows(&plan).await?;
+        if let Some(known) = &known
+            && !live_outline_row(&rows, item_id).is_ok_and(|item| is_as_known(&rows, item, known))
+        {
+            return plan_view(plan).await;
+        }
         trash_item(&plan, &mut rows, item_id).await?;
         save(tx, &mut plan, Action::Update).await?;
 

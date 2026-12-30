@@ -6,36 +6,29 @@ const MAX_ENTRIES = 100
 
 type Direction = "forward" | "back"
 
-/** The items that the steps of one change touch, and the ones that Undo or Redo leaves. */
-export type StepsTogether = { ids: ReadonlySet<string>; keptIds: ReadonlySet<string> }
+/** False when it did not go through, and `kept` when the server left what someone changed since. */
+type StepResult = boolean | "kept"
 
-/** A change of an issue or a screen, `id` on the board. Both ways resolve false when it did not go through. */
+/** A change of an issue or inside a screen, `id` on the board. */
 export type PlanStep = {
     id: string
-    run: () => Promise<boolean>
-    back: () => Promise<boolean>
-    /** Undo and Redo skip a step that would lose what someone changed since. */
-    isKept?: (direction: Direction, together: StepsTogether) => boolean
+    run: () => Promise<StepResult>
+    back: () => Promise<StepResult>
+    /** Undo and Redo skip a step that has nothing left to change. `ids` are of all steps that go together. */
+    isKept?: (direction: Direction, ids: ReadonlySet<string>) => boolean
 }
 
-/** Makes something once. Redo brings back the same one. */
-export function makeStep(
-    id: string,
-    make: PlanStep["run"],
-    restore: PlanStep["run"],
-    back: PlanStep["back"],
-    isKept?: PlanStep["isKept"],
-): PlanStep {
-    let isMade = false
+/** Does something once. Redo can differ from the first time. */
+export function makeStep(id: string, first: PlanStep["run"], again: PlanStep["run"], back: PlanStep["back"]): PlanStep {
+    let isDone = false
     return {
         id,
         run: () => {
-            if (isMade) return restore()
-            isMade = true
-            return make()
+            if (isDone) return again()
+            isDone = true
+            return first()
         },
         back,
-        isKept,
     }
 }
 
@@ -61,26 +54,16 @@ type Stacks = {
 const stacksOfPlans = new Map<string, Stacks>()
 
 const otherWay = (direction: Direction): Direction => (direction === "forward" ? "back" : "forward")
-const inOrder = (plan: readonly PlanStep[], direction: Direction) =>
-    direction === "forward" ? plan : [...plan].reverse()
 
-/** Resolves to the steps that went through. */
 const runPlan = async (plan: readonly PlanStep[], direction: Direction) => {
-    const steps = inOrder(plan, direction)
-    const areDone = await Promise.all(steps.map((step) => (direction === "forward" ? step.run() : step.back())))
-    return plan.filter((step) => areDone[steps.indexOf(step)])
-}
-
-function keptSteps(plan: readonly PlanStep[], direction: Direction): ReadonlySet<PlanStep> {
-    const ids = new Set(plan.map(({ id }) => id))
-    const kept = new Set<PlanStep>()
-    const keptIds = new Set<string>()
-    for (const step of inOrder(plan, direction)) {
-        if (!step.isKept?.(direction, { ids, keptIds })) continue
-        kept.add(step)
-        keptIds.add(step.id)
+    const steps = direction === "forward" ? plan : [...plan].reverse()
+    const results = await Promise.all(steps.map((step) => (direction === "forward" ? step.run() : step.back())))
+    const stepsWith = (result: StepResult) => plan.filter((step) => results[steps.indexOf(step)] === result)
+    return {
+        done: stepsWith(true),
+        /** The items that stay. Nothing when a step failed. */
+        keptIds: results.includes(false) ? undefined : new Set(stepsWith("kept").map(({ id }) => id)),
     }
-    return kept
 }
 
 const take = (stack: Entry[], entry: Entry) => {
@@ -124,31 +107,25 @@ export function createBoardHistory(
         })
 
     const run = async (entry: Entry, direction: Direction, is_undo: boolean) => {
-        const kept = is_undo ? keptSteps(entry.plan, direction) : new Set<PlanStep>()
-        const keptIds = new Set([...kept].map(({ id }) => id))
-        const plan = entry.plan.filter((step) => !kept.has(step))
-        const { upsert, remove } = entry[direction]
-        const change = {
-            upsert,
-            remove: remove.filter((id) => !keptIds.has(id)),
-            was: entry[otherWay(direction)].upsert,
-            is_undo,
-        }
+        const ids = new Set(entry.plan.map(({ id }) => id))
+        const plan = is_undo ? entry.plan.filter((step) => !step.isKept?.(direction, ids)) : entry.plan
+        const change = { ...entry[direction], was: entry[otherWay(direction)].upsert, is_undo }
 
         stacks.saving += 1
         report()
         try {
-            const done = runPlan(plan, direction)
+            const ran = runPlan(plan, direction)
             const saved = await save(
                 change,
-                done.then(({ length }) => length === plan.length),
+                ran.then(({ keptIds }) => keptIds),
             )
             if (!saved) {
-                await runPlan(await done, otherWay(direction))
+                await runPlan((await ran).done, otherWay(direction))
                 return false
             }
             rememberRemoved(entry, direction, saved.removed)
-            if (kept.size + saved.kept.length > 0) toast.add({ title: "Newer changes on the board were kept." })
+            if (plan.length < entry.plan.length || saved.kept.length > 0)
+                toast.add({ title: "Newer changes on the board were kept." })
             return true
         } finally {
             stacks.saving -= 1
