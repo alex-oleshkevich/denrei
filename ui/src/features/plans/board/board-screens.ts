@@ -232,10 +232,10 @@ export function createBoardScreens(board: Board, actions: MockupActions) {
         },
         /** What Undo changes comes into view, on a board that shows it. */
         bringBack: (ids: readonly string[], { upsert }: BoardChange = NO_CHANGE) => {
-            const known = ids.map(board.itemOf).filter((item) => item && item.kind !== "page")
-            const pageIds = [...upsert.filter(({ kind }) => kind !== "page"), ...known].map(
-                (item) => item?.page_id ?? board.pages()[0].page_id,
-            )
+            const pageIds = ids
+                .map((id) => upsert.find(({ plan_item_id }) => plan_item_id === id) ?? board.itemOf(id))
+                .filter((item) => item && item.kind !== "page")
+                .map((item) => item?.page_id ?? board.pages()[0].page_id)
             if (pageIds.length > 0 && !pageIds.includes(board.page().page_id)) board.openPage(pageIds[0])
             const { twinId } = ui.get()
             if (twinId && !ids.includes(itemOfMockup(twinId)?.plan_item_id ?? "")) board.endTwin()
