@@ -97,7 +97,7 @@ export function mockPlanFacts({
             const current = scratchpads.get(String(params.plan_id)) ?? ""
             if (current !== text && current !== base)
                 return HttpResponse.json(
-                    { message: "Someone else changed these notes. Copy your text, then reload the page." },
+                    { message: "Someone else changed these notes. Reload the page, then restore your text." },
                     { status: CONFLICT },
                 )
             scratchpads.set(String(params.plan_id), text)

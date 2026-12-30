@@ -47,7 +47,7 @@ pub async fn write_scratchpad(
         if current != base {
             return Err(laravel::abort_with(
                 409,
-                "Someone else changed these notes. Copy your text, then reload the page.",
+                "Someone else changed these notes. Reload the page, then restore your text.",
             ));
         }
         restore_named_files(workspace_id, user_id, &text).await?;

@@ -111,7 +111,14 @@ export function usePlanScratchpad(slug: string, planId: string) {
 
     return {
         scratchpad,
-        recovered: isOffered ? recovered : undefined,
+        hasRecovered: isOffered,
+        /** Notes that someone changed in the meantime stay, and the unsaved ones go below them. */
+        restoreRecovered: () => {
+            if (!scratchpad || !recovered) return
+            const isUnchanged = recovered.base.trim() === scratchpad.text.trim()
+            keepDraft(draftKey, [recovered.text])
+            void save(isUnchanged ? recovered.text : `${scratchpad.text}\n\n${recovered.text}`)
+        },
         discardRecovered: () => {
             keepDraft(draftKey, [recovered?.text])
             forgetRecovered()

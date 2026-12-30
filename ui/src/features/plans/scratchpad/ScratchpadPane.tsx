@@ -53,7 +53,10 @@ function RecoveredDraft(planScratchpad: RecoveredDraftProps) {
 }
 
 export default function ScratchpadPane({ workspace, plan, toolbar }: PlanPaneProps) {
-    const { scratchpad, recovered, discardRecovered, error, retry, save } = usePlanScratchpad(workspace, plan.plan_id)
+    const { scratchpad, hasRecovered, restoreRecovered, discardRecovered, error, retry, save } = usePlanScratchpad(
+        workspace,
+        plan.plan_id,
+    )
     const [isTyping, setTyping] = useState(false)
     useUnsavedGuard(isTyping || (scratchpad !== undefined && scratchpad.state !== "saved"))
 
@@ -86,7 +89,7 @@ export default function ScratchpadPane({ workspace, plan, toolbar }: PlanPanePro
         workspace,
         text,
         // A new edit would take the place of the notes that are on offer.
-        editable: !recovered,
+        editable: !hasRecovered,
         onSave: (next: string, base: string) => {
             setTyping(false)
             if (next !== text) void save(next, base)
@@ -113,9 +116,7 @@ export default function ScratchpadPane({ workspace, plan, toolbar }: PlanPanePro
             <p className="pb-4 text-fg-tertiary text-meta">
                 Workspace members can see these notes. Create does not copy them.
             </p>
-            {recovered && (
-                <RecoveredDraft restore={() => void save(recovered.text, recovered.base)} discard={discardRecovered} />
-            )}
+            {hasRecovered && <RecoveredDraft restore={restoreRecovered} discard={discardRecovered} />}
             {isTooLong ? (
                 <p role="alert" className="sticky top-0 z-10 bg-panel py-2 text-error text-ui">
                     These notes are too long to save. Make them shorter than 100,000 characters.

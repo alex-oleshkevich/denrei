@@ -492,6 +492,19 @@ pub struct PlanRename {
     pub title: String,
 }
 
+/// An issue added to a plan without a name put it in an epic without a name.
+async fn name_unnamed_epics(plan: &Plan, title: &str) -> laravel::Result<()> {
+    let is_unnamed =
+        |row: &PlanItem| row.kind == PlanItemKind::Epic && row.epic_id.is_none() && row.body.title == UNTITLED;
+    for mut row in plan_rows(plan).await?.into_iter().filter(is_unnamed) {
+        let mut body = row.body.clone();
+        title.clone_into(&mut body.title);
+        update!(row { body }).await?;
+    }
+
+    Ok(())
+}
+
 pub async fn rename_plan(
     workspace_id: Uuid,
     plan_id: Uuid,
@@ -501,6 +514,9 @@ pub async fn rename_plan(
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut plan = find_plan(workspace_id, plan_id, scope, false).await?;
+        if plan.title == UNTITLED {
+            name_unnamed_epics(&plan, &title).await?;
+        }
         update!(plan { title }).await?;
         save(tx, &mut plan, Action::Update).await?;
 
