@@ -80,5 +80,8 @@ ENV MUSE_NO_AUTO_UPDATE=1
 COPY instructions.md /etc/claude-code/CLAUDE.md
 
 USER root
+RUN tar -cf /opt/agent-home.tar -C /home/agent . \
+    && rm -rf /home/agent && install -d -m 1777 /home/agent
 
+ENV HOME=/home/agent
 ENTRYPOINT ["workbench"]

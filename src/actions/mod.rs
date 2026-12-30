@@ -1,8 +1,10 @@
+pub mod accounts;
 pub mod activity;
 pub mod agent_memories;
 pub mod agent_sessions;
 pub mod agents;
 pub mod apps;
+pub mod assistant_code;
 pub mod comments;
 pub mod connections;
 pub mod criteria;
@@ -13,6 +15,7 @@ pub mod environments;
 pub mod epic_comments;
 pub mod epics;
 pub mod files;
+pub mod inference;
 pub mod issue_agents;
 pub mod issues;
 pub mod labels;

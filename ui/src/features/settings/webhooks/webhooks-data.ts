@@ -53,6 +53,7 @@ export const WEBHOOK_EVENT_GROUPS: readonly WebhookEventGroup[] = [
         ["pull_request.reopened", "Pull request reopened"],
         ["pull_request.ci_passed", "Pull request checks passed"],
         ["pull_request.ci_failed", "Pull request checks failed"],
+        ["pull_request.reviewed", "Pull request reviewed"],
     ]),
     group("Comments", "All comment events", [
         ["comment.created", "Comment created"],
@@ -169,16 +170,19 @@ export function useWebhooks(slug: string) {
     const change = (webhook: Webhook, patch: Partial<Webhook>) => {
         setWebhook({ ...webhook, ...patch })
         const path = `${base}/${webhook.webhook_id}`
-        const send = () => api<Webhook>("PATCH", path, patch, getToken)
-        const request = (pendingPatches.get(path) ?? Promise.resolve()).then(send, send)
-        pendingPatches.set(path, request)
-        request.then(
-            (saved) => pendingPatches.get(path) === request && setWebhook(saved),
-            (error) => {
-                setWebhook(webhook)
+        const previous = pendingPatches.get(path) ?? Promise.resolve(webhook)
+        const request = previous.then((confirmed) =>
+            api<Webhook>("PATCH", path, patch, getToken).catch((error) => {
                 showError(error)
-            },
+                return confirmed
+            }),
         )
+        pendingPatches.set(path, request)
+        request.then((saved) => {
+            if (pendingPatches.get(path) !== request) return
+            pendingPatches.delete(path)
+            setWebhook(saved)
+        })
     }
     const refreshDeliveries = (webhook: Webhook) =>
         queryClient.invalidateQueries({ queryKey: workspaceQueryKey(slug, "webhook_deliveries", webhook.webhook_id) })

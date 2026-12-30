@@ -335,7 +335,7 @@ async fn issues_arrive_on_success_and_leave_on_rollback(app: Application) {
     };
 
     let first = deploy("aaaaaaa", "succeeded", "web-1").await;
-    deploy("bbbbbbb", "succeeded", "WEB-2").await;
+    let second = deploy("bbbbbbb", "succeeded", "WEB-2").await;
     deploy("ccccccc", "failed", "WEB-3").await;
     assert_eq!(first["issues"][0]["issue_key"], "WEB-1");
     assert_eq!(site.issue_environments("WEB-2").await[0]["name"], "Production");
@@ -344,6 +344,15 @@ async fn issues_arrive_on_success_and_leave_on_rollback(app: Application) {
     deploy("aaaaaaa", "succeeded", "WEB-1").await;
     assert_eq!(site.issue_environments("WEB-1").await[0]["name"], "Production");
     assert_eq!(site.issue_environments("WEB-2").await, json!([]));
+
+    let history = site
+        .app
+        .get(site.deployment(&second))
+        .token(&site.key)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(history["issues"][0]["issue_key"], "WEB-2");
 }
 
 // GIVEN a deployment in WEB

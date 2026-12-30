@@ -56,21 +56,8 @@ export const RunnerConsent = meta.story({
             http.post("/api/oauth/device/lookup", () =>
                 HttpResponse.json({ name: "Denrei Runner", runner: true, created_at: new Date().toISOString() }),
             ),
-            http.get("/api/workspaces/acme/members", () =>
-                HttpResponse.json({
-                    members: [
-                        {
-                            user_id: "a-builder",
-                            name: "Builder",
-                            email: "builder@agents.invalid",
-                            kind: "agent",
-                            role: "member",
-                            status: "active",
-                            joined_at: "2026-12-01T09:00:00Z",
-                        },
-                    ],
-                    invitations: [],
-                }),
+            http.get("/api/workspaces/acme/agent-choices", () =>
+                HttpResponse.json([{ user_id: "a-builder", name: "Builder", is_assistant: false, runner: null }]),
             ),
         )
     },

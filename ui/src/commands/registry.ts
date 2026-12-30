@@ -32,7 +32,6 @@ export type CommandScope =
     | "pages"
     | "page"
     | "session"
-    | "sessionOptions"
     | "sessionSend"
     | "sessionEdit"
     | "waitingMessage"
@@ -58,8 +57,6 @@ export type CommandScope =
     | "github"
     | "codeHost"
     | "overview"
-
-export type SessionPickerKind = "model" | "effort"
 
 export type SendMode = "queue" | "steer"
 
@@ -101,6 +98,8 @@ export type CommandContext = {
         toggleCloseOnMerge(): void
         toggleRequirePassedCriteria(): void
         toggleWakeOnCiErrors(): void
+        addRepository?(): void
+        removeRepository?(): void
     }
     epics?: { create(): void }
     app?: { title: string; rename(): void; setVersion(): void; openDeliveryStatuses(): void }
@@ -138,7 +137,6 @@ export type CommandContext = {
     codeHost?: { disconnect(): void }
     sessionList?: { isShown: true }
     session?: { title: string; canStop: boolean; stop(): void; canRelease: boolean; release(): void }
-    sessionOptions?: { openPicker(kind: SessionPickerKind): void }
     sessionSend?: { mode: SendMode; send(mode: SendMode): void }
     sessionEdit?: { cancel(): void }
     waitingMessage?: {
@@ -1141,20 +1139,6 @@ export const commands: readonly Command[] = [
         run: ({ session }) => session.release(),
     },
     {
-        id: "session-model",
-        title: "Change model…",
-        section: "Session",
-        scope: "sessionOptions",
-        run: ({ sessionOptions }) => sessionOptions.openPicker("model"),
-    },
-    {
-        id: "session-effort",
-        title: "Change effort…",
-        section: "Session",
-        scope: "sessionOptions",
-        run: ({ sessionOptions }) => sessionOptions.openPicker("effort"),
-    },
-    {
         id: "session-send-steer",
         title: "Send as steer",
         section: "Session",
@@ -1619,6 +1603,25 @@ export const commands: readonly Command[] = [
         keywords: ["github", "pull request", "checks", "agent"],
         scope: "projectSettings",
         run: ({ projectSettings }) => projectSettings.toggleWakeOnCiErrors(),
+    },
+    {
+        id: "add-repository",
+        title: "Add repository",
+        section: "General",
+        keywords: ["github", "git", "link"],
+        scope: "projectSettings",
+        when: ({ projectSettings }) => projectSettings?.addRepository !== undefined,
+        run: ({ projectSettings }) => projectSettings.addRepository?.(),
+    },
+    {
+        id: "remove-repository",
+        title: "Remove repository",
+        section: "General",
+        keywords: ["github", "git", "unlink"],
+        destructive: true,
+        scope: "projectSettings",
+        when: ({ projectSettings }) => projectSettings?.removeRepository !== undefined,
+        run: ({ projectSettings }) => projectSettings.removeRepository?.(),
     },
 ]
 

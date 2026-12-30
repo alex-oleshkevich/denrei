@@ -4,6 +4,7 @@ mod fake_http;
 #[path = "../../crates/client/tests/it/common/fake_mcp.rs"]
 mod fake_mcp;
 
+mod accounts;
 mod activity;
 mod agent_sessions;
 mod agent_skill;
@@ -29,6 +30,7 @@ mod epics_api;
 mod files;
 mod github_connections;
 mod github_webhooks;
+mod inference;
 mod invitations;
 mod issue_agents;
 mod issue_releases;

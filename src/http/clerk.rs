@@ -1,7 +1,7 @@
 use jsonwebtoken::jwk::JwkSet;
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header};
 use laravel::cache;
-use laravel::http::client;
+use laravel::http::{StatusCode, client};
 use laravel::model::create;
 use laravel::prelude::*;
 use serde::Deserialize;
@@ -147,6 +147,21 @@ async fn jwks(clerk: &Clerk) -> laravel::Result<JwkSet> {
         Ok(response.json()?)
     })
     .await
+}
+
+pub async fn delete_user(external_id: &str, clerk: &Clerk) -> laravel::Result<()> {
+    let secret_key = clerk.secret_key()?;
+    let api_url = clerk.api_url()?;
+    let response = client::delete(format!("{api_url}/users/{external_id}"))
+        .token(secret_key)
+        .timeout(CLERK_TIMEOUT_SECONDS.seconds())
+        .await?;
+
+    if response.status() != StatusCode::NOT_FOUND {
+        response.ensure_successful()?;
+    }
+
+    Ok(())
 }
 
 struct Profile {

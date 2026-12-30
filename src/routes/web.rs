@@ -115,6 +115,13 @@ fn label_routes(route: &mut Router) {
     route.post("/workspaces/{slug}/labels/{label_id}/merge", label_merges::store);
 }
 
+fn account_routes(route: &mut Router) {
+    route.get("/me", me::show);
+    route.patch("/me", me::update);
+    route.delete("/me", me::destroy);
+    route.get("/me/deletion", me::deletion);
+}
+
 fn repository_routes(route: &mut Router) {
     let repositories_path = "/workspaces/{slug}/projects/{project_id}/repositories";
     route.get(
@@ -343,6 +350,15 @@ fn workspace_routes(route: &mut Router) {
     route.post("/workspaces/{slug}/members", members::store);
     route.patch("/workspaces/{slug}/members/{user_id}", members::update);
     route.post("/workspaces/{slug}/agents", agents::store);
+    route.get("/workspaces/{slug}/agent-settings", agents::settings);
+    route.put("/workspaces/{slug}/agents/{agent_id}/settings", agents::set_settings);
+    route.get("/workspaces/{slug}/ai-providers", agents::providers);
+    route.post("/workspaces/{slug}/ai-providers", agents::add_provider);
+    route.put(
+        "/workspaces/{slug}/ai-providers/{provider_id}/key",
+        agents::replace_provider_key,
+    );
+    route.delete("/workspaces/{slug}/ai-providers/{provider_id}", agents::delete_provider);
     route.delete("/workspaces/{slug}/agents/{agent_id}", agents::destroy);
     route.get("/workspaces/{slug}/runners", runners::index);
     route.delete("/workspaces/{slug}/runners/{runner_id}", runners::destroy);
@@ -478,8 +494,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                 .middleware(authenticate_token)
                 .middleware(Authenticate::via::<AppGuard>())
                 .group(|route| {
-                    route.get("/me", me::show);
-                    route.patch("/me", me::update);
+                    account_routes(route);
                     route.post("/workspaces", workspaces::store);
                     workspace_routes(route);
                     session_routes(route);

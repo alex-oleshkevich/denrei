@@ -8,7 +8,7 @@ use laravel::validation::InvalidInput;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::actions::agents::find_active_agent;
+use crate::actions::agents::{agent_setting, find_active_agent};
 use crate::actions::oauth::{
     AuthorizeParams, CLI_CLIENT_ID, DEVICE_GRANT_TYPE, INVALID_TARGET, RUNNER_CLIENT_ID, app_url, decide_device,
     exchange_code, exchange_device, find_pending_device, is_registration_valid, is_valid_resource, live_runner,
@@ -142,6 +142,12 @@ async fn runner_agent(workspace_id: Uuid, person_id: Uuid, agent_id: Option<Uuid
         None => None,
     }
     .ok_or_else(|| InvalidInput::new().with("agent_id", "Choose an agent."))?;
+    if agent_setting(workspace_id, agent.id)
+        .await?
+        .is_some_and(|s| s.provider_id.is_some())
+    {
+        return Err(InvalidInput::new().with("agent_id", "Choose a Builder.").into());
+    }
     if let Some(live) = live_runner(workspace_id, agent.id).await? {
         return Err(InvalidInput::new()
             .with("agent_id", runner_refusal(&agent.name, &live))

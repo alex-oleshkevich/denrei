@@ -140,6 +140,20 @@ export const ErrorTurnFailed = meta.story({
     },
 })
 
+export const ProviderAccessDenied = meta.story({
+    args: {
+        entry: {
+            kind: "error",
+            entry_id: "provider-access",
+            reason: "turn_failed",
+            provider_error: "access",
+            resets_at: null,
+            at: resetsAt,
+            sent_at: resetsAt,
+        },
+    },
+})
+
 export const ErrorAgentCrashed = meta.story({
     args: {
         entry: {

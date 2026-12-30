@@ -1,17 +1,17 @@
-import { useWorkspaceMembers, workspaceAgents } from "@/features/settings"
+import { useAgentChoices } from "@/features/sessions"
 import { ConsentScreen, type ConsentScreenProps } from "./ConsentScreen"
 
 type RunnerConsentScreenProps = Omit<ConsentScreenProps, "agents" | "isLoadingAgents" | "isAgentsError">
 
 export function RunnerConsentScreen(props: RunnerConsentScreenProps) {
-    const { members, isLoading, error } = useWorkspaceMembers(props.workspace)
+    const { agents, agentsState } = useAgentChoices(props.workspace)
 
     return (
         <ConsentScreen
             {...props}
-            agents={workspaceAgents(members)}
-            isLoadingAgents={isLoading}
-            isAgentsError={Boolean(error)}
+            agents={agents.filter((agent) => !agent.is_assistant)}
+            isLoadingAgents={agentsState === "loading"}
+            isAgentsError={agentsState === "error"}
         />
     )
 }

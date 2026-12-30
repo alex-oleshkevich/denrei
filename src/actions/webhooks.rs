@@ -52,6 +52,7 @@ pub const EVENTS: &[&str] = &[
     "pull_request.reopened",
     "pull_request.ci_passed",
     "pull_request.ci_failed",
+    "pull_request.reviewed",
     "comment.created",
     "comment.edited",
     "comment.deleted",
