@@ -377,6 +377,34 @@ async fn blockers_that_two_people_add_both_stay(app: Application) {
     assert_eq!(left["issues"][2]["blocked_by"], json!([b]));
 }
 
+// GIVEN an epic that one person added, and an issue that another person put in it and then described
+// WHEN Undo takes the epic away, and the issue as it was before the description
+// THEN both stay
+// AND the issue goes when Undo knows its text, and the epic goes after it
+#[laravel::test]
+async fn undo_keeps_what_someone_added_to_an_item(app: Application) {
+    let plan = a_plan(&app).await;
+    let epic = add(&app, &plan, "epic", "Offline", None).await;
+    let issue = add(&app, &plan, "issue", "Map", Some(epic)).await;
+    change(&app, &plan, issue, json!({ "description": "Theirs" })).await;
+    let undo = async |id: Uuid, title: &str, description: &str| -> [usize; 2] {
+        let known = json!({ "title": title, "description": description, "criteria": [] });
+        let left: Value = app
+            .delete(format!("{}/items/{id}", plan.url))
+            .json(json!({ "known": known }))
+            .acting_as(&plan.owner)
+            .await
+            .assert_ok()
+            .json();
+        ["epics", "issues"].map(|list| left[list].as_array().map_or(0, Vec::len))
+    };
+
+    assert_eq!(undo(epic, "Offline", "").await, [1, 1]);
+    assert_eq!(undo(issue, "Map", "").await, [1, 1]);
+    assert_eq!(undo(issue, "Map", "Theirs").await, [1, 0]);
+    assert_eq!(undo(epic, "Offline", "").await, [0, 0]);
+}
+
 // Deleting a draft epic takes its issues, and restore brings back the same ones in order.
 // GIVEN an epic with issues "First", "Gone" (deleted earlier) and "Last" that waits for "First"
 // WHEN I delete the epic and restore it

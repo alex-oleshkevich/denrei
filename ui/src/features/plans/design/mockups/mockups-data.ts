@@ -1,5 +1,5 @@
 import { toast } from "@denrei/kit/components/ui/toast"
-import { type Query, useQueryClient } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { useCallback, useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
@@ -14,6 +14,7 @@ import {
     type ApprovedDrafts,
     type CachedMockups,
     changedIn,
+    hideMockup,
     isWhole,
     MOCKUPS_MODEL,
     type MockupVersionSummary,
@@ -24,11 +25,11 @@ import {
     type NewMockup,
     type NewMockupComment,
     planScope,
+    queriesWith,
     type ReplacedMockup,
     rowsOf,
     unsavedMockups,
     VERSIONS_MODEL,
-    withoutMockup,
 } from "./mockup-cache"
 
 export const MOCKUP_NAME_MAX_LENGTH = 255
@@ -88,11 +89,7 @@ export function useMockupActions(slug: string) {
         const show = (mockup_id: string, change: Partial<Mockup>) =>
             queryClient.setQueriesData<CachedMockups>(allMockups, (cached) => changedIn(cached, mockup_id, change))
 
-        const shownIn = (mockup_id: string) => ({
-            ...allMockups,
-            predicate: ({ state }: Query) =>
-                rowsOf(state.data as CachedMockups | undefined).some((row) => row.mockup_id === mockup_id),
-        })
+        const shownIn = (mockup_id: string) => queriesWith(slug, mockup_id)
 
         /** Stops a load that would bring the older screen back, and says whether there was one. */
         const holdQueries = (mockup_id: string) => {
@@ -206,8 +203,7 @@ export function useMockupActions(slug: string) {
 
         const trash = (mockup_id: string) => {
             const path = mockupPath(slug, mockup_id)
-            holdQueries(mockup_id)
-            queryClient.setQueriesData<CachedMockups>(allMockups, (cached) => withoutMockup(cached, mockup_id))
+            hideMockup(queryClient, slug, mockup_id)
             return isSent(mockupRequests.saveInOrder(queueKey(mockup_id), () => send<void>("DELETE", path)))
         }
 
@@ -279,8 +275,6 @@ export function useMockupActions(slug: string) {
                 if (variant) void queryClient.invalidateQueries(shownIn(mockup.mockup_id))
                 return variant
             },
-            trash,
-            restore,
             remove: async ({ mockup_id, name }: Pick<Mockup, "mockup_id" | "name">) => {
                 if (await trash(mockup_id)) toastWithUndo(`Deleted “${name}”`, () => restore(mockup_id))
             },

@@ -94,10 +94,7 @@ export function createBoardActions(board: Board, screens: BoardScreens) {
             if (!issue || drafts.includes(issue)) return []
             return board.changeStep(id, { blockers: { add: [], remove: from } })
         })
-        const trashed = free.flatMap(({ plan_item_id, mockup_id }) =>
-            screens.mockupOf(mockup_id)?.kind === "screen" ? [screens.trashStep(plan_item_id, mockup_id ?? "")] : [],
-        )
-        const steps = [...freed, ...trashed, ...drafts.map(({ plan_item_id }) => board.removeStep(plan_item_id))]
+        const steps = [...freed, ...drafts.map(board.removeStep)]
         if (isEmptyChange(change) && steps.length === 0) return
         board.endTwin()
         void board.edit(change, { plan: steps, select: [] })
@@ -135,18 +132,15 @@ export function createBoardActions(board: Board, screens: BoardScreens) {
 
     /** `spotFor` gets the place of the copied items once the screens are made, and gives the one of the copies. */
     const addCopies = async (copied: BoardItem[], spotFor: (area: Box) => Point, mockups?: readonly Mockup[]) => {
-        const { upsert, plan: steps } = await screens.withOwnScreens(copyItems(items(), copied), mockups)
+        const upsert = await screens.withOwnScreens(copyItems(items(), copied), mockups)
         if (upsert.length === 0) return
         const loose = copied.filter(({ from_id, to_id }) => !from_id && !to_id)
         const area = boundsOf(loose.map((item) => roomOf(item.kind, board.boxOfItem(item))))
         const spot = spotFor(area)
         const [dx, dy] = [snap(spot.x - area.x), snap(spot.y - area.y)]
-        void board.add(
-            upsert.map((item) => ({ ...item, x: item.x + dx, y: item.y + dy })),
-            { plan: steps },
-        )
-        const [step] = steps
-        if (step) requestAnimationFrame(() => screens.show(step.id))
+        void board.add(upsert.map((item) => ({ ...item, x: item.x + dx, y: item.y + dy })))
+        const screen = upsert.find(({ kind }) => kind === "screen")
+        if (screen) requestAnimationFrame(() => screens.show(screen.plan_item_id))
     }
 
     const copyText = (copied: readonly BoardItem[]) => {

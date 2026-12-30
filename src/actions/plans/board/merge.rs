@@ -184,7 +184,12 @@ fn mend(rows: &[PlanItem], was: &HashMap<Uuid, &BoardItemInput>, is_undo: bool, 
 }
 
 /// Meets a change with the board as it is now. Without `was` an item is saved as it was sent.
-pub(super) fn settle(rows: &[PlanItem], live_screens: &HashSet<Uuid>, change: BoardChange) -> laravel::Result<Settled> {
+pub(super) fn settle(
+    rows: &[PlanItem],
+    live_screens: &HashSet<Uuid>,
+    looks: &HashMap<Uuid, String>,
+    change: BoardChange,
+) -> laravel::Result<Settled> {
     let by_id: HashMap<Uuid, &PlanItem> = rows.iter().map(|row| (row.id, row)).collect();
     let was: HashMap<Uuid, &BoardItemInput> = change.was.iter().map(|item| (item.plan_item_id, item)).collect();
     // A browser adds a screen that it knows no place of to its next change, and the screen may have one by now.
@@ -220,9 +225,10 @@ pub(super) fn settle(rows: &[PlanItem], live_screens: &HashSet<Uuid>, change: Bo
     }
 
     for row in change.remove.iter().filter_map(now_of) {
+        let look = row.mockup_id.and_then(|id| looks.get(&id));
         let is_unchanged = stored_item(row)
             .zip(was.get(&row.id))
-            .is_some_and(|(now, was)| is_same(&content(&now), &content(was)));
+            .is_some_and(|(now, was)| is_same(&content(&now), &content(was)) && look == was.look.as_ref());
         if is_undo && !is_unchanged {
             settled.kept.insert(row.id);
         } else {

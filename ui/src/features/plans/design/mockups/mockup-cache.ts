@@ -1,6 +1,8 @@
+import type { Query, QueryClient } from "@tanstack/react-query"
 import type { StatusIconData } from "@/features/issues"
 import { ApiError } from "@/lib/api"
 import { createSaveQueue } from "@/lib/live/save-queue"
+import { workspaceQueryKey } from "@/lib/live/sync"
 import type { Device, Mockup, MockupComment, MockupVersion, ScreenContent } from "../design-types"
 
 const NOT_FOUND = 404
@@ -76,4 +78,17 @@ export function withoutMockup(cached: CachedMockups | undefined, mockup_id: stri
     if (!cached) return cached
     const isKept = (row: { mockup_id: string }) => row.mockup_id !== mockup_id
     return Array.isArray(cached) ? cached.filter(isKept) : { ...cached, variants: cached.variants.filter(isKept) }
+}
+
+export const queriesWith = (slug: string, mockup_id: string) => ({
+    queryKey: workspaceQueryKey(slug, MOCKUPS_MODEL),
+    predicate: ({ state }: Query) =>
+        rowsOf(state.data as CachedMockups | undefined).some((row) => row.mockup_id === mockup_id),
+})
+
+/** Takes a mockup off every list, and stops a load that would bring it back. */
+export function hideMockup(queryClient: QueryClient, slug: string, mockup_id: string) {
+    const queries = queriesWith(slug, mockup_id)
+    void queryClient.cancelQueries(queries)
+    queryClient.setQueriesData<CachedMockups>(queries, (cached) => withoutMockup(cached, mockup_id))
 }

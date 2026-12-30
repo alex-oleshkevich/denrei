@@ -192,7 +192,7 @@ function useNewBoard({
             images: createBoardImages(core, upload),
             screens,
             find: createBoardFind(core, screens),
-            boardPages: createBoardPages(core, screens),
+            boardPages: createBoardPages(core),
             commentActions: mockupActions,
             navigate,
         })

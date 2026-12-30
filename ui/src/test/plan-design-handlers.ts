@@ -1,3 +1,4 @@
+import { hashKey } from "@tanstack/react-query"
 import { HttpResponse, http } from "msw"
 import type { Mockup, MockupComment, MockupVersion, PartEdit } from "@/features/plans/design/design-types"
 import { applyEdits, isKept, partIdsInside } from "@/features/plans/design/editor/apply-edits"
@@ -26,6 +27,10 @@ const FIRST_VARIANT_CODE = "A".charCodeAt(0)
 
 const now = () => new Date().toISOString()
 const missing = () => HttpResponse.json({ message: "Not found" }, { status: NOT_FOUND })
+const withLook = (mockup: Mockup): Mockup => ({
+    ...mockup,
+    look: hashKey([mockup.name, mockup.device, mockup.content]),
+})
 const me = { user_id: sampleUser.user_id, name: sampleUser.name }
 
 type SavedVersion = MockupVersion & { device?: Mockup["device"] }
@@ -43,7 +48,7 @@ export function mockPlanDesign({
     versions: initialVersions = sampleVersions,
     failsToSave,
 }: MockPlanDesignOptions = {}) {
-    let mockups = structuredClone(initial) as Mockup[]
+    let mockups = structuredClone(initial).map(withLook)
     const versions = structuredClone(initialVersions) as Record<string, SavedVersion[]>
     const trashed = new Map<string, Mockup>()
     const trashedComments = new Map<string, MockupComment>()
@@ -68,7 +73,8 @@ export function mockPlanDesign({
 
     const failure = () => HttpResponse.json({ message: "Could not save. Try again." }, { status: SERVER_ERROR })
 
-    const put = (mockup: Mockup) => {
+    const put = (changed: Mockup) => {
+        const mockup = withLook(changed)
         mockups = mockups.map((other) => (other.mockup_id === mockup.mockup_id ? mockup : other))
         return mockup
     }
@@ -118,12 +124,12 @@ export function mockPlanDesign({
     }
 
     const add = (mockup: Omit<Mockup, "mockup_id" | "key" | "updated_at">) => {
-        const created: Mockup = {
+        const created = withLook({
             ...mockup,
             mockup_id: crypto.randomUUID(),
             key: mockup.kind === "screen" ? `MCK-${nextNumber++}` : null,
             updated_at: now(),
-        }
+        })
         mockups = [...mockups, created]
         return created
     }
@@ -240,7 +246,7 @@ export function mockPlanDesign({
         }),
         http.post(`${MOCKUP_PATH}/restore`, ({ params }) => {
             const mockup = trashed.get(String(params.mockup_ref))
-            if (!mockup) return missing()
+            if (!mockup || find(mockup.mockup_id)) return missing()
             mockups = [...mockups, mockup]
             return HttpResponse.json(mockup)
         }),

@@ -8,6 +8,8 @@ import type { StatusIconData } from "@/features/issues"
 import { api, apiErrorMessage } from "@/lib/api"
 import { markOwnSync, useLiveFetch } from "@/lib/live"
 import { workspaceQueryKey } from "@/lib/live/sync"
+import type { Mockup } from "../design/design-types"
+import { hideMockup, MOCKUPS_MODEL, mockupRequests, planScope } from "../design/mockups/mockup-cache"
 import { planPath, planRequests, queueKey } from "../plans-data"
 import { applySave } from "./board-merge"
 
@@ -76,6 +78,8 @@ export type BoardItem = {
     to_id: string | null
     file_id: string | null
     mockup_id: string | null
+    /** How the person knew the screen that they add or remove, so Undo and Redo leave one that changed since. */
+    look?: string
     /** Nothing on the first page. */
     page_id: string | null
     /** Of a page among the pages. */
@@ -97,6 +101,9 @@ export type BoardSaved = {
     /** Everything that went, also what this browser did not know of. */
     removed: BoardItem[]
 }
+
+/** Resolves to the items that the changes of the plan leave, or to nothing when one did not go through. */
+export type PlanSaved = Promise<ReadonlySet<string> | undefined>
 
 export const NO_CHANGE: BoardChange = { upsert: [], remove: [] }
 
@@ -126,6 +133,7 @@ export function invertChange(items: readonly BoardItem[], { upsert, remove }: Bo
 }
 
 const idsOf = (items: readonly BoardItem[]) => items.map(({ plan_item_id }) => plan_item_id)
+const mockupIdsOf = (items: readonly BoardItem[]) => items.flatMap(({ mockup_id }) => mockup_id ?? [])
 const boardKeyOf = (slug: string, planId: string) => workspaceQueryKey(slug, "plan_items", `board/${planId}`)
 const boardPath = (slug: string, planId: string) => `${planPath(slug, planId)}/board`
 
@@ -167,36 +175,58 @@ export function useSaveBoard(slug: string, planId: string) {
 
     return useMemo(() => {
         const queryKey = boardKeyOf(slug, planId)
+        const mockupsKey = workspaceQueryKey(slug, MOCKUPS_MODEL, planScope(planId))
         const path = boardPath(slug, planId)
         const items = () => queryClient.getQueryData<BoardItem[]>(queryKey) ?? []
         const show = (shown: BoardItem[]) => queryClient.setQueryData(queryKey, shown)
         const reload = () => void queryClient.invalidateQueries({ queryKey, exact: true })
 
         /** Shows the change at once. Puts it back and resolves to nothing when it, or the save it waits for, fails. */
-        const save = async (change: BoardSave, planSaved: Promise<boolean>): Promise<BoardSaved | undefined> => {
-            if (isEmptyChange(change)) return (await planSaved) ? { sync_id: 0, kept: [], removed: [] } : undefined
+        const save = async (change: BoardSave, planSaved: PlanSaved): Promise<BoardSaved | undefined> => {
+            if (isEmptyChange(change)) {
+                const left = await planSaved
+                return left && { sync_id: 0, kept: [...left], removed: [] }
+            }
             const before = items()
             const expected = applySave(before, change)
             const back = invertChange(before, { ...change, remove: idsOf(expected.removed) })
             void queryClient.cancelQueries({ queryKey, exact: true })
             show(expected.items)
 
+            // The server moves the screens to the trash and back together with their places.
+            const mockups = queryClient.getQueryData<Mockup[]>(mockupsKey) ?? []
+            const gone = mockupIdsOf(expected.removed)
+            const returning = mockupIdsOf(change.upsert).filter((id) => !mockups.some((row) => row.mockup_id === id))
+            const requestsOf = (id: string) => `${slug}:${id}`
+            const screensSaved = Promise.all(gone.map((id) => mockupRequests.settled(requestsOf(id))))
+            for (const id of gone) hideMockup(queryClient, slug, id)
+
+            const saving = planRequests.saveInOrder(queueKey(slug, planId), async () => {
+                const left = await planSaved
+                if (!left) return undefined
+                await screensSaved
+                const sent = { ...change, remove: change.remove.filter((id) => !left.has(id)) }
+                const isClosing = document.visibilityState === "hidden"
+                const keepalive = isClosing && JSON.stringify(sent).length < MAX_KEEPALIVE_LENGTH
+                const reply = await api<BoardSaved>("PATCH", path, sent, getToken, { keepalive })
+                markOwnSync(slug, reply.sync_id)
+                return { ...reply, kept: [...reply.kept, ...left] }
+            })
+            // An edit of a screen that comes back waits until it is there.
+            for (const id of [...gone, ...returning]) void mockupRequests.saveInOrder(requestsOf(id), () => saving)
+
             let saved: BoardSaved | undefined
             try {
-                saved = await planRequests.saveInOrder(queueKey(slug, planId), async () => {
-                    if (!(await planSaved)) return undefined
-                    const isClosing = document.visibilityState === "hidden"
-                    const keepalive = isClosing && JSON.stringify(change).length < MAX_KEEPALIVE_LENGTH
-                    const reply = await api<BoardSaved>("PATCH", path, change, getToken, { keepalive })
-                    markOwnSync(slug, reply.sync_id)
-                    return reply
-                })
+                saved = await saving
             } catch (failure) {
                 toast.add({ title: apiErrorMessage(failure), type: "error" })
             }
             if (!saved) show(applyChange(items(), back))
+            const removedIds = new Set(saved && mockupIdsOf(saved.removed))
             // Only the server knows what it made of this change and of the ones on their way.
             if (!saved || saved.kept.length + expected.kept.length > 0) reload()
+            if (returning.length > 0 || gone.some((id) => !removedIds.has(id)))
+                void queryClient.invalidateQueries({ queryKey: workspaceQueryKey(slug, MOCKUPS_MODEL) })
             return saved
         }
 

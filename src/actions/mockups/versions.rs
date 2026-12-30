@@ -250,6 +250,7 @@ pub async fn show_version(mockup: &Mockup, number: i32) -> laravel::Result<Versi
                 is_changed_since_approval: false,
                 updated_at: summary.created_at,
             },
+            look: None,
             content: ScreenContent {
                 parts: Some(component.parts),
                 html: None,
