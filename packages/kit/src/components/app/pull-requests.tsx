@@ -40,8 +40,8 @@ export type PullRequestLinkProps = Omit<PullRequestItem, "id">
 
 function pullRequestName({ state, checks, number, title, isLastKnown }: PullRequestLinkProps) {
     const { label } = STATES[state]
-    const shownChecks = state === "open" || state === "draft" ? checks : null
-    const status = shownChecks ? `${label}, ${CHECKS[shownChecks].label.toLowerCase()}` : label
+    const checksLabel = checks ? CHECKS[checks].label.toLowerCase() : state === "open" && "no checks"
+    const status = checksLabel ? `${label}, ${checksLabel}` : label
     return `#${number} ${title}. ${status}${isLastKnown ? ", last known state" : ""}`
 }
 

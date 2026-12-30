@@ -278,6 +278,10 @@ fn page_routes(route: &mut Router) {
 }
 
 fn issue_link_routes(route: &mut Router) {
+    route.get(
+        "/workspaces/{slug}/projects/{project_id}/pull-requests",
+        issues::project_pull_request_marks,
+    );
     route.get("/workspaces/{slug}/issues/{key}/pull-requests", issues::pull_requests);
     route.get("/workspaces/{slug}/issues/{key}/environments", issues::environments);
     route.get("/workspaces/{slug}/issues/{key}/mockups", issues::mockups);
@@ -629,10 +633,6 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                     route.get("/workspaces/{slug}/projects/{project_id}/issues", issues::index);
                     route.post("/workspaces/{slug}/projects/{project_id}/issues", issues::store);
                     route.get("/workspaces/{slug}/projects/{project_id}/statuses", issues::statuses);
-                    route.get(
-                        "/workspaces/{slug}/projects/{project_id}/pull-requests",
-                        issues::project_pull_request_marks,
-                    );
                     content_routes(route);
                     route.get("/workspaces/{slug}/issues", issues::search);
                     route.get("/workspaces/{slug}/search", search::index);

@@ -264,6 +264,7 @@ pub struct IssuePullRequest {
     code_host_state: String,
 }
 
+// Trashed issues stay in: a restore sends no pull request change, so the open list must already have theirs.
 pub async fn project_pull_requests(
     workspace_id: Uuid,
     project_id: Uuid,
@@ -277,7 +278,7 @@ pub async fn project_pull_requests(
          JOIN pull_requests pr ON pr.id = links.pull_request_id AND pr.workspace_id = {workspace_id}
          JOIN repositories r ON r.id = pr.repository_id AND r.workspace_id = {workspace_id}
          JOIN code_hosts c ON c.id = r.code_host_id AND c.workspace_id = {workspace_id}
-         WHERE i.workspace_id = {workspace_id} AND i.project_id = {project_id} AND i.deleted_at IS NULL
+         WHERE i.workspace_id = {workspace_id} AND i.project_id = {project_id}
          ORDER BY i.number DESC,
              CASE WHEN pr.state = 'draft' THEN 4 WHEN pr.state = 'merged' THEN 5 WHEN pr.state = 'closed' THEN 6
                   WHEN pr.checks = 'failing' THEN 0 WHEN pr.checks = 'running' THEN 1
