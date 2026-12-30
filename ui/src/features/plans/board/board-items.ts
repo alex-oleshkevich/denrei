@@ -3,6 +3,8 @@ import {
     applyChange,
     type BoardChange,
     type BoardItem,
+    type BoardSave,
+    type BoardSaved,
     invertChange,
     isEmptyChange,
     type SaveBoard,
@@ -105,7 +107,7 @@ export function createBoardItems(saveBoard: SaveBoard, ui: BoardUi, mockups: () 
     const isComponent = (id: string | null) =>
         mockups().some((mockup) => mockup.mockup_id === id && mockup.kind === "component")
 
-    const save = async (change: BoardChange, planSaved: Promise<boolean>) => {
+    const save = async (change: BoardSave, planSaved: Promise<boolean>): Promise<BoardSaved | undefined> => {
         const { openItems } = ui.get()
         // An open component has the id of its mockup, also for its arrows.
         const isOwn = ({ mockup_id, from_id, to_id }: BoardItem) => [mockup_id, from_id, to_id].some(isComponent)
@@ -116,15 +118,22 @@ export function createBoardItems(saveBoard: SaveBoard, ui: BoardUi, mockups: () 
         if (openItems.length + kept.length > 0) ui.set({ openItems: applyChange(openItems, own) })
 
         const savedIds = new Set(idsOf([...saveBoard.items(), ...places]))
-        const saved = { upsert: shared, remove: [...change.remove, ...idsOf(kept)].filter((id) => savedIds.has(id)) }
+        // The server knows nothing of the place that an unplaced screen had until now.
+        const unsavedIds = new Set(idsOf(places))
+        const saved = {
+            ...change,
+            upsert: shared,
+            remove: [...change.remove, ...idsOf(kept)].filter((id) => savedIds.has(id)),
+            was: change.was.filter((item) => !isOwn(item) && !unsavedIds.has(item.plan_item_id)),
+        }
         if (!isEmptyChange(saved)) {
             // The place of a new screen is saved with the next change, so nothing makes it jump later.
             const touched = new Set([...idsOf(shared), ...saved.remove])
             saved.upsert = [...places.filter(({ plan_item_id }) => !touched.has(plan_item_id)), ...shared]
         }
-        const isSaved = await saveBoard.save(saved, planSaved)
-        if (!isSaved && !isEmptyChange(ownBack)) ui.set({ openItems: applyChange(ui.get().openItems, ownBack) })
-        return isSaved
+        const reply = await saveBoard.save(saved, planSaved)
+        if (!reply && !isEmptyChange(ownBack)) ui.set({ openItems: applyChange(ui.get().openItems, ownBack) })
+        return reply
     }
 
     return {

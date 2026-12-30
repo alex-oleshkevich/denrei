@@ -12,7 +12,7 @@ use crate::actions::criteria::{CriteriaChanges, NewCriterion, change_criteria};
 use crate::actions::epics::{NewEpic, create_epic, set_epic_deleted_at};
 use crate::actions::issues::{NewIssue, create_issue, set_deleted_at};
 use crate::actions::members::lock_workspace;
-use crate::actions::mockups::link_issue_mockups;
+use crate::actions::mockups::links::link_issue_mockups;
 use crate::actions::plans::carried::{epic_description, flow_of, issue_description};
 use crate::actions::plans::facts::fact_rows;
 use crate::actions::plans::{PlanView, find_plan, linked_issues, move_plan, plan_rows, plan_view, save};

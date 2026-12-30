@@ -30,9 +30,9 @@ export function trackArrow(
     { from, ownId }: { from: Point; ownId?: string },
     onDraw: (target: ArrowEnd) => void,
 ) {
-    const clear = () => board.ui.set({ link: undefined })
+    const clear = () => board.marks.set({ link: undefined })
     trackOnBoard(board, start, {
-        onMove: (at) => board.ui.set({ link: { from, to: at, overId: board.endAt(at, ownId) } }),
+        onMove: (at) => board.marks.set({ link: { from, to: at, overId: board.endAt(at, ownId) } }),
         onEnd: (at, isDrag) => {
             clear()
             const id = board.endAt(at, ownId)

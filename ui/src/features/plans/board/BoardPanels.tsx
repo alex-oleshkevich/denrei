@@ -27,7 +27,7 @@ const TABS: readonly TabItem<ScreenPanel | "">[] = [
 
 export type BoardPanelsProps = { items: readonly BoardItem[]; mockups: readonly Mockup[] }
 
-/** What a person edits a screen with. It lies over a wide board, and stands under a narrow one. */
+/** What a person edits a screen with. It lies over the board, and on a narrow one its tabs stand below. */
 export function BoardPanels({ items, mockups }: BoardPanelsProps) {
     const board = useBoard()
     const { ui, editor, screens, workspace, latest } = board
@@ -78,36 +78,44 @@ export function BoardPanels({ items, mockups }: BoardPanelsProps) {
             className={cn(
                 "flex shrink-0 flex-col border-line-secondary border-t bg-panel",
                 "@xl/board:absolute @xl/board:top-3 @xl/board:right-3 @xl/board:bottom-16 @xl/board:z-7 @xl/board:h-auto @xl/board:w-64 @xl/board:rounded-xl @xl/board:border @xl/board:bg-popover @xl/board:shadow-medium max-md:@xl/board:w-72",
-                isOpen ? "h-[46%]" : "@xl/board:hidden",
+                !isOpen && "@xl/board:hidden",
             )}
         >
             <PanelTabs />
-            {isOpen && panel === "components" && (
-                <ComponentsPanel
-                    components={components}
-                    onAdd={(type) => addPartOf(board, type)}
-                    onEditComponent={screens.openComponent}
-                />
-            )}
-            {isOpen && panel === "layers" && (
-                <LayersPanel
-                    mockups={shown}
-                    components={components}
-                    getActions={handle.getActions}
-                    onEdit={handle.edit}
-                />
-            )}
-            {isOpen && panel === "options" && (
-                <OptionsPanel
-                    mockups={mockups}
-                    components={components}
-                    theme={theme}
-                    onThemeChange={handle.changeTheme}
-                    getActions={handle.getActions}
-                    onAdd={handle.add}
-                    onEditComponent={screens.openComponent}
-                />
-            )}
+            {/* On a narrow board it lies over the canvas, which keeps its size. */}
+            <div
+                className={cn(
+                    "absolute inset-x-0 bottom-10 z-7 flex h-[46%] flex-col border-line-secondary border-t bg-panel @xl/board:contents",
+                    !isOpen && "hidden",
+                )}
+            >
+                {isOpen && panel === "components" && (
+                    <ComponentsPanel
+                        components={components}
+                        onAdd={(type) => addPartOf(board, type)}
+                        onEditComponent={screens.openComponent}
+                    />
+                )}
+                {isOpen && panel === "layers" && (
+                    <LayersPanel
+                        mockups={shown}
+                        components={components}
+                        getActions={handle.getActions}
+                        onEdit={handle.edit}
+                    />
+                )}
+                {isOpen && panel === "options" && (
+                    <OptionsPanel
+                        mockups={mockups}
+                        components={components}
+                        theme={theme}
+                        onThemeChange={handle.changeTheme}
+                        getActions={handle.getActions}
+                        onAdd={handle.add}
+                        onEditComponent={screens.openComponent}
+                    />
+                )}
+            </div>
         </section>
     )
 }

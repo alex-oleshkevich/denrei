@@ -1,5 +1,6 @@
 import type { PlanIssue } from "../plans-data"
 import type { BoardChange, BoardItem, Point } from "./board-data"
+import { heldFrames } from "./board-edits"
 import { type Box, boundsOf, CARD_SIZE, roomOf, SCREEN_HEAD, snap } from "./geometry"
 
 const LAYER_GAP = 80
@@ -179,8 +180,7 @@ export function tidyBoard(
 ): BoardChange {
     const isMeant = ({ plan_item_id }: BoardItem) => !ids || ids.has(plan_item_id)
     const goesBack = ({ kind }: BoardItem) => hasColumns && kind === "issue"
-    // What is locked stays where it is, and so does the frame around it.
-    const held = new Set(items.flatMap(({ body, frame_id }) => (body.is_locked && frame_id) || []))
+    const held = heldFrames(items)
     const nodes = items
         .filter((item) => canTidy(item) && !held.has(item.plan_item_id) && !goesBack(item) && isMeant(item))
         .map((item) => ({ id: item.plan_item_id, box: roomOf(item.kind, boxOf(item)) }))

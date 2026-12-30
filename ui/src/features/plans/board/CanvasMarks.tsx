@@ -5,7 +5,7 @@ import type { CSSProperties } from "react"
 import { useEditorState } from "../design/editor/editor-state"
 import { zoomOf } from "../design/editor/FrameOverlay"
 import type { BoardItemKind } from "./board-data"
-import { useBoard, useBoardUi } from "./board-ui"
+import { useBoard, useBoardMarks, useBoardUi } from "./board-ui"
 import { type BoardNode, boxOfNode } from "./flow-nodes"
 import type { Box } from "./geometry"
 import { boxBetween, centerOf } from "./geometry"
@@ -17,8 +17,8 @@ const at = ({ x, y }: { x: number; y: number }) => ({ transform: `translate(${x}
 /** The lines a dragged item snaps to, and the arrow that is being drawn. */
 export function DragMarks() {
     const board = useBoard()
-    const guides = useBoardUi((ui) => ui.guides)
-    const link = useBoardUi((ui) => ui.link)
+    const guides = useBoardMarks((marks) => marks.guides)
+    const link = useBoardMarks((marks) => marks.link)
     const over = link?.overId && board.boxOf(link.overId)
     return (
         <ViewportPortal>

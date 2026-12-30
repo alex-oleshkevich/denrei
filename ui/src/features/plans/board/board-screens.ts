@@ -41,13 +41,17 @@ export function createBoardScreens(board: Board, actions: MockupActions) {
         return { x, y: y + SCREEN_HEAD }
     }
 
+    // Someone may have deleted it, or brought it back, from its own page.
+    const trash = async (mockup_id: string) => !mockupOf(mockup_id) || actions.trash(mockup_id)
+    const restore = async (mockup_id: string) => mockupOf(mockup_id) !== undefined || actions.restore(mockup_id)
+
     /** The server has just made it, so only Undo and Redo have something to do. */
     const madeStep = (id: string, mockup_id: string) =>
         makeStep(
             id,
             async () => true,
-            () => actions.restore(mockup_id),
-            () => actions.trash(mockup_id),
+            () => restore(mockup_id),
+            () => trash(mockup_id),
         )
 
     const makeAgain = ({ name, device, content, project }: Mockup) =>
@@ -182,8 +186,8 @@ export function createBoardScreens(board: Board, actions: MockupActions) {
         openComponent,
         trashStep: (id: string, mockup_id: string): PlanStep => ({
             id,
-            run: () => actions.trash(mockup_id),
-            back: () => actions.restore(mockup_id),
+            run: () => trash(mockup_id),
+            back: () => restore(mockup_id),
         }),
         /** Puts a new screen beside the one it is a variant of, or where a person asked for it. */
         place: (mockup: Mockup, at?: Point) => {

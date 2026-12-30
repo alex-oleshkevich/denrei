@@ -3,6 +3,7 @@ import type { ThemeMode } from "@denrei/kit/theme"
 import type { ReactFlowInstance } from "@xyflow/react"
 import type { RefObject } from "react"
 import type { BoardTool } from "@/commands/plan-board-commands"
+import { createStore } from "../create-store"
 import type { Mockup } from "../design/design-types"
 import type { DesignEditorStore } from "../design/editor/editor-state"
 import type { MockupCommands } from "../design/mockups/use-mockup-commands"
@@ -20,6 +21,7 @@ import {
 import {
     type ArrowEnd,
     connectedStep,
+    heldFrames,
     isDraft,
     isItemTool,
     itemForTool,
@@ -34,10 +36,22 @@ import {
 } from "./board-edits"
 import { createBoardHistory, type PlanStep } from "./board-history"
 import { createBoardItems } from "./board-items"
-import type { BoardUi } from "./board-ui"
+import { mergeItem } from "./board-merge"
+import { type BoardMarks, type BoardUi, NO_MARKS } from "./board-ui"
 import { createBoardView } from "./board-view"
 import { ARROW_END_SIZE, type ArrowEdge, type BoardNode, boxOfNode, itemIdOf, roomOfNode } from "./flow-nodes"
-import { type Box, boxBetween, CARD_SIZE, centerOf, freeSpot, isInside, readableSize, snap } from "./geometry"
+import {
+    arrowEnds,
+    type Box,
+    boxBetween,
+    CARD_SIZE,
+    centerOf,
+    freeSpot,
+    isInside,
+    readableSize,
+    roomOf,
+    snap,
+} from "./geometry"
 import { createPlanSteps } from "./plan-steps"
 
 const NUDGE_SAVE_MS = 400
@@ -86,22 +100,29 @@ export function createBoard(parts: BoardParts) {
     const history = createBoardHistory(key, store, ui.set, onHistory)
     let selectNext: ReadonlySet<string> | undefined
     let nudgeTimer: number | undefined
+    const marks = createStore<BoardMarks>(NO_MARKS)
+    /** The nodes that a drag or the arrow keys moved, and whose places are not saved yet. */
+    const moving = new Set<string>()
 
-    const view = createBoardView(
-        () => (store.page() === store.pages()[0] ? key : `${key}/${store.page().page_id}`),
-        rf,
-        root,
-        ui,
-    )
+    const view = createBoardView(() => `${key}/${store.page().page_id}`, rf, root, ui)
     const { boxOf } = view
     const { items: allItems, pageItems: items } = store
     const plan = () => latest.current.plan
     const issueOf = (id: string) => plan().issues.find(({ plan_item_id }) => plan_item_id === id)
     const itemOf = (id: string) => allItems().find(({ plan_item_id }) => plan_item_id === id)
-    const { addStep, changeStep, removeStep } = createPlanSteps(planId, planActions, issueOf)
+    const { addStep, changeStep, removeStep } = createPlanSteps(planId, planActions, plan)
     /** A loose arrow can go to the left or up, so its size can be below zero. */
     const boxOfItem = (item: BoardItem): Box =>
         boxOf(item.plan_item_id) ?? boxBetween(item, { x: item.x + item.w, y: item.y + item.h })
+    /** Where an arrow is drawn: from one end to the other. */
+    const lineOf = ({ from_id, to_id, x, y, w, h }: BoardItem) => {
+        const boxAt = (id: string | null, at: Point): Box => {
+            const node = id ? rf.getNode(id) : undefined
+            const item = id ? itemOf(id) : undefined
+            return node ? roomOfNode(node) : item ? roomOf(item.kind, item) : { ...at, w: 0, h: 0 }
+        }
+        return arrowEnds(boxAt(from_id, { x, y }), boxAt(to_id, { x: x + w, y: y + h }))
+    }
     /** The places that are taken. */
     const boxes = () =>
         rf
@@ -137,10 +158,20 @@ export function createBoard(parts: BoardParts) {
     const focus = (id?: string) => void requestAnimationFrame(() => focusNow(id))
 
     const edit = (change: BoardChange, { plan: steps, select, editingId }: EditOptions = {}) => {
+        const before = allItems()
         saveNudge()
         if (select) selectNext = new Set(select)
         if (editingId) ui.set({ editingId })
-        return history.edit(store.onOpenPage(change), steps)
+        return history.edit(store.onOpenPage(before === allItems() ? change : rebased(change, before)), steps)
+    }
+    /** The change was made from the places before the arrow keys moved the items. */
+    const rebased = (change: BoardChange, before: readonly BoardItem[]): BoardChange => {
+        const known = new Map(before.map((item) => [item.plan_item_id, item]))
+        const upsert = change.upsert.map((item) => {
+            const [was, now] = [known.get(item.plan_item_id), itemOf(item.plan_item_id)]
+            return was && now ? mergeItem(item, was, now, false).item : item
+        })
+        return { ...change, upsert }
     }
     const add = (upsert: BoardItem[], options: EditOptions = {}) =>
         edit({ upsert, remove: [] }, { select: upsert.map(({ plan_item_id }) => plan_item_id), ...options })
@@ -163,6 +194,7 @@ export function createBoard(parts: BoardParts) {
 
     const openPage = (page_id: string | undefined) => {
         if (page_id === store.page().page_id) return
+        saveNudge()
         view.endTwin()
         view.rememberViewport()
         selectExactly()
@@ -188,28 +220,42 @@ export function createBoard(parts: BoardParts) {
             void add([place], { plan: [...steps, step], editingId: plan_item_id })
         })
 
-    const addBlocker = (from: string, to: string) => {
+    /** What makes one issue wait for another. Nothing, after a toast, when that is not possible. */
+    const blockerSteps = (from: string, to: string): PlanStep[] | undefined => {
         const issue = issueOf(to)
         const blocker = issueOf(from)
-        if (!issue || !blocker) return
+        if (!issue || !blocker) return undefined
+        if (issue.blocked_by.includes(from)) return []
         if (!isDraft(issue)) {
             toast.add({ title: "This issue is already created. Change what blocks it on the issue." })
-            return
+            return undefined
         }
-        if (issue.blocked_by.includes(from)) return
         if (waitingFor(plan().issues, to).has(from)) {
             toast.add({ title: `“${blocker.title}” already waits for “${issue.title}”`, type: "error" })
-            return
+            return undefined
         }
-        void edit(NO_CHANGE, { plan: [changeStep(to, { blocked_by: [...issue.blocked_by, from] })] })
+        return [changeStep(to, { blocked_by: [...issue.blocked_by, from] })]
     }
 
     const connect = (from: ArrowEnd, to: ArrowEnd) => {
         if ("id" in from && "id" in to) {
             if (from.id === to.id) return
-            if (issueOf(from.id) && issueOf(to.id)) return addBlocker(from.id, to.id)
+            if (issueOf(from.id) && issueOf(to.id)) {
+                const steps = blockerSteps(from.id, to.id)
+                if (steps?.length) void edit(NO_CHANGE, { plan: steps })
+                return
+            }
         }
         void add([newArrow(from, to, topOf(items()))])
+    }
+
+    /** An arrow that now ties two issues becomes a blocker and leaves the board. */
+    const tiedArrow = (arrow: BoardItem): { change: BoardChange; steps: PlanStep[] } | undefined => {
+        const { plan_item_id, from_id, to_id } = arrow
+        if (!from_id || !to_id || !issueOf(from_id) || !issueOf(to_id))
+            return { change: { upsert: [arrow], remove: [] }, steps: [] }
+        const steps = blockerSteps(from_id, to_id)
+        return steps && { change: { upsert: [], remove: [plan_item_id] }, steps }
     }
 
     const placeTool = (tool: BoardTool, box: Box, isDrawn: boolean) => {
@@ -229,10 +275,14 @@ export function createBoard(parts: BoardParts) {
 
     /** Keeps where a drag or the arrow keys left the items. */
     const saveMoves = () => {
+        if (moving.size === 0) return
         const moved = new Map<string, BoardItem>()
+        const remove: string[] = []
+        const steps: PlanStep[] = []
         const nodes = rf.getNodes()
         for (const node of nodes) {
             const { id, position } = node
+            if (!moving.has(id)) continue
             if (node.type === "issue") {
                 if (node.data.x === position.x && node.data.y === position.y) continue
                 const place = itemOf(id) ?? newItem("issue", {}, { ...position, ...CARD_SIZE }, 1)
@@ -248,19 +298,26 @@ export function createBoard(parts: BoardParts) {
                 if (at.x === old.x && at.y === old.y) continue
                 const isAlone = !nodes.some((other) => other.id !== id && other.selected)
                 const over = isAlone ? endAt(at, otherEndOf(item, node.data.end)) : undefined
-                moved.set(item.plan_item_id, withArrowEnd(item, node.data.end, over ? { id: over } : { at }))
+                const tied = over && tiedArrow(withArrowEnd(item, node.data.end, { id: over }))
+                if (tied) {
+                    for (const arrow of tied.change.upsert) moved.set(item.plan_item_id, arrow)
+                    remove.push(...tied.change.remove)
+                    steps.push(...tied.steps)
+                } else moved.set(item.plan_item_id, withArrowEnd(item, node.data.end, { at }))
             } else if (item.x !== position.x || item.y !== position.y) {
                 const center = centerOf(boxOfNode(node))
                 const frame_id = item.kind === "frame" ? null : (frameAt(center)?.plan_item_id ?? null)
                 moved.set(id, { ...item, ...position, frame_id })
             }
         }
-        if (moved.size > 0) void history.edit({ upsert: [...moved.values()], remove: [] })
+        moving.clear()
+        if (moved.size + remove.length > 0) void history.edit({ upsert: [...moved.values()], remove }, steps)
     }
     const saveNudge = () => {
         if (nudgeTimer === undefined) return
         clearTimeout(nudgeTimer)
         nudgeTimer = undefined
+        ui.set({ isNudged: false })
         saveMoves()
     }
 
@@ -268,6 +325,8 @@ export function createBoard(parts: BoardParts) {
         ...view,
         workspace,
         ui,
+        marks,
+        moving,
         rf,
         root,
         editor,
@@ -283,11 +342,10 @@ export function createBoard(parts: BoardParts) {
         issueOf,
         itemOf,
         boxOfItem,
+        lineOf,
         boxes,
         selectExactly,
-        isFrame,
         endAt,
-        frameAt,
         focus,
         focusNow,
         edit,
@@ -301,7 +359,7 @@ export function createBoard(parts: BoardParts) {
         saveMoves,
         saveNudge,
         ask: () => latest.current.onAsk,
-        reportHistory: history.report,
+        attachHistory: history.attach,
         undo: () => {
             saveNudge()
             void history.undo()
@@ -317,12 +375,15 @@ export function createBoard(parts: BoardParts) {
         },
         /** Moves at once and saves when the keys rest, so a held key is one change. */
         nudge: (dx: number, dy: number) => {
-            const ids = new Set(ui.get().selectedIds)
+            const held = heldFrames(items())
+            const ids = new Set(ui.get().selectedIds.filter((id) => !held.has(id)))
             const isMoved = (node: BoardNode) =>
                 node.type === "issue"
                     ? ids.has(node.id)
                     : !node.data.item.body.is_locked &&
                       (ids.has(itemIdOf(node.id)) || ids.has(node.data.item.frame_id ?? ""))
+            for (const node of rf.getNodes()) if (isMoved(node)) moving.add(node.id)
+            if (moving.size === 0) return
             rf.setNodes((nodes) =>
                 nodes.map((node) =>
                     isMoved(node) ? { ...node, position: { x: node.position.x + dx, y: node.position.y + dy } } : node,
@@ -330,12 +391,14 @@ export function createBoard(parts: BoardParts) {
             )
             clearTimeout(nudgeTimer)
             nudgeTimer = window.setTimeout(saveNudge, NUDGE_SAVE_MS)
+            if (!ui.get().isNudged) ui.set({ isNudged: true })
         },
         resize: (id: string, box: Box) => void edit(patchItems(items(), new Set([id]), () => box)),
         moveArrowEnd: (id: string, end: "from" | "to", target: ArrowEnd) => {
             const arrow = itemOf(id)
             if (!arrow || ("id" in target && target.id === otherEndOf(arrow, end))) return
-            void edit({ upsert: [withArrowEnd(arrow, end, target)], remove: [] })
+            const tied = tiedArrow(withArrowEnd(arrow, end, target))
+            if (tied) void edit(tied.change, { plan: tied.steps })
         },
         addConnectedStep: (id: string, side: "right" | "bottom", label?: string) => {
             const box = boxOf(id)
@@ -344,24 +407,28 @@ export function createBoard(parts: BoardParts) {
             const [step, arrow] = connectedStep(items(), { id, box }, side, boxes(), size, label)
             void add([step, arrow], { select: [step.plan_item_id], editingId: step.plan_item_id })
         },
-        commitText: (id: string, typed: string) => {
-            ui.set({ editingId: undefined })
+        /** `before` is the text that the person began with. Without a change, what someone else wrote meanwhile stays. */
+        commitText: (id: string, typed: string, before: string) => {
+            ui.set({ editingId: undefined, isTextChanged: false })
             const text = typed.trim()
+            const isChanged = text !== before.trim()
             const issue = issueOf(id)
             if (issue) {
-                if (text && text !== issue.title) void edit(NO_CHANGE, { plan: [changeStep(id, { title: text })] })
+                if (isChanged && text && text !== issue.title)
+                    void edit(NO_CHANGE, { plan: [changeStep(id, { title: text })] })
                 return
             }
             const item = itemOf(id)
             if (!item) return
-            const isEmptyNote = !text && (item.kind === "sticky" || item.kind === "text")
+            const isEmptyNote =
+                !text && (isChanged || !item.body.text) && (item.kind === "sticky" || item.kind === "text")
             if (isEmptyNote) {
                 void edit(removeItems(items(), new Set([id])))
                 // The note had the focus, and is gone after the next draw.
                 requestAnimationFrame(() =>
                     requestAnimationFrame(() => document.activeElement === document.body && focusNow()),
                 )
-            } else if (text !== (item.body.text ?? ""))
+            } else if (isChanged && text !== (item.body.text ?? ""))
                 void edit(patchItems(items(), new Set([id]), ({ body }) => ({ body: { ...body, text } })))
         },
         freeSpotNear: (at: Point, { w, h }: { w: number; h: number }) =>

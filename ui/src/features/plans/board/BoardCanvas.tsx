@@ -53,7 +53,7 @@ import { BoardPlay } from "./play/BoardPlay"
 import { ScreenLookContext } from "./ScreenNode"
 import { hasPartSelected } from "./screen-context"
 import { ToolLayer } from "./ToolLayer"
-import { SelectionReport, useDragging, useFocusSelection, useKeyZone, useShownItems } from "./use-canvas"
+import { SelectionReport, UnsavedWork, useDragging, useFocusSelection, useKeyZone, useShownItems } from "./use-canvas"
 
 const NO_NODES: BoardNode[] = []
 const NO_EDGES: ArrowEdge[] = []
@@ -209,7 +209,7 @@ function useNewBoard({
     // Not in an effect: the toolbar and the menus read it while they are drawn.
     latest.current = { ...now, commandsFor }
 
-    useEffect(() => board.reportHistory(), [board])
+    useEffect(() => board.attachHistory(), [board])
 
     // The address says nothing for the first page.
     const openPage = useSyncExternalStore(board.ui.subscribe, () => {
@@ -348,7 +348,7 @@ type CanvasProps = Pick<BoardCanvasProps, "mockups" | "onSelect"> & {
 const Canvas = memo(function Canvas({ plan, items, mockups, onSelect, hasBlockers }: CanvasProps) {
     const board = useBoard()
     const columns = useShownItems({ plan, items, mockups, showsBlockers: hasBlockers })
-    const dragging = useDragging()
+    useDragging()
 
     // Every node and edge gets it, so another function would draw them all again.
     const open = useCallback(
@@ -368,7 +368,6 @@ const Canvas = memo(function Canvas({ plan, items, mockups, onSelect, hasBlocker
             defaultEdges={NO_EDGES}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
-            {...dragging}
             onNodeDoubleClick={open}
             onEdgeDoubleClick={open}
             nodesConnectable={false}
@@ -397,6 +396,7 @@ const Canvas = memo(function Canvas({ plan, items, mockups, onSelect, hasBlocker
             <AddStepButtons />
             <ToolLayer />
             <SelectionReport onSelect={onSelect} />
+            <UnsavedWork />
         </ReactFlow>
     )
 })

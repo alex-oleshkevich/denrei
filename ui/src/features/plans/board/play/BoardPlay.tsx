@@ -1,4 +1,4 @@
-import { use } from "react"
+import { use, useEffect } from "react"
 import { useBoard, useBoardUi } from "../board-ui"
 import { ScreenLookContext } from "../ScreenNode"
 import { linksFrom } from "./play-links"
@@ -9,7 +9,11 @@ export function BoardPlay() {
     const { screens, allItems } = useBoard()
     const { theme, components } = use(ScreenLookContext)
     const playId = useBoardUi((ui) => ui.playId)
-    if (!playId) return null
+    const isOver = playId !== undefined && screens.inOrder().length === 0
+    useEffect(() => {
+        if (isOver) screens.endPlay(playId)
+    }, [isOver, playId, screens])
+    if (!playId || isOver) return null
     return (
         <ScreenPlay
             screens={screens.inOrder()}

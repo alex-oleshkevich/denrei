@@ -1,3 +1,5 @@
+mod merge;
+
 use std::collections::{HashMap, HashSet};
 
 use laravel::db;
@@ -10,8 +12,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::actions::members::lock_workspace;
+use crate::actions::plans::board::merge::settle;
 use crate::actions::plans::{find_plan, linked_issues, save_content};
 use crate::actions::projects::{ProjectScope, projects_by_id};
+use crate::http::handlers::files::download_url;
 use crate::models::{
     BoardBody, CardKind, CardRef, Epic, File, Mockup, MockupKind, Plan, PlanItem, PlanItemBody, PlanItemKind, Release,
 };
@@ -21,6 +25,8 @@ const MAX_BOARD_ITEMS: usize = 2000;
 const MAX_TEXT_CHARS: usize = 10_000;
 // With the longest text the body stays under the column's 256 KB.
 const MAX_POINTS: usize = 3000;
+// Enough for an agent to tell what a drawn line looks like.
+const MAX_OUTLINE_POINTS: usize = 40;
 const MAX_COORDINATE: f64 = 10_000_000.0;
 const MAX_PEN_WIDTH: f64 = 100.0;
 pub(super) const ISSUE_CARD_WIDTH: f64 = 240.0;
@@ -78,7 +84,7 @@ impl BoardItemKind {
     }
 }
 
-#[derive(Deserialize, Validate)]
+#[derive(Clone, Deserialize, Serialize, Validate)]
 pub struct BoardItemInput {
     pub(super) plan_item_id: Uuid,
     pub(super) kind: BoardItemKind,
@@ -100,9 +106,25 @@ pub struct BoardItemInput {
 
 #[laravel::input]
 #[validate(authenticated)]
+#[derive(Default)]
 pub struct BoardChange {
     pub upsert: Vec<BoardItemInput>,
     pub remove: Vec<Uuid>,
+    /// The items as the browser last knew them; for Undo, as the change it takes back left them.
+    #[serde(default)]
+    pub was: Vec<BoardItemInput>,
+    #[serde(default)]
+    pub is_undo: bool,
+}
+
+#[derive(Serialize)]
+pub struct BoardSaved {
+    /// The tab that made the change shows it already and skips the reload of this sync.
+    sync_id: i64,
+    /// What was left because someone changed it.
+    kept: Vec<Uuid>,
+    /// Everything that went, so Undo also brings back what the browser did not know of.
+    removed: Vec<BoardItemView>,
 }
 
 #[derive(Serialize)]
@@ -125,8 +147,12 @@ pub struct BoardItemView {
 }
 
 impl BoardItemView {
-    /// What an item says and what it connects, without where it is.
-    pub fn outline(self) -> Value {
+    /// What an item says and what it connects, without where it is. The link of an image lives an hour.
+    pub fn outline(self) -> laravel::Result<Value> {
+        let points = self.body["points"].as_array().map(|points| {
+            let step = points.len().div_ceil(MAX_OUTLINE_POINTS).max(1);
+            points.iter().step_by(step).collect::<Vec<_>>()
+        });
         let mut outline = json!({
             "id": self.plan_item_id,
             "kind": self.kind,
@@ -139,12 +165,14 @@ impl BoardItemView {
             "to": self.to_id,
             "page": self.page_id,
             "mockup_id": self.mockup_id,
+            "url": self.file_id.map(download_url).transpose()?,
+            "points": points,
         });
         if let Some(fields) = outline.as_object_mut() {
             fields.retain(|_, value| !value.is_null());
         }
 
-        outline
+        Ok(outline)
     }
 }
 
@@ -174,6 +202,40 @@ async fn live_screen_ids(plan: &Plan) -> laravel::Result<HashSet<Uuid>> {
         .await?
         .into_iter()
         .collect())
+}
+
+fn is_shown(row: &PlanItem, live_screens: &HashSet<Uuid>) -> bool {
+    row.deleted_at.is_none()
+        && match row.kind {
+            PlanItemKind::Draft => row.x.is_some(),
+            PlanItemKind::Screen => row.mockup_id.is_some_and(|id| live_screens.contains(&id)),
+            _ => true,
+        }
+}
+
+/// A row in the form the browser sends it.
+fn stored_item(row: &PlanItem) -> Option<BoardItemInput> {
+    let kind = BoardItemKind::of(row.kind)?;
+    let (is_issue, is_page) = (kind == BoardItemKind::Issue, kind == BoardItemKind::Page);
+
+    Some(BoardItemInput {
+        plan_item_id: row.id,
+        kind,
+        // A draft's text belongs to the plan, so its place has no body.
+        body: row.body.board.clone().filter(|_| !is_issue).unwrap_or_default(),
+        x: row.x.unwrap_or_default(),
+        y: row.y.unwrap_or_default(),
+        w: row.w.unwrap_or(if is_issue { ISSUE_CARD_WIDTH } else { 0.0 }),
+        h: row.h.unwrap_or(if is_issue { ISSUE_CARD_HEIGHT } else { 0.0 }),
+        z: row.z.unwrap_or_default(),
+        frame_id: row.frame_id,
+        from_id: row.from_id,
+        to_id: row.to_id,
+        file_id: row.file_id,
+        mockup_id: row.mockup_id,
+        page_id: row.page_id,
+        sort_order: row.sort_order.filter(|_| is_page),
+    })
 }
 
 fn draft_ids(rows: &[PlanItem]) -> HashSet<Uuid> {
@@ -252,12 +314,7 @@ async fn card_targets(
     Ok(targets)
 }
 
-fn item_body(row: &PlanItem, targets: &HashMap<Uuid, (CardKind, Value)>) -> laravel::Result<Value> {
-    // A draft's text belongs to the plan, so its place has no body.
-    let body = match (row.kind, &row.body.board) {
-        (PlanItemKind::Draft, _) | (_, None) => return Ok(json!({})),
-        (_, Some(body)) => body,
-    };
+fn item_body(body: &BoardBody, targets: &HashMap<Uuid, (CardKind, Value)>) -> laravel::Result<Value> {
     let mut value = serde_json::to_value(body)?;
     if let Some(card) = body.target {
         match targets.get(&card.target_id).filter(|(kind, _)| *kind == card.kind) {
@@ -279,18 +336,46 @@ fn item_body(row: &PlanItem, targets: &HashMap<Uuid, (CardKind, Value)>) -> lara
     Ok(value)
 }
 
+async fn item_views(
+    workspace_id: Uuid,
+    rows: &[&PlanItem],
+    scope: &ProjectScope,
+) -> laravel::Result<Vec<BoardItemView>> {
+    let items: Vec<BoardItemInput> = rows.iter().filter_map(|row| stored_item(row)).collect();
+    let cards: Vec<CardRef> = items.iter().filter_map(|item| item.body.target).collect();
+    let targets = card_targets(workspace_id, &cards, scope).await?;
+
+    items
+        .into_iter()
+        .map(|item| {
+            Ok(BoardItemView {
+                plan_item_id: item.plan_item_id,
+                kind: item.kind,
+                body: item_body(&item.body, &targets)?,
+                x: item.x,
+                y: item.y,
+                w: item.w,
+                h: item.h,
+                z: item.z,
+                frame_id: item.frame_id,
+                from_id: item.from_id,
+                to_id: item.to_id,
+                file_id: item.file_id,
+                mockup_id: item.mockup_id,
+                page_id: item.page_id,
+                sort_order: item.sort_order,
+            })
+        })
+        .collect()
+}
+
 pub async fn board_view(plan: &Plan, scope: &ProjectScope) -> laravel::Result<Vec<BoardItemView>> {
     let rows = board_rows(plan).await?;
     let screens = live_screen_ids(plan).await?;
     let drafts = draft_ids(&rows);
     let shown: Vec<&PlanItem> = rows
         .iter()
-        .filter(|row| match row.kind {
-            PlanItemKind::Draft => row.deleted_at.is_none() && row.x.is_some(),
-            PlanItemKind::Screen => row.mockup_id.is_some_and(|id| screens.contains(&id)),
-            PlanItemKind::Arrow => row.deleted_at.is_none() && !is_blocker(&drafts, row.from_id, row.to_id),
-            _ => row.deleted_at.is_none(),
-        })
+        .filter(|row| is_shown(row, &screens) && !is_blocker(&drafts, row.from_id, row.to_id))
         .collect();
     // A draft without a place still stands in its column, so an arrow can lead to it.
     let ends: HashSet<Uuid> = shown
@@ -302,38 +387,12 @@ pub async fn board_view(plan: &Plan, scope: &ProjectScope) -> laravel::Result<Ve
                 .map(|row| row.id),
         )
         .collect();
-    let cards: Vec<CardRef> = shown
-        .iter()
-        .filter_map(|row| row.body.board.as_ref().and_then(|body| body.target))
-        .collect();
-    let targets = card_targets(plan.workspace_id, &cards, scope).await?;
-
-    shown
+    let shown: Vec<&PlanItem> = shown
         .into_iter()
         .filter(|row| [row.from_id, row.to_id].iter().flatten().all(|id| ends.contains(id)))
-        .filter_map(|row| Some((BoardItemKind::of(row.kind)?, row)))
-        .map(|(kind, row)| {
-            let is_issue = kind == BoardItemKind::Issue;
+        .collect();
 
-            Ok(BoardItemView {
-                plan_item_id: row.id,
-                kind,
-                body: item_body(row, &targets)?,
-                x: row.x.unwrap_or_default(),
-                y: row.y.unwrap_or_default(),
-                w: row.w.unwrap_or(if is_issue { ISSUE_CARD_WIDTH } else { 0.0 }),
-                h: row.h.unwrap_or(if is_issue { ISSUE_CARD_HEIGHT } else { 0.0 }),
-                z: row.z.unwrap_or_default(),
-                frame_id: row.frame_id,
-                from_id: row.from_id,
-                to_id: row.to_id,
-                file_id: row.file_id,
-                mockup_id: row.mockup_id,
-                page_id: row.page_id,
-                sort_order: (kind == BoardItemKind::Page).then_some(row.sort_order).flatten(),
-            })
-        })
-        .collect()
+    item_views(plan.workspace_id, &shown, scope).await
 }
 
 fn ensure_sane(item: &BoardItemInput) -> laravel::Result<()> {
@@ -366,21 +425,26 @@ fn ensure_sane(item: &BoardItemInput) -> laravel::Result<()> {
     Ok(())
 }
 
-/// What the plan's board is after the change, to check every link between items against.
-fn ensure_links(rows: &[PlanItem], change: &BoardChange, gone: &HashSet<Uuid>) -> laravel::Result<()> {
-    let drafts = draft_ids(rows);
-    let mut after: HashMap<Uuid, PlanItemKind> = rows
-        .iter()
-        .filter(|row| !gone.contains(&row.id) || row.kind == PlanItemKind::Draft)
-        .filter(|row| row.kind != PlanItemKind::Draft || row.deleted_at.is_none())
+/// What the plan has after the change, to check every link between items against.
+fn kinds_after(rows: &[PlanItem], upsert: &[BoardItemInput], gone: &HashSet<Uuid>) -> HashMap<Uuid, PlanItemKind> {
+    rows.iter()
+        .filter(|row| match row.kind {
+            PlanItemKind::Draft => row.deleted_at.is_none(),
+            _ => !gone.contains(&row.id),
+        })
         .map(|row| (row.id, row.kind))
-        .collect();
-    after.extend(change.upsert.iter().map(|item| (item.plan_item_id, item.kind.stored())));
+        .chain(upsert.iter().map(|item| (item.plan_item_id, item.kind.stored())))
+        .collect()
+}
+
+fn ensure_links(rows: &[PlanItem], upsert: &[BoardItemInput], gone: &HashSet<Uuid>) -> laravel::Result<()> {
+    let drafts = draft_ids(rows);
+    let after = kinds_after(rows, upsert, gone);
     if after.values().filter(|kind| **kind != PlanItemKind::Draft).count() > MAX_BOARD_ITEMS {
         invalid!(upsert => "A board holds at most 2,000 items.");
     }
 
-    for item in &change.upsert {
+    for item in upsert {
         let is_a = |id: Option<Uuid>, kind: PlanItemKind| id.is_none_or(|id| after.get(&id) == Some(&kind));
         if !is_a(item.frame_id, PlanItemKind::Frame) || !is_a(item.page_id, PlanItemKind::Page) {
             invalid!(upsert => "An item names a frame or a page that is not on this board.");
@@ -405,15 +469,7 @@ fn ensure_links(rows: &[PlanItem], change: &BoardChange, gone: &HashSet<Uuid>) -
     Ok(())
 }
 
-async fn ensure_screens(plan: &Plan, rows: &[PlanItem], items: &[BoardItemInput]) -> laravel::Result<()> {
-    if items
-        .iter()
-        .all(|item| item.kind != BoardItemKind::Screen && item.mockup_id.is_none())
-    {
-        return Ok(());
-    }
-
-    let screens = live_screen_ids(plan).await?;
+fn ensure_screens(screens: &HashSet<Uuid>, rows: &[PlanItem], items: &[BoardItemInput]) -> laravel::Result<()> {
     let mut taken: HashMap<Uuid, Uuid> = rows.iter().filter_map(|row| Some((row.mockup_id?, row.id))).collect();
     for item in items {
         let is_screen = item.kind == BoardItemKind::Screen;
@@ -607,124 +663,162 @@ async fn save_items(plan: &Plan, rows: &HashMap<Uuid, &PlanItem>, items: Vec<Boa
     Ok(())
 }
 
-async fn trash_mockups(tx: &mut db::Transaction<'_>, workspace_id: Uuid, mockup_ids: Vec<Uuid>) -> laravel::Result<()> {
+/// Moves screens of the plan to the trash or back, and returns the ones that moved.
+async fn set_screens_deleted(
+    tx: &mut db::Transaction<'_>,
+    plan: &Plan,
+    mockup_ids: Vec<Uuid>,
+    is_deleted: bool,
+) -> laravel::Result<Vec<Uuid>> {
     if mockup_ids.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
 
+    let screens = Mockup::workspace_id.eq(plan.workspace_id)
+        & Mockup::plan_id.eq(plan.id)
+        & Mockup::kind.eq(MockupKind::Screen)
+        & Mockup::id.is_in(mockup_ids)
+        & if is_deleted {
+            Mockup::deleted_at.is_null()
+        } else {
+            Mockup::deleted_at.is_not_null()
+        };
+    let moved = Mockup::query().filter(screens).pluck(Mockup::id).await?;
     let now: Timestamp = laravel::now().into();
     Mockup::query()
-        .filter(
-            Mockup::workspace_id.eq(workspace_id) & Mockup::id.is_in(mockup_ids.clone()) & Mockup::deleted_at.is_null(),
-        )
+        .filter(Mockup::id.is_in(moved.clone()))
         .update()
-        .deleted_at(Some(now))
+        .deleted_at(is_deleted.then_some(now))
         .updated_at(now)
         .await?;
-    let changes: Vec<Change> = mockup_ids
-        .into_iter()
-        .map(|id| Change {
+    let changes: Vec<Change> = moved
+        .iter()
+        .map(|&id| Change {
             model: "mockups",
             id,
-            action: Action::Delete,
+            action: if is_deleted { Action::Delete } else { Action::Insert },
         })
         .collect();
-    record_change(tx, workspace_id, &changes).await?;
+    record_change(tx, plan.workspace_id, &changes).await?;
+
+    Ok(moved)
+}
+
+fn ensure_change(change: &BoardChange) -> laravel::Result<()> {
+    if change.upsert.len() + change.remove.len() > MAX_BOARD_ITEMS || change.was.len() > MAX_BOARD_ITEMS {
+        invalid!(upsert => "Change at most 2,000 items at once.");
+    }
+    change.upsert.iter().try_for_each(ensure_sane)?;
+    let mut named = HashSet::new();
+    let upserted = change.upsert.iter().map(|item| item.plan_item_id);
+    if !upserted.chain(change.remove.iter().copied()).all(|id| named.insert(id)) {
+        invalid!(upsert => "Name each item once.");
+    }
 
     Ok(())
 }
 
-/// Applies the whole change or nothing of it, and returns its sync id.
+/// What another plan, the outline or a blocker has answers like it is missing.
+async fn ensure_known(rows: &[PlanItem], change: &BoardChange) -> laravel::Result<()> {
+    let by_id: HashMap<Uuid, &PlanItem> = rows.iter().map(|row| (row.id, row)).collect();
+    let drafts = draft_ids(rows);
+    let upserted = change.upsert.iter().map(|item| item.plan_item_id);
+    let (known, unknown): (Vec<Uuid>, Vec<Uuid>) = upserted
+        .chain(change.remove.iter().copied())
+        .partition(|id| by_id.contains_key(id));
+    let names_blocker = known
+        .iter()
+        .filter_map(|id| by_id.get(id))
+        .any(|row| is_blocker(&drafts, row.from_id, row.to_id));
+    let names_other_kind = change
+        .upsert
+        .iter()
+        .filter_map(|item| Some((item, by_id.get(&item.plan_item_id)?)))
+        .any(|(item, row)| {
+            row.kind != item.kind.stored() || (row.deleted_at.is_some() && row.kind != PlanItemKind::Draft)
+        });
+    if names_blocker
+        || names_other_kind
+        || (!unknown.is_empty() && PlanItem::query().filter(PlanItem::id.is_in(unknown)).exists().await?)
+    {
+        return Err(laravel::abort(404));
+    }
+
+    Ok(())
+}
+
+/// A draft leaves the board and stays in the plan. The row of a screen stays with its mockup in the trash.
+async fn remove_items(tx: &mut db::Transaction<'_>, plan: &Plan, gone: &[&PlanItem]) -> laravel::Result<()> {
+    let ids_of = |is_wanted: fn(PlanItemKind) -> bool| -> Vec<Uuid> {
+        gone.iter()
+            .filter(|row| is_wanted(row.kind))
+            .map(|row| row.id)
+            .collect()
+    };
+    let unplaced = ids_of(|kind| kind == PlanItemKind::Draft);
+    PlanItem::query()
+        .filter(PlanItem::plan_id.eq(plan.id) & PlanItem::id.is_in(unplaced))
+        .update()
+        .x(None::<f64>)
+        .y(None::<f64>)
+        .z(None::<f64>)
+        .page_id(None::<Uuid>)
+        .frame_id(None::<Uuid>)
+        .await?;
+    let deleted = ids_of(|kind| !matches!(kind, PlanItemKind::Draft | PlanItemKind::Screen));
+    PlanItem::query()
+        .filter(PlanItem::plan_id.eq(plan.id) & PlanItem::id.is_in(deleted))
+        .delete()
+        .await?;
+    let mockup_ids = gone.iter().filter_map(|row| row.mockup_id).collect();
+    set_screens_deleted(tx, plan, mockup_ids, true).await?;
+
+    Ok(())
+}
+
+/// Applies the whole change or nothing of it. What others changed since `was` stays.
 pub async fn change_board(
     workspace_id: Uuid,
     plan_id: Uuid,
-    mut change: BoardChange,
+    change: BoardChange,
     scope: &ProjectScope,
-) -> laravel::Result<i64> {
-    if change.upsert.len() + change.remove.len() > MAX_BOARD_ITEMS {
-        invalid!(upsert => "Change at most 2,000 items at once.");
-    }
-    change.upsert.iter().try_for_each(ensure_sane)?;
-    let upserted: HashSet<Uuid> = change.upsert.iter().map(|item| item.plan_item_id).collect();
-    if upserted.len() != change.upsert.len() || change.remove.iter().any(|id| upserted.contains(id)) {
-        invalid!(upsert => "Name each item once.");
-    }
+) -> laravel::Result<BoardSaved> {
+    ensure_change(&change)?;
 
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut plan = find_plan(workspace_id, plan_id, scope, false).await?;
         let rows = board_rows(&plan).await?;
+        ensure_known(&rows, &change).await?;
+        let mut screens = live_screen_ids(&plan).await?;
+        let is_undo = change.is_undo;
+        let mut settled = settle(&rows, &screens, change)?;
+        if is_undo {
+            let trashed = settled
+                .upsert
+                .iter()
+                .filter_map(|item| item.mockup_id)
+                .filter(|id| !screens.contains(id))
+                .collect();
+            screens.extend(set_screens_deleted(tx, &plan, trashed, false).await?);
+        }
+
         let by_id: HashMap<Uuid, &PlanItem> = rows.iter().map(|row| (row.id, row)).collect();
-        let drafts = draft_ids(&rows);
-        let unknown: Vec<Uuid> = upserted
-            .iter()
-            .chain(&change.remove)
-            .copied()
-            .filter(|id| !by_id.contains_key(id))
-            .collect();
-        // What another plan or the outline has answers like it is missing.
-        if !unknown.is_empty() && PlanItem::query().filter(PlanItem::id.is_in(unknown)).exists().await? {
-            return Err(laravel::abort(404));
-        }
-        let is_blocker_row = |id: &Uuid| {
-            by_id
-                .get(id)
-                .is_some_and(|row| is_blocker(&drafts, row.from_id, row.to_id))
-        };
-        if upserted.iter().chain(&change.remove).any(is_blocker_row) {
-            return Err(laravel::abort(404));
-        }
-        for item in &change.upsert {
-            let row = by_id.get(&item.plan_item_id);
-            let is_same_kind = row.is_none_or(|row| row.kind == item.kind.stored() && row.deleted_at.is_none());
-            if !is_same_kind || (item.kind == BoardItemKind::Issue && row.is_none()) {
-                return Err(laravel::abort(404));
-            }
-        }
+        ensure_links(&rows, &settled.upsert, &settled.gone)?;
+        ensure_screens(&screens, &rows, &settled.upsert)?;
+        claim_images(workspace_id, &by_id, &settled.upsert).await?;
+        card_of(workspace_id, &by_id, &mut settled.upsert, scope).await?;
 
-        let removed_pages: HashSet<Uuid> = change
-            .remove
-            .iter()
-            .copied()
-            .filter(|id| by_id.get(id).is_some_and(|row| row.kind == PlanItemKind::Page))
-            .collect();
-        let mut gone: HashSet<Uuid> = change.remove.iter().copied().collect();
-        gone.extend(
-            rows.iter()
-                .filter(|row| row.kind != PlanItemKind::Draft && !upserted.contains(&row.id))
-                .filter(|row| row.page_id.is_some_and(|page_id| removed_pages.contains(&page_id)))
-                .map(|row| row.id),
-        );
-        ensure_links(&rows, &change, &gone)?;
-        ensure_screens(&plan, &rows, &change.upsert).await?;
-        claim_images(workspace_id, &by_id, &change.upsert).await?;
-        card_of(workspace_id, &by_id, &mut change.upsert, scope).await?;
+        let gone: Vec<&PlanItem> = rows.iter().filter(|row| settled.gone.contains(&row.id)).collect();
+        let removed = item_views(workspace_id, &gone, scope).await?;
+        save_items(&plan, &by_id, settled.upsert).await?;
+        remove_items(tx, &plan, &gone).await?;
 
-        save_items(&plan, &by_id, std::mem::take(&mut change.upsert)).await?;
-        let unplaced: Vec<Uuid> = gone.iter().copied().filter(|id| drafts.contains(id)).collect();
-        PlanItem::query()
-            .filter(PlanItem::plan_id.eq(plan.id) & PlanItem::id.is_in(unplaced))
-            .update()
-            .x(None::<f64>)
-            .y(None::<f64>)
-            .z(None::<f64>)
-            .page_id(None::<Uuid>)
-            .frame_id(None::<Uuid>)
-            .await?;
-        // The screens that leave with their page take their mockups to the trash.
-        let trashed: Vec<Uuid> = rows
-            .iter()
-            .filter(|row| !removed_pages.is_empty() && gone.contains(&row.id))
-            .filter_map(|row| row.mockup_id)
-            .collect();
-        let deleted: Vec<Uuid> = gone.iter().copied().filter(|id| !drafts.contains(id)).collect();
-        PlanItem::query()
-            .filter(PlanItem::plan_id.eq(plan.id) & PlanItem::id.is_in(deleted))
-            .delete()
-            .await?;
-        trash_mockups(tx, workspace_id, trashed).await?;
-
-        save_content(tx, &mut plan, "plan_items").await
+        Ok(BoardSaved {
+            sync_id: save_content(tx, &mut plan, "plan_items").await?,
+            kept: settled.kept.into_iter().collect(),
+            removed,
+        })
     })
     .await
 }
