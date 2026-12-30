@@ -2,6 +2,7 @@ import { toast } from "@denrei/kit/components/ui/toast"
 import { memo, useCallback, useLayoutEffect, useRef, useState } from "react"
 import { type CommandContext, commandActions, usePageCommandContext } from "@/commands"
 import type { CriterionStatus } from "@/commands/registry"
+import type { EvidenceSources } from "./CriterionEvidence"
 import { useIssueCriteria } from "./criteria-data"
 import { type CriterionData, IssueCriteria } from "./IssueCriteria"
 import { issueErrorMessage } from "./issue-format"
@@ -32,6 +33,7 @@ export type IssueCriteriaConnectedProps = {
     project_id: string
     issue_id: string
     isAdding: boolean
+    sources?: EvidenceSources
     onAddingChange: (isAdding: boolean) => void
 }
 
@@ -40,6 +42,7 @@ export const IssueCriteriaConnected = memo(function IssueCriteriaConnected({
     project_id,
     issue_id,
     isAdding,
+    sources,
     onAddingChange,
 }: IssueCriteriaConnectedProps) {
     const { criteria, isReady, isLoadingError, add, change, remove, retry } = useIssueCriteria(
@@ -88,7 +91,7 @@ export const IssueCriteriaConnected = memo(function IssueCriteriaConnected({
                     actionProps: {
                         children: "Undo",
                         onClick: () => {
-                            // The rest also holds the evidence, which the page does not show yet.
+                            // The rest also holds the evidence.
                             const { criterion_id: _, text, ...kept } = criterion
                             add(text, { ...kept, position }).catch(reportFailure)
                         },
@@ -133,6 +136,7 @@ export const IssueCriteriaConnected = memo(function IssueCriteriaConnected({
                 isLoadingError={isLoadingError}
                 isAdding={isAdding}
                 editingId={editingId}
+                sources={sources}
                 onAddingChange={onAddingChange}
                 onEditingChange={setEditingId}
                 onAdd={onAdd}

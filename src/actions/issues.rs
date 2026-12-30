@@ -1145,7 +1145,7 @@ pub async fn create_issue(
             changes.push(release_scope_activity(workspace_id, release_id, user_id, kind, &[issue.id], data).await?);
         }
         changes.extend(epic_updates);
-        changes.extend(start_delegated_session(workspace_id, user_id, issue.delegate_id, &issue).await?);
+        changes.extend(start_delegated_session(tx, workspace_id, user_id, issue.delegate_id, &issue).await?);
         record_change(tx, workspace_id, &changes).await?;
 
         issue_view(&issue).await
@@ -1254,7 +1254,7 @@ pub async fn update_issue(
             changes.extend(related_issue_changes(issue.id).await?);
         }
         changes.extend(epic_updates);
-        changes.extend(start_delegated_session(workspace_id, user_id, new_delegate_id, &issue).await?);
+        changes.extend(start_delegated_session(tx, workspace_id, user_id, new_delegate_id, &issue).await?);
         record_change(tx, workspace_id, &changes).await?;
 
         issue_view(&issue).await

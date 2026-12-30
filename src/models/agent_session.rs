@@ -28,6 +28,7 @@ pub struct AgentSession {
     pub id: Uuid,
     pub workspace_id: Uuid,
     pub agent_id: Uuid,
+    pub provider_id: Option<Uuid>,
     pub project_id: Option<Uuid>,
     pub issue_id: Option<Uuid>,
     pub loop_id: Option<Uuid>,

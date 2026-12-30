@@ -13,7 +13,7 @@ use crate::actions::projects::find_project;
 use crate::actions::secrets::{
     self, AccessView, ProviderInput, ProviderView, SecretInput, SecretView, Session, SessionSecret,
 };
-use crate::http::principal::{Principal, principal};
+use crate::http::principal::{Principal, active_member, principal};
 use crate::models::{User, UserKind};
 
 const RUNNER_SECRETS_PER_MINUTE: u32 = 1200;
@@ -183,6 +183,13 @@ async fn session(session_id: Uuid, request: &Request) -> laravel::Result<Session
     .await?
     .filter(|id| caller.projects.allows(*id))
     .ok_or_else(|| laravel::abort(403))?;
+    // A member can connect a runner before its agent gets secrets, and an admin can lose the role.
+    let granter_id = caller.connection.granted_by.ok_or_else(|| laravel::abort(403))?;
+    active_member(workspace_id, granter_id)
+        .await?
+        .filter(|granter| matches!(granter.role.as_str(), "owner" | "admin"))
+        .ok_or_else(|| laravel::abort(403))?;
+
     Ok(Session {
         workspace_id,
         agent_id,

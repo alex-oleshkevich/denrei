@@ -32,7 +32,6 @@ export type CommandScope =
     | "pages"
     | "page"
     | "session"
-    | "sessionOptions"
     | "sessionSend"
     | "sessionEdit"
     | "waitingMessage"
@@ -58,8 +57,6 @@ export type CommandScope =
     | "github"
     | "codeHost"
     | "overview"
-
-export type SessionPickerKind = "model" | "effort"
 
 export type SendMode = "queue" | "steer"
 
@@ -138,7 +135,6 @@ export type CommandContext = {
     codeHost?: { disconnect(): void }
     sessionList?: { isShown: true }
     session?: { title: string; canStop: boolean; stop(): void; canRelease: boolean; release(): void }
-    sessionOptions?: { openPicker(kind: SessionPickerKind): void }
     sessionSend?: { mode: SendMode; send(mode: SendMode): void }
     sessionEdit?: { cancel(): void }
     waitingMessage?: {
@@ -163,6 +159,7 @@ export type CommandContext = {
         restore?(): void
         addSubIssue(): void
         addCriterion?(): void
+        runAgain?(): void
         openPicker(kind: IssuePickerKind): void
         pickers?: readonly IssuePickerKind[]
     }
@@ -1140,20 +1137,6 @@ export const commands: readonly Command[] = [
         run: ({ session }) => session.release(),
     },
     {
-        id: "session-model",
-        title: "Change model…",
-        section: "Session",
-        scope: "sessionOptions",
-        run: ({ sessionOptions }) => sessionOptions.openPicker("model"),
-    },
-    {
-        id: "session-effort",
-        title: "Change effort…",
-        section: "Session",
-        scope: "sessionOptions",
-        run: ({ sessionOptions }) => sessionOptions.openPicker("effort"),
-    },
-    {
         id: "session-send-steer",
         title: "Send as steer",
         section: "Session",
@@ -1313,6 +1296,15 @@ export const commands: readonly Command[] = [
         scope: "issue",
         when: (ctx) => isLiveIssue(ctx) && ctx.issue?.addCriterion !== undefined,
         run: ({ issue }) => issue.addCriterion?.(),
+    },
+    {
+        id: "issue-run-again",
+        title: "Run again",
+        section: "Issue",
+        keywords: ["retry", "restart", "session"],
+        scope: "issue",
+        when: (ctx) => isLiveIssue(ctx) && ctx.issue?.runAgain !== undefined,
+        run: ({ issue }) => issue.runAgain?.(),
     },
     ...criterionMarkCommands,
     {
