@@ -305,3 +305,12 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
+
+  custom-report-denrei-release:
+    needs:
+      - plan
+      - announce
+    uses: $/.github/workflows/report-denrei-release.yml
+    with:
+      plan: ${{ needs.plan.outputs.val }}
+    secrets: inherit

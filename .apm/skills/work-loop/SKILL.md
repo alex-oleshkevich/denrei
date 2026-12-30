@@ -1,6 +1,6 @@
 ---
 name: work-loop
-description: How to carry a change from start to hand-back in Denrei. Batch related tasks, build the batch, verify it (just verify, a live run of the app in a browser, a security pass for anything reachable from outside), fix findings, at most three rounds, then stop for review. Use for every implementation task, issue or epic, before writing the first line and before saying anything is done.
+description: How to carry a change from start to hand-back in Denrei. Batch related tasks, build the batch, verify it (just verify, a live run of the app in a browser, a security pass for anything reachable from outside), fix findings, at most three rounds, then open the pull request for review and merge. Use for every implementation task, issue or epic, before writing the first line and before saying anything is done.
 ---
 
 # Work loop
@@ -45,11 +45,11 @@ Every round runs all of these against the whole batch:
      are revoked after the run. A blocked route means another tool, not a stop.
 3. **Security pass** for every change to auth, tenancy, policies, tokens, webhooks, MCP, file
    uploads or anything an outside client can reach: a read-only reviewer with live probes
-   (another workspace's id, a missing scope, an oversized body). Each finding gets a fix or a
-   Denrei issue.
+   (another workspace's id, a missing scope, an oversized body). Fix each finding in this
+   issue.
 4. **Record findings**: every failure, warning, wrong output, rough edge or gap against the
    acceptance criteria. Reviewers report correctness and spec gaps; style belongs to the linters.
-   A finding outside the batch's scope becomes a Denrei issue, not a fix.
+   Fix every defect in this issue; the hand-off only mentions observations that are not defects.
 
 ## 4. Fix and iterate
 
@@ -59,7 +59,9 @@ Fix every finding, then run step 3 again on the whole batch. **At most three rou
 
 - **Still failing after three rounds: stop.** Report what fails, what each round tried, and the
   best hypothesis. Wait for the user.
-- **Clean round: run `accept-work`, then ask the user to review.** Report changed files, what
-  each round found and fixed, and the final evidence (commands and their output, screenshots). Do not close issues or start
-  the next batch until the user has reviewed.
+- **Clean round: run `accept-work`, then open the pull request per AGENTS.md "Finishing"** and
+  have it reviewed and merged. Report the pull request, what each round found and fixed, and the
+  final evidence (commands and their output, screenshots). The `accept-work` handback does not
+  apply to git or issue status here: commit and push your branch, and keep the issue open through
+  review (the `denrei` skill sets its status).
 - **When the user asks "why"**, answer with concrete inputs and outputs, before and after.
