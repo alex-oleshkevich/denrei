@@ -1,5 +1,5 @@
 use laravel::str::Uuid;
-use laravel::validation::{Sometimes, Validate};
+use laravel::validation::Validate;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::{schemars, tool, tool_router};
 use serde::{Deserialize, Serialize};
@@ -9,14 +9,15 @@ use super::apps::{finish_page, page_offset, parse_date, scoped_project};
 use super::{
     Caller, Denrei, ToolError, ToolResult, clearable, not_found, page_limit, parse_enum, parse_id, pick, present, reply,
 };
+use crate::actions::deliveries::{DeliveryReport, report_delivery};
 use crate::actions::release_statuses::{ReleaseStatusView, release_status_rows};
 use crate::actions::releases::{
     NewRelease, ReleaseAppInput, ReleaseChange, ReleaseTrash, ShipRelease, create_release, release_detail,
     release_rows, set_release_deleted_at, ship_release, update_release,
 };
-use crate::models::{Release, ReleaseStage};
+use crate::models::{DeliveryStatus, Release, ReleaseStage};
 
-async fn scoped_release(caller: &Caller, release_id: &str) -> Result<Release, ToolError> {
+pub(super) async fn scoped_release(caller: &Caller, release_id: &str) -> Result<Release, ToolError> {
     let release_id = parse_id("release_id", release_id)?;
     let release = Release::first_where(Release::workspace_id.eq(caller.workspace_id) & Release::id.eq(release_id))
         .await?
@@ -32,10 +33,34 @@ fn add_status(release: &mut Value, statuses: &[ReleaseStatusView]) {
     release["status"] = json!(status.map(ReleaseStatusView::label));
 }
 
+async fn add_delivery_statuses(release: &mut Value) -> laravel::Result<()> {
+    let Some(apps) = release["apps"].as_array_mut() else {
+        return Ok(());
+    };
+    let ids: Vec<Uuid> = apps
+        .iter()
+        .filter_map(|app| app["delivery_status_id"].as_str()?.parse().ok())
+        .collect();
+    let statuses = DeliveryStatus::query()
+        .filter(DeliveryStatus::id.is_in(&ids))
+        .get()
+        .await?;
+    for app in apps {
+        let status = statuses
+            .iter()
+            .find(|status| app["delivery_status_id"] == json!(status.id));
+        app["delivery_status"] =
+            json!(status.map(|status| json!({ "name": status.name, "category": status.category })));
+    }
+
+    Ok(())
+}
+
 async fn reply_detail(project_id: Uuid, detail: impl Serialize) -> ToolResult {
     let statuses = release_status_rows(project_id).await?;
     let mut detail = serde_json::to_value(detail).map_err(laravel::Error::from)?;
     add_status(&mut detail["release"], &statuses);
+    add_delivery_statuses(&mut detail["release"]).await?;
     reply(detail)
 }
 
@@ -69,6 +94,7 @@ struct ReleaseList {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct ReleaseCreate {
     /// A project key.
     project: String,
@@ -76,7 +102,6 @@ struct ReleaseCreate {
     name: Option<String>,
     /// YYYY-MM-DD.
     target_date: Option<String>,
-    notes: Option<String>,
     release_notes: Option<String>,
     apps: Option<Vec<ReleaseAppInput>>,
 }
@@ -90,7 +115,6 @@ struct ReleaseUpdate {
     name: Option<String>,
     /// YYYY-MM-DD or none.
     target_date: Option<String>,
-    notes: Option<String>,
     release_notes: Option<String>,
     /// Replaces the entire set of apps when supplied.
     apps: Option<Vec<ReleaseAppInput>>,
@@ -103,6 +127,25 @@ struct ReleaseShip {
     release_id: String,
     /// YYYY-MM-DD. Defaults to today in UTC.
     released_on: Option<String>,
+    /// The release_id of a planned release that takes the unfinished issues. Without it they stay.
+    move_unfinished_to: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Delivery {
+    /// A project key.
+    project: String,
+    /// An app name.
+    app: String,
+    /// The app's version in the release.
+    version: String,
+    /// A delivery status name of the app, or pending, active, live or failed.
+    status: String,
+    /// An http or https link to the run. Without it the stored link stays.
+    url: Option<String>,
+    /// The release version. Needed when several open releases have this app version.
+    release: Option<String>,
 }
 
 #[tool_router(router = release_router, vis = "pub(super)")]
@@ -160,7 +203,6 @@ impl Denrei {
                 .as_deref()
                 .map(|date| parse_date("target_date", date))
                 .transpose()?,
-            notes: params.notes,
             release_notes: params.release_notes,
             apps: params.apps,
         };
@@ -182,11 +224,9 @@ impl Denrei {
             target_date: present(clearable(params.target_date.as_deref(), |date| {
                 parse_date("target_date", date)
             })?),
-            notes: present(params.notes.map(Some)),
             release_notes: present(params.release_notes.map(Some)),
             apps: present(params.apps),
             status_id: present(status_id),
-            stage: Sometimes::Missing,
         };
         change.validate().await?;
         let detail = update_release(
@@ -195,9 +235,25 @@ impl Denrei {
             release.id,
             caller.user_id,
             change,
+            false,
         )
         .await?;
         reply_detail(release.project_id, detail).await
+    }
+
+    #[tool(description = "Report where an app version stands. The release is released when all its apps are live.")]
+    async fn delivery_report(&self, Parameters(params): Parameters<Delivery>, caller: Caller) -> ToolResult {
+        let project = scoped_project(&caller, &params.project).await?;
+        let report = DeliveryReport {
+            app: params.app,
+            version: params.version,
+            status: params.status,
+            url: params.url,
+            release: params.release,
+        };
+        report.validate().await?;
+        let delivery = report_delivery(caller.workspace_id, project.id, caller.user_id, report).await?;
+        reply(json!(delivery))
     }
 
     #[tool(description = "Mark a release as released and record the versions of its apps.")]
@@ -208,12 +264,20 @@ impl Denrei {
             .as_deref()
             .map(|date| parse_date("released_on", date))
             .transpose()?;
+        let move_unfinished_to = params
+            .move_unfinished_to
+            .as_deref()
+            .map(|release_id| parse_id("move_unfinished_to", release_id))
+            .transpose()?;
         let detail = ship_release(
             caller.workspace_id,
             release.project_id,
             release.id,
             caller.user_id,
-            ShipRelease { released_on },
+            ShipRelease {
+                released_on,
+                move_unfinished_to,
+            },
         )
         .await?;
         reply_detail(release.project_id, detail).await

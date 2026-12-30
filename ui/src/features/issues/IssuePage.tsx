@@ -8,12 +8,14 @@ import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-stat
 import { Button, buttonVariants } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link, useLocation, useNavigate } from "@tanstack/react-router"
 import { Trash2 } from "lucide-react"
 import {
     cloneElement,
+    createContext,
     memo,
     type ReactNode,
+    use,
     useCallback,
     useEffect,
     useLayoutEffect,
@@ -26,26 +28,30 @@ import { useProjectApps } from "@/features/apps"
 import { useIssueEnvironments } from "@/features/environments/environments-data"
 import { IssueEnvironments } from "@/features/environments/IssueEnvironments"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
+import { LateFixDialog } from "@/features/releases/LateFixDialog"
 import { useProjectReleases } from "@/features/releases/releases-data"
 import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
 import { MANAGER_ROLES } from "@/lib/roles"
 import { useFileTransfer } from "@/lib/uploads"
+import type { EvidenceSources } from "./CriterionEvidence"
 import { useProjectEpics } from "./epics-data"
 import { IssueActivity, type IssueActivityProps } from "./IssueActivity"
-import { IssueCriteriaConnected } from "./IssueCriteriaConnected"
+import { IssueCriteriaConnected, type IssueCriteriaConnectedProps } from "./IssueCriteriaConnected"
 import { IssueHeader } from "./IssueHeader"
 import { IssueMain } from "./IssueMain"
 import { IssueProperties, type IssuePropertiesProps } from "./IssueProperties"
 import { IssueReferences, useFilePicker } from "./IssueReferences"
 import { IssueRelationsSection } from "./IssueRelationsConnected"
+import { IssueSessions, type IssueSessionsProps } from "./IssueSessions"
 import { IssueSubIssues } from "./IssueSubIssues"
 import { useIssueFeed } from "./issue-feed-data"
 import { issueKey as formatIssueKey, issueErrorMessage, reportIssueError } from "./issue-format"
 import { PriorityIcon, StatusIcon } from "./issue-icons"
 import { useWorkspacePeople } from "./issue-people"
 import { useReferenceChips, useReferenceSources } from "./issue-references"
+import { useIssueSessions } from "./issue-sessions-data"
 import {
     AVATAR_SIZE,
     type IssueChange,
@@ -68,6 +74,7 @@ import {
     usePickerSheet,
 } from "./use-issue-properties"
 import { useIssueRemoval } from "./use-issue-removal"
+import { useReleaseChange } from "./use-release-change"
 
 const ISSUE_COMMAND_IDS = commandIdsOf("issue")
 // On phones these have no chip, so their pickers live in the "More" sheet.
@@ -113,7 +120,7 @@ export function IssuePage({ workspace, issueKey, viewer }: IssuePageProps) {
             <ErrorState
                 message={error instanceof Error ? error.message : undefined}
                 onReload={() => location.reload()}
-                home={<Link to="/$workspace/inbox" params={{ workspace }} />}
+                home={<Link to="/$workspace/" params={{ workspace }} />}
             />
         )
     return <IssueNotFound workspace={workspace} />
@@ -134,7 +141,7 @@ function IssueNotFound({ workspace }: { workspace: string }) {
     return (
         <>
             <ShellHeader crumbs={[{ label: "Issue not found" }]} />
-            <NotFoundState line="Issue not found" home={<Link to="/$workspace/inbox" params={{ workspace }} />} />
+            <NotFoundState line="Issue not found" home={<Link to="/$workspace/" params={{ workspace }} />} />
         </>
     )
 }
@@ -146,7 +153,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     const { issues, allIssues, statuses, isLoading, updateIssue, deleteIssue, restoreIssue, loadIssueByKey } =
         useProjectIssues(workspace, project.project_id)
     const { epics } = useProjectEpics(workspace, project.project_id)
-    const { releases } = useProjectReleases(workspace, project.project_id)
+    const { releases, reloadRelease } = useProjectReleases(workspace, project.project_id)
     const { apps } = useProjectApps(workspace, project.project_id)
     const { people, assignable, agents } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
@@ -175,19 +182,28 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     }, [isLoading, issue, key, loadIssueByKey])
 
     const issueId = issue?.issue_id
+    const issueSessions = useIssueSessions(workspace, key, issueId)
+    const failedSession = issueSessions.sessions.find((session) => session.can_run_again)
     const issueCommandsRef = useRef<CommandContext["issue"]>(undefined)
     const getActions = useCallback(
         () => commandActions(ISSUE_COMMAND_IDS, { navigate, workspace, issue: issueCommandsRef.current }),
         [navigate, workspace],
     )
+    const { save, lateFix } = useReleaseChange({
+        releases,
+        reloadRelease,
+        projectKey: project.key,
+        issues,
+        statuses,
+    })
     const failedToast = useRef<string>(undefined)
     const onChange = useCallback(
         (change: IssueChange) => {
             if (!issueId) return
-            return updateIssue(issueId, change).then(
-                () => {
-                    if (failedToast.current) toast.close(failedToast.current)
-                    return true
+            return save(change, (next) => updateIssue(issueId, next), issueId).then(
+                (isSaved) => {
+                    if (isSaved && failedToast.current) toast.close(failedToast.current)
+                    return isSaved
                 },
                 (failure) => {
                     failedToast.current = toast.add({ title: issueErrorMessage(failure), type: "error" })
@@ -195,7 +211,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                 },
             )
         },
-        [issueId, updateIssue],
+        [issueId, updateIssue, save],
     )
 
     const changeSubIssue = useCallback(
@@ -288,6 +304,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                       parent: { issue_id: issue.issue_id, key, project_id: project.project_id },
                   }),
               addCriterion: () => setAddingCriterion(true),
+              runAgain: failedSession && (() => issueSessions.onRunAgain(failedSession.session_id)),
               openPicker: (kind) => {
                   const store = isMobile && MORE_SHEET_PICKERS.includes(kind) ? morePickers : pickers
                   store.setOpen(kind)
@@ -305,7 +322,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
             <ErrorState
                 message={loadError instanceof Error ? loadError.message : undefined}
                 onReload={() => location.reload()}
-                home={<Link to="/$workspace/inbox" params={{ workspace }} />}
+                home={<Link to="/$workspace/" params={{ workspace }} />}
             />
         )
     }
@@ -355,6 +372,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     const aside = (
         <IssueAside
             withRelated={!isMobile}
+            sessions={issueSessions}
             pickers={pickers}
             workspace={workspace}
             issue={issue}
@@ -373,8 +391,9 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     )
 
     return (
-        <>
+        <IssueRelatedProvider workspace={workspace} issueKey={key} issueId={issue.issue_id}>
             {header}
+            {lateFix && <LateFixDialog {...lateFix} />}
             <SplitView
                 asideLabel="Properties"
                 asideFirstWhenStacked
@@ -408,25 +427,26 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                         />
                         {isMobile && (
                             <div className="mt-6 empty:hidden">
-                                <IssuePullRequests
+                                <IssueSessions
+                                    {...issueSessions}
                                     workspace={workspace}
-                                    issueKey={key}
-                                    issueId={issue.issue_id}
-                                    withLoading={false}
+                                    delegateId={issue.delegate_id}
+                                    isLoading={false}
                                 />
-                                <IssueEnvironmentsGroup
-                                    workspace={workspace}
-                                    issueKey={key}
-                                    issueId={issue.issue_id}
-                                    withLoading={false}
-                                />
+                                <IssuePullRequests withLoading={false} />
+                                <IssueEnvironmentsGroup workspace={workspace} withLoading={false} />
                             </div>
                         )}
-                        <IssueCriteriaConnected
+                        <IssueCriteriaWithEvidence
                             workspace={workspace}
                             project_id={project.project_id}
                             issue_id={issue.issue_id}
                             isAdding={isAddingCriterion}
+                            references={
+                                attachments.isLoading || (attachments.hasError && !attachments.items.length)
+                                    ? undefined
+                                    : attachments.items
+                            }
                             onAddingChange={setAddingCriterion}
                         />
                         {subIssuesSection}
@@ -457,56 +477,88 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                 }
                 aside={!isMobile && aside}
             />
-        </>
+        </IssueRelatedProvider>
     )
+}
+
+type IssueRelated = {
+    pullRequests: ReturnType<typeof useIssuePullRequests>
+    environments: Pick<ReturnType<typeof useIssueEnvironments>, "data" | "isLoading" | "isError" | "refetch">
+}
+
+const IssueRelatedContext = createContext<IssueRelated | null>(null)
+
+const useIssueRelated = () => use(IssueRelatedContext) as IssueRelated
+
+type IssueRelatedProviderProps = { workspace: string; issueKey: string; issueId: string; children: ReactNode }
+
+// Fetched once here: a second subscriber would request each live change twice.
+function IssueRelatedProvider({ workspace, issueKey, issueId, children }: IssueRelatedProviderProps) {
+    const { pullRequests, isLoading, hasError, onRetry } = useIssuePullRequests(workspace, issueKey, issueId)
+    const environments = useIssueEnvironments(workspace, issueKey, issueId)
+    const { data, isLoading: isLoadingEnvironments, isError, refetch } = environments
+    const related = useMemo(
+        () => ({
+            pullRequests: { pullRequests, isLoading, hasError, onRetry },
+            environments: { data, isLoading: isLoadingEnvironments, isError, refetch },
+        }),
+        [pullRequests, isLoading, hasError, onRetry, data, isLoadingEnvironments, isError, refetch],
+    )
+    return <IssueRelatedContext value={related}>{children}</IssueRelatedContext>
+}
+
+type IssueCriteriaWithEvidenceProps = Omit<IssueCriteriaConnectedProps, "sources"> & {
+    references?: EvidenceSources["references"]
+}
+
+function IssueCriteriaWithEvidence({ references, ...props }: IssueCriteriaWithEvidenceProps) {
+    const { pullRequests, environments } = useIssueRelated()
+    const sources = useMemo(
+        () => ({
+            pullRequests: pullRequests.isLoading ? undefined : pullRequests.pullRequests,
+            environments: environments.isLoading ? undefined : (environments.data ?? []),
+            references,
+        }),
+        [pullRequests, environments, references],
+    )
+    return <IssueCriteriaConnected {...props} sources={sources} />
 }
 
 type IssueAsideProps = Omit<IssuePropertiesProps, "open" | "onOpenChange" | "children"> & {
     pickers: PickerStore
+    sessions: Omit<IssueSessionsProps, "workspace" | "delegateId">
     withRelated?: boolean
 }
 
-const IssueAside = memo(function IssueAside({ pickers, withRelated, ...props }: IssueAsideProps) {
+const IssueAside = memo(function IssueAside({ pickers, sessions, withRelated, ...props }: IssueAsideProps) {
     const { open, openChange } = usePickerOpen(pickers)
     return (
         <IssueProperties {...props} open={open} onOpenChange={openChange}>
             {withRelated && (
                 <>
-                    <IssuePullRequests
-                        workspace={props.workspace}
-                        issueKey={formatIssueKey({ key: props.projectKey }, props.issue)}
-                        issueId={props.issue.issue_id}
-                    />
-                    <IssueEnvironmentsGroup
-                        workspace={props.workspace}
-                        issueKey={formatIssueKey({ key: props.projectKey }, props.issue)}
-                        issueId={props.issue.issue_id}
-                    />
+                    <IssueSessions {...sessions} workspace={props.workspace} delegateId={props.issue.delegate_id} />
+                    <IssuePullRequests />
+                    <IssueEnvironmentsGroup workspace={props.workspace} />
                 </>
             )}
         </IssueProperties>
     )
 })
 
-type IssuePullRequestsProps = { workspace: string; issueKey: string; issueId: string; withLoading?: boolean }
+type IssuePullRequestsProps = { withLoading?: boolean }
 
-const IssuePullRequests = memo(function IssuePullRequests({
-    workspace,
-    issueKey,
-    issueId,
-    withLoading = true,
-}: IssuePullRequestsProps) {
-    const group = useIssuePullRequests(workspace, issueKey, issueId)
+const IssuePullRequests = memo(function IssuePullRequests({ withLoading = true }: IssuePullRequestsProps) {
+    const group = useIssueRelated().pullRequests
     return <PullRequestsGroup {...group} isLoading={withLoading && group.isLoading} />
 })
 
+type IssueEnvironmentsGroupProps = { workspace: string; withLoading?: boolean }
+
 const IssueEnvironmentsGroup = memo(function IssueEnvironmentsGroup({
     workspace,
-    issueKey,
-    issueId,
     withLoading = true,
-}: IssuePullRequestsProps) {
-    const { data, isLoading, isError, refetch } = useIssueEnvironments(workspace, issueKey, issueId)
+}: IssueEnvironmentsGroupProps) {
+    const { data, isLoading, isError, refetch } = useIssueRelated().environments
     return (
         <IssueEnvironments
             environments={data ?? []}
@@ -534,7 +586,7 @@ function IssueCommands({ issue }: IssueCommandsProps) {
 
 type IssueFeedProps = Omit<
     IssueActivityProps,
-    "comments" | "activity" | "currentUserId" | "canManage" | "onPost" | "onDelete" | "onReact"
+    "comments" | "activity" | "linkedCommentId" | "currentUserId" | "canManage" | "onPost" | "onDelete" | "onReact"
 > & {
     viewer: IssuePageViewer
     workspace: string
@@ -549,10 +601,12 @@ function IssueFeed({ viewer, workspace, projectId, issueId, ...props }: IssueFee
         projectId,
         issueId,
     )
+    const linkedCommentId = useLocation({ select: ({ hash }) => /^comment-(.+)$/.exec(hash)?.[1] })
 
     return (
         <IssueActivity
             {...props}
+            linkedCommentId={linkedCommentId}
             status={<SectionStatus label="activity" isLoading={isLoading} hasError={hasError} onRetry={retry} />}
             resolveFile={resolveFile}
             upload={upload}

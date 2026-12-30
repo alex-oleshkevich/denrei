@@ -405,6 +405,24 @@ async fn a_removed_member_socket_closes_with_4403(app: Application) {
     assert_eq!(closed_with(&mut socket).await, Some((FORBIDDEN, "revoked".to_owned())));
 }
 
+// GIVEN a member's open socket
+// WHEN a delta deletes their workspace
+// THEN that socket closes with 4403 (revoked)
+#[laravel::test(app = app_in_none_mode)]
+async fn a_deleted_workspace_closes_its_sockets_with_4403(app: Application) {
+    let (connection, url) = committing().await;
+    let workspace = a_committed_workspace(&connection, &url).await;
+    let _owner = owner_in_workspaces(&connection, &url, &[&workspace]).await;
+    let address = serving(app).await;
+    let mut socket = connect(address, &slug_for(workspace.id)).await;
+    hello(&mut socket).await;
+
+    let change = a_change("workspaces", workspace.id, Action::Delete);
+    record(&connection, workspace.id, vec![change]).await;
+
+    assert_eq!(closed_with(&mut socket).await, Some((FORBIDDEN, "revoked".to_owned())));
+}
+
 // GIVEN workspaces W and V, and an invitation in each
 // WHEN committed changes name a W member, a W invitation, and V's invitation under W
 // THEN the deltas carry the member view and the invitation view, and null for V's invitation
@@ -480,6 +498,7 @@ async fn project_deltas_carry_their_view_and_never_a_foreign_one(app: Applicatio
             "version_scheme": "none", "calver_format": "YYYYMMDD.PATCH",
             "require_passed_criteria": true,
             "wake_on_ci_errors": false,
+            "wake_on_reviews": false,
             "repositories": []
         })
     );

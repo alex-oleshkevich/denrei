@@ -12,6 +12,8 @@ export type OverlayName =
     | "createEnvironment"
     | "createApp"
     | "createLabel"
+    | "createPlanningStatus"
+    | "createStabilizingStatus"
     | "inviteMembers"
     | "createAgent"
     | "addMcpServer"
@@ -19,7 +21,14 @@ export type CreateIssueParent = { issue_id: string; key: string; project_id: str
 export type CreateIssueEpic = { epic_id: string; project_id: string; title: string; hue: Hue }
 export type CreateIssueDefaults = { statusId?: string; parent?: CreateIssueParent; epic?: CreateIssueEpic }
 
-const PAGE_HOSTED_OVERLAYS: readonly OverlayName[] = ["createLabel", "inviteMembers", "createAgent", "addMcpServer"]
+const PAGE_HOSTED_OVERLAYS: readonly OverlayName[] = [
+    "createLabel",
+    "createPlanningStatus",
+    "createStabilizingStatus",
+    "inviteMembers",
+    "createAgent",
+    "addMcpServer",
+]
 
 type ActiveOverlay = { name: OverlayName | null; seq: number; defaults?: CreateIssueDefaults }
 

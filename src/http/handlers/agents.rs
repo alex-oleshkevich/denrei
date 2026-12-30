@@ -11,6 +11,7 @@ use crate::actions::connections::{close_runners, revoke};
 use crate::actions::members::{lock_workspace, manager};
 use crate::actions::oauth::RUNNER_CLIENT_ID;
 use crate::actions::runners::{active_agents, delete_agent_runners};
+use crate::actions::secrets::revoke_agent;
 use crate::http::handlers::workspaces::{SlugParam, human_workspace};
 use crate::models::{Connection, User, WorkspaceMember};
 use crate::runner::RunnerKey;
@@ -97,6 +98,7 @@ pub async fn destroy(
             action: Action::Update,
         }];
         changes.extend(delete_agent_runners(tx, workspace.id, agent_id).await?);
+        changes.extend(revoke_agent(tx, workspace.id, agent_id).await?);
         revoke(
             Connection::workspace_id.eq(workspace.id)
                 & Connection::user_id.eq(agent_id)

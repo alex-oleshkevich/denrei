@@ -60,6 +60,7 @@ type LiveFetchOptions = {
     keepPrevious?: boolean
     retry?: (count: number, error: Error) => boolean
     patch?: (model: string, changes: Change[]) => void
+    ignores?: (model: string, changes: Change[]) => boolean
 }
 
 export function useLiveFetch<T>(
@@ -86,6 +87,7 @@ export function useLiveFetch<T>(
                 name,
                 {
                     queryKey,
+                    ignores: (changes) => optionsRef.current?.ignores?.(name, changes) ?? false,
                     apply: async (changes) => {
                         const { patch, ownSaves } = optionsRef.current ?? {}
                         if (patch) return patch(name, changes)

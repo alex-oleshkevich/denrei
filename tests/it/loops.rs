@@ -530,3 +530,35 @@ async fn deleting_a_loop_keeps_its_runs(app: Application) {
     let retained = AgentSession::find_or_fail(session.id).await.expect("the session stays");
     assert_eq!(retained.loop_id, None);
 }
+
+// A deleted workspace starts no loop, and a restore keeps the schedule.
+// GIVEN a due loop in a deleted workspace
+// WHEN the scheduler ticks, and ticks again after a restore
+// THEN the first tick opens no session and leaves the loop on and due
+// AND the second opens one
+#[laravel::test]
+async fn a_deleted_workspace_keeps_its_loops_waiting(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let agent = an_agent_with_runner(&acme, "Builder", "online").await;
+    let daily = a_loop(&acme, &ada, Some(&agent), DAILY_NINE, true).await;
+    app.travel_to(at(TICK));
+    app.delete("/api/workspaces/acme")
+        .acting_as(&ada)
+        .await
+        .assert_no_content();
+
+    run_due_loops().await.expect("a scheduler tick");
+
+    assert!(runs_of(daily.id).await.is_empty());
+    let waiting = reload(daily.id).await;
+    assert_eq!((waiting.enabled, waiting.next_run_at), (true, Some(at(DUE))));
+
+    app.post("/api/workspaces/acme/restore")
+        .acting_as(&ada)
+        .await
+        .assert_no_content();
+    run_due_loops().await.expect("a scheduler tick");
+
+    assert_eq!(runs_of(daily.id).await.len(), 1);
+}

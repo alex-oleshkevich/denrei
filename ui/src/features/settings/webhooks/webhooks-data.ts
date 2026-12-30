@@ -51,6 +51,7 @@ export const WEBHOOK_EVENT_GROUPS: readonly WebhookEventGroup[] = [
         ["pull_request.merged", "Pull request merged"],
         ["pull_request.closed", "Pull request closed"],
         ["pull_request.ci_failed", "Pull request checks failed"],
+        ["pull_request.reviewed", "Pull request reviewed"],
     ]),
     group("Comments", "All comment events", [
         ["comment.created", "Comment created"],
@@ -82,6 +83,9 @@ export const WEBHOOK_EVENT_GROUPS: readonly WebhookEventGroup[] = [
         ["release.target_date_changed", "Release target date changed"],
         ["release.apps_changed", "Release apps changed"],
         ["release.status_changed", "Release status changed"],
+        ["release.issues_added", "Issues added to a release"],
+        ["release.issues_removed", "Issues removed from a release"],
+        ["release.delivery_changed", "App delivery status changed"],
     ]),
     group("Pages", "All page events", [
         ["page.created", "Page created"],

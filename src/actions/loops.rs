@@ -16,6 +16,7 @@ use crate::actions::issues::{ensure_active_member, ensure_user_kind};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::{ProjectView, ensure_project, projects_by_id};
 use crate::actions::recurrence::Recurrence;
+use crate::actions::workspaces::in_live_workspace;
 use crate::http::principal::{active_member, is_active_member};
 use crate::models::{Loop, MemberPolicy, Project, SessionStatus, User, UserKind, Workspace};
 use crate::rules::NoHiddenCharacters;
@@ -60,7 +61,7 @@ pub struct LoopView {
     enabled: bool,
     next_run_at: Option<Timestamp>,
     upcoming_runs: Vec<Timestamp>,
-    agent: Option<MemberRef>,
+    pub(super) agent: Option<MemberRef>,
     project: Option<ProjectView>,
     owner: MemberRef,
     last_run: Option<LastRun>,
@@ -134,6 +135,7 @@ impl LoopRow {
 }
 
 #[laravel::input(fills = Loop)]
+#[derive(Default)]
 #[validate(authenticated)]
 pub struct LoopChange {
     #[fill(skip)]
@@ -425,7 +427,12 @@ pub async fn run_due_loops() -> laravel::Result<()> {
     loop {
         // A loop that fails stays due, so only the id cursor ends the tick.
         let due = Loop::query()
-            .filter(Loop::enabled.eq(true) & Loop::next_run_at.le(now) & Loop::id.gt(last_id))
+            .filter(
+                Loop::enabled.eq(true)
+                    & Loop::next_run_at.le(now)
+                    & Loop::id.gt(last_id)
+                    & in_live_workspace("loops.workspace_id"),
+            )
             .order_by(Loop::id.asc())
             .limit(DUE_BATCH)
             .get()
@@ -449,7 +456,8 @@ async fn run_due_loop(due_loop: Loop, now: Timestamp) -> laravel::Result<()> {
     db::transaction(async |tx| {
         let workspace = lock_workspace(workspace_id).await?;
         let mut current = find_loop(workspace_id, loop_id).await?;
-        if !current.enabled || current.next_run_at != due_loop.next_run_at {
+        // Deleted after the due query: the member checks below would turn the loop off for good.
+        if workspace.deleted_at.is_some() || !current.enabled || current.next_run_at != due_loop.next_run_at {
             return Ok(());
         }
         let oldest_due = now.checked_sub(DUE_GRACE_MINUTES.minutes())?;
@@ -541,7 +549,9 @@ async fn loop_rows(workspace_id: Uuid, loop_id: Option<Uuid>) -> laravel::Result
                 {IN_FLIGHT} AS is_in_flight \
          FROM loops l \
          JOIN users owner ON owner.id = l.owner_id \
-         LEFT JOIN users agent ON agent.id = l.agent_id \
+         LEFT JOIN users agent ON agent.id = l.agent_id AND EXISTS ( \
+             SELECT 1 FROM workspace_members m \
+             WHERE m.workspace_id = l.workspace_id AND m.user_id = l.agent_id AND m.removed_at IS NULL) \
          LEFT JOIN LATERAL ( \
              SELECT s.id, s.status, s.started_at, s.agent_id FROM agent_sessions s \
              WHERE s.loop_id = l.id ORDER BY s.started_at DESC, s.id DESC LIMIT 1 \

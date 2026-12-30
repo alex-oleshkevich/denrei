@@ -6,7 +6,7 @@ import { cn } from "@denrei/kit/lib/utils"
 import { Boxes, CornerLeftUp, Layers, Plus, Rocket } from "lucide-react"
 import { memo, type ReactNode, useMemo } from "react"
 import type { AppView } from "@/features/apps"
-import { RELEASE_STAGE, releaseLabel } from "@/features/releases/release-parts"
+import { releaseStatusLabel } from "@/features/releases/release-parts"
 import type { ReleaseView } from "@/features/releases/releases-data"
 import { AppPicker, appNames } from "./AppPicker"
 import { EpicLink } from "./EpicLink"
@@ -225,10 +225,14 @@ export const IssueProperties = memo(function IssueProperties({
                             onOpenChange={onOpenChange("release")}
                         >
                             <PropRow
-                                icon={release ? <StatusIcon status={RELEASE_STAGE[release.stage]} /> : <Rocket />}
-                                title={release && releaseLabel(release)}
+                                icon={release ? <StatusIcon status={release.status} /> : <Rocket />}
+                                title={release && releaseStatusLabel(release)}
                             >
-                                {release ? releaseLabel(release) : <span className="text-fg-tertiary">No release</span>}
+                                {release ? (
+                                    releaseStatusLabel(release)
+                                ) : (
+                                    <span className="text-fg-tertiary">No release</span>
+                                )}
                             </PropRow>
                         </ReleasePicker>
                     </PropGroup>

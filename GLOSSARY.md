@@ -36,6 +36,19 @@ only. A new term goes here before a schema or code uses it.
   issue key prefix (`DEN`), epics, apps, releases and pages. Every issue is in exactly one project.
   Linear's "team" maps to a project.
 
+**Overview**
+: A page an agent writes as a title and a list of blocks: one for the workspace, the first page,
+  and one for each project. A loop chooses the agent, how often it writes and what about. A project
+  whose Overview has no loop of its own is written by the workspace Overview's loop. Denrei
+  puts what waits for the reader, work to review and agents that ask, right after the title, and
+  the workspace page lists the title of each project's page.
+  _Avoid_: inbox, home, dashboard
+
+**Block**
+: One part of the Overview: a list of short linked rows, or a list of goals, pull requests or
+  releases by id.
+  Denrei shows their current names and states.
+
 **App**
 : One part of a product, such as `server`, `ios` or `cli`, inside one project. An issue affects
   any number of apps.
@@ -53,21 +66,42 @@ only. A new term goes here before a schema or code uses it.
 
 **Release stage**
 : The category of a release status: Planning, Stabilizing, Released or Canceled. A released or
-  canceled release is frozen: no issue joins it, and its apps and versions do not change.
+  canceled release is frozen: no issue joins it, and its apps and versions do not change. A
+  Stabilizing release is locked: only a person adds to it or changes its version and apps.
+
+**Late fix**
+: An issue that a person adds to a locked release after confirming it, with an optional reason.
 
 **Environment**
 : A place where the code of a project runs, such as Staging. A **preview** is an environment for
   one pull request.
   _Avoid_: stage, target
 
+**Secret**
+: A named credential owned by one project. Its optional environment scope can select one exact
+  environment, match environments by a wildcard, or cover all previews. The scope applies to the
+  Secret. A Runner or session is never bound to an environment.
+
+**Secret provider**
+: A workspace connection to a service that supplies values for project Secrets.
+
+**Secret delivery mode**
+: Direct gives the session the Secret value. Proxy gives the session a placeholder that the proxy
+  replaces with the Secret value in outbound HTTPS headers only for allowed hosts.
+
 **Deployment**
 : One attempt to put a commit in an environment. Denrei records what it is told; it does not
   deploy. It is not a delivery: it never changes the version of an app in a release.
   _Avoid_: deploy (as a noun), rollout
 
+**Delivery status**
+: Where one app of a release stands, with a name each app owns. Its category is Pending, Active,
+  Live or Failed. A new app has the web preset or the app store preset. Releasing a release moves
+  its apps to Live, and a changed app version returns that app to Pending.
+
 **Live version**
 : The version of an app that is live now: the version row with the latest release date, then the
-  latest creation time. Each release that is released adds one for each app it covers.
+  latest creation time. An app that goes live in a release, by a report or by releasing, adds one.
   _Avoid_: current version, shipped version
 
 **Version scheme**
@@ -132,11 +166,16 @@ only. A new term goes here before a schema or code uses it.
   status is `open`, `passed` or `failed`. People and agents set the status; an agent sets it
   when it checks its work on a running app. While one is open or failed, an agent cannot move
   the issue to In Review or a completed status, unless the project turns that off. People, the
-  REST API and a pull request merge are not blocked.
+  REST API and a pull request merge are not blocked. An API key cannot change that switch.
   _Avoid_: requirement, AC item
 
+**Evidence**
+: The proof on a passed acceptance criterion: a link or a reference of the same issue, and a short
+  note. It goes away when the criterion leaves passed; a note can stand alone.
+  _Avoid_: proof, attachment
+
 **Comment**
-: A message on an issue, with one level of replies.
+: A message on an issue or a release, with one level of replies.
 
 **Reaction**
 : An emoji a user puts on a comment. A user gives each emoji once per comment.
@@ -187,16 +226,14 @@ only. A new term goes here before a schema or code uses it.
   issues; the person who connected it is accountable. It is created by a member in Settings → Agents and has
   at most one Runner.
 
-**Sandbox mode**
-: How a Runner starts an agent session: Host (the default, a trusted local command running with the owner's permissions) or Docker (container isolation, selected with `--sandbox docker`).
-
 **Runner**
 : A program on a person's machine that signs in as one agent of one workspace through OAuth,
-  speaks Denrei's runner protocol over one outbound connection, and runs each of the agent's
-  sessions directly on the host by default, or in its own Docker container when selected.
+  speaks Denrei's runner protocol over one outbound connection, and starts the agent with the
+  runner's permissions and environment. To isolate the runner and its sessions from the host,
+  run the whole runner in a container or VM. Sessions on the same runner share access to its files.
 
 **Runner label**
-: A `key=value` pair on a runner. The runner sends its machine's `os`, `arch` and `sandbox` mode, and any
+: A `key=value` pair on a runner. The runner sends its machine's `os` and `arch`, `sandbox=host` for compatibility, and any
   `--label key=value` flags. Members filter runners by label. An agent has no role. Settings →
   Agents shows each agent's labels, taken from its runners.
 
@@ -244,7 +281,7 @@ only. A new term goes here before a schema or code uses it.
   The agent clones its project's repositories inside this folder as needed. Its agent is fixed; its model and
   effort can change. Every member can read it, prompt, answer and
   stop it. It closes after the workspace's inactivity limit (3 days by default), except
-  while its first prompt still waits for a runner; a closed session is read-only.
+  while a message waits for a runner; a closed session is read-only.
   _Avoid_: run, job, thread, conversation
 
 **Session status**

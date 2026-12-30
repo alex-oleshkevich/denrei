@@ -1,0 +1,37 @@
+name: Report the runner release to Denrei
+
+on:
+  workflow_call:
+    inputs:
+      plan:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install sops
+        run: scripts/ci-install-sops.sh
+
+      - name: Record the runner version
+        env:
+          SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+          VERSION: ${{ fromJson(inputs.plan).releases[0].app_version }}
+        run: |
+          secrets=$("$HOME/.local/bin/sops" decrypt --input-type binary --output-type binary deploy/secrets/release.env.enc)
+          . <(printf '%s\n' "$secrets")
+          echo "::add-mask::$DENREI_API_KEY"
+          url="https://denrei.dev/api/workspaces/$DENREI_WORKSPACE/projects/01a25bd9-234d-771e-b11e-57d5455055b2/apps/01a2b2aa-c132-7ab6-8413-c8d90561646f"
+          jq -n --arg version "$VERSION" '{version: $version}' |
+            curl --fail-with-body --silent --show-error \
+              --header "Authorization: Bearer $DENREI_API_KEY" \
+              --header 'Content-Type: application/json' --data @- \
+              "$url/versions"

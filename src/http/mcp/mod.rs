@@ -7,6 +7,7 @@ mod issues;
 mod labels;
 mod memories;
 mod mockups;
+mod overviews;
 mod pages;
 mod plans;
 mod references;
@@ -346,6 +347,7 @@ impl Denrei {
                 + Self::relation_router()
                 + Self::reference_router()
                 + Self::memory_router()
+                + Self::overview_router()
                 + Self::criteria_router()
                 + Self::plan_router()
                 + Self::mockup_router()

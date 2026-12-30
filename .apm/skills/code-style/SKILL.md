@@ -38,7 +38,7 @@ and can say what it does and why it is there. Senior-grade means *plain*, never 
 - No module headers, no doc comments that restate a name or signature, no narration of a block, no
   comment in a test that repeats the test's name. CLI commands keep a docstring: it is `--help`.
 - A shortcut with a known ceiling says so: `// shortcut: <limit>, <when to upgrade>`.
-- No commented-out code, no TODOs (file a Denrei issue).
+- No commented-out code, no TODOs.
 
 ## Names
 

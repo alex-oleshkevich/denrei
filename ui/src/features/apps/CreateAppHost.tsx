@@ -8,6 +8,7 @@ import { closeOverlay, useOverlayRequest } from "@/commands"
 import { type ProjectData, ProjectPicker } from "@/features/projects"
 import { AppDialog } from "./app-dialogs"
 import { useProjectApps } from "./apps-data"
+import { type DeliveryPreset, DeliveryPresetField } from "./DeliveryPresetField"
 
 export type CreateAppHostProps = {
     workspace: string
@@ -38,11 +39,12 @@ type CreateAppSessionProps = {
 
 function CreateAppSession({ workspace, projects, defaultProjectId }: CreateAppSessionProps) {
     const [projectId, setProjectId] = useState(defaultProjectId)
+    const [preset, setPreset] = useState<DeliveryPreset>("web")
     const project = projects.find((candidate) => candidate.project_id === projectId)
     const { createApp } = useProjectApps(workspace, projectId)
     const navigate = useNavigate()
     const create = useMutation({
-        mutationFn: createApp,
+        mutationFn: (name: string) => createApp(name, preset),
         onSuccess: (app) => {
             toast.add({
                 title: "Created app",
@@ -72,6 +74,7 @@ function CreateAppSession({ workspace, projects, defaultProjectId }: CreateAppSe
             onSubmit={create.mutate}
             onClose={closeOverlay}
         >
+            <DeliveryPresetField value={preset} onChange={setPreset} />
             <ProjectPicker
                 projects={projects}
                 value={projectId}

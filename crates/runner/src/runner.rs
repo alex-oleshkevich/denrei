@@ -2,15 +2,14 @@ use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::fmt::Display;
 use std::hash::{BuildHasher, RandomState};
 use std::io::{self, Write};
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 use std::time::Duration;
 
 use denrei_client::login::{self as oauth, LoginError};
 use denrei_protocol::{
-    self as protocol, ErrorReason, Hello, Incoming, MAX_CHECKOUTS, MAX_LIVE_SESSIONS, McpConfig, Prompt, Release,
-    SessionState, State, SteerOutcome, is_valid_id,
+    self as protocol, Entries, Entry, ErrorReason, Hello, Incoming, MAX_CHECKOUTS, MAX_LIVE_SESSIONS, McpConfig,
+    Prompt, Release, SessionState, State, SteerOutcome, is_valid_id,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -29,10 +28,11 @@ use tracing::{error, info, warn};
 use url::Url;
 
 use crate::acp::{self, Outbound, Steer};
+use crate::agent::{AgentSpec, Host};
 use crate::git;
 use crate::mcp::{self, Forwarder};
 use crate::options::{LoginOptions, RunOptions, base_url, credential_key, host_name};
-use crate::sandbox::{self, Backend, SandboxSpec};
+use crate::workspace;
 
 pub const CLIENT_ID: &str = "denrei-runner";
 
@@ -163,24 +163,34 @@ impl Account {
     }
 }
 
+fn slug(runner_name: &str) -> String {
+    runner_name
+        .to_lowercase()
+        .chars()
+        .map(|c| {
+            if c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '.' | '-') {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect()
+}
+
 async fn agent_identity(account: &Account) -> Result<(String, String), LoginError> {
     let credential = account.token(CONNECT_MIN_VALID).await?;
     let name = oauth::user_name(&base_url(&account.url), &credential.access_token).await?;
-    let email = format!(
-        "{}@agents.{}",
-        sandbox::slug(&name),
-        account.url.host_str().unwrap_or_default()
-    );
+    let email = format!("{}@agents.{}", slug(&name), account.url.host_str().unwrap_or_default());
 
     Ok((name, email))
 }
 
 #[derive(Clone)]
 struct Launch {
+    proxy: bool,
     account: Arc<Account>,
     workspace: PathBuf,
-    backend: Arc<Backend>,
-    runner: String,
+    host: Arc<Host>,
     outbound: mpsc::Sender<Outbound>,
     forwarder: Forwarder,
     executable: PathBuf,
@@ -189,7 +199,7 @@ struct Launch {
 
 impl Launch {
     async fn run(
-        self,
+        mut self,
         session_id: String,
         turns: mpsc::UnboundedReceiver<Prompt>,
         steers: mpsc::UnboundedReceiver<Steer>,
@@ -198,8 +208,7 @@ impl Launch {
         mut released: oneshot::Receiver<()>,
     ) {
         let _folder = self.lock_folder(&session_id).await;
-        let Some(prepared) = self
-            .backend
+        let Some(prepared) = Arc::clone(&self.host)
             .until_shutdown(self.prepare(&session_id, repositories))
             .await
         else {
@@ -235,26 +244,24 @@ impl Launch {
 
     // Without git no push rule applies, and a host agent would push with the owner's login. So it does not start.
     async fn prepare(
-        &self,
+        &mut self,
         session_id: &str,
         repositories: watch::Receiver<Vec<String>>,
-    ) -> Result<(SandboxSpec, git::Service), String> {
+    ) -> Result<(AgentSpec, git::Service), String> {
         let mut spec = self.spec(session_id).await?;
-        let git = git::serve(
-            &self.workspace,
-            session_id,
-            &self.backend,
-            &self.executable,
-            repositories,
-        )
-        .await
-        .map_err(|error| format!("cannot start git: {error}"))?;
+        let git = git::serve(&self.workspace, session_id, &self.executable, repositories)
+            .await
+            .map_err(|error| format!("cannot start git: {error}"))?;
         spec.git_run_dir = Some(git.run_dir.clone());
+        self.forwarder
+            .bind_session(session_id, &git.run_dir, self.proxy)
+            .await
+            .map_err(|error| format!("cannot prepare secrets: {error}"))?;
 
         Ok((spec, git))
     }
 
-    async fn spec(&self, session_id: &str) -> Result<SandboxSpec, String> {
+    async fn spec(&self, session_id: &str) -> Result<AgentSpec, String> {
         let (agent_name, agent_email) = if session_id == DISCOVERY_ID {
             Default::default()
         } else {
@@ -262,17 +269,14 @@ impl Launch {
                 .await
                 .map_err(|error| acp::capped(&error.to_string()))?
         };
-        let (work_dir, owner) = sandbox::prepare_session(&self.workspace, session_id)
+        let work_dir = workspace::prepare_session(&self.workspace, session_id)
             .await
             .map_err(|error| error.to_string())?;
 
-        Ok(SandboxSpec {
-            backend: Arc::clone(&self.backend),
-            runner: self.runner.clone(),
+        Ok(AgentSpec {
+            host: Arc::clone(&self.host),
             session_id: session_id.to_owned(),
             work_dir,
-            uid: owner.uid(),
-            gid: owner.gid(),
             agent_name,
             agent_email,
             git_run_dir: None,
@@ -295,11 +299,18 @@ struct TerminalState {
     frame: String,
 }
 
+struct Unconfirmed {
+    request_id: u64,
+    session_id: String,
+    entry: Entry,
+}
+
 struct Agents {
     sessions: HashMap<String, SessionChannels>,
     seen_prompts: HashSet<String>,
     live: BTreeSet<String>,
     last_states: HashMap<String, TerminalState>,
+    unconfirmed: Vec<Unconfirmed>,
     options: Option<protocol::AgentOptions>,
     discovery: Option<AbortHandle>,
     quota: Option<String>,
@@ -405,6 +416,31 @@ impl Agents {
         }
     }
 
+    fn track(&mut self, request_id: u64, entries: &Entries) {
+        for entry in &entries.entries {
+            let stored = self
+                .unconfirmed
+                .iter_mut()
+                .find(|stored| stored.session_id == entries.session_id && stored.entry.entry_id == entry.entry_id);
+            // In place: a tool that started first can finish last, and the chat keeps first-sent order.
+            match stored {
+                Some(stored) => {
+                    stored.request_id = request_id;
+                    stored.entry = entry.clone();
+                }
+                None => self.unconfirmed.push(Unconfirmed {
+                    request_id,
+                    session_id: entries.session_id.clone(),
+                    entry: entry.clone(),
+                }),
+            }
+        }
+    }
+
+    fn confirm(&mut self, request_id: u64) {
+        self.unconfirmed.retain(|stored| stored.request_id != request_id);
+    }
+
     fn running(&self) -> Vec<String> {
         self.live.iter().chain(self.last_states.keys()).cloned().collect()
     }
@@ -455,12 +491,13 @@ impl Agents {
 
     // The stop ends a running turn, and dropping the channels ends the session. Its task then deletes the folders.
     fn release(&mut self, session_id: &str) {
-        if sandbox::check_session_id(session_id).is_err() {
+        if workspace::check_session_id(session_id).is_err() {
             return;
         }
         info!(session_id, "session released");
         self.live.remove(session_id);
         self.last_states.remove(session_id);
+        self.unconfirmed.retain(|stored| stored.session_id != session_id);
         let is_deferred = self.sessions.remove(session_id).is_some_and(|channels| {
             let _ = channels.stops.send(());
             channels.release.send(()).is_ok()
@@ -503,7 +540,7 @@ async fn checkouts(workspace: &Path) -> Vec<String> {
         && let Ok(Some(entry)) = entries.next_entry().await
     {
         if let Ok(name) = entry.file_name().into_string()
-            && sandbox::check_session_id(&name).is_ok()
+            && workspace::check_session_id(&name).is_ok()
         {
             session_ids.push(name);
         }
@@ -561,15 +598,15 @@ fn handle_request(agents: &mut Agents, message: Incoming) -> Vec<String> {
 
 fn checked_prompt(params: Option<Value>) -> Option<Prompt> {
     let prompt: Prompt = serde_json::from_value(params?).ok()?;
-    sandbox::check_session_id(&prompt.session_id).ok()?;
-    sandbox::check_session_id(&prompt.prompt_id).ok()?;
+    workspace::check_session_id(&prompt.session_id).ok()?;
+    workspace::check_session_id(&prompt.prompt_id).ok()?;
 
     Some(prompt)
 }
 
 fn checked_stop(params: Option<Value>) -> Option<String> {
     let stop: protocol::Stop = serde_json::from_value(params?).ok()?;
-    sandbox::check_session_id(&stop.session_id).ok()?;
+    workspace::check_session_id(&stop.session_id).ok()?;
 
     Some(stop.session_id)
 }
@@ -608,6 +645,26 @@ impl SendWindow {
         )
     }
 
+    // Request ids restart on each socket, so every entry gets a new one. One entry each keeps a frame under the limit.
+    fn resend(&mut self, unconfirmed: &mut [Unconfirmed]) -> Vec<String> {
+        unconfirmed
+            .iter_mut()
+            .map(|stored| {
+                stored.request_id = self.next_id;
+                self.next_id += 1;
+
+                protocol::request(
+                    stored.request_id,
+                    protocol::SESSION_ENTRIES,
+                    &Entries {
+                        session_id: stored.session_id.clone(),
+                        entries: vec![stored.entry.clone()],
+                    },
+                )
+            })
+            .collect()
+    }
+
     async fn send_outbound(
         &mut self,
         socket: &mut Socket,
@@ -620,6 +677,10 @@ impl SendWindow {
             return Ok(());
         }
         agents.observe(&mut message);
+        // Before the send, which can fail.
+        if let Outbound::Entries(entries) = &message {
+            agents.track(self.next_id, entries);
+        }
         let frame = outbound_frame(&message, &mut self.next_id);
         if matches!(message, Outbound::Quota(_)) {
             if agents.quota.as_ref() == Some(&frame) {
@@ -677,13 +738,16 @@ fn route(agents: &mut Agents, text: &str, answered: &mut bool, window: &mut Send
     }
     if let Some(id) = message.id.as_ref().and_then(Value::as_u64)
         && (message.result.is_some() || message.error.is_some())
-        && let Some((session_id, prompt_id)) = window.receipts.remove(&id)
-        && agents
-            .last_states
-            .get(&session_id)
-            .is_some_and(|state| state.prompt_id == prompt_id)
     {
-        agents.last_states.remove(&session_id);
+        agents.confirm(id);
+        if let Some((session_id, prompt_id)) = window.receipts.remove(&id)
+            && agents
+                .last_states
+                .get(&session_id)
+                .is_some_and(|state| state.prompt_id == prompt_id)
+        {
+            agents.last_states.remove(&session_id);
+        }
     }
 
     if message.id == Some(json!(HELLO_ID)) && message.result.is_some() {
@@ -705,11 +769,11 @@ fn route(agents: &mut Agents, text: &str, answered: &mut bool, window: &mut Send
                 .collect();
         }
         frames.extend(agents.quota.iter().cloned());
+        frames.extend(window.resend(&mut agents.unconfirmed));
         for (session_id, state) in &agents.last_states {
             frames.push(state.frame.clone());
             frames.push(window.receipt(session_id, state));
         }
-        // In Docker, a second lookup would remove the container of the first.
         if agents.options.is_none() && agents.discovery.as_ref().is_none_or(AbortHandle::is_finished) {
             let launch = agents.launch.clone();
             agents.discovery = Some(agents.tasks.spawn(async move {
@@ -843,8 +907,11 @@ async fn prepare(options: &RunOptions) -> Result<(String, Stop, PathBuf), i32> {
 }
 
 pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i32 {
-    let backend = match Backend::from_options(options) {
-        Ok(backend) => Arc::new(backend),
+    let host = match options
+        .check_command()
+        .and_then(|()| Host::new(options.agent_command.clone()).map_err(|error| error.to_string()))
+    {
+        Ok(host) => Arc::new(host),
         Err(error) => {
             error!("{error}");
             return 2;
@@ -855,7 +922,6 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
         Err(code) => return code,
     };
 
-    let runner = sandbox::slug(&name);
     let account = Arc::new(Account {
         url: options.url.clone(),
         name,
@@ -867,16 +933,17 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
         seen_prompts: HashSet::new(),
         live: BTreeSet::new(),
         last_states: HashMap::new(),
+        unconfirmed: Vec::new(),
         options: None,
         discovery: None,
         quota: None,
         tasks: JoinSet::new(),
         launch: Launch {
             forwarder: Forwarder::new(Arc::clone(&account), outbound.clone(), mcp::guarded),
+            proxy: options.proxy,
             account: Arc::clone(&account),
             workspace: options.workspace.clone(),
-            backend,
-            runner,
+            host,
             outbound,
             executable,
             folders: Arc::default(),
@@ -888,21 +955,9 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
 
     let code = connect_loop(options, &account, timing, &mut stop, &mut agents).await;
 
-    match agents.launch.backend.as_ref() {
-        Backend::Host(host) => {
-            host.shutdown();
-            agents.inbox.close();
-            while agents.tasks.join_next().await.is_some() {}
-        }
-        Backend::Docker(_) => {
-            agents.tasks.shutdown().await;
-            if (!agents.sessions.is_empty() || agents.discovery.is_some())
-                && let Err(error) = sandbox::sweep(&agents.launch.runner).await
-            {
-                warn!(error = ?acp::capped(&error), "cannot remove the session containers");
-            }
-        }
-    }
+    agents.launch.host.shutdown();
+    agents.inbox.close();
+    while agents.tasks.join_next().await.is_some() {}
 
     drop(stop_refreshing);
     let _ = refresher.await;
@@ -1094,7 +1149,7 @@ fn hello(options: &RunOptions, name: &str, running: Vec<String>, checkouts: Vec<
     let mut labels = vec![
         format!("os={}", std::env::consts::OS),
         format!("arch={}", std::env::consts::ARCH),
-        options.sandbox.label().to_owned(),
+        "sandbox=host".to_owned(),
     ];
     labels.extend(
         options

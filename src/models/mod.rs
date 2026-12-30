@@ -18,6 +18,7 @@ mod loop_;
 mod mcp_server;
 mod mockup;
 mod oauth;
+mod overview;
 mod page;
 mod plan;
 mod project;
@@ -39,7 +40,7 @@ pub use acceptance_criterion::{AcceptanceCriterion, CriterionStatus};
 pub use activity::Activity;
 pub use agent_memory::{AgentMemory, AgentMemoryKind};
 pub use agent_session::{AgentSession, SessionErrorReason, SessionStatus};
-pub use app::{App, AppVersion, NewAppVersion};
+pub use app::{App, AppVersion, DeliveryCategory, DeliveryStatus, NewAppVersion};
 pub use code_host::{CodeHost, CodeHostKind, CodeHostState};
 pub use comment::{Comment, CommentReaction};
 pub use deployment::{Deployment, DeploymentStatus};
@@ -57,6 +58,7 @@ pub use mcp_server::{
 };
 pub use mockup::{Device, Mockup, MockupComment, MockupHead, MockupKind, Part, PartPlace, PartValue, Parts};
 pub use oauth::{Connection, OauthClient, OauthCode};
+pub use overview::{Overview, OverviewBlock};
 pub use page::Page;
 pub use plan::{
     ArrowHeads, BoardBody, BoardShape, CardKind, CardRef, FactBody, FactKind, LineStyle, Plan, PlanChange, PlanChanges,

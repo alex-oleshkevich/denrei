@@ -14,7 +14,6 @@ ADD --checksum=sha256:9dc994017cf6af3c8f73cd9ab06539bc76282561259d6b34af4577e36a
 FROM fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c AS base
 
 # Desktop, desktop sandboxes, browser, emulator libraries, developer tools
-# Perl runs the script that connects git to the runner.
 RUN --mount=type=bind,from=downloads,source=/selkies.rpm,target=/selkies.rpm \
     dnf install -y --setopt=install_weak_deps=False \
         sudo libcap iptables-nft \
@@ -24,7 +23,7 @@ RUN --mount=type=bind,from=downloads,source=/selkies.rpm,target=/selkies.rpm \
         sway xorg-x11-server-Xwayland dbus-daemon at-spi2-core glib2 libxkbcommon pipewire-libs \
         chromium xorg-x11-server-Xvfb xauth vulkan-loader xdg-utils \
         pulseaudio-libs libX11-xcb libXcursor libXi libXtst libxkbfile \
-        git-core perl-interpreter perl-Socket openssh-clients curl ripgrep jq just gh procps-ng gcc glibc-devel make unzip xz nodejs nodejs-npm \
+        git-core openssh-clients curl ripgrep jq just gh procps-ng gcc glibc-devel make unzip xz nodejs nodejs-npm \
         /selkies.rpm \
     && dnf clean all \
     && setcap -r /usr/bin/sway
@@ -48,7 +47,6 @@ RUN chmod 400 /etc/shadow \
     && chmod 440 /etc/sudoers.d/agent \
     && install -d -o agent -g agent /opt/agents /opt/agents/bin /opt/android
 
-# Agents and the phone live in /opt: Docker copies /home/agent of the image into the home volume of every session.
 # brr has no sign-in without a key file: it stays on its default loopback address, never publish it.
 # brr is not used through its mise shim, which fails in a repository with an untrusted mise.toml.
 ENV ANDROID_HOME=/opt/android \
@@ -81,7 +79,6 @@ ENV MUSE_NO_AUTO_UPDATE=1
 
 COPY instructions.md /etc/claude-code/CLAUDE.md
 
-# Under Sysbox the runner starts the entrypoint as root, which then becomes agent.
 USER root
 
 ENTRYPOINT ["workbench"]

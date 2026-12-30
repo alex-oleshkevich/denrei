@@ -14,7 +14,7 @@ export function SettingsTitle({ title, description, actions }: SettingsTitleProp
                 <h1 className="wrap-anywhere text-fg-primary text-title">{title}</h1>
                 {description && <p className="wrap-anywhere text-fg-tertiary text-ui">{description}</p>}
             </div>
-            {actions && <div className="ml-auto flex shrink-0 items-center gap-1.5">{actions}</div>}
+            {actions && <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">{actions}</div>}
         </header>
     )
 }

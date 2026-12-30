@@ -10,6 +10,7 @@ import { type FunctionComponent, type ReactNode, useState } from "react"
 import addonPseudoStates from "storybook-addon-pseudo-states"
 import "../src/index.css"
 import { THEME_STORAGE_KEY, type ThemeMode, ThemeProvider } from "@denrei/kit/theme"
+import { sampleOverview } from "../src/test/overview-samples"
 import { mockApps, mockReleases } from "../src/test/release-handlers"
 import {
     sampleConfigs,
@@ -78,12 +79,14 @@ export default definePreview({
                 HttpResponse.json({ issue_id: "", pull_requests: [] }),
             ),
             http.get("/api/workspaces/:slug/issues/:key/environments", () => HttpResponse.json([])),
+            http.get("/api/workspaces/:slug/issues/:key/agents", () => HttpResponse.json([])),
             http.get("/api/workspaces/:slug/pages/:pageId/linked-from", () =>
                 HttpResponse.json({ pages: [], issues: [], epics: [] }),
             ),
             http.get("/api/workspaces/:slug/search", () =>
                 HttpResponse.json({ issues: [], epics: [], releases: [], pages: [], sessions: [] }),
             ),
+            http.get("/api/workspaces/:slug/overview", () => HttpResponse.json(sampleOverview())),
             http.get("/api/workspaces/:slug/favorites", () => HttpResponse.json([])),
             http.get("/api/workspaces/:slug/runners", () => HttpResponse.json([])),
             http.get("/api/workspaces/:slug/labels", () => HttpResponse.json(sampleLabels)),

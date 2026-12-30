@@ -15,6 +15,7 @@ use crate::actions::members::{
 use crate::actions::oauth::RUNNER_CLIENT_ID;
 use crate::actions::projects::ProjectScope;
 use crate::actions::runners::delete_agent_runners;
+use crate::actions::secrets::revoke_agent;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::{Connection, User, UserKind, WorkspaceInvitation, WorkspaceMember};
 use crate::runner::RunnerKey;
@@ -222,6 +223,7 @@ pub async fn update(
         if change.status.as_deref() == Some("disabled") {
             if is_agent {
                 changes.extend(delete_agent_runners(tx, workspace.id, user_id).await?);
+                changes.extend(revoke_agent(tx, workspace.id, user_id).await?);
                 revoke(
                     Connection::workspace_id.eq(workspace.id)
                         & Connection::user_id.eq(user_id)

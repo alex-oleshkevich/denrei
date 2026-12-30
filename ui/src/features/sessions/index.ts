@@ -9,7 +9,7 @@ export { SessionRow } from "./SessionRow"
 export { SessionStop } from "./SessionStop"
 export { SessionsPage } from "./SessionsPage"
 export { StartView } from "./StartView"
-export { SessionStatusIcon } from "./session-status"
+export { SessionStatusIcon, statusLabelOf } from "./session-status"
 export type {
     AgentChoice,
     Choice,
@@ -27,6 +27,13 @@ export type {
     SessionSummary,
     ToolCall,
 } from "./sessions-data"
-export { canReleaseQueue, useAgentChoices, useSession, useSessions, waitingMessages } from "./sessions-data"
+export {
+    canReleaseQueue,
+    isRunnerOffline,
+    useAgentChoices,
+    useSession,
+    useSessions,
+    waitingMessages,
+} from "./sessions-data"
 export { parseSessionsSearch, type SessionsSearch } from "./sessions-search"
 export { useNewSession } from "./use-new-session"

@@ -9,8 +9,10 @@ use crate::actions::agent_sessions::{
     find_session, release_queue, remove_prompt, send_prompt, session_detail, session_entry_view, session_summaries,
     set_options, start_session, steer_prompt, stop_session,
 };
+use crate::actions::issue_agents;
 use crate::actions::projects::find_project_by_key;
 use crate::http::handlers::workspaces::{SlugParam, active_membership, human_workspace};
+use crate::http::principal::Principal;
 use crate::models::User;
 
 #[derive(Deserialize)]
@@ -197,6 +199,24 @@ pub async fn release(
 ) -> laravel::Result<NoContent> {
     let workspace = human_workspace(&user, &slug).await?;
     release_queue(workspace.id, session_id).await?;
+
+    Ok(NoContent)
+}
+
+pub async fn run_again(
+    Authenticated(user): Authenticated<User>,
+    Params(SessionParams {
+        slug: SlugParam(slug),
+        session_id,
+    }): Params<SessionParams>,
+    request: Request,
+) -> laravel::Result<NoContent> {
+    let workspace = human_workspace(&user, &slug).await?;
+    // An agent holding a key, even a person's, must not restart itself.
+    if request.extension::<Principal>().is_some() {
+        return Err(laravel::abort(403));
+    }
+    issue_agents::run_again(workspace.id, session_id, user.id).await?;
 
     Ok(NoContent)
 }

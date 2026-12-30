@@ -285,9 +285,12 @@ pub async fn project_reference_ids(project_id: Uuid) -> laravel::Result<Vec<Uuid
 }
 
 pub async fn mark_project_files(project_id: Uuid, marked_at: Timestamp) -> laravel::Result<Vec<File>> {
+    let release_ids = db::table("releases")
+        .select(["id"])
+        .filter(col("project_id").eq(project_id));
     let comment_ids = db::table("comments")
         .select(["id"])
-        .filter(col("issue_id").is_in(project_issue_ids(project_id)));
+        .filter(col("issue_id").is_in(project_issue_ids(project_id)) | col("release_id").is_in(release_ids));
     let page_ids = db::table("pages")
         .select(["id"])
         .filter(col("project_id").eq(project_id));

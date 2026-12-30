@@ -3,7 +3,7 @@ import { Button } from "@denrei/kit/components/ui/button"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { cn } from "@denrei/kit/lib/utils"
 import { Link, useLocation, useMatches } from "@tanstack/react-router"
-import { BookOpen, CircleDot, Inbox, Menu, MessagesSquare, PanelLeftOpen, Plus } from "lucide-react"
+import { BookOpen, CircleDot, LayoutGrid, Menu, MessagesSquare, PanelLeftOpen, Plus } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useState } from "react"
 import {
     CommandButton,
@@ -140,7 +140,7 @@ export function MobileNav({ workspace, projectKeys, isLoadingProjects, routeProj
     // Creating on an unresolved or missing project would fall back to the wiki.
     const isProjectMissing = routeProjectKey !== undefined && !projectKeys.includes(routeProjectKey)
     const tabs = [
-        { id: "inbox", label: "Inbox", icon: <Inbox />, run: () => runCommandById("go-inbox") },
+        { id: "overview", label: "Overview", icon: <LayoutGrid />, run: () => runCommandById("go-home") },
         {
             id: "issues",
             label: "Issues",

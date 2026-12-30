@@ -3,7 +3,9 @@ import { MOBILE_QUERY } from "@denrei/kit/hooks/use-is-mobile"
 import { useTheme } from "@denrei/kit/theme"
 import { useNavigate, useParams, useRouteContext, useRouter } from "@tanstack/react-router"
 import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react"
+import { useAuthAdapter } from "@/auth/adapter"
 import { useSignOut } from "@/auth/mutations"
+import { useEmailOnAgentStop } from "@/auth/queries"
 import { useInstallApp } from "@/pwa/install"
 import { HotkeyHint } from "./HotkeyHint"
 import {
@@ -41,6 +43,8 @@ const SCOPE_RANK: Record<CommandScope, number> = {
     sessionEdit: 0,
     waitingMessage: 0,
     mcpServer: 0,
+    secretEntry: 0,
+    secretAccess: 0,
     webhook: 0,
     webhookDelivery: 0,
     issueList: 1,
@@ -58,6 +62,9 @@ const SCOPE_RANK: Record<CommandScope, number> = {
     environments: 1,
     app: 0,
     labels: 1,
+    overview: 1,
+    releaseStatuses: 1,
+    deliveryStatuses: 1,
     github: 1,
     codeHost: 0,
     mcpServers: 1,
@@ -114,6 +121,7 @@ export function useCommandEnv(): CommandEnv {
     const { resolvedTheme, setTheme } = useTheme()
     const { mutate: signOut } = useSignOut()
     const installApp = useInstallApp()
+    const emailOnAgentStop = useEmailOnAgentStop(useAuthAdapter().getToken)
     const canSignOut = config.auth_mode !== "none"
     const projectKey = key?.split("-")[0]?.toUpperCase()
 
@@ -127,8 +135,20 @@ export function useCommandEnv(): CommandEnv {
             signOut: canSignOut
                 ? () => signOut(undefined, { onSuccess: () => router.navigate({ to: "/" }) })
                 : undefined,
+            emailOnAgentStop,
         }),
-        [navigate, router, workspace, projectKey, resolvedTheme, setTheme, installApp, canSignOut, signOut],
+        [
+            navigate,
+            router,
+            workspace,
+            projectKey,
+            resolvedTheme,
+            setTheme,
+            installApp,
+            canSignOut,
+            signOut,
+            emailOnAgentStop,
+        ],
     )
 }
 
