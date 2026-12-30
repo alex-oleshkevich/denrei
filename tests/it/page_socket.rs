@@ -9,7 +9,7 @@ use app::actions::pages::{
 use app::models::User;
 use app::page_rooms::{Rooms, yrs_document};
 use common::committing;
-use common::http::an_api_key;
+use common::http::{an_api_key, fake_default_disk};
 use common::mcp::tool;
 use common::roster::{a_user, a_workspace, join};
 use common::ws::{APP_URL, FIN_BINARY_FRAME, Socket, closed_with, next_frame, send_frame, serving, upgrade};
@@ -23,8 +23,8 @@ use yrs::sync::{Message, SyncMessage};
 use yrs::updates::decoder::Decode;
 use yrs::updates::encoder::Encode;
 use yrs::{
-    Doc, GetString, ReadTxn, Text, Transact, Update, XmlElementPrelim, XmlFragment, XmlFragmentRef, XmlOut,
-    XmlTextPrelim, XmlTextRef,
+    Doc, GetString, ReadTxn, StateVector, Text, Transact, Update, XmlElementPrelim, XmlFragment, XmlFragmentRef,
+    XmlOut, XmlTextPrelim, XmlTextRef,
 };
 
 const WAIT: Duration = Duration::from_secs(20);
@@ -119,6 +119,7 @@ async fn document_refresh_requires_the_pages_workspace(app: Application) {
 
 #[laravel::test(app = app_in_none_mode)]
 async fn rejecting_an_oversized_merge_keeps_the_local_edit(app: Application) {
+    let disk = fake_default_disk();
     let owner = a_user("owner@localhost").await;
     let workspace_id = a_workspace(&owner, "acme").await.id;
     let page_id = a_page(&app, &owner).await;
@@ -167,6 +168,22 @@ async fn rejecting_an_oversized_merge_keeps_the_local_edit(app: Application) {
         "the local edit changed during the rejected merge"
     );
     assert!(seat.room.save().await.is_err(), "the unsaved edit must stay dirty");
+    assert!(
+        rooms.join(workspace_id, page_id).await.is_err(),
+        "a new editor joined a stale room"
+    );
+
+    let document_id = seat.room.document_id;
+    rooms.leave(seat).await;
+    rooms.close_all().await;
+
+    let recovery_path = format!("page-recovery/{workspace_id}/{page_id}/{document_id}.yrs");
+    let preserved = disk.get(&recovery_path).await.expect("a preserved recovery snapshot");
+    assert_eq!(preserved.as_ref(), local_state.as_slice());
+    assert!(
+        rooms.join(workspace_id, page_id).await.is_err(),
+        "shutdown retired the dirty room"
+    );
 }
 
 // The fragment is taken before the transaction: asking the document for it inside one never returns.

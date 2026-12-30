@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use denrei_document::{load, write};
 use laravel::container::singleton;
+use laravel::storage;
 use laravel::str::Uuid;
 use laravel::task;
 use serde_json::{Value, json};
@@ -292,14 +293,14 @@ impl Room {
         self.send_cursor(socket_id, &state.awareness, client_id);
     }
 
-    pub async fn merge(self: &Arc<Self>, stored: Vec<u8>, revision: i64) -> laravel::Result<bool> {
+    pub async fn merge(self: &Arc<Self>, stored: Vec<u8>, revision: i64) -> laravel::Result<()> {
         let room = self.clone();
         task::spawn_blocking(move || {
             let bytes = {
                 let mut txn = room.doc.transact_mut();
                 let before = txn.state_vector();
                 if !apply_validated(&mut txn, &stored)? {
-                    return Ok(false);
+                    return Err(laravel::Error::msg("the merged page document is invalid or too large"));
                 }
                 has_changes(&txn).then(|| txn.encode_state_as_update_v1(&before))
             };
@@ -315,7 +316,7 @@ impl Room {
                 });
             }
 
-            Ok(true)
+            Ok(())
         })
         .await?
     }
@@ -384,6 +385,43 @@ impl Room {
         }
 
         Ok(())
+    }
+
+    async fn preserve_unsaved(self: &Arc<Self>) {
+        let path = format!("page-recovery/{}/{}/{}.yrs", self.workspace_id, self.page_id, self.document_id);
+        match self.encode().await {
+            Ok((state, _)) => {
+                let size_bytes = state.len();
+                if let Err(error) = storage::put(&path, state).await {
+                    tracing::error!(
+                        workspace_id = %self.workspace_id,
+                        page_id = %self.page_id,
+                        document_id = %self.document_id,
+                        %path,
+                        error = %format_args!("{error:#}"),
+                        "could not preserve unsaved page document"
+                    );
+                } else {
+                    tracing::warn!(
+                        workspace_id = %self.workspace_id,
+                        page_id = %self.page_id,
+                        document_id = %self.document_id,
+                        %path,
+                        size_bytes,
+                        "preserved unsaved page document for recovery"
+                    );
+                }
+            }
+            Err(error) => {
+                tracing::error!(
+                    workspace_id = %self.workspace_id,
+                    page_id = %self.page_id,
+                    document_id = %self.document_id,
+                    error = %format_args!("{error:#}"),
+                    "could not encode unsaved page document"
+                );
+            }
+        }
     }
 
     fn close(&self, ending: Ending) {
@@ -526,12 +564,13 @@ impl Rooms {
         Ok(())
     }
 
-    pub async fn save_open(&self, workspace_id: Uuid, page_id: Uuid) {
+    pub async fn save_open(&self, workspace_id: Uuid, page_id: Uuid) -> laravel::Result<()> {
         let open = lock(&self.0.rooms).get(&page_id).cloned();
         if let Some(room) = open.filter(|room| room.workspace_id == workspace_id) {
-            // A failed save is logged, and the caller then meets the last saved text.
-            let _ = room.save().await;
+            room.save().await?;
         }
+
+        Ok(())
     }
 
     fn open_rooms(&self) -> Vec<Arc<Room>> {
@@ -548,8 +587,12 @@ impl Rooms {
 
     pub async fn close_all(&self) {
         for room in self.open_rooms() {
-            // A failed save is logged, and the browsers still hold the text.
-            let _ = room.save().await;
+            if room.save().await.is_err() || room.state().is_dirty {
+                room.send(Outgoing::End(Ending::Restarting));
+                room.preserve_unsaved().await;
+                room.changed.notify_one();
+                continue;
+            }
             room.close(Ending::Restarting);
             self.retire(&room);
         }

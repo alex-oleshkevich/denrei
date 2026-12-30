@@ -157,6 +157,10 @@ pub enum PageWrite {
     Conflict(Page),
 }
 
+fn scoped_page(workspace_id: Uuid, page_id: Uuid) -> db::Builder<Page> {
+    Page::query().filter(Page::workspace_id.eq(workspace_id) & Page::id.eq(page_id))
+}
+
 pub async fn find_page(workspace_id: Uuid, page_id: Uuid) -> laravel::Result<Option<Page>> {
     Page::first_where(Page::workspace_id.eq(workspace_id) & Page::id.eq(page_id)).await
 }
@@ -429,9 +433,7 @@ pub async fn save_open_page(workspace_id: Uuid, page_id: Uuid) -> laravel::Resul
     laravel::resolve::<Rooms>()
         .await?
         .save_open(workspace_id, page_id)
-        .await;
-
-    Ok(())
+        .await
 }
 
 /// Saves a room's document and, when its markdown differs, the page's body. `None` when the document is gone.
@@ -447,8 +449,8 @@ pub async fn save_page_document(room: &Arc<Room>, editor_ids: &[Uuid]) -> larave
             return Ok(None);
         };
         let mut page = require_page(workspace_id, page_id).await?;
-        if stored.revision != room.revision() && !room.merge(stored.state, stored.revision).await? {
-            return Err(laravel::Error::msg("the merged page document is invalid or too large"));
+        if stored.revision != room.revision() {
+            room.merge(stored.state, stored.revision).await?;
         }
 
         let (state, body) = room.encode().await?;
@@ -456,13 +458,13 @@ pub async fn save_page_document(room: &Arc<Room>, editor_ids: &[Uuid]) -> larave
         let revision = write_state(tx, workspace_id, page_id, state).await?;
         let is_trashed = page.deleted_at.is_some();
 
-        let scoped_page = Page::query().filter(Page::workspace_id.eq(workspace_id) & Page::id.eq(page_id));
+        let target = scoped_page(workspace_id, page_id);
         if !is_too_long && body != page.body {
             let was_unannounced = is_unannounced(&page).await?;
             let before = page.clone();
             page.body = body;
             page.version += 1;
-            scoped_page
+            target
                 .update()
                 .body(page.body.clone())
                 .version(page.version)
@@ -471,7 +473,7 @@ pub async fn save_page_document(room: &Arc<Room>, editor_ids: &[Uuid]) -> larave
             record_body(workspace_id, editor_ids, &page).await?;
             record_page_edits(tx, editor_ids, was_unannounced, &before, &page).await?;
         } else if page.discardable && !body.is_empty() {
-            scoped_page.update().discardable(false).await?;
+            target.update().discardable(false).await?;
         }
 
         Ok(Some(PageSave {
@@ -793,7 +795,7 @@ async fn renumber_siblings(
                FROM pages p \
                WHERE p.workspace_id = {workspace_id} AND p.project_id IS NOT DISTINCT FROM {project_id}::uuid \
                  AND p.parent_id IS NOT DISTINCT FROM {parent_id}::uuid AND p.id <> {page_id}) ordered \
-         WHERE pages.id = ordered.id \
+         WHERE pages.workspace_id = {workspace_id} AND pages.id = ordered.id \
          RETURNING pages.id"
     )
     .select_as::<Uuid>()
@@ -836,9 +838,12 @@ pub async fn place_page_after(
             gap.midpoint()
         }
     };
-    db::query!(tx, "UPDATE pages SET sort_order = {sort_order} WHERE id = {page_id}")
-        .statement()
-        .await?;
+    db::query!(
+        tx,
+        "UPDATE pages SET sort_order = {sort_order} WHERE workspace_id = {workspace_id} AND id = {page_id}"
+    )
+    .statement()
+    .await?;
 
     Ok(sort_order)
 }
@@ -983,7 +988,7 @@ pub async fn duplicate_page(
             body: Some(original.body.clone()),
             icon: original.icon.clone(),
         };
-        let mut copy = create_page(workspace_id, user_id, input, false, scope).await?;
+        let copy = create_page(workspace_id, user_id, input, false, scope).await?;
         let sort_order = place_page_after(
             tx,
             workspace_id,
@@ -994,7 +999,8 @@ pub async fn duplicate_page(
         )
         .await?;
         let full_width = original.full_width;
-        update!(copy { sort_order, full_width }).await?;
+        update!(scoped_page(workspace_id, copy.id) { sort_order, full_width }).await?;
+        let copy = require_page(workspace_id, copy.id).await?;
 
         Ok(copy)
     })
@@ -1101,7 +1107,7 @@ pub async fn update_page(
         } else {
             let is_body_changed = version != page.version;
 
-            update!(page {
+            update!(scoped_page(workspace_id, page.id) {
                 title,
                 icon,
                 body,
@@ -1113,6 +1119,7 @@ pub async fn update_page(
                 discardable: false
             })
             .await?;
+            page = require_page(workspace_id, page.id).await?;
             if is_body_changed {
                 record_body(workspace_id, &[user_id], &page).await?;
             }
@@ -1222,7 +1229,7 @@ pub async fn delete_page_forever(workspace_id: Uuid, page_id: Uuid) -> laravel::
         )
         .select_as::<Uuid>()
         .await?;
-        Page::query().filter(Page::id.eq(page.id)).delete().await?;
+        scoped_page(workspace_id, page.id).delete().await?;
 
         record_page_changes(tx, workspace_id, &page_ids, Action::Delete).await
     })
@@ -1239,7 +1246,7 @@ pub async fn discard_page(workspace_id: Uuid, user_id: Uuid, page_id: Uuid) -> l
             return Ok(());
         }
 
-        Page::query().filter(Page::id.eq(page.id)).delete().await?;
+        scoped_page(workspace_id, page.id).delete().await?;
         record_page_changes(tx, workspace_id, &[page.id], Action::Delete).await
     })
     .await
@@ -1281,7 +1288,10 @@ async fn delete_expired_pages(is_expired: fn() -> Condition) -> laravel::Result<
                 return Ok(());
             }
 
-            Page::query().filter(Page::id.is_in(&expired)).delete().await?;
+            Page::query()
+                .filter(Page::workspace_id.eq(workspace_id) & Page::id.is_in(&expired))
+                .delete()
+                .await?;
             let changes: Vec<Change> = expired
                 .into_iter()
                 .map(|page_id| Change {
@@ -1438,9 +1448,12 @@ pub async fn set_favorite(workspace_id: Uuid, user_id: Uuid, page_id: Uuid, is_f
             .await?;
             Action::Insert
         } else {
-            db::query!("DELETE FROM page_favorites WHERE user_id = {user_id} AND page_id = {page_id}")
-                .statement()
-                .await?;
+            db::query!(
+                "DELETE FROM page_favorites \
+                 WHERE workspace_id = {workspace_id} AND user_id = {user_id} AND page_id = {page_id}"
+            )
+            .statement()
+            .await?;
             Action::Delete
         };
         let changes = [Change {
@@ -1519,7 +1532,9 @@ pub async fn detach_epic_page(
         require_page_in_scope(workspace_id, page_id, scope).await?;
         let detached = db::query!(
             tx,
-            "DELETE FROM epic_pages WHERE epic_id = {epic_id} AND page_id = {page_id} RETURNING page_id"
+            "DELETE FROM epic_pages \
+             WHERE workspace_id = {workspace_id} AND epic_id = {epic_id} AND page_id = {page_id} \
+             RETURNING page_id"
         )
         .scalar::<Uuid>()
         .await?;
