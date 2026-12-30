@@ -2,7 +2,6 @@ import {
     type NodeChange,
     type OnSelectionChangeFunc,
     experimental_useOnNodesChangeMiddleware as useNodesChangeMiddleware,
-    useNodesStore,
     useOnSelectionChange,
     useReactFlowStoreApi,
     type Viewport,
@@ -43,28 +42,16 @@ export function useShownItems({ plan, items, mockups, showsBlockers }: Omit<Show
     const { page_id } = board.page()
     const isFirstPage = page_id === board.pages()[0].page_id
     const twinId = useBoardUi((ui) => ui.twinId)
-    const [heightsOf] = useState(() => {
-        let last = ""
-        return (nodes: readonly { type?: string; measured?: { height?: number } }[]) => {
-            // The store changes with every step of a drag, and a drag makes no screen taller.
-            if (!board.ui.get().isDragging)
-                last = nodes.flatMap(({ type, measured }) => (type === "screen" ? [measured?.height] : [])).join()
-            return last
-        }
-    })
-    const heights = useNodesStore(({ nodes }) => heightsOf(nodes))
-    // biome-ignore lint/correctness/useExhaustiveDependencies: a screen that gets taller moves the issues under it
+    // biome-ignore lint/correctness/useExhaustiveDependencies: `items` changes when the board does
     const places = useMemo(
         () =>
             isFirstPage
                 ? issuePlaces({
                       issues: plan.issues,
-                      items,
                       placed: new Set(board.allItems().map(({ plan_item_id }) => plan_item_id)),
-                      boxOf: (item) => ({ ...item, h: board.boxOf(item.plan_item_id)?.h ?? item.h }),
                   })
                 : NO_PLACES,
-        [plan.issues, items, board, heights, isFirstPage],
+        [plan.issues, items, board, isFirstPage],
     )
 
     // Not a layout effect: the canvas drops what it gets before its own effect has run.
