@@ -498,6 +498,7 @@ async fn project_deltas_carry_their_view_and_never_a_foreign_one(app: Applicatio
             "version_scheme": "none", "calver_format": "YYYYMMDD.PATCH",
             "require_passed_criteria": true,
             "wake_on_ci_errors": false,
+            "wake_on_reviews": false,
             "repositories": []
         })
     );
