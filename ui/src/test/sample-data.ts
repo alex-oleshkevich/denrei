@@ -647,7 +647,7 @@ export const sampleWebhooks = [
     webhook(3, {
         name: "Data warehouse",
         url: "https://ingest.acme.dev/v2/events",
-        events: ["issue.created", "issue.status_changed", "comment.created"],
+        events: ["*"],
         failing_since: minutesAgo(180),
     }),
     webhook(4, {

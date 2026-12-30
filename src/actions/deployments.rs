@@ -8,10 +8,14 @@ use laravel::time::Timestamp;
 use laravel::validation::InvalidInput;
 use laravel::validation::regex::Regex;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
-use crate::actions::environments::{environment_change, environment_name, environment_named};
+use crate::actions::environments::{
+    environment_change, environment_item, environment_name, environment_named, remove_environment,
+};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
+use crate::actions::webhook_deliveries::queue_event;
 use crate::models::{Deployment, DeploymentStatus, Environment};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, record_change};
@@ -221,10 +225,7 @@ pub async fn report_deployment(
             if is_permanent {
                 return Err(invalid("environment", "Only a preview can be removed."));
             }
-            db::query!(tx, "DELETE FROM environments WHERE id = {environment.id}")
-                .statement()
-                .await?;
-            record_change(tx, workspace_id, &[environment_change(environment.id, Action::Delete)]).await?;
+            remove_environment(tx, &environment, actor_id).await?;
 
             return Ok(None);
         }
@@ -232,7 +233,7 @@ pub async fn report_deployment(
         if is_permanent && pull_request.is_some() {
             return Err(invalid("pull_request", "This environment is not a preview."));
         }
-        let (environment, action) = match (environment, pull_request) {
+        let (mut environment, action) = match (environment, pull_request) {
             (Some(environment), _) => (environment, Action::Update),
             (None, Some(pull_request)) => {
                 let preview = create!(Environment {
@@ -269,8 +270,9 @@ pub async fn report_deployment(
         })
         .await?;
         let deployment_id = deployment.id;
-        apply_report(workspace_id, environment, deployment, &report).await?;
+        apply_report(&mut environment, deployment, &report).await?;
         let view = deployment_view(workspace_id, project_id, deployment_id).await?;
+        queue_deployment_event(&environment, &view, actor_id).await?;
         record_change(tx, workspace_id, &[environment_change(environment_id, action)]).await?;
 
         Ok(Some(view))
@@ -283,6 +285,7 @@ pub async fn report_progress(
     workspace_id: Uuid,
     project_id: Uuid,
     deployment_id: Uuid,
+    actor_id: Uuid,
     report: DeploymentReport,
 ) -> laravel::Result<DeploymentView> {
     db::transaction(async |tx| {
@@ -294,6 +297,7 @@ pub async fn report_progress(
             ReportStatus::Failed => DeploymentStatus::Failed,
             ReportStatus::Removed => return Err(invalid("status", "Report removed with the environment name.")),
         };
+        let is_news = view.deployment.status != reported;
         match view.deployment.status {
             DeploymentStatus::Requested | DeploymentStatus::Running => {}
             DeploymentStatus::Canceled => {
@@ -308,15 +312,41 @@ pub async fn report_progress(
             .await?
             .ok_or_else(|| laravel::abort(404))?;
         let environment_id = deployment.environment_id;
-        let environment = Environment::find(environment_id)
+        let mut environment = Environment::find(environment_id)
             .await?
             .ok_or_else(|| laravel::abort(404))?;
-        apply_report(workspace_id, environment, deployment, &report).await?;
+        apply_report(&mut environment, deployment, &report).await?;
         let view = deployment_view(workspace_id, project_id, deployment_id).await?;
+        if is_news {
+            queue_deployment_event(&environment, &view, actor_id).await?;
+        }
         record_change(tx, workspace_id, &[environment_change(environment_id, Action::Update)]).await?;
 
         Ok(view)
     })
+    .await
+}
+
+async fn queue_deployment_event(
+    environment: &Environment,
+    view: &DeploymentView,
+    actor_id: Uuid,
+) -> laravel::Result<()> {
+    let event = match view.deployment.status {
+        DeploymentStatus::Running => "deployment.started",
+        DeploymentStatus::Succeeded => "deployment.succeeded",
+        DeploymentStatus::Failed => "deployment.failed",
+        DeploymentStatus::Requested | DeploymentStatus::Canceled => return Ok(()),
+    };
+    let fields = json!({ "deployment": view, "environment": environment_item(environment) });
+
+    queue_event(
+        environment.workspace_id,
+        environment.project_id,
+        actor_id,
+        event,
+        fields,
+    )
     .await
 }
 
@@ -341,8 +371,7 @@ async fn unknown_environment(project_id: Uuid, name: &str) -> laravel::Result<la
 }
 
 async fn apply_report(
-    workspace_id: Uuid,
-    mut environment: Environment,
+    environment: &mut Environment,
     mut deployment: Deployment,
     report: &DeploymentReport,
 ) -> laravel::Result<()> {
@@ -400,7 +429,7 @@ async fn apply_report(
     }
 
     let keys = db::Json(report.issues.clone().unwrap_or_default());
-    let project_id = environment.project_id;
+    let (workspace_id, project_id) = (environment.workspace_id, environment.project_id);
     db::query!(
         "INSERT INTO environment_issues (environment_id, issue_id, deployment_id)
          SELECT {environment_id}, i.id, {deployment_id}

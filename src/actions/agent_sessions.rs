@@ -18,7 +18,7 @@ use crate::actions::loops::is_loop_in_flight;
 use crate::actions::members::lock_workspace;
 use crate::actions::oauth::app_url;
 use crate::actions::projects::{ProjectView, ensure_project, find_project, projects_by_id};
-use crate::actions::pull_requests::github_user_id;
+use crate::actions::pull_requests::{ci_event_key, github_user_id};
 use crate::actions::runners::{AgentRow, active_agents};
 use crate::http::github::GithubPullRequest;
 use crate::models::{
@@ -670,10 +670,6 @@ pub async fn continue_mentioned_sessions(
     }
 
     Ok(changes)
-}
-
-fn ci_event_key(pull: &GithubPullRequest) -> String {
-    format!("ci:{}:{}", pull.base.repo.id, pull.head.sha)
 }
 
 pub(crate) async fn ci_wake_session(

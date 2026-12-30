@@ -8,9 +8,11 @@ use laravel::{cache, db};
 
 use crate::actions::agent_sessions::{ci_wake_session, wake_for_ci_failure};
 use crate::actions::members::lock_workspace;
-use crate::actions::pull_requests::{active_installation, matching_issue_ids, pull_request_title};
+use crate::actions::pull_requests::{
+    active_installation, is_from_fork, matching_issue_ids, pull_request_title, queue_checks_event,
+};
 use crate::http::github::{self, GithubCheckRun, GithubPullRequest, GithubRateLimit};
-use crate::models::PullRequestChecks;
+use crate::models::{PullRequest, PullRequestChecks, PullRequestState};
 use crate::sync::{Action, Change, record_change};
 
 const SYNC_LOCK_MINUTES: i64 = 10;
@@ -96,7 +98,11 @@ impl SyncPullRequest {
                     }
 
                     let issue_ids = matching_issue_ids(self.workspace_id, &keys).await?;
-                    let changes = self.replace_links(&pull, &title, issue_ids, checks).await?;
+                    let is_news = pull.state == "open" && !self.has_checks(&pull.head.sha, checks).await?;
+                    let changes = self.replace_links(&pull, &title, issue_ids.clone(), checks).await?;
+                    if is_news {
+                        queue_checks_event(self.workspace_id, &issue_ids, &pull, &title, checks).await?;
+                    }
                     if !changes.is_empty() {
                         record_change(tx, self.workspace_id, &changes).await?;
                     }
@@ -159,11 +165,10 @@ impl SyncPullRequest {
         issue_id: Uuid,
         runs: &[GithubCheckRun],
     ) -> laravel::Result<bool> {
-        let is_from_fork = pull.head.repo.as_ref().is_none_or(|repo| repo.id != pull.base.repo.id);
         let is_unfinished = runs
             .iter()
             .any(|run| matches!(run.status.as_str(), "queued" | "in_progress"));
-        if pull.state != "open" || pull.draft || is_from_fork || is_unfinished {
+        if pull.state != "open" || pull.draft || is_from_fork(&pull.head, pull.base.repo.id) || is_unfinished {
             return Ok(false);
         }
 
@@ -192,6 +197,23 @@ impl SyncPullRequest {
         }
 
         Ok(false)
+    }
+
+    /// A closed pull request does not count, so one that reopens with finished checks reports them again.
+    async fn has_checks(&self, head_sha: &str, checks: Option<PullRequestChecks>) -> laravel::Result<bool> {
+        let Some(pull_request_id) = self.existing_id().await? else {
+            return Ok(false);
+        };
+
+        PullRequest::query()
+            .filter(
+                PullRequest::id.eq(pull_request_id)
+                    & PullRequest::head_sha.eq(head_sha)
+                    & PullRequest::checks.eq(checks)
+                    & PullRequest::state.is_in([PullRequestState::Open, PullRequestState::Draft]),
+            )
+            .exists()
+            .await
     }
 
     async fn existing_id(&self) -> laravel::Result<Option<Uuid>> {

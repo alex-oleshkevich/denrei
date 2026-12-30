@@ -103,10 +103,20 @@ curl --fail --silent --show-error --retry 5 --retry-connrefused \
 
 ## Write an integration
 
+A webhook tells your program what to do, so it needs no access to GitHub:
+
+| Event | What to do |
+|---|---|
+| `pull_request.ci_passed` | Run `change.sha`. The commit was tested, so its build exists. It comes again after a reopen, and once for each linked issue. |
+| `pull_request.merged`, `pull_request.closed` | Remove the preview of `change.url`. |
+| `environment.deleted` | Somebody removed the environment in Denrei, or you reported `removed`. Stop what runs there. |
+
+Every pull request event has `change.url`, `sha`, `branch`, `is_draft` and `is_fork`. Events can arrive twice or out of order, so make each action safe to repeat. Denrei sees only pull requests with an issue key in the title.
+
 - Run one job at a time for each environment.
 - Report `running` first. It cancels an older deployment that is still active.
 - Stop on 409: a newer deployment replaced yours, or yours is already finished.
 - Repeat a report that fails to arrive. The same final status twice changes nothing.
-- Never run code from a fork.
+- Never run code from a fork: refuse a pull request unless `is_fork` is `false`.
 - Put previews on their own cluster and domain. A subdomain of your app's domain could read its cookies.
 - Get the issue keys with `git log --format=%s -200 | grep -oE '[A-Z][A-Z0-9]{1,4}-[0-9]+' | sort -u`.

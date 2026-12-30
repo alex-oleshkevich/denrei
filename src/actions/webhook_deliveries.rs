@@ -7,16 +7,17 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::queue;
 use laravel::rate_limit::{self, Limit};
-use laravel::str::Uuid;
+use laravel::str::{Uuid, uuid};
 use laravel::time::Timestamp;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
+use serde_json::{Value, json};
 use sha2::Sha256;
 
 use crate::actions::activity::{TEXT_EDIT_WINDOW_MINUTES, TEXT_EDITS};
 use crate::actions::members::lock_workspace;
-use crate::actions::webhook_messages::message;
-use crate::actions::webhooks::{allow_private_urls, event_name, find_webhook, webhook_change};
+use crate::actions::webhook_messages::{direct_message, message};
+use crate::actions::webhooks::{EVENTS, allow_private_urls, event_name, find_webhook, webhook_change};
 use crate::jobs::send_webhook::SendWebhook;
 use crate::models::{Activity, Webhook, WebhookDelivery, WebhookDeliveryState, Workspace};
 use crate::sync::{Action, record_change};
@@ -72,6 +73,8 @@ pub async fn queue_deliveries(workspace_id: Uuid, activity_ids: Vec<Uuid>) -> la
         .get()
         .await?
         .iter()
+        // This row says that an agent woke. The sync of the pull request sends the event for every failure.
+        .filter(|activity| activity.kind != "pull_request.ci_failed")
         .map(|activity| (activity.id, event_name(&activity.kind, &activity.data)))
         .collect();
     let events = db::Json(events);
@@ -86,7 +89,7 @@ pub async fn queue_deliveries(workspace_id: Uuid, activity_ids: Vec<Uuid>) -> la
          LEFT JOIN releases ON releases.id = activity.release_id \
          LEFT JOIN pages ON pages.id = activity.page_id \
          JOIN webhooks ON webhooks.workspace_id = {workspace_id} AND webhooks.is_enabled \
-          AND webhooks.events @> to_jsonb(named.event) \
+          AND (webhooks.events @> to_jsonb(named.event) OR webhooks.events @> '\"*\"') \
           AND (webhooks.all_projects OR EXISTS ( \
                SELECT 1 FROM webhook_projects WHERE webhook_projects.webhook_id = webhooks.id \
                 AND webhook_projects.project_id \
@@ -95,6 +98,49 @@ pub async fn queue_deliveries(workspace_id: Uuid, activity_ids: Vec<Uuid>) -> la
     )
     .select_as::<QueuedDelivery>()
     .await?;
+
+    dispatch_after_commit(deliveries).await
+}
+
+/// For an event without an activity row, such as a deleted environment. Runs inside the transaction of the change.
+pub async fn queue_event(
+    workspace_id: Uuid,
+    project_id: Uuid,
+    actor_id: Uuid,
+    event: &str,
+    fields: Value,
+) -> laravel::Result<()> {
+    debug_assert!(EVENTS.contains(&event), "add {event} to EVENTS");
+    let webhook_ids = db::query!(
+        "SELECT id FROM webhooks WHERE workspace_id = {workspace_id} AND is_enabled \
+          AND (events @> to_jsonb({event}::text) OR events @> '\"*\"') \
+          AND (all_projects OR EXISTS ( \
+               SELECT 1 FROM webhook_projects WHERE webhook_id = webhooks.id AND project_id = {project_id}))"
+    )
+    .select_as::<Uuid>()
+    .await?;
+    if webhook_ids.is_empty() {
+        return Ok(());
+    }
+
+    let mut body = direct_message(workspace_id, project_id, actor_id, event, fields).await?;
+    let mut deliveries = Vec::with_capacity(webhook_ids.len());
+    for webhook_id in webhook_ids {
+        let delivery_id = uuid();
+        body["id"] = json!(delivery_id);
+        create!(WebhookDelivery {
+            id: delivery_id,
+            webhook_id,
+            event,
+            body: Some(body.to_string()),
+            state: WebhookDeliveryState::Queued,
+        })
+        .await?;
+        deliveries.push(QueuedDelivery {
+            id: delivery_id,
+            event: event.to_owned(),
+        });
+    }
 
     dispatch_after_commit(deliveries).await
 }

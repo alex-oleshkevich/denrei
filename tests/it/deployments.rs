@@ -3,10 +3,13 @@ use crate::common::mcp;
 use crate::common::roster;
 
 use app::models::{
-    CodeHost, CodeHostKind, CodeHostState, PullRequest, PullRequestIssue, PullRequestState, Repository, User, Workspace,
+    CodeHost, CodeHostKind, CodeHostState, PullRequest, PullRequestIssue, PullRequestState, Repository, User, Webhook,
+    WebhookDelivery, Workspace,
 };
 use http::{a_project, an_api_key, an_issue};
+use laravel::db::Json;
 use laravel::model::create;
+use laravel::queue;
 use laravel::testing::prelude::*;
 use mcp::{failure_text, tool};
 use roster::{a_user, a_workspace, join};
@@ -451,4 +454,63 @@ async fn an_address_that_is_not_http_is_refused(app: Application) {
         .token(&site.key)
         .await
         .assert_unprocessable();
+}
+
+async fn a_webhook(site: &Site, name: &str, all_projects: bool) -> Webhook {
+    create!(Webhook {
+        workspace_id: site.workspace.id,
+        name,
+        url: "https://example.com",
+        secret: "whsec_test".to_owned(),
+        events: Json(vec!["*".to_owned()]),
+        all_projects,
+        created_by: site.owner.id,
+    })
+    .await
+    .expect("a webhook")
+}
+
+// GIVEN a webhook for every event, and one for no project
+// WHEN a preview is reported as running, succeeded twice and removed
+// THEN the first webhook gets one message for each step, with the environment and its pull request
+// AND the second gets none
+#[laravel::test]
+async fn each_step_of_a_preview_reaches_the_webhook_of_its_project(app: Application) {
+    let _queue = queue::fake();
+    let site = a_site(app).await;
+    let webhook = a_webhook(&site, "Previews", true).await;
+    a_webhook(&site, "Other projects", false).await;
+    let pull_request = "https://github.com/acme/shop/pull/97";
+
+    let running = site
+        .report(json!({ "environment": "pr-97", "pull_request": pull_request, "status": "running" }))
+        .await;
+    let succeeded = json!({ "status": "succeeded", "url": "https://pr-97.example.com" });
+    site.progress(&running, succeeded.clone(), 200).await;
+    site.progress(&running, succeeded, 200).await;
+    site.app
+        .post(format!("{}/deployments", site.path))
+        .json(json!({ "environment": "pr-97", "status": "removed" }))
+        .token(&site.key)
+        .await
+        .assert_no_content();
+
+    let deliveries = WebhookDelivery::query()
+        .order_by(WebhookDelivery::created_at.asc())
+        .get()
+        .await
+        .expect("the deliveries");
+    let events: Vec<&str> = deliveries.iter().map(|delivery| delivery.event.as_str()).collect();
+    assert_eq!(
+        events,
+        ["deployment.started", "deployment.succeeded", "environment.deleted"]
+    );
+    for delivery in &deliveries {
+        assert_eq!(delivery.webhook_id, webhook.id);
+        let body: Value = serde_json::from_str(delivery.body.as_ref().expect("a body")).expect("json");
+        assert_eq!(body["id"], json!(delivery.id));
+        assert_eq!(body["project"]["key"], "WEB");
+        assert_eq!(body["environment"]["name"], "pr-97");
+        assert_eq!(body["environment"]["pull_request_url"], pull_request);
+    }
 }
