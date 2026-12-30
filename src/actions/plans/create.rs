@@ -214,6 +214,56 @@ async fn lock_plan(workspace_id: Uuid, plan_id: Uuid, scope: &ProjectScope) -> l
     find_plan(workspace_id, plan_id, scope, false).await
 }
 
+/// Each row names the issue or epic it became, and the batch.
+async fn name_made(
+    rows: &mut [PlanItem],
+    made: &HashMap<Uuid, Uuid>,
+    made_epics: &HashMap<Uuid, Uuid>,
+    filled: &HashSet<Uuid>,
+    batch: i64,
+) -> laravel::Result<()> {
+    for row in rows {
+        let mut body = row.body.clone();
+        if let Some(&issue_id) = made.get(&row.id) {
+            body.0.made_at = Some(batch);
+            update!(row {
+                body,
+                issue_id: Some(issue_id),
+            })
+            .await?;
+        } else if let Some(&epic_id) = made_epics.get(&row.id) {
+            body.0.made_at = Some(batch);
+            update!(row {
+                body,
+                epic_id: Some(epic_id),
+            })
+            .await?;
+        } else if filled.contains(&row.id) && body.0.made_at.is_none() {
+            body.0.made_at = Some(batch);
+            body.0.is_picked = true;
+            update!(row { body }).await?;
+        }
+    }
+
+    Ok(())
+}
+
+/// Each saved decision names its memory and the batch that made it.
+async fn name_memories(facts: &mut [PlanItem], memories: &HashMap<Uuid, Uuid>, batch: i64) -> laravel::Result<()> {
+    for row in facts {
+        let Some(&memory_id) = memories.get(&row.id) else {
+            continue;
+        };
+        let mut body = row.body.clone();
+        if let Some(fact) = &mut body.0.fact {
+            fact.memory = Some(SavedMemory { memory_id, batch });
+        }
+        update!(row { body }).await?;
+    }
+
+    Ok(())
+}
+
 pub async fn create_from_plan(
     workspace_id: Uuid,
     user_id: Uuid,
@@ -308,38 +358,8 @@ pub async fn create_from_plan(
 
         // Taken after every write, so whatever happens to these issues from now on has a later time.
         let batch = Timestamp::from(laravel::now()).as_microsecond();
-        for row in &mut rows {
-            let mut body = row.body.clone();
-            if let Some(&issue_id) = made.get(&row.id) {
-                body.0.made_at = Some(batch);
-                update!(row {
-                    body,
-                    issue_id: Some(issue_id),
-                })
-                .await?;
-            } else if let Some(&epic_id) = made_epics.get(&row.id) {
-                body.0.made_at = Some(batch);
-                update!(row {
-                    body,
-                    epic_id: Some(epic_id),
-                })
-                .await?;
-            } else if filled.contains(&row.id) && body.0.made_at.is_none() {
-                body.0.made_at = Some(batch);
-                body.0.is_picked = true;
-                update!(row { body }).await?;
-            }
-        }
-        for row in &mut facts {
-            let Some(&memory_id) = memories.get(&row.id) else {
-                continue;
-            };
-            let mut body = row.body.clone();
-            if let Some(fact) = &mut body.0.fact {
-                fact.memory = Some(SavedMemory { memory_id, batch });
-            }
-            update!(row { body }).await?;
-        }
+        name_made(&mut rows, &made, &made_epics, &filled, batch).await?;
+        name_memories(&mut facts, &memories, batch).await?;
         save(tx, &mut plan, Action::Update).await?;
 
         let plan = plan_view(plan).await?;
@@ -378,6 +398,34 @@ async fn is_epic_in_use(epic_id: Uuid, since: Timestamp) -> laravel::Result<bool
             .filter(Activity::epic_id.eq(epic_id) & Activity::created_at.gt(since))
             .exists()
             .await?)
+}
+
+/// Deletes the memories that these decisions made, and returns the names of the ones changed since.
+async fn take_back_memories(
+    workspace_id: Uuid,
+    facts: &mut [PlanItem],
+    since: Timestamp,
+) -> laravel::Result<Vec<String>> {
+    let mut kept = Vec::new();
+    for row in facts {
+        let mut body = row.body.clone();
+        let Some(fact) = &mut body.0.fact else { continue };
+        let Some(saved) = fact.memory.take() else { continue };
+        let memory =
+            AgentMemory::first_where(AgentMemory::workspace_id.eq(workspace_id) & AgentMemory::id.eq(saved.memory_id))
+                .await?;
+        if let Some(memory) = memory {
+            if memory.updated_at > since {
+                let text: String = memory.text.chars().take(KEPT_NAME_CHARS).collect();
+                kept.push(format!("the memory “{text}”"));
+                continue;
+            }
+            delete_memory(workspace_id, memory.project_id, memory.id).await?;
+        }
+        update!(row { body }).await?;
+    }
+
+    Ok(kept)
 }
 
 /// Takes back what one press of Create made. What somebody worked on since stays, linked and named.
@@ -475,24 +523,7 @@ pub async fn undo_create(
             update!(row { body, epic_id }).await?;
         }
 
-        for row in &mut facts {
-            let mut body = row.body.clone();
-            let Some(fact) = &mut body.0.fact else { continue };
-            let Some(saved) = fact.memory.take() else { continue };
-            let memory = AgentMemory::first_where(
-                AgentMemory::workspace_id.eq(workspace_id) & AgentMemory::id.eq(saved.memory_id),
-            )
-            .await?;
-            if let Some(memory) = memory {
-                if memory.updated_at > since {
-                    let text: String = memory.text.chars().take(KEPT_NAME_CHARS).collect();
-                    kept.push(format!("the memory “{text}”"));
-                    continue;
-                }
-                delete_memory(workspace_id, memory.project_id, memory.id).await?;
-            }
-            update!(row { body }).await?;
-        }
+        kept.extend(take_back_memories(workspace_id, &mut facts, since).await?);
         save(tx, &mut plan, Action::Update).await?;
 
         let plan = plan_view(plan).await?;
