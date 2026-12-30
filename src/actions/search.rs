@@ -178,7 +178,7 @@ async fn text_hits(
          JOIN projects p ON p.id = i.project_id \
          JOIN statuses s ON s.id = i.status_id \
          WHERE i.workspace_id = {workspace_id} AND i.deleted_at IS NULL \
-           AND (to_tsvector('simple', coalesce(i.title, '')) || to_tsvector('simple', issue_search_plain_text(coalesce(i.description, '')))) @@ to_tsquery('simple', {tsquery}) \
+           AND (to_tsvector('simple', coalesce(i.title, '')) || to_tsvector('simple', coalesce(i.description, ''))) @@ to_tsquery('simple', {tsquery}) \
            AND i.id <> ALL(string_to_array({excluded}, ',')::uuid[]) \
          ORDER BY ({is_phrase} AND to_tsvector('simple', i.title) @@ to_tsquery('simple', {tsquery})) DESC, i.updated_at DESC, i.id \
          LIMIT {limit}"
@@ -199,7 +199,7 @@ async fn text_hits(
              WHERE i.workspace_id = {workspace_id} AND i.deleted_at IS NULL \
                AND i.id = ANY(ARRAY(SELECT issue_id FROM comments \
                                     WHERE workspace_id = {workspace_id} AND deleted_at IS NULL \
-                                      AND to_tsvector('simple', issue_search_plain_text(coalesce(body, ''))) @@ to_tsquery('simple', {tsquery}))) \
+                                      AND to_tsvector('simple', coalesce(body, '')) @@ to_tsquery('simple', {tsquery}))) \
                AND i.id <> ALL(string_to_array({excluded}, ',')::uuid[]) \
              ORDER BY i.updated_at DESC, i.id \
              LIMIT {room}"
@@ -234,35 +234,38 @@ pub fn has_text(workspace_id: Uuid, tsquery: &str) -> db::Condition {
     db::raw!(
         "issues.id IN (SELECT i.id FROM issues i \
          WHERE i.workspace_id = {workspace_id} \
-           AND (to_tsvector('simple', coalesce(i.title, '')) || to_tsvector('simple', issue_search_plain_text(coalesce(i.description, '')))) @@ to_tsquery('simple', {tsquery}) \
+           AND (to_tsvector('simple', coalesce(i.title, '')) || to_tsvector('simple', coalesce(i.description, ''))) @@ to_tsquery('simple', {tsquery}) \
          UNION ALL \
          SELECT c.issue_id FROM comments c \
          WHERE c.workspace_id = {workspace_id} AND c.deleted_at IS NULL \
-           AND to_tsvector('simple', issue_search_plain_text(coalesce(c.body, ''))) @@ to_tsquery('simple', {tsquery}))"
+           AND to_tsvector('simple', coalesce(c.body, '')) @@ to_tsquery('simple', {tsquery}))"
     )
     .into()
 }
 
-// An issue whose title alone matches needs no snippet.
+// An issue whose title alone matches needs no snippet. Links become their label before marks and tags are removed.
 pub async fn text_matches(
     workspace_id: Uuid,
     issue_ids: &[Uuid],
     tsquery: &str,
 ) -> laravel::Result<HashMap<Uuid, TextMatch>> {
     let issue_ids = issue_ids.iter().map(Uuid::to_string).collect::<Vec<_>>().join(",");
+    let links = r"!?\[([^][]*)\]\((?:[^()]|\([^()]*\))*\)";
+    let marks = r"\[\[[a-z]+:[^]]*\]\]|\(?file:[0-9a-fA-F-]{36}\)?|</?[a-zA-Z][^>]*>";
     let options = format!("HighlightAll=true, StartSel=\"{MATCH_MARK}\", StopSel=\"\"");
     let rows = db::query!(
         "SELECT i.id AS issue_id, c.id AS comment_id, \
                 ts_headline('simple', \
-                            issue_search_plain_text(COALESCE(c.body, i.description)), \
+                            translate(regexp_replace(regexp_replace(COALESCE(c.body, i.description), {links}, '\\1', 'g'), \
+                                                     {marks}, ' ', 'g'), '*`', ''), \
                             to_tsquery('simple', {tsquery}), {options}) AS snippet \
          FROM issues i \
-         CROSS JOIN LATERAL (SELECT (to_tsvector('simple', coalesce(i.title, '')) || to_tsvector('simple', issue_search_plain_text(coalesce(i.description, '')))) \
+         CROSS JOIN LATERAL (SELECT (to_tsvector('simple', coalesce(i.title, '')) || to_tsvector('simple', coalesce(i.description, ''))) \
                                     @@ to_tsquery('simple', {tsquery}) AS in_description) d \
          LEFT JOIN LATERAL (SELECT id, body FROM comments \
                             WHERE issue_id = i.id AND workspace_id = i.workspace_id AND deleted_at IS NULL \
                               AND NOT d.in_description \
-                              AND to_tsvector('simple', issue_search_plain_text(coalesce(body, ''))) @@ to_tsquery('simple', {tsquery}) \
+                              AND to_tsvector('simple', coalesce(body, '')) @@ to_tsquery('simple', {tsquery}) \
                             ORDER BY created_at DESC, id LIMIT 1) c ON true \
          WHERE i.workspace_id = {workspace_id} AND i.id = ANY(string_to_array({issue_ids}, ',')::uuid[]) \
            AND NOT to_tsvector('simple', i.title) @@ to_tsquery('simple', {tsquery}) \
