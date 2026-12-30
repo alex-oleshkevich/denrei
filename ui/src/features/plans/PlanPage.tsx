@@ -147,7 +147,7 @@ function PlanScreen({
             onAdd: (item: NewPlanItem) => void actions.addItem(plan_id, item),
             onChange: (itemId: string, change: PlanItemChange) => actions.changeItem(plan_id, itemId, change),
             onRemove: async (itemId: string, itemTitle: string) => {
-                if (!(await actions.removeItem(plan_id, itemId))) return
+                if ((await actions.removeItem(plan_id, itemId)) !== true) return
                 toast.add({
                     title: `Removed “${itemTitle}” from the plan`,
                     actionProps: { children: "Undo", onClick: () => void actions.restoreItem(plan_id, itemId) },

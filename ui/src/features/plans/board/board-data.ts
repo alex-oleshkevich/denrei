@@ -5,7 +5,7 @@ import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import type { BoardShape } from "@/commands/plan-board-commands"
 import type { StatusIconData } from "@/features/issues"
-import { ApiError, api, apiErrorMessage } from "@/lib/api"
+import { api, apiErrorMessage, isRefusal } from "@/lib/api"
 import { markOwnSync, useLiveFetch } from "@/lib/live"
 import { workspaceQueryKey } from "@/lib/live/sync"
 import type { Mockup } from "../design/design-types"
@@ -13,8 +13,6 @@ import { hideMockup, MOCKUPS_MODEL, mockupRequests, planScope } from "../design/
 import { planPath, planRequests, queueKey } from "../plans-data"
 import { applySave } from "./board-merge"
 
-/** From here on the answer is of a proxy, not of the server. */
-const HTTP_BAD_GATEWAY = 502
 /** A browser sends no larger request while its page closes. */
 const MAX_KEEPALIVE_LENGTH = 60_000
 
@@ -227,7 +225,7 @@ export function useSaveBoard(slug: string, planId: string) {
             try {
                 saved = await saving
             } catch (failure) {
-                isAnswered = failure instanceof ApiError && failure.status < HTTP_BAD_GATEWAY
+                isAnswered = isRefusal(failure)
                 toast.add({ title: apiErrorMessage(failure), type: "error" })
             }
             if (!saved) show(applyChange(items(), back))
