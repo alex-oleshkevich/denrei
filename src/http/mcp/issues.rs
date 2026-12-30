@@ -29,6 +29,7 @@ use crate::actions::issues::{
 };
 use crate::actions::labels::{ensure_label_cap, set_issue_labels, usable_labels};
 use crate::actions::members::{MemberView, member_views};
+use crate::actions::mockups::links::issue_mockups;
 use crate::actions::projects::{ProjectChange, ProjectScope, ProjectView, list_projects, update_project};
 use crate::actions::relations::{contains_pattern, relations_view};
 use crate::actions::release_statuses::{ReleaseStatusView, release_status_rows};
@@ -565,7 +566,7 @@ impl Denrei {
     }
 
     #[tool(
-        description = "One issue with its description, comments, relations, acceptance criteria and references (attached files and links). A file reference has a download_url that lives 60 minutes.",
+        description = "One issue with its description, comments, relations, acceptance criteria, references (attached files and links) and the mockups it is built from: read each one with mockup_get. A file reference has a download_url that lives 60 minutes.",
         annotations(read_only_hint = true)
     )]
     async fn issue_get(&self, Parameters(params): Parameters<IssueKeyParams>, caller: Caller) -> ToolResult {
@@ -580,6 +581,7 @@ impl Denrei {
             "criteria": criteria_view(caller.workspace_id, issue.id).await?,
             "references": linked_references(caller.workspace_id, issue.id).await?,
             "environments": issue_environments(caller.workspace_id, issue.id, &caller.projects).await?,
+            "mockups": issue_mockups(caller.workspace_id, issue.id, &caller.projects).await?,
         }))
     }
 

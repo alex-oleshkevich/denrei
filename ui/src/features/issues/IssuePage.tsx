@@ -27,6 +27,7 @@ import { type CommandContext, commandActions, commandIdsOf, openOverlay, usePage
 import { useProjectApps } from "@/features/apps"
 import { useIssueEnvironments } from "@/features/environments/environments-data"
 import { IssueEnvironments } from "@/features/environments/IssueEnvironments"
+import { IssueMockupsGroup } from "@/features/plans/design/mockups/IssueMockups"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { LateFixDialog } from "@/features/releases/LateFixDialog"
 import { useProjectReleases } from "@/features/releases/releases-data"
@@ -435,6 +436,12 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                                 />
                                 <IssuePullRequests withLoading={false} />
                                 <IssueEnvironmentsGroup workspace={workspace} withLoading={false} />
+                                <IssueMockupsGroup
+                                    workspace={workspace}
+                                    issueKey={key}
+                                    issueId={issue.issue_id}
+                                    withLoading={false}
+                                />
                             </div>
                         )}
                         <IssueCriteriaWithEvidence
@@ -539,6 +546,11 @@ const IssueAside = memo(function IssueAside({ pickers, sessions, withRelated, ..
                     <IssueSessions {...sessions} workspace={props.workspace} delegateId={props.issue.delegate_id} />
                     <IssuePullRequests />
                     <IssueEnvironmentsGroup workspace={props.workspace} />
+                    <IssueMockupsGroup
+                        workspace={props.workspace}
+                        issueKey={`${props.projectKey}-${props.issue.number}`}
+                        issueId={props.issue.issue_id}
+                    />
                 </>
             )}
         </IssueProperties>

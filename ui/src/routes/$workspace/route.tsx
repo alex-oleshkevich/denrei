@@ -42,6 +42,11 @@ function WorkspaceShell() {
     const [isCreatingProject, setIsCreatingProject] = useState(false)
     const [revealedProjectId, setRevealedProjectId] = useState<string>()
     const isSettings = useMatch({ from: "/$workspace/settings", shouldThrow: false }) !== undefined
+    const isZen = useMatch({
+        from: "/$workspace/plans/$plan_id",
+        shouldThrow: false,
+        select: (match) => match.search.zen === true,
+    })
     const routeProjectKey = useRouteProjectKey()
     const issueTab = useMatch({
         from: "/$workspace/projects/$key/$section",
@@ -131,6 +136,7 @@ function WorkspaceShell() {
                     routeProjectKey={routeProjectKey}
                 />
             }
+            isZen={isZen}
             panelClassName={isSettings ? "bg-settings-panel" : undefined}
             sidebarNav={
                 isSettings ? (
@@ -170,7 +176,7 @@ function WorkspaceShell() {
             {isSettings ? (
                 <Outlet />
             ) : (
-                <PanelLayout>
+                <PanelLayout isZen={isZen}>
                     <Outlet />
                 </PanelLayout>
             )}

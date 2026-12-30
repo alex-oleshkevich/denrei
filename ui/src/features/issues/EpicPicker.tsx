@@ -12,6 +12,16 @@ import type { EpicData } from "./epics-data"
 
 const NO_EPIC = "__none"
 
+export const epicOptions = (epics: readonly EpicData[]): PickerOption[] =>
+    [...epics]
+        .sort((a, b) => EPIC_STATES.indexOf(a.state) - EPIC_STATES.indexOf(b.state))
+        .map((epic) => ({
+            value: epic.epic_id,
+            label: epic.title,
+            group: EPIC_STATE_LABEL[epic.state],
+            icon: <HueDot hue={epic.hue} />,
+        }))
+
 export type EpicPickerProps = Omit<PickerBaseProps, "title"> & {
     value: string | null
     epics: readonly EpicData[]
@@ -31,17 +41,7 @@ export const EpicPicker = memo(function EpicPicker({
 }: EpicPickerProps) {
     const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
     const options = useMemo<PickerOption[]>(
-        () => [
-            { value: NO_EPIC, label: "No epic" },
-            ...[...epics]
-                .sort((a, b) => EPIC_STATES.indexOf(a.state) - EPIC_STATES.indexOf(b.state))
-                .map((epic) => ({
-                    value: epic.epic_id,
-                    label: epic.title,
-                    group: EPIC_STATE_LABEL[epic.state],
-                    icon: <HueDot hue={epic.hue} />,
-                })),
-        ],
+        () => [{ value: NO_EPIC, label: "No epic" }, ...epicOptions(epics)],
         [epics],
     )
     return (

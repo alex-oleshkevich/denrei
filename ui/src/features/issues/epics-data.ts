@@ -1,5 +1,6 @@
 import type { Hue } from "@denrei/kit/components/app/initial-mark"
 import { useLiveQuery } from "@tanstack/react-db"
+import { useQuery } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api, type TokenGetter } from "@/lib/api"
@@ -63,6 +64,26 @@ function createEpicCollection(slug: string, project_id: string, getToken: TokenG
 }
 
 const epicCollections = collectionCache((collection: ReturnType<typeof createEpicCollection>) => collection.epics)
+
+/** Without `project_ids` it waits until they are known. */
+export function useEpicsOfProjects(slug: string, project_ids: readonly string[] | undefined) {
+    const { getToken } = useAuthAdapter()
+    const query = useQuery({
+        queryKey: workspaceQueryKey(slug, EPICS_MODEL, "of-projects", ...(project_ids ?? [])),
+        // shortcut: one request for each project, a list of the workspace's epics when there are many projects.
+        queryFn: async () => {
+            const lists = await Promise.all(
+                (project_ids ?? []).map((project_id) =>
+                    api<EpicData[]>("GET", epicsPath(slug, project_id), undefined, getToken),
+                ),
+            )
+            return lists.flat()
+        },
+        enabled: project_ids !== undefined,
+    })
+
+    return { epics: query.data, isError: query.isError }
+}
 
 export function useProjectEpics(slug: string, project_id: string) {
     const { getToken } = useAuthAdapter()

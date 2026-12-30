@@ -1,26 +1,27 @@
 import { SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
-import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
-import { toast } from "@denrei/kit/components/ui/toast"
 import { Link } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
-import { type ReactElement, useRef, useState } from "react"
+import { type ReactElement, useEffect, useRef, useState } from "react"
 import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
-import { apiErrorMessage } from "@/lib/api"
 import { useDocumentTitle } from "@/lib/document-title"
 import { SessionAside, SessionAsideSummary } from "./SessionAside"
-import { CHAT_SCROLLBAR_VAR, SessionChat, type SessionChatHandle } from "./SessionChat"
-import { SessionDock, type SessionDockHandle } from "./SessionDock"
+import { SessionConversation, type SessionConversationHandle } from "./SessionConversation"
 import { SessionHeader, sessionsCrumb } from "./SessionHeader"
-import { isQueueHeld, type PromptEntry, useSession, waitingMessages } from "./sessions-data"
-import { WaitingMessagesConnected } from "./WaitingMessagesConnected"
+import { canReleaseQueue, useSession } from "./sessions-data"
 
 type PageLink = { label: string; render: ReactElement }
 
 export type SessionArea = { crumb: PageLink; backLabel: string; newSession: PageLink; hasAside: boolean }
 
-export type SessionPageProps = { workspace: string; sessionId: string; area?: SessionArea }
+export type SessionPageProps = {
+    workspace: string
+    sessionId: string
+    area?: SessionArea
+    /** The message to open the chat at. */
+    entryId?: string
+}
 
 const sessionsArea = (workspace: string): SessionArea => ({
     crumb: sessionsCrumb(workspace),
@@ -29,86 +30,29 @@ const sessionsArea = (workspace: string): SessionArea => ({
     hasAside: true,
 })
 
-function notifyFailure() {
-    toast.add({ title: "That did not go through. Try again." })
-}
-
-function rethrowWithToast(error: unknown): never {
-    toast.add({ title: apiErrorMessage(error, "text") })
-    throw error
-}
-
-export function SessionPage({ workspace, sessionId, area = sessionsArea(workspace) }: SessionPageProps) {
-    const {
-        session,
-        isLoading,
-        notFound,
-        error,
-        retry,
-        onSend,
-        onSteer,
-        onChangeMessage,
-        onRemoveMessage,
-        onAnswer,
-        onStop,
-        onRelease,
-    } = useSession(workspace, sessionId)
-    const [editing, setEditing] = useState<PromptEntry>()
-    const [editedSessionId, setEditedSessionId] = useState(sessionId)
-    const chatHandle = useRef<SessionChatHandle>(null)
-    const dock = useRef<SessionDockHandle>(null)
-    if (editedSessionId !== sessionId) {
-        setEditedSessionId(sessionId)
-        setEditing(undefined)
-    }
+export function SessionPage({ workspace, sessionId, area = sessionsArea(workspace), entryId }: SessionPageProps) {
+    const sessionState = useSession(workspace, sessionId)
+    const { session, isLoading, notFound, error, retry, onStop, onRelease } = sessionState
     const [now] = useState(Date.now)
 
     useDocumentTitle([session?.title, area.crumb.label])
 
+    const conversation = useRef<SessionConversationHandle>(null)
+    const isLoaded = session !== undefined
+    // Once: a later message must not pull the reader back.
+    useEffect(() => {
+        if (entryId && isLoaded) conversation.current?.showEntry(entryId)
+    }, [entryId, isLoaded])
+
     if (session) {
         const chat = (
-            <>
-                <SessionChat
-                    ref={chatHandle}
-                    key={session.session_id}
-                    session={session}
-                    workspace={workspace}
-                    onAnswer={(entryId, optionId) => onAnswer(entryId, optionId).catch(notifyFailure)}
-                />
-                <KeyboardInset>
-                    <div
-                        className="@container shrink-0 px-4 pt-2 pb-6 max-md:mb-(--keyboard-inset) max-md:pb-safe-keyboard @md:px-8"
-                        style={{ marginRight: `var(${CHAT_SCROLLBAR_VAR}, 0px)` }}
-                    >
-                        <div className="mx-auto flex w-full max-w-doc flex-col gap-4">
-                            <WaitingMessagesConnected
-                                session={session}
-                                workspace={workspace}
-                                editingId={editing?.entry_id}
-                                onEdit={setEditing}
-                                onSteer={onSteer}
-                                onMove={(entry_id, position) => onChangeMessage(entry_id, { position })}
-                                onRemove={onRemoveMessage}
-                                onRelease={onRelease}
-                                onFocusComposer={() => dock.current?.focus()}
-                            />
-                            <SessionDock
-                                ref={dock}
-                                key={session.session_id}
-                                session={session}
-                                workspace={workspace}
-                                newSession={area.newSession}
-                                editing={editing}
-                                onSend={(input) =>
-                                    onSend(input).then(() => chatHandle.current?.scrollToEnd(), rethrowWithToast)
-                                }
-                                onUpdate={(entry_id, input) => onChangeMessage(entry_id, input).catch(rethrowWithToast)}
-                                onEditEnd={() => setEditing(undefined)}
-                            />
-                        </div>
-                    </div>
-                </KeyboardInset>
-            </>
+            <SessionConversation
+                ref={conversation}
+                workspace={workspace}
+                session={session}
+                actions={sessionState}
+                newSession={area.newSession}
+            />
         )
 
         return (
@@ -116,11 +60,7 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
                 <SessionHeader
                     session={session}
                     onStop={onStop}
-                    canRelease={
-                        session.status !== "closed" &&
-                        isQueueHeld(session.entries) &&
-                        waitingMessages(session.entries).length > 0
-                    }
+                    canRelease={canReleaseQueue(session)}
                     onRelease={onRelease}
                     crumb={area.crumb}
                 />

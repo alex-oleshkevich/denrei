@@ -17,9 +17,11 @@ mod issue_relation;
 mod label;
 mod loop_;
 mod mcp_server;
+mod mockup;
 mod oauth;
 mod overview;
 mod page;
+mod plan;
 mod project;
 mod pull_request;
 mod reference;
@@ -56,9 +58,14 @@ pub use mcp_server::{
     McpAuthKind, McpCredentials, McpOauthClient, McpOauthTokens, McpPendingOauth, McpServer, McpServerStatus,
     McpServerTool,
 };
+pub use mockup::{Device, Mockup, MockupComment, MockupHead, MockupKind, Part, PartPlace, PartValue, Parts};
 pub use oauth::{Connection, OauthClient, OauthCode};
 pub use overview::{Overview, OverviewBlock};
 pub use page::Page;
+pub use plan::{
+    AnswerOption, ArrowHeads, Asked, BoardBody, BoardShape, CardKind, CardRef, FactBody, FactKind, FactSource,
+    LineStyle, Plan, PlanChange, PlanChanges, PlanItem, PlanItemBody, PlanItemKind, SavedMemory,
+};
 pub use project::{Hue, Project, VersionScheme};
 pub use pull_request::{PullRequest, PullRequestChecks, PullRequestIssue, PullRequestState};
 pub use reference::{Reference, ReferenceKind};

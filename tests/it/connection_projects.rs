@@ -568,18 +568,21 @@ fn token_routes(app: &Application) -> Vec<(String, String)> {
     routes
 }
 
-const OPEN_TO_LIMITED_KEYS: [(&str, &str); 4] = [
+const OPEN_TO_LIMITED_KEYS: [(&str, &str); 7] = [
     ("GET", "/api/me"),
     ("GET", "/api/workspaces/{slug}"),
     ("GET", "/api/workspaces/{slug}/members"),
     ("GET", "/api/workspaces/{slug}/projects"),
+    ("GET", "/api/workspaces/{slug}/plans"),
+    ("GET", "/api/workspaces/{slug}/mockups"),
+    ("GET", "/api/workspaces/{slug}/mockup-previews"),
 ];
 
 // A route added later stays closed to limited keys until someone opens it on purpose.
 // GIVEN a PAY-only write key
 // WHEN it calls every route that accepts a token, aimed at project WEB and the ids of WEB
 // THEN each answers 404
-// AND only the four routes that carry no project data answer 200
+// AND only the routes that carry no other project's data answer 200
 #[laravel::test]
 async fn every_token_route_is_closed_to_a_limited_key_aimed_at_another_project(app: Application) {
     let site = a_scoped_site(&app).await;
@@ -633,6 +636,11 @@ async fn every_token_route_is_closed_to_a_limited_key_aimed_at_another_project(a
             .replace("{memory_id}", &fresh())
             .replace("{label_id}", &fresh())
             .replace("{loop_id}", &fresh())
+            .replace("{plan_id}", &fresh())
+            .replace("{plan_item_id}", &fresh())
+            .replace("{change_id}", &fresh())
+            .replace("{mockup_ref}", &fresh())
+            .replace("{number}", "1")
             .replace("{file_id}", &fresh())
             .replace("{user_id}", &fresh())
             .replace("{agent_id}", &fresh())

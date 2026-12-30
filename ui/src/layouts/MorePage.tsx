@@ -2,7 +2,20 @@ import { type Hue, hueFor, InitialMark } from "@denrei/kit/components/app/initia
 import { Person } from "@denrei/kit/components/app/people"
 import { useTheme } from "@denrei/kit/theme"
 import { Link } from "@tanstack/react-router"
-import { Check, LogOut, type LucideIcon, Moon, Plug, Plus, Repeat2, Settings, Sparkles, Sun } from "lucide-react"
+import {
+    Check,
+    LayoutTemplate,
+    LogOut,
+    type LucideIcon,
+    Moon,
+    Plug,
+    Plus,
+    Repeat2,
+    Settings,
+    Sparkles,
+    Sun,
+    Workflow,
+} from "lucide-react"
 import { type ReactElement, type ReactNode, useState } from "react"
 import { useRunCommand } from "@/commands"
 import { MenuList, type MenuListRow, type MenuListSection } from "./MenuList"
@@ -149,6 +162,18 @@ export function MorePage({
                     label: "Loops",
                     icon: <Repeat2 />,
                     render: <Link to="/$workspace/loops" params={params} />,
+                },
+                {
+                    id: "plans",
+                    label: "Plans",
+                    icon: <Workflow />,
+                    render: <Link to="/$workspace/plans" params={params} />,
+                },
+                {
+                    id: "mockups",
+                    label: "Mockups",
+                    icon: <LayoutTemplate />,
+                    render: <Link to="/$workspace/mockups" params={params} />,
                 },
                 {
                     id: "connect",
