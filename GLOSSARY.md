@@ -281,7 +281,7 @@ only. A new term goes here before a schema or code uses it.
   The agent clones its project's repositories inside this folder as needed. Its agent is fixed; its model and
   effort can change. Every member can read it, prompt, answer and
   stop it. It closes after the workspace's inactivity limit (3 days by default), except
-  while its first prompt still waits for a runner; a closed session is read-only.
+  while a message waits for a runner; a closed session is read-only.
   _Avoid_: run, job, thread, conversation
 
 **Session status**
