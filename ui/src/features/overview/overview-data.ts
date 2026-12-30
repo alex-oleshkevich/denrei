@@ -110,11 +110,13 @@ export function useOverview(slug: string, project_key?: string) {
         () => api<OverviewView>("GET", overviewPath(slug, project_key), undefined, getToken),
         {
             // A working agent changes its session with every line it writes.
-            patch: (model, changes) => {
+            ignores: (model, changes) => {
                 const overview = queryClient.getQueryData<OverviewView>(queryKey)
-                if (model === "agent_sessions" && overview && !changes.some((change) => isShown(change, overview)))
-                    return
-                void queryClient.invalidateQueries({ queryKey, exact: true })
+                return (
+                    model === "agent_sessions" &&
+                    overview !== undefined &&
+                    !changes.some((change) => isShown(change, overview))
+                )
             },
         },
     )
