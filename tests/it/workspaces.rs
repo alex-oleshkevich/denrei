@@ -330,7 +330,7 @@ async fn files_everywhere(app: &Application, owner: &User, agent: &User) -> Vec<
 }
 
 // A deleted workspace leaves nothing behind after 30 days.
-// GIVEN a deleted workspace with files in an issue, a comment, a page and a session, and a secret access log
+// GIVEN a deleted workspace with files in an issue, a comment, a page and a session, a secret access log and an AI provider in use
 // WHEN the purge runs on day 29 and on day 31
 // THEN day 29 keeps everything, and day 31 leaves no row and no stored file of it
 // AND the other workspace and the owner's account stay
@@ -350,6 +350,16 @@ async fn a_deleted_workspace_is_purged_after_30_days(app: Application) {
     .statement()
     .await
     .expect("a log row");
+    db::query!(
+        "WITH provider AS (INSERT INTO ai_providers (id, workspace_id, name, kind, encrypted_api_key, created_at, updated_at) \
+            VALUES (gen_random_uuid(), {workspace.id}, 'Main', 'openai', 'x', now(), now()) RETURNING id), \
+        settings AS (INSERT INTO agent_settings (workspace_id, agent_id, provider_id, model) \
+            SELECT {workspace.id}, {agent.id}, id, 'mock' FROM provider) \
+        UPDATE agent_sessions SET provider_id = provider.id FROM provider WHERE workspace_id = {workspace.id}"
+    )
+    .statement()
+    .await
+    .expect("an AI provider in use");
     app.delete("/api/workspaces/acme")
         .acting_as(&owner)
         .await
