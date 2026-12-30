@@ -156,7 +156,9 @@ async fn an_assistant_cannot_run_again_after_attempting_a_write(app: Application
     let base = format!("http://{}/v1", listener.local_addr().expect("an address"));
     let handler = |Json(request): Json<Value>| async move {
         let messages = request["messages"].as_array().expect("messages");
-        if messages.last().expect("a message")["role"] == "tool" {
+        if messages.iter().filter(|message| message["role"] == "user").count() == 1
+            || messages.last().expect("a message")["role"] == "tool"
+        {
             return (StatusCode::BAD_GATEWAY, String::new());
         }
         let args = json!({"project":"PAY","text":"Use euros.","kind":"decision"});
@@ -175,20 +177,19 @@ async fn an_assistant_cannot_run_again_after_attempting_a_write(app: Application
         .await
         .assert_created()
         .json();
-    RunAssistant {
+    let session_id = session_row(&session).await.id;
+    let run = || RunAssistant {
         workspace_id: acme.id,
-        session_id: session_row(&session).await.id,
-    }
-    .handle()
-    .await
-    .expect("record a failed turn");
+        session_id,
+    };
+    let retry = format!("{}/run-again", session_target(&session));
+    run().handle().await.expect("fail before writing");
+    app.post(&retry).acting_as(&ada).await.assert_no_content();
+    run().handle().await.expect("fail after writing");
 
     assert_eq!(session_row(&session).await.status, SessionStatus::Error);
     assert_eq!(AgentMemory::query().count().await.expect("memories"), 1);
-    app.post(format!("{}/run-again", session_target(&session)))
-        .acting_as(&ada)
-        .await
-        .assert_status(409);
+    app.post(&retry).acting_as(&ada).await.assert_status(409);
 }
 
 // GIVEN an Assistant with an OpenAI-compatible provider and no runner
