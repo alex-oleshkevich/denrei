@@ -1,7 +1,7 @@
 import type { PlanIssue } from "../plans-data"
 import type { BoardChange, BoardItem, Point } from "./board-data"
 import { heldFrames } from "./board-edits"
-import { type Box, boundsOf, CARD_SIZE, roomOf, SCREEN_HEAD, snap } from "./geometry"
+import { type Box, boundsOf, CARD_SIZE, roomOf, SCREEN_HEAD, type Size, snap } from "./geometry"
 
 const LAYER_GAP = 80
 const ROW_GAP = 48
@@ -52,25 +52,45 @@ type IssuePlacesInput = {
     boxOf: (item: BoardItem) => Box
 }
 
-/** The issues that nobody placed on the board stand in columns below the first page. */
-export function issuePlaces({ issues, items, placed, boxOf }: IssuePlacesInput): IssuePlaces {
-    const drawn = items.filter(({ kind }) => kind !== "issue" && kind !== "arrow")
-    const area = drawn.length > 0 ? boundsOf(drawn.map(boxOf)) : { x: 0, y: -BLOCK_GAP, w: 0, h: 0 }
-    const top = snap(area.y + area.h + BLOCK_GAP)
-    const depths = depthsOf(issues)
-    const places = new Map<string, Point>()
+/** The first place from the top of the board where a block of this size covers nothing. */
+function freeTop({ w, h }: Size, boxes: readonly Box[]): number {
+    const inTheWay = boxes.filter(({ x, w: width }) => x < w + BLOCK_GAP && x + width > -BLOCK_GAP)
+    let top = 0
+    for (const box of inTheWay.sort((a, b) => a.y - b.y))
+        if (box.y < top + h + BLOCK_GAP && box.y + box.h > top - BLOCK_GAP) top = snap(box.y + box.h + BLOCK_GAP)
+    return top
+}
 
-    const columns = COLUMN_TITLES.flatMap((title, column) => {
-        const x = snap(area.x) + column * (CARD_SIZE.w + COLUMN_GAP)
-        const inColumn = issues
+/** The issues that nobody placed on the board stand in columns on the first page, and make way for what is drawn there. */
+export function issuePlaces({ issues, items, placed, boxOf }: IssuePlacesInput): IssuePlaces {
+    const depths = depthsOf(issues)
+    const columns = COLUMN_TITLES.map((title, column) => ({
+        title,
+        x: column * (CARD_SIZE.w + COLUMN_GAP),
+        inColumn: issues
             .filter(({ plan_item_id: id }) => !placed.has(id) && Math.min(depths.get(id) ?? 0, LAST_COLUMN) === column)
-            .sort((a, b) => Number(a.is_later) - Number(b.is_later))
-        inColumn.forEach((issue, row) => {
-            places.set(issue.plan_item_id, { x, y: top + COLUMN_HEAD + row * (CARD_SIZE.h + CARD_GAP) })
-        })
-        return inColumn.length > 0 ? [{ title, x, y: top }] : []
-    })
-    return { columns, places }
+            .sort((a, b) => Number(a.is_later) - Number(b.is_later)),
+    })).filter(({ inColumn }) => inColumn.length > 0)
+
+    const rows = Math.max(0, ...columns.map(({ inColumn }) => inColumn.length))
+    const size = { w: (columns.at(-1)?.x ?? 0) + CARD_SIZE.w, h: COLUMN_HEAD + rows * (CARD_SIZE.h + CARD_GAP) }
+    const drawn = items.filter(({ kind }) => kind !== "issue" && kind !== "arrow")
+    const y = freeTop(
+        size,
+        drawn.map((item) => roomOf(item.kind, boxOf(item))),
+    )
+
+    return {
+        columns: columns.map(({ title, x }) => ({ title, x, y })),
+        places: new Map(
+            columns.flatMap(({ x, inColumn }) =>
+                inColumn.map(({ plan_item_id }, row) => {
+                    const at = { x, y: y + COLUMN_HEAD + row * (CARD_SIZE.h + CARD_GAP) }
+                    return [plan_item_id, at] as const
+                }),
+            ),
+        ),
+    }
 }
 
 function connectedGroups(nodes: readonly Placed[], links: readonly Link[]): Placed[][] {
