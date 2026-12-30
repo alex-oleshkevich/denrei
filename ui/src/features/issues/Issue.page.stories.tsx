@@ -23,6 +23,7 @@ import preview from "../../../.storybook/preview"
 import { sampleIssueEnvironments } from "../environments/environments-sample"
 import type { CriterionData } from "./IssueCriteria"
 import { IssuePage } from "./IssuePage"
+import type { IssueSessionData } from "./issue-sessions-data"
 import type { IssueData } from "./issues-data"
 
 type PlayContext = StoryContext
@@ -242,6 +243,53 @@ export const WithEnvironments = meta.story({
             ),
         )
     },
+})
+
+const agentSession = (session_id: string, name: string, changes: Partial<IssueSessionData>) => ({
+    session_id,
+    status: "idle",
+    agent: { user_id: session_id, name },
+    runner: { runner_id: "runner-1", name: "laptop", is_online: true },
+    since: new Date().toISOString(),
+    question: null,
+    is_waiting: false,
+    can_run_again: false,
+    ...changes,
+})
+const withSessions = (slug: string, sessions: ReturnType<typeof agentSession>[]) => ({
+    render: issueAt(slug, "MOB-12"),
+    beforeEach({ msw }: Pick<PlayContext, "msw">) {
+        msw.use(
+            http.get("/api/workspaces/:slug/issues/:key/agents", () => HttpResponse.json(sessions)),
+            http.get("/api/workspaces/:slug/issues/:key/pull-requests", () =>
+                HttpResponse.json({ issue_id: issue.issue_id, pull_requests: [pullRequest(88, "open", "passing")] }),
+            ),
+            http.post("/api/workspaces/:slug/sessions/:sessionId/run-again", () =>
+                HttpResponse.json({ message: "There is nothing to run again." }, { status: 409 }),
+            ),
+        )
+    },
+})
+const asked = agentSession("claude", "Claude Code", {
+    question: "Should the retry also cover saved cards, or only new ones?",
+})
+
+export const WithASession = meta.story(withSessions("issue-session", [asked]))
+export const WithAFailedSession = meta.story(
+    withSessions("issue-session-failed", [
+        agentSession("claude", "Claude Code", { status: "error", can_run_again: true }),
+    ]),
+)
+export const WithTwoSessions = meta.story(
+    withSessions("issue-sessions", [asked, agentSession("codex", "Codex", { status: "running" })]),
+)
+export const WithASessionMobile = meta.story({
+    ...WithASession.input,
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})
+export const WithAFailedSessionMobile = meta.story({
+    ...WithAFailedSession.input,
+    globals: { viewport: { value: "mobile1", isRotated: false } },
 })
 
 const DIAGRAM_DESCRIPTION =
