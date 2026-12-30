@@ -942,6 +942,17 @@ async fn a_reviewable_issue(app: &Application) -> (Uuid, Uuid) {
     })
     .await
     .unwrap();
+    create!(SessionEntry {
+        workspace_id: workspace.id,
+        session_id: session.id,
+        kind: SessionEntryKind::Prompt,
+        author_id: owner.id,
+        body: json!({ "text": "Start on this" }),
+        sent_at: Some(laravel::now().timestamp()),
+        queue_position: 0,
+    })
+    .await
+    .unwrap();
 
     (workspace.id, session.id)
 }
@@ -1021,7 +1032,7 @@ async fn a_review_by_a_writer_prompts_the_agent_once(app: Application) {
         kind: SessionEntryKind::Prompt,
         author_id: github.id,
         body: json!({ "text": "CI failed" }),
-        queue_position: 0,
+        queue_position: 1,
     })
     .await
     .unwrap();
@@ -1037,14 +1048,14 @@ async fn a_review_by_a_writer_prompts_the_agent_once(app: Application) {
         .get()
         .await
         .unwrap();
-    assert_eq!(prompts.len(), 2);
-    let text = prompts[1].body["text"].as_str().unwrap();
+    assert_eq!(prompts.len(), 3);
+    let text = prompts[2].body["text"].as_str().unwrap();
     let quoted =
         "> Stop after 3 attempts.\n\n> src/retry.rs:12\n> One\n> Two\n> Three\n\n> src/retry.rs:7\n> Outdated line\n\n";
     assert!(text.contains(quoted), "{text}");
     assert!(!text.contains("From another review"));
     assert_eq!(
-        prompts[1].body["pull_request"],
+        prompts[2].body["pull_request"],
         json!({ "host_repository_id": 201, "number": 1, "branch": "fix" })
     );
     let activity = review_activity().await;
@@ -1069,7 +1080,7 @@ async fn an_unchecked_review_wakes_nobody(app: Application) {
     let mut merged = changed("/state", json!("closed"));
     merged["merged"] = json!(true);
     let assert_asleep = async |case: &str| {
-        assert!(SessionEntry::query().get().await.unwrap().is_empty(), "{case}");
+        assert!(unsent_prompts().await.is_empty(), "{case}");
         assert!(review_activity().await.is_empty(), "{case}");
     };
 

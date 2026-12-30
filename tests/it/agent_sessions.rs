@@ -889,7 +889,7 @@ async fn a_mention_continues_the_agents_open_session_on_the_issue(app: Applicati
     let continued: Vec<_> = entries.iter().filter(|entry| entry.session_id == open.id).collect();
     assert_eq!(continued.len(), 2);
     let text = continued[1].body["text"].as_str().expect("a prompt");
-    assert!(text.starts_with(&mention));
+    assert!(text.starts_with("@Builder please add tests"));
     assert!(text.ends_with("/acme/issue/PAY-1"));
     assert!(continued[1].sent_at.is_none());
     assert_eq!(entries.len(), 3);
@@ -946,7 +946,12 @@ async fn work_for_an_offline_agent_waits_in_one_session(app: Application) {
         .id;
     let queued: Vec<_> = entries.iter().filter(|entry| entry.session_id == session_id).collect();
     assert_eq!(queued.len(), 3);
-    assert!(queued[1].body["text"].as_str().expect("a text").starts_with(&again));
+    assert!(
+        queued[1].body["text"]
+            .as_str()
+            .expect("a text")
+            .starts_with("@Builder and docs")
+    );
     assert_eq!(queued[2].body["is_delegation"], true);
     let detail = app
         .get(session_target(&json!({ "session_id": session_id })))

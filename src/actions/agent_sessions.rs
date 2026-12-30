@@ -713,21 +713,7 @@ pub async fn continue_mentioned_sessions(
         open_sessions.entry(session.agent_id).or_insert(session);
     }
 
-    let registry = laravel::resolve::<RunnerRegistry>().await?;
-    for agent in &agents {
-        let provider_id = match open_sessions.get(&agent.id) {
-            Some(session) => session.provider_id,
-            None => settings.get(&agent.id).and_then(|s| s.provider_id),
-        };
-        let key = RunnerKey {
-            workspace_id,
-            user_id: agent.id,
-        };
-        if provider_id.is_none() && !registry.accepts_work(&key) {
-            return Err(laravel::abort_with(409, format!("{} is offline.", agent.name)));
-        }
-    }
-
+    let comment_body = &name_mentions(workspace_id, comment_body).await?;
     let mut changes = Vec::new();
     let comment_prompt = if open_sessions.is_empty() {
         String::new()
@@ -1407,6 +1393,19 @@ async fn changeable_prompt(
     }
 
     Ok(entry)
+}
+
+async fn name_mentions(workspace_id: Uuid, text: &str) -> laravel::Result<String> {
+    let members = db::query!(
+        "SELECT u.id, u.name FROM users u JOIN workspace_members m ON m.user_id = u.id
+         WHERE m.workspace_id = {workspace_id} AND strpos({text}::text, {MENTION_OPEN}::text || u.id::text || ']]') > 0"
+    )
+    .select_as::<AgentRow>()
+    .await?;
+
+    Ok(members.iter().fold(text.to_owned(), |text, member| {
+        text.replace(&format!("{MENTION_OPEN}{}]]", member.id), &format!("@{}", member.name))
+    }))
 }
 
 fn mentioned_user_ids(text: &str) -> Vec<Uuid> {
