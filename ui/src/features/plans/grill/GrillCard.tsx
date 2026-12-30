@@ -2,6 +2,7 @@ import { RadioList } from "@denrei/kit/components/app/radio-list"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Input } from "@denrei/kit/components/ui/input"
 import { Kbd } from "@denrei/kit/components/ui/kbd"
+import { toast } from "@denrei/kit/components/ui/toast"
 import { type KeyboardEvent, useEffect, useRef, useState } from "react"
 import { usePageCommandContext } from "@/commands"
 import { reportFailure } from "../use-plan-commands"
@@ -19,15 +20,40 @@ export type GrillCardProps = {
 /** The questions of the agent, one at a time. It opens at the first one without an answer. */
 export function GrillCard({ questions, onAnswer, onEnd }: GrillCardProps) {
     const [shownId, setShownId] = useState<string>()
+    // The answer of each question as this person last saw or gave it.
+    const seen = useRef(new Map<string, string | null>())
     const question =
         questions.find(({ plan_item_id }) => plan_item_id === shownId) ??
         questions.find(({ answer }) => answer === null) ??
         questions.at(-1)
+    useEffect(() => {
+        if (question) seen.current.set(question.plan_item_id, question.answer)
+    }, [question])
     if (!question) return null
 
     const index = questions.indexOf(question)
     const [before, after] = [questions[index - 1], questions[index + 1]]
     const { plan_item_id, options } = question
+
+    const answerIt = async (asked: RoundQuestion, answer: string) => {
+        await onAnswer(asked, answer)
+        seen.current.set(asked.plan_item_id, answer)
+    }
+    const end = async (how: RoundEnd, answer: string) => {
+        const changed = questions.find(({ plan_item_id: id, answer: now }) => {
+            const known = seen.current.get(id)
+            return id !== plan_item_id && known !== undefined && known !== now
+        })
+        if (changed) {
+            setShownId(changed.plan_item_id)
+            toast.add({ title: "Someone changed this answer. Look at it again." })
+            return
+        }
+        await onEnd(
+            how,
+            questions.map((other) => (other === question && answer ? { ...question, answer } : other)),
+        )
+    }
 
     return (
         <QuestionForm
@@ -35,15 +61,10 @@ export function GrillCard({ questions, onAnswer, onEnd }: GrillCardProps) {
             key={JSON.stringify([plan_item_id, question.question, options])}
             question={question}
             hasAnswers={questions.some(({ answer }) => answer !== null)}
-            onAnswer={onAnswer}
+            onAnswer={answerIt}
             onBack={before && (() => setShownId(before.plan_item_id))}
             onNext={after && (() => setShownId(after.plan_item_id))}
-            onEnd={(how, answer) =>
-                onEnd(
-                    how,
-                    questions.map((other) => (other === question && answer ? { ...question, answer } : other)),
-                )
-            }
+            onEnd={end}
         />
     )
 }
