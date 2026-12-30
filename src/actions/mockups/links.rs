@@ -191,6 +191,7 @@ pub(super) async fn name_in_drafts(
 pub(super) struct Handed {
     drafts: Vec<Uuid>,
     linked: Vec<Uuid>,
+    /// Criteria, as an issue can also name the first screen itself.
     renamed: Vec<Uuid>,
 }
 
@@ -207,20 +208,21 @@ async fn uncreated_drafts(workspace_id: Uuid, plan_id: Uuid) -> laravel::Result<
         .await
 }
 
-/// Rewrites the criterion that names a screen, where it still is exactly the generated text. Returns those issues.
+/// Rewrites the criteria that name a screen, where they still are exactly the generated text. `ids` name issues, or
+/// single criteria. Returns the criteria.
 async fn rename_criteria(
     workspace_id: Uuid,
     user_id: Uuid,
-    issue_ids: &[Uuid],
+    ids: &[Uuid],
     from: &str,
     to: &str,
     scope: &ProjectScope,
 ) -> laravel::Result<Vec<Uuid>> {
-    let ids = issue_ids.iter().map(Uuid::to_string).collect::<Vec<_>>().join(",");
+    let ids = ids.iter().map(Uuid::to_string).collect::<Vec<_>>().join(",");
     let rows = db::query!(
         "SELECT i.project_id, i.id, c.id FROM issues i \
          JOIN acceptance_criteria c ON c.issue_id = i.id AND c.workspace_id = i.workspace_id \
-         WHERE i.workspace_id = {workspace_id} AND i.id = ANY(string_to_array({ids}, ',')::uuid[]) \
+         WHERE i.workspace_id = {workspace_id} AND ARRAY[i.id, c.id] && string_to_array({ids}, ',')::uuid[] \
            AND i.deleted_at IS NULL AND c.text = {from}"
     )
     .select_as::<(Uuid, Uuid, Uuid)>()
@@ -236,7 +238,7 @@ async fn rename_criteria(
             ..CriteriaChanges::default()
         };
         change_criteria(workspace_id, user_id, project_id, issue_id, changes).await?;
-        renamed.push(issue_id);
+        renamed.push(criterion_id);
     }
 
     Ok(renamed)

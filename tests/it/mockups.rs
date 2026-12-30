@@ -317,22 +317,24 @@ async fn a_variant_is_used_and_copied_into_a_plan(app: Application) {
     post(&app, &owner, format!("{variant_url}/edits"), edits).await;
 
     let used = post(&app, &owner, format!("{variant_url}/use"), json!({})).await;
-    let named = names(&app, &owner, draft_id, &linked_url, &criteria_url).await;
 
-    assert_eq!(used["is_changed_since_approval"], false);
-    assert!(used["approved_version"].is_number());
-    let criterion = "Matches mockup MCK-1";
-    let screens = json!([variant_id, screen["mockup_id"]]);
-    let expected = json!({ "draft": [criterion], "screens": screens, "linked": ["MCK-1"], "issue": criterion });
-    assert_eq!(named, expected);
+    assert_eq!(used["key"], "MCK-1");
+    assert_eq!(used["content"]["parts"]["t"]["type"], "Text");
+    app.get(&variant_url).acting_as(&owner).await.assert_not_found();
 
-    let undone = post(&app, &owner, format!("{variant_url}/use/undo"), json!({})).await;
-    let named = names(&app, &owner, draft_id, &linked_url, &criteria_url).await;
+    let plan = post(&app, &owner, "/api/workspaces/acme/plans".to_owned(), json!({})).await;
+    let plan_id = plan["plan_id"].as_str().expect("an id");
+    post(
+        &app,
+        &owner,
+        format!("{screen}/duplicate"),
+        json!({ "plan_id": plan_id }),
+    )
+    .await;
 
-    assert_eq!(undone["approved_version"], Value::Null);
-    let criterion = "Matches mockup MCK-2";
-    let expected = json!({ "draft": [criterion], "screens": [variant_id], "linked": ["MCK-2"], "issue": criterion });
-    assert_eq!(named, expected);
+    let listed = read(&app, &owner, format!("/api/workspaces/acme/plans/{plan_id}/mockups")).await;
+    assert_eq!(listed[0]["name"], "Home copy");
+    assert_eq!(listed[0]["plan"]["plan_id"], plan_id);
 }
 
 // A component stays in its project, and a copy into another project takes it along.
@@ -641,27 +643,20 @@ async fn a_chosen_variant_keeps_its_approval_and_links(app: Application) {
     let linked_url = "/api/workspaces/acme/issues/WEB-1/mockups".to_owned();
 
     let used = post(&app, &owner, format!("{variant_url}/use"), json!({})).await;
+    let named = names(&app, &owner, draft_id, &linked_url, &criteria_url).await;
 
     assert_eq!(used["is_changed_since_approval"], false);
     assert!(used["approved_version"].is_number());
-    let draft = PlanItem::find(draft_id).await.expect("a query").expect("a draft");
-    assert_eq!(draft.body.0.criteria, ["Matches mockup MCK-1"]);
-    assert!(draft.body.0.mockup_ids.contains(&uuid_of(&screen["mockup_id"])));
-    let linked = read(&app, &owner, linked_url.clone()).await;
-    assert_eq!(linked.as_array().expect("a list").len(), 1);
-    assert_eq!(linked[0]["key"], "MCK-1");
-    let criteria = read(&app, &owner, criteria_url.clone()).await;
-    assert_eq!(criteria["criteria"][0]["text"], "Matches mockup MCK-1");
+    let criterion = "Matches mockup MCK-1";
+    let screens = json!([variant_id, screen["mockup_id"]]);
+    let expected = json!({ "draft": [criterion], "screens": screens, "linked": ["MCK-1"], "issue": criterion });
+    assert_eq!(named, expected);
 
     let undone = post(&app, &owner, format!("{variant_url}/use/undo"), json!({})).await;
+    let named = names(&app, &owner, draft_id, &linked_url, &criteria_url).await;
 
     assert_eq!(undone["approved_version"], Value::Null);
-    let draft = PlanItem::find(draft_id).await.expect("a query").expect("a draft");
-    assert_eq!(draft.body.0.criteria, ["Matches mockup MCK-2"]);
-    assert_eq!(draft.body.0.mockup_ids, [variant_id]);
-    let linked = read(&app, &owner, linked_url).await;
-    assert_eq!(linked.as_array().expect("a list").len(), 1);
-    assert_eq!(linked[0]["key"], "MCK-2");
-    let criteria = read(&app, &owner, criteria_url).await;
-    assert_eq!(criteria["criteria"][0]["text"], "Matches mockup MCK-2");
+    let criterion = "Matches mockup MCK-2";
+    let expected = json!({ "draft": [criterion], "screens": [variant_id], "linked": ["MCK-2"], "issue": criterion });
+    assert_eq!(named, expected);
 }
