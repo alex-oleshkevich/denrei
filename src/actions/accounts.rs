@@ -3,7 +3,6 @@ use std::collections::HashMap;
 use laravel::db::{self, Transaction};
 use laravel::hash::PasswordHash;
 use laravel::model::update;
-use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::Serialize;
@@ -31,6 +30,7 @@ pub async fn owned_workspaces(user_id: Uuid) -> laravel::Result<Vec<OwnedWorkspa
         )
         .pluck(WorkspaceMember::workspace_id)
         .await?;
+    let successors = successors(&owned_ids, user_id).await?;
     let workspaces = Workspace::query()
         .filter(
             Workspace::id.is_in(owned_ids)
@@ -40,23 +40,21 @@ pub async fn owned_workspaces(user_id: Uuid) -> laravel::Result<Vec<OwnedWorkspa
         .get()
         .await?;
 
-    let mut owned = Vec::with_capacity(workspaces.len());
-    for workspace in workspaces {
-        let successor_name = successor(workspace.id, user_id).await?.map(|user| user.name);
-        owned.push(OwnedWorkspace {
+    Ok(workspaces
+        .into_iter()
+        .map(|workspace| OwnedWorkspace {
+            successor_name: successors.get(&workspace.id).map(|user| user.name.clone()),
             name: workspace.name,
             slug: workspace.slug,
-            successor_name,
-        });
-    }
-
-    Ok(owned)
+        })
+        .collect())
 }
 
-async fn successor(workspace_id: Uuid, leaving_id: Uuid) -> laravel::Result<Option<User>> {
-    let members = WorkspaceMember::query()
+/// The next owner of each workspace. One without another person has no entry.
+async fn successors(workspace_ids: &[Uuid], leaving_id: Uuid) -> laravel::Result<HashMap<Uuid, User>> {
+    let mut members = WorkspaceMember::query()
         .filter(
-            WorkspaceMember::workspace_id.eq(workspace_id)
+            WorkspaceMember::workspace_id.is_in(workspace_ids.to_vec())
                 & WorkspaceMember::user_id.ne(leaving_id)
                 & WorkspaceMember::removed_at.is_null(),
         )
@@ -64,9 +62,15 @@ async fn successor(workspace_id: Uuid, leaving_id: Uuid) -> laravel::Result<Opti
         .order_by(WorkspaceMember::user_id.asc())
         .get()
         .await?;
+    // The sort is stable, so within a role the longest-standing one stays first.
+    members.sort_by_key(|member| match member.role.as_str() {
+        "owner" => 0,
+        "admin" => 1,
+        _ => 2,
+    });
     let member_ids: Vec<Uuid> = members.iter().map(|member| member.user_id).collect();
     // An admin can enable an erased member again, and nobody could sign in as that owner.
-    let mut people: HashMap<Uuid, User> = User::query()
+    let people: HashMap<Uuid, User> = User::query()
         .filter(User::id.is_in(member_ids) & User::kind.eq(UserKind::Human))
         .get()
         .await?
@@ -75,16 +79,14 @@ async fn successor(workspace_id: Uuid, leaving_id: Uuid) -> laravel::Result<Opti
         .map(|user| (user.id, user))
         .collect();
 
-    // `min_by_key` keeps the first of equals, so the longest-standing one wins.
-    Ok(members
-        .iter()
-        .filter(|member| people.contains_key(&member.user_id))
-        .min_by_key(|member| match member.role.as_str() {
-            "owner" => 0,
-            "admin" => 1,
-            _ => 2,
-        })
-        .and_then(|member| people.remove(&member.user_id)))
+    let mut successors = HashMap::new();
+    for member in members {
+        if let Some(user) = people.get(&member.user_id) {
+            successors.entry(member.workspace_id).or_insert_with(|| user.clone());
+        }
+    }
+
+    Ok(successors)
 }
 
 /// Keeps the `users` row, which the team's history references.
@@ -105,9 +107,12 @@ pub async fn erase_account(user_id: Uuid) -> laravel::Result<()> {
             .order_by(WorkspaceMember::workspace_id.asc())
             .get()
             .await?;
+        let workspace_ids: Vec<Uuid> = memberships.iter().map(|membership| membership.workspace_id).collect();
+        let successors = successors(&workspace_ids, user_id).await?;
         let mut runners = Vec::new();
         for membership in memberships {
-            runners.extend(leave_workspace(tx, &membership).await?);
+            let successor = successors.get(&membership.workspace_id);
+            runners.extend(leave_workspace(tx, &membership, successor).await?);
         }
 
         delete_credentials(user_id).await?;
@@ -155,7 +160,11 @@ async fn delete_invitations(tx: &mut Transaction<'_>, email: &str) -> laravel::R
     Ok(())
 }
 
-async fn leave_workspace(tx: &mut Transaction<'_>, membership: &WorkspaceMember) -> laravel::Result<Vec<RunnerKey>> {
+async fn leave_workspace(
+    tx: &mut Transaction<'_>,
+    membership: &WorkspaceMember,
+    successor: Option<&User>,
+) -> laravel::Result<Vec<RunnerKey>> {
     let (workspace_id, user_id) = (membership.workspace_id, membership.user_id);
     let mut changes = vec![member_change(user_id)];
     let mut runners = Vec::new();
@@ -166,7 +175,7 @@ async fn leave_workspace(tx: &mut Transaction<'_>, membership: &WorkspaceMember)
         }
     } else {
         if membership.role == "owner" {
-            if let Some(successor) = successor(workspace_id, user_id).await? {
+            if let Some(successor) = successor {
                 set_role(workspace_id, successor.id, "owner").await?;
                 set_role(workspace_id, user_id, "member").await?;
                 changes.push(member_change(successor.id));
@@ -210,9 +219,14 @@ async fn trash_if_live(tx: &mut Transaction<'_>, workspace_id: Uuid) -> laravel:
 }
 
 async fn delete_credentials(user_id: Uuid) -> laravel::Result<()> {
-    revoke(Connection::user_id.eq(user_id) | Connection::granted_by.eq(user_id)).await?;
+    // The connections of agents keep their record; the person only granted them.
+    revoke(Connection::granted_by.eq(user_id)).await?;
     db::query!("DELETE FROM oauth_codes WHERE user_id = {user_id} OR granted_by = {user_id}")
         .statement()
+        .await?;
+    Connection::query()
+        .filter(Connection::user_id.eq(user_id))
+        .delete()
         .await?;
     db::query!("DELETE FROM page_favorites WHERE user_id = {user_id}")
         .statement()
@@ -229,7 +243,7 @@ async fn anonymize(mut user: User) -> laravel::Result<()> {
     let user_id = user.id;
     update!(user {
         name: "Deleted user",
-        email: format!("{user_id}@deleted.invalid"),
+        email: User::erased_email(user_id),
         email_verified_at: None::<Timestamp>,
         password: None::<PasswordHash>,
         remember_token: None,

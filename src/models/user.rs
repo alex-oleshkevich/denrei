@@ -35,9 +35,15 @@ pub struct User {
     pub updated_at: Timestamp,
 }
 
+pub const ERASED_EMAIL_DOMAIN: &str = "@deleted.invalid";
+
 impl User {
+    pub fn erased_email(user_id: Uuid) -> String {
+        format!("{user_id}{ERASED_EMAIL_DOMAIN}")
+    }
+
     pub fn is_erased(&self) -> bool {
-        self.email.ends_with("@deleted.invalid")
+        self.email == Self::erased_email(self.id)
     }
 }
 

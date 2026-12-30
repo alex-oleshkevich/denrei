@@ -174,22 +174,9 @@ pub async fn update(
     Valid(change): Valid<MemberChange>,
 ) -> laravel::Result<Json<MemberChanged>> {
     let (workspace, _) = manager(&user, &slug).await?;
-    let target = WorkspaceMember::query()
-        .filter(WorkspaceMember::workspace_id.eq(workspace.id) & WorkspaceMember::user_id.eq(user_id))
-        .first()
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
-    if target.user_id == user.id || target.role == "owner" {
-        return Err(laravel::abort(403));
-    }
     let is_agent = User::first_where(User::id.eq(user_id) & User::kind.eq(UserKind::Agent))
         .await?
         .is_some();
-    if change.role.is_some() && is_agent {
-        return Err(InvalidInput::new()
-            .with("role", "An agent's role cannot be changed.")
-            .into());
-    }
 
     let (changed, closed_runners) = db::transaction(async |tx| {
         lock_workspace(workspace.id).await?;
@@ -198,6 +185,17 @@ pub async fn update(
             WorkspaceMember::query()
                 .filter(WorkspaceMember::workspace_id.eq(workspace.id) & WorkspaceMember::user_id.eq(user_id))
         };
+        // Under the lock: a deleted account hands its role to somebody at any moment.
+        let target = target_row().first().await?.ok_or_else(|| laravel::abort(404))?;
+        if target.user_id == user.id || target.role == "owner" {
+            return Err(laravel::abort(403));
+        }
+        if change.role.is_some() && is_agent {
+            return Err(InvalidInput::new()
+                .with("role", "An agent's role cannot be changed.")
+                .into());
+        }
+
         if let Some(role) = &change.role {
             update!(target_row() { role: role.as_str() }).await?;
         }

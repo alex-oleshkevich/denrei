@@ -191,16 +191,16 @@ async fn owned_workspaces_pass_to_the_next_person_or_the_trash(app: Application)
 }
 
 // GIVEN an owner's write key
-// WHEN it asks what deletion does, or deletes the account
-// THEN both are 403 and the account stays
+// WHEN it deletes the account, or asks what deletion does
+// THEN the first is 403, the second 404 as on every route closed to keys, and the account stays
 #[laravel::test(app = app_in_password_mode)]
 async fn an_api_key_cannot_delete_its_owner(app: Application) {
     let owner = a_user("owner@example.com").await;
     a_workspace(&owner, "acme").await;
     let key = an_api_key(&app, &owner, "write").await;
 
-    app.get("/api/me/deletion").token(&key).await.assert_forbidden();
     app.delete("/api/me").token(&key).await.assert_forbidden();
+    app.get("/api/me/deletion").token(&key).await.assert_not_found();
 
     assert_eq!(reloaded(&owner).await.email, "owner@example.com");
 }
