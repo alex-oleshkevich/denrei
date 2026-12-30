@@ -407,6 +407,13 @@ fn loop_routes(route: &mut Router) {
     route.put("/workspaces/{slug}/overview", overviews::update);
 }
 
+fn project_routes(route: &mut Router) {
+    route.get("/workspaces/{slug}/projects", projects::index);
+    route.post("/workspaces/{slug}/projects", projects::store);
+    route.patch("/workspaces/{slug}/projects/{project_id}", projects::update);
+    route.delete("/workspaces/{slug}/projects/{project_id}", projects::destroy);
+}
+
 fn plan_routes(route: &mut Router) {
     let plans_path = "/workspaces/{slug}/plans";
     let plan_path = "/workspaces/{slug}/plans/{plan_id}";
@@ -601,10 +608,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                         invitations::resend,
                     );
                     route.delete("/workspaces/{slug}/invitations/{invitation_id}", invitations::destroy);
-                    route.get("/workspaces/{slug}/projects", projects::index);
-                    route.post("/workspaces/{slug}/projects", projects::store);
-                    route.patch("/workspaces/{slug}/projects/{project_id}", projects::update);
-                    route.delete("/workspaces/{slug}/projects/{project_id}", projects::destroy);
+                    project_routes(route);
                     repository_routes(route);
                     route.get("/workspaces/{slug}/projects/{project_id}/issues", issues::index);
                     route.post("/workspaces/{slug}/projects/{project_id}/issues", issues::store);
