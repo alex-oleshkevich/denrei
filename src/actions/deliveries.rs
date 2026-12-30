@@ -237,7 +237,7 @@ async fn reported_app(project_id: Uuid, name: &str) -> laravel::Result<ReportedA
         .into())
 }
 
-// A name wins over a category word, which picks the first status of that category.
+// A category word never picks a status of another category, so renaming a status does not break CI.
 async fn reported_status(project_id: Uuid, app_id: Uuid, word: &str) -> laravel::Result<DeliveryStatus> {
     let mut statuses = DeliveryStatus::query()
         .filter(DeliveryStatus::project_id.eq(project_id) & DeliveryStatus::app_id.eq(app_id))
@@ -248,9 +248,10 @@ async fn reported_status(project_id: Uuid, app_id: Uuid, word: &str) -> laravel:
         .into_iter()
         .collect::<Vec<_>>();
     let category = serde_json::from_value::<DeliveryCategory>(json!(word.to_ascii_lowercase())).ok();
+    let fits = |status: &DeliveryStatus| category.is_none_or(|category| status.category == category);
     let found = statuses
         .iter()
-        .position(|status| status.name.eq_ignore_ascii_case(word))
+        .position(|status| fits(status) && status.name.eq_ignore_ascii_case(word))
         .or_else(|| statuses.iter().position(|status| Some(status.category) == category));
     if let Some(index) = found {
         return Ok(statuses.swap_remove(index));
