@@ -371,8 +371,12 @@ async fn a_deleted_workspace_is_purged_after_30_days(app: Application) {
     assert!(Workspace::find(workspace.id).await.expect("a query").is_none());
     assert!(Workspace::find(other.id).await.expect("a query").is_some());
     assert!(File::find(kept.id).await.expect("a query").is_some());
-    assert!(User::find(agent.id).await.expect("a query").is_none());
-    assert!(User::find(owner.id).await.expect("a query").is_some());
+    let remaining_users = User::query()
+        .filter(User::id.is_in([agent.id, owner.id]))
+        .pluck(User::id)
+        .await
+        .expect("a query");
+    assert_eq!(remaining_users, [owner.id]);
 }
 
 // A stored file is never left without its record.
