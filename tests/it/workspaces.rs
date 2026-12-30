@@ -297,6 +297,38 @@ async fn rows_of(workspace: &Workspace) -> Vec<String> {
     filled
 }
 
+async fn files_everywhere(app: &Application, owner: &User, agent: &User) -> Vec<String> {
+    let project = a_project(app, "acme", owner, "PAY").await;
+    let issue = an_issue(app, "acme", &project, owner, "Pay").await;
+    let mut files = Vec::new();
+    for name in ["issue.png", "comment.png", "page.png", "session.png"] {
+        files.push(an_uploaded_file(app, owner, name, "image/png", 10).await);
+    }
+    let link = |file: &Value| format!("![x](file:{})", file["file_id"].as_str().expect("an id"));
+    app.patch(issue_url("acme", &project, &issue))
+        .json(json!({ "description": link(&files[0]) }))
+        .acting_as(owner)
+        .await
+        .assert_ok();
+    a_comment(app, "acme", &project, &issue, owner, json!({ "body": link(&files[1]) })).await;
+    app.post("/api/workspaces/acme/pages")
+        .json(json!({ "title": "Notes", "body": link(&files[2]) }))
+        .acting_as(owner)
+        .await
+        .assert_created();
+    app.post("/api/workspaces/acme/sessions")
+        .json(json!({ "text": "Look", "file_ids": [files[3]["file_id"]], "agent_id": agent.id }))
+        .acting_as(owner)
+        .await
+        .assert_created();
+    let mut paths = Vec::new();
+    for file in &files {
+        paths.push(file_with_id(file).await.path);
+    }
+
+    paths
+}
+
 // A deleted workspace leaves nothing behind after 30 days.
 // GIVEN a deleted workspace with files in an issue, a comment, a page and a session, and a secret access log
 // WHEN the purge runs on day 29 and on day 31
@@ -310,37 +342,7 @@ async fn a_deleted_workspace_is_purged_after_30_days(app: Application) {
     let other = a_member(&owner, "beta").await;
     let kept = a_file_row(&other, &owner, "kept.png", "image/png").await;
     let agent = an_agent_with_runner(&workspace, "Builder", "disconnected").await;
-    let project = a_project(&app, "acme", &owner, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &owner, "Pay").await;
-    let mut files = Vec::new();
-    for name in ["issue.png", "comment.png", "page.png", "session.png"] {
-        files.push(an_uploaded_file(&app, &owner, name, "image/png", 10).await);
-    }
-    let link = |file: &Value| format!("![x](file:{})", file["file_id"].as_str().expect("an id"));
-    app.patch(issue_url("acme", &project, &issue))
-        .json(json!({ "description": link(&files[0]) }))
-        .acting_as(&owner)
-        .await
-        .assert_ok();
-    a_comment(
-        &app,
-        "acme",
-        &project,
-        &issue,
-        &owner,
-        json!({ "body": link(&files[1]) }),
-    )
-    .await;
-    app.post("/api/workspaces/acme/pages")
-        .json(json!({ "title": "Notes", "body": link(&files[2]) }))
-        .acting_as(&owner)
-        .await
-        .assert_created();
-    app.post("/api/workspaces/acme/sessions")
-        .json(json!({ "text": "Look", "file_ids": [files[3]["file_id"]], "agent_id": agent.id }))
-        .acting_as(&owner)
-        .await
-        .assert_created();
+    let paths = files_everywhere(&app, &owner, &agent).await;
     db::query!(
         "INSERT INTO secret_access (workspace_id, project_id, agent_id, session_id, operation, result) \
         VALUES ({workspace.id}, gen_random_uuid(), {agent.id}, gen_random_uuid(), 'read', 'allowed')"
@@ -348,10 +350,6 @@ async fn a_deleted_workspace_is_purged_after_30_days(app: Application) {
     .statement()
     .await
     .expect("a log row");
-    let mut paths = Vec::new();
-    for file in &files {
-        paths.push(file_with_id(file).await.path);
-    }
     app.delete("/api/workspaces/acme")
         .acting_as(&owner)
         .await
