@@ -7,14 +7,14 @@ use serde::Deserialize;
 use super::apps::workspace_id;
 use super::projects::ProjectParams;
 use super::workspaces::SlugParam;
-use crate::actions::activity::ActivityView;
 use crate::actions::projects::find_project;
 use crate::actions::release_versions::VersionBump;
 use crate::actions::releases::{
-    NewRelease, RELEASE_LIMIT, ReleaseChange, ReleaseDetail, ReleaseSuggestion, ReleaseTrash, ReleaseView,
-    ReleaseWrite, ShipRelease, create_release, find_release, release_detail, release_rows, set_release_deleted_at,
-    ship_release, suggest_release, update_release,
+    NewRelease, RELEASE_LIMIT, ReleaseActivityView, ReleaseChange, ReleaseDetail, ReleaseSuggestion, ReleaseTrash,
+    ReleaseView, ReleaseWrite, ShipRelease, create_release, find_release, release_activity_views, release_detail,
+    release_rows, set_release_deleted_at, ship_release, suggest_release, update_release,
 };
+use crate::http::principal::ByPerson;
 use crate::models::{Activity, User};
 
 const RELEASE_ACTIVITY_LIMIT: u64 = 500;
@@ -100,11 +100,13 @@ pub async fn store(
 pub async fn update(
     Authenticated(user): Authenticated<User>,
     Params(params): Params<ReleaseParams>,
+    ByPerson(by_person): ByPerson,
     Valid(change): Valid<ReleaseChange>,
 ) -> laravel::Result<Json<ReleaseWrite>> {
     let workspace_id = workspace_id(&params.slug, user.id).await?;
+    let (project_id, release_id) = (params.project_id, params.release_id);
     Ok(Json(
-        update_release(workspace_id, params.project_id, params.release_id, user.id, change).await?,
+        update_release(workspace_id, project_id, release_id, user.id, change, by_person).await?,
     ))
 }
 
@@ -148,7 +150,7 @@ pub async fn restore(
 pub async fn activity(
     Authenticated(user): Authenticated<User>,
     Params(params): Params<ReleaseParams>,
-) -> laravel::Result<Json<Vec<ActivityView>>> {
+) -> laravel::Result<Json<Vec<ReleaseActivityView>>> {
     let workspace_id = workspace_id(&params.slug, user.id).await?;
     let release = find_release(workspace_id, params.project_id, params.release_id).await?;
     let mut activity = Activity::query()
@@ -163,5 +165,5 @@ pub async fn activity(
         .get()
         .await?;
     activity.reverse();
-    Ok(Json(activity.iter().map(ActivityView::from).collect()))
+    Ok(Json(release_activity_views(&release, &activity).await?))
 }

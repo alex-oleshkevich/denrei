@@ -13,7 +13,8 @@ import { type KeyboardEvent, type ReactNode, useCallback, useMemo, useRef, useSt
 import type { CreateIssueEpic, CreateIssueParent } from "@/commands"
 import type { AppView } from "@/features/apps"
 import { type ProjectData, ProjectPicker } from "@/features/projects"
-import { RELEASE_STAGE, releaseLabel } from "@/features/releases/release-parts"
+import { LateFixDialog } from "@/features/releases/LateFixDialog"
+import { releaseStatusLabel } from "@/features/releases/release-parts"
 import type { ReleaseView } from "@/features/releases/releases-data"
 import { ApiError } from "@/lib/api"
 import { AppPicker, appNames } from "./AppPicker"
@@ -34,6 +35,7 @@ import { LabelsChip } from "./LabelsChip"
 import { offeredLabels, type WorkspaceLabel } from "./labels-data"
 import { ReleasePicker } from "./ReleasePicker"
 import type { PropertyPicker } from "./use-issue-properties"
+import { useReleaseChange } from "./use-release-change"
 
 const DIALOG_WIDTH_PX = 720
 const SUBMIT_KEYS = formatForDisplay("Mod+Enter", { parts: true })
@@ -55,6 +57,7 @@ export type CreateIssueDialogProps = {
     workspace?: string
     labels: readonly WorkspaceLabel[]
     releases: readonly ReleaseView[]
+    onReloadRelease: (release_id: string) => Promise<ReleaseView | undefined>
     apps: readonly AppView[]
     defaultStatusId?: string
     fallbackCategories?: readonly StatusCategory[]
@@ -110,6 +113,7 @@ function CreateIssueForm({
     workspace,
     labels,
     releases,
+    onReloadRelease,
     apps,
     defaultStatusId,
     fallbackCategories = BACKLOG,
@@ -144,6 +148,14 @@ function CreateIssueForm({
     const pickedLabels = offered.filter((label) => draft.label_ids.includes(label.label_id))
     const release = releases.find((candidate) => candidate.release_id === draft.release_id)
     const pickedApps = appNames(draft.app_ids, apps)
+    // A new issue has no sub-issues yet, so the late-fix dialog needs no issue list.
+    const { save, lateFix } = useReleaseChange({
+        releases,
+        reloadRelease: onReloadRelease,
+        projectKey: project?.key ?? "",
+        issues: [],
+        statuses,
+    })
 
     const submit = async () => {
         if (!canSubmit || isSubmittingRef.current || !project || !status) return
@@ -151,7 +163,7 @@ function CreateIssueForm({
         setIsSubmitting(true)
         setError(undefined)
         try {
-            const issue = await onCreate({
+            const input = {
                 title: titleRef.current?.value.trim() ?? "",
                 type: draft.type,
                 description: descriptionRef.current?.value.trim() ?? "",
@@ -164,7 +176,13 @@ function CreateIssueForm({
                 epic_id: epic?.epic_id,
                 release_id: draft.release_id,
                 app_ids: draft.app_ids,
+            }
+            let created: IssueData | undefined
+            await save(input, async (next) => {
+                created = await onCreate(next)
             })
+            if (!created) return
+            const issue = created
             const key = issueKey(project, issue)
             const isMissingLabels = issue.label_ids.length < pickedLabels.length
             toast.add({
@@ -367,18 +385,23 @@ function CreateIssueForm({
                         <Chip
                             icon={
                                 release ? (
-                                    <StatusIcon status={RELEASE_STAGE[release.stage]} />
+                                    <StatusIcon status={release.status} />
                                 ) : (
                                     <Rocket className="text-fg-tertiary" />
                                 )
                             }
                             label={
-                                release ? releaseLabel(release) : draft.release_id === null ? "No release" : "Release"
+                                release
+                                    ? releaseStatusLabel(release)
+                                    : draft.release_id === null
+                                      ? "No release"
+                                      : "Release"
                             }
                         />
                     </ReleasePicker>
                 </div>
             </div>
+            {lateFix && <LateFixDialog {...lateFix} />}
         </DialogShell>
     )
 }

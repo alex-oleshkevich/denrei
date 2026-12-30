@@ -8,7 +8,7 @@ import { SettingsBox, SettingsRow, SettingsTitle, SettingsToolbar } from "@denre
 import { Button } from "@denrei/kit/components/ui/button"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { formatDay } from "@denrei/kit/lib/dates"
-import { History, Pencil, Plus } from "lucide-react"
+import { History, ListChecks, Pencil, Plus } from "lucide-react"
 import { useCallback } from "react"
 import { commandActions } from "@/commands"
 import { usePageVirtualizer } from "@/lib/use-page-virtualizer"
@@ -33,6 +33,7 @@ export type AppVersionHistoryProps = {
     onRetry?: () => void
     onRename: () => void
     onSetVersion: () => void
+    onOpenDeliveryStatuses: () => void
 }
 
 export function AppVersionHistory({
@@ -43,6 +44,7 @@ export function AppVersionHistory({
     onRetry,
     onRename,
     onSetVersion,
+    onOpenDeliveryStatuses,
 }: AppVersionHistoryProps) {
     const isMobile = useIsMobile()
     const setLiveVersion = (
@@ -61,13 +63,22 @@ export function AppVersionHistory({
                         <RowMenu
                             label={`Actions for ${name}`}
                             getActions={() =>
-                                commandActions(["rename-app"], {
-                                    app: { title: name, rename: onRename, setVersion: onSetVersion },
+                                commandActions(["app-delivery-statuses", "rename-app"], {
+                                    app: {
+                                        title: name,
+                                        rename: onRename,
+                                        setVersion: onSetVersion,
+                                        openDeliveryStatuses: onOpenDeliveryStatuses,
+                                    },
                                 })
                             }
                         />
                     ) : (
                         <>
+                            <Button variant="ghost" onClick={onOpenDeliveryStatuses}>
+                                <ListChecks />
+                                Delivery statuses
+                            </Button>
                             <Button variant="ghost" onClick={onRename}>
                                 <Pencil />
                                 Rename

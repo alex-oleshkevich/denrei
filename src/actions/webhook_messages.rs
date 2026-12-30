@@ -75,6 +75,9 @@ async fn add_item(message: &mut Value, workspace: &Workspace, activity: &Activit
         let mut item = json!(release_with_notes(&release).await?);
         item["url"] = json!(format!("{base}/projects/{key}/releases/{release_id}"));
         message["release"] = item;
+        if is_comment && let Some(comment_id) = comment_id {
+            message["comment"] = json!(comment_view(Comment::find_or_fail(comment_id).await?).await?);
+        }
     } else if let Some(page_id) = activity.page_id {
         let page = Page::find_or_fail(page_id).await?;
         if let Some(project_id) = page.project_id {
@@ -133,7 +136,9 @@ fn with_names(value: &Value, is_id: bool, names: &HashMap<String, String>) -> Va
         },
         Value::Array(items) => items.iter().map(|item| with_names(item, is_id, names)).collect(),
         Value::Object(fields) => {
-            let changes_id = fields.get("field").and_then(Value::as_str).is_some_and(is_id_field);
+            // Issues that join or leave a release come from or go to another release, by its id.
+            let changes_id = fields.contains_key("issue_ids")
+                || fields.get("field").and_then(Value::as_str).is_some_and(is_id_field);
             fields
                 .iter()
                 .map(|(key, item)| {

@@ -120,6 +120,8 @@ export const NotDeletable = meta.story({
     args: { onDelete: undefined },
 })
 
+export const ReadOnly = meta.story({ args: { reactions: mixedReactions, onReact: undefined, onDelete: undefined } })
+
 export const DeleteComment = meta.story({})
 
 export const DeleteReply = meta.story({
