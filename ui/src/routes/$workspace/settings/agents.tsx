@@ -16,8 +16,9 @@ function AgentsRoute() {
     const { workspace } = Route.useParams()
     const { user } = Route.useRouteContext()
     const hasAccess = useWorkspaceAccess(workspace)
-    const agents = useAgents(workspace)
     const role = user.workspaces.find((membership) => membership.slug === workspace)?.role ?? ""
+    const canManage = MANAGER_ROLES.includes(role)
+    const agents = useAgents(workspace, canManage)
     useDropOverlayRequest("createAgent", !hasAccess)
 
     if (!hasAccess) {
@@ -33,7 +34,7 @@ function AgentsRoute() {
     return (
         <SettingsPage>
             <SettingsTitle title="Agents" description="The agents working in this workspace." />
-            <AgentsSection canManage={MANAGER_ROLES.includes(role)} {...agents} />
+            <AgentsSection canManage={canManage} {...agents} />
         </SettingsPage>
     )
 }

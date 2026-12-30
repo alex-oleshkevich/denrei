@@ -133,6 +133,7 @@ export function WaitingMessagesConnected({
             <WaitingMessages
                 messages={messages}
                 runner={session.runner}
+                isAssistant={session.is_assistant}
                 agentName={agentNameOf(session)}
                 workspace={workspace}
                 editingId={isClosed ? undefined : editingId}

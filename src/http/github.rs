@@ -9,6 +9,7 @@ use laravel::time::{Timestamp, ToSpan};
 use rustls::pki_types::{PrivateKeyDer, pem::PemObject};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use crate::actions::oauth::app_url;
 use crate::config::github::Github;
@@ -23,6 +24,8 @@ const ANNOTATIONS_PER_PAGE: usize = 10;
 const MAX_INSTALLATION_PAGES: usize = 10;
 const MAX_CHECK_RUN_PAGES: usize = 10;
 const MAX_REPOSITORY_PAGES: usize = 10;
+// A page of this size stays under the body limit with 20 KB for each comment.
+const MAX_REVIEW_COMMENTS: usize = 50;
 const MAX_LOGIN_LENGTH: usize = 39;
 const MAX_TOKEN_LENGTH: usize = 1024;
 const MAX_INSTALLATION_TOKEN_LENGTH: usize = 4096;
@@ -82,6 +85,16 @@ pub(crate) struct GithubCheckRun {
     pub id: i64,
     pub status: String,
     pub conclusion: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct GithubReviewComment {
+    pub path: String,
+    pub line: Option<u32>,
+    pub original_line: Option<u32>,
+    pub body: String,
+    pub in_reply_to_id: Option<u64>,
+    pub pull_request_review_id: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -189,15 +202,7 @@ pub(super) async fn can_manage(
     installation: &Installation,
 ) -> laravel::Result<bool> {
     let account = &installation.account;
-    if installation.installation_id == 0
-        || account.account_id == 0
-        || account.login.is_empty()
-        || account.login.len() > MAX_LOGIN_LENGTH
-        || !account
-            .login
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-    {
+    if installation.installation_id == 0 || account.account_id == 0 || !valid_login(&account.login) {
         return Ok(false);
     }
 
@@ -276,6 +281,14 @@ pub(crate) fn repository_path(path: &str) -> Option<(&str, &str)> {
                 .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-'))
     };
     (path.len() <= MAX_REPOSITORY_PATH_BYTES && valid(owner) && valid(repo)).then_some((owner, repo))
+}
+
+pub(crate) fn valid_login(login: &str) -> bool {
+    !login.is_empty()
+        && login.len() <= MAX_LOGIN_LENGTH
+        && login
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
 pub(crate) fn valid_head_sha(sha: &str) -> bool {
@@ -375,18 +388,96 @@ pub(crate) async fn check_run_annotations(
     read_with_installation_token(installation_id, request).await
 }
 
+pub(crate) async fn can_write(installation_id: u64, path: &str, login: &str) -> laravel::Result<bool> {
+    #[derive(Deserialize)]
+    struct Access {
+        permission: String,
+    }
+
+    let (owner, repo) = repository_path(path).ok_or_else(github_error)?;
+    let request = APP_CLIENT
+        .get("https://api.github.com/repos/{owner}/{repo}/collaborators/{login}/permission")
+        .url_parameters([("owner", owner), ("repo", repo), ("login", login)]);
+    let response = send_with_installation_token(installation_id, request).await?;
+    if response.status().as_u16() == 404 {
+        return Ok(false);
+    }
+    let access: Access = read(response).await?;
+
+    // GitHub reports "maintain" as "write".
+    Ok(matches!(access.permission.as_str(), "admin" | "write"))
+}
+
+pub(crate) async fn review_comments(
+    installation_id: u64,
+    path: &str,
+    number: i32,
+    review_id: u64,
+) -> laravel::Result<(Vec<GithubReviewComment>, bool)> {
+    let (owner, repo) = repository_path(path).ok_or_else(github_error)?;
+    // The comments of one review come without a line, so read the newest of the pull request.
+    let request = APP_CLIENT
+        .get("https://api.github.com/repos/{owner}/{repo}/pulls/{number}/comments")
+        .url_parameters([("owner", owner), ("repo", repo), ("number", &number.to_string())])
+        .query([
+            ("sort", "created"),
+            ("direction", "desc"),
+            ("per_page", &MAX_REVIEW_COMMENTS.to_string()),
+        ]);
+    let mut comments: Vec<GithubReviewComment> = read_with_installation_token(installation_id, request).await?;
+    let may_have_more = comments.len() == MAX_REVIEW_COMMENTS;
+    comments.retain(|comment| comment.pull_request_review_id == Some(review_id));
+    comments.reverse();
+
+    Ok((comments, may_have_more))
+}
+
+pub(crate) async fn repository_object(
+    installation_id: u64,
+    repository_id: i64,
+    repository: &str,
+    path: &str,
+) -> laravel::Result<Value> {
+    let (owner, name) = repository_path(repository).ok_or_else(github_error)?;
+    let request = APP_CLIENT.post("https://api.github.com/graphql").json(json!({
+        "query": "query($owner:String!, $name:String!, $expression:String!) {
+            repository(owner:$owner, name:$name) {
+                databaseId
+                object(expression:$expression) {
+                    ... on Tree { entries { name type } }
+                    ... on Blob { text isTruncated }
+                }
+            }
+        }",
+        "variables": {"owner": owner, "name": name, "expression": format!("HEAD:{path}")}
+    }));
+    let mut result: Value = read_with_installation_token(installation_id, request).await?;
+    // A GitHub path can be reassigned to another repository.
+    if !result["errors"].is_null() || result["data"]["repository"]["databaseId"] != repository_id {
+        return Err(github_error());
+    }
+    Ok(result["data"]["repository"]["object"].take())
+}
+
 async fn read_with_installation_token<T: DeserializeOwned>(
     installation_id: u64,
     request: PendingRequest,
 ) -> laravel::Result<T> {
+    read(send_with_installation_token(installation_id, request).await?).await
+}
+
+async fn send_with_installation_token(
+    installation_id: u64,
+    request: PendingRequest,
+) -> laravel::Result<StreamedResponse> {
     let token = installation_token(installation_id, None).await?;
     let response = send_app(request.clone().token(&token)).await?;
     if response.status().as_u16() != 401 {
-        return read(response).await;
+        return Ok(response);
     }
 
     let token = installation_token(installation_id, Some(&token)).await?;
-    read(send_app(request.token(&token)).await?).await
+    send_app(request.token(&token)).await
 }
 
 async fn installation_token(installation_id: u64, rejected_token: Option<&str>) -> laravel::Result<String> {

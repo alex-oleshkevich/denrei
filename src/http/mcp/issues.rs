@@ -411,6 +411,7 @@ impl Denrei {
             calver_format: present(params.calver_format),
             require_passed_criteria: Sometimes::Missing,
             wake_on_ci_errors: Sometimes::Missing,
+            wake_on_reviews: Sometimes::Missing,
         };
         change.validate().await?;
         let view = update_project(caller.workspace_id, project.id, &change).await?;

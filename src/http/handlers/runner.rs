@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use tokio::sync::{Notify, mpsc};
 use tokio::time::{Instant, interval_at, sleep, timeout};
 
-use crate::actions::agents::find_active_agent;
+use crate::actions::agents::{agent_setting, find_active_agent};
 use crate::actions::mcp_runner::{mcp_snapshot, report_mcp_status};
 use crate::actions::oauth::RUNNER_CLIENT_ID;
 use crate::actions::runner_sessions::{
@@ -102,7 +102,11 @@ pub async fn show(socket: WebSocketUpgrade, request: Request) -> laravel::Result
     let Some(principal) = principal(&token).await? else {
         return Ok(unauthorized(true).into_response());
     };
-    if principal.connection.client_id.as_deref() != Some(RUNNER_CLIENT_ID) {
+    if principal.connection.client_id.as_deref() != Some(RUNNER_CLIENT_ID)
+        || agent_setting(principal.connection.workspace_id, principal.user.id)
+            .await?
+            .is_some_and(|s| s.provider_id.is_some())
+    {
         return Err(laravel::abort(403));
     }
 

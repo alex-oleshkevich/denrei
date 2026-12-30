@@ -34,7 +34,7 @@ export const SessionRow = memo(function SessionRow({ session, workspace, startTi
 
     return (
         <ListRow {...props}>
-            <SessionStatusIcon status={session.status} isRunnerOffline={isRunnerOffline(session.runner)} />
+            <SessionStatusIcon status={session.status} isRunnerOffline={isRunnerOffline(session)} />
             <RowTitleLink
                 link={
                     <Link
@@ -81,7 +81,7 @@ export const SessionRow = memo(function SessionRow({ session, workspace, startTi
 })
 
 function SessionPhoneRow({ session, workspace, startTimeZone, ...props }: SessionRowProps) {
-    const isOffline = isRunnerOffline(session.runner)
+    const isOffline = isRunnerOffline(session)
     const isAsking = session.status === "asking"
     const time = startTimeZone
         ? formatRunTime(new Date(session.started_at), startTimeZone)
