@@ -161,6 +161,7 @@ export type CommandContext = {
         restore?(): void
         addSubIssue(): void
         addCriterion?(): void
+        runAgain?(): void
         openPicker(kind: IssuePickerKind): void
         pickers?: readonly IssuePickerKind[]
     }
@@ -1255,6 +1256,15 @@ export const commands: readonly Command[] = [
         scope: "issue",
         when: (ctx) => isLiveIssue(ctx) && ctx.issue?.addCriterion !== undefined,
         run: ({ issue }) => issue.addCriterion?.(),
+    },
+    {
+        id: "issue-run-again",
+        title: "Run again",
+        section: "Issue",
+        keywords: ["retry", "restart", "session"],
+        scope: "issue",
+        when: (ctx) => isLiveIssue(ctx) && ctx.issue?.runAgain !== undefined,
+        run: ({ issue }) => issue.runAgain?.(),
     },
     ...criterionMarkCommands,
     {
