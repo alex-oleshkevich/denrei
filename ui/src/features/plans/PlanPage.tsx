@@ -9,7 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@denrei/kit/components/
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { MessageSquare, Workflow } from "lucide-react"
-import { type ComponentType, lazy, Suspense, useCallback, useMemo, useRef, useState } from "react"
+import { type ComponentType, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { type PlanTab, usePageCommandContext } from "@/commands"
 import { useWorkspaceProjects } from "@/features/projects"
 import type { SessionConversationHandle } from "@/features/sessions"
@@ -46,6 +46,9 @@ export type PlanPageProps = {
     /** Only the chat and the open tab, without the sidebar and the header. */
     isZen: boolean
     onZenChange: (isZen: boolean) => void
+    /** The plan was started with a message, so its chat opens once. */
+    opensChat?: boolean
+    onChatOpened?: () => void
 }
 
 export function PlanPage({ workspace, planId, isZen, ...view }: PlanPageProps) {
@@ -99,7 +102,18 @@ function PaneSkeleton() {
 
 type PlanScreenProps = Omit<PlanPageProps, "planId"> & { plan: PlanView }
 
-function PlanScreen({ workspace, plan, tab, onTabChange, page, onPageChange, isZen, onZenChange }: PlanScreenProps) {
+function PlanScreen({
+    workspace,
+    plan,
+    tab,
+    onTabChange,
+    page,
+    onPageChange,
+    isZen,
+    onZenChange,
+    opensChat,
+    onChatOpened,
+}: PlanScreenProps) {
     const { plan_id, title, project, session_id } = plan
     const navigate = useNavigate()
     const isMobile = useIsMobile()
@@ -117,6 +131,16 @@ function PlanScreen({ workspace, plan, tab, onTabChange, page, onPageChange, isZ
     const createBlocker = createBlockerOf(plan)
     const clearFocusField = useCallback(() => setFocusField(undefined), [])
     const clearReveal = useCallback(() => setReveal(undefined), [])
+
+    useEffect(() => {
+        if (!opensChat) return
+        // The pane knows its place after the next draw.
+        const frame = requestAnimationFrame(() => {
+            chat.current?.open()
+            onChatOpened?.()
+        })
+        return () => cancelAnimationFrame(frame)
+    }, [opensChat, onChatOpened])
 
     const edits = useMemo(
         () => ({

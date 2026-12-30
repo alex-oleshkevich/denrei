@@ -31,7 +31,11 @@ export function NewPlanPage({ workspace }: NewPlanPageProps) {
 
     const start = async (input: NewPlanInput) => {
         const { plan_id } = await create(input)
-        await navigate({ to: "/$workspace/plans/$plan_id", params: { workspace, plan_id } })
+        await navigate({
+            to: "/$workspace/plans/$plan_id",
+            params: { workspace, plan_id },
+            search: { chat: input.text ? true : undefined },
+        })
     }
 
     const startEmpty = () => {

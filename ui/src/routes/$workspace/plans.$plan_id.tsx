@@ -9,7 +9,7 @@ export const Route = createFileRoute("/$workspace/plans/$plan_id")({
 
 function PlanRoute() {
     const { workspace, plan_id } = Route.useParams()
-    const { tab, page, zen } = Route.useSearch()
+    const { tab, page, zen, chat } = Route.useSearch()
     const navigate = Route.useNavigate()
     const changeSearch = (change: PlanSearch) =>
         navigate({ to: ".", search: (search) => parsePlanSearch({ ...search, ...change }), replace: true })
@@ -24,6 +24,8 @@ function PlanRoute() {
             onPageChange={(next) => changeSearch({ page: next })}
             isZen={zen === true}
             onZenChange={(isZen) => changeSearch({ zen: isZen || undefined })}
+            opensChat={chat === true}
+            onChatOpened={() => changeSearch({ chat: undefined })}
         />
     )
 }
