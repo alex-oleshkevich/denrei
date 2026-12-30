@@ -1,5 +1,8 @@
+mod carry;
 pub mod catalog;
+mod code;
 pub mod comments;
+pub mod links;
 pub mod parts;
 pub mod versions;
 
@@ -12,13 +15,15 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 
+use self::carry::{Carried, carry, definitions_of};
 use self::comments::{CommentView, comments_of};
+use self::links::{MockupIssue, issues_of};
 use self::parts::{PartEdit, own_id};
-use self::versions::{Pick, version_rows, write_version};
+use self::versions::{Pick, remap_versions, version_rows, write_version};
 use crate::actions::members::lock_workspace;
 use crate::actions::plans::find_plan;
 use crate::actions::projects::{ProjectScope, ensure_project, projects_by_id};
-use crate::models::{Device, Mockup, MockupHead, MockupKind, Parts, Plan};
+use crate::models::{Device, Mockup, MockupHead, MockupKind, PartPlace, Parts, Plan};
 use crate::rules::is_hidden;
 use crate::sync::{Action, Change, record_change};
 
@@ -27,6 +32,7 @@ const MAX_HTML_BYTES: usize = 512_000;
 // The check of the `parts` column.
 const MAX_PARTS_BYTES: i32 = 1_048_576;
 const MAX_VARIANTS: usize = 25;
+const MAX_PREVIEWS: usize = 48;
 const MAX_NAME_CHARS: usize = 255;
 const MAX_SOURCE_PATH_CHARS: usize = 1024;
 const KEY_PREFIX: &str = "MCK-";
@@ -87,6 +93,21 @@ pub struct MockupPage {
     mockup: MockupView,
     components: Vec<MockupView>,
     variants: Vec<MockupView>,
+    /// The issues that are built from this screen.
+    issues: Vec<MockupIssue>,
+}
+
+#[derive(Serialize)]
+struct Preview {
+    mockup_id: Uuid,
+    content: ScreenContent,
+}
+
+/// What the thumbnails of many screens draw, in one reply.
+#[derive(Serialize)]
+pub struct Previews {
+    screens: Vec<Preview>,
+    components: Vec<MockupView>,
 }
 
 #[derive(Serialize)]
@@ -96,6 +117,9 @@ pub struct Edited {
     /// The screen that a part came from.
     #[serde(skip_serializing_if = "Option::is_none")]
     from: Option<MockupView>,
+    /// The id that a moved part has on this screen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    part_id: Option<String>,
     /// The tab that made the change shows it already and skips the reload of this sync.
     sync_id: i64,
 }
@@ -209,10 +233,21 @@ pub async fn find_mockup(
     scope: &ProjectScope,
     is_trashed: bool,
 ) -> laravel::Result<Mockup> {
-    mockup_by_ref(workspace_id, mockup_ref)
+    let mockup = mockup_by_ref(workspace_id, mockup_ref)
         .await?
         .filter(|mockup| mockup.deleted_at.is_some() == is_trashed && scope.allows_home(mockup.project_id))
-        .ok_or_else(|| laravel::abort(404))
+        .ok_or_else(|| laravel::abort(404))?;
+    // A screen of a plan is also closed to a key that may not see the plan.
+    if let Some(plan_id) = mockup.plan_id
+        && *scope != ProjectScope::All
+    {
+        Plan::first_where(Plan::workspace_id.eq(workspace_id) & Plan::id.eq(plan_id))
+            .await?
+            .filter(|plan| scope.allows_home(plan.project_id))
+            .ok_or_else(|| laravel::abort(404))?;
+    }
+
+    Ok(mockup)
 }
 
 pub async fn components_of(workspace_id: Uuid, project_id: Option<Uuid>) -> laravel::Result<Vec<Mockup>> {
@@ -296,7 +331,7 @@ pub async fn plan_mockups(plan: &Plan, scope: &ProjectScope) -> laravel::Result<
     views(plan.workspace_id, mockups).await
 }
 
-pub async fn mockup_page(mockup: Mockup) -> laravel::Result<MockupPage> {
+pub async fn mockup_page(mockup: Mockup, scope: &ProjectScope) -> laravel::Result<MockupPage> {
     let workspace_id = mockup.workspace_id;
     let root_id = mockup.variant_of_id.unwrap_or(mockup.id);
     let variants = Mockup::query()
@@ -311,6 +346,7 @@ pub async fn mockup_page(mockup: Mockup) -> laravel::Result<MockupPage> {
         .get()
         .await?;
     let components = components_of(workspace_id, mockup.project_id).await?;
+    let issues = issues_of(&mockup, scope).await?;
     let variant_count = variants.len();
 
     let mut all = vec![mockup];
@@ -324,6 +360,43 @@ pub async fn mockup_page(mockup: Mockup) -> laravel::Result<MockupPage> {
         mockup,
         variants,
         components: all.collect(),
+        issues,
+    })
+}
+
+pub async fn previews(workspace_id: Uuid, mockup_ids: Vec<Uuid>, scope: &ProjectScope) -> laravel::Result<Previews> {
+    if mockup_ids.len() > MAX_PREVIEWS {
+        invalid!(ids => "Ask for at most 48 screens at once.");
+    }
+    let screens = Mockup::query()
+        .filter(
+            Mockup::workspace_id.eq(workspace_id)
+                & Mockup::kind.eq(MockupKind::Screen)
+                & Mockup::deleted_at.is_null()
+                & Mockup::id.is_in(mockup_ids),
+        )
+        .filter(scope.project_ids().map(|ids| Mockup::project_id.is_in(ids)))
+        .get()
+        .await?;
+
+    let project_ids: HashSet<Option<Uuid>> = screens.iter().map(|screen| screen.project_id).collect();
+    let mut components = Vec::new();
+    for project_id in project_ids {
+        components.extend(components_of(workspace_id, project_id).await?);
+    }
+
+    Ok(Previews {
+        components: views(workspace_id, components).await?,
+        screens: screens
+            .into_iter()
+            .map(|screen| Preview {
+                mockup_id: screen.id,
+                content: ScreenContent {
+                    parts: screen.parts.map(|parts| parts.0),
+                    html: screen.html,
+                },
+            })
+            .collect(),
     })
 }
 
@@ -333,8 +406,8 @@ async fn save(
     mockups: &mut [&mut Mockup],
     action: Action,
     has_versions: bool,
+    mut changes: Vec<Change>,
 ) -> laravel::Result<i64> {
-    let mut changes = Vec::new();
     let mut plan_ids = Vec::new();
     for mockup in mockups.iter_mut() {
         update!(mockup {
@@ -371,10 +444,15 @@ async fn save(
     record_change(tx, workspace_id, &changes).await
 }
 
-/// The components that the parts use, also through other components.
-async fn used_component_ids(workspace_id: Uuid, parts: &Parts) -> laravel::Result<Vec<Uuid>> {
-    let direct: Vec<String> = parts
-        .values()
+/// The components that the parts use, also through other components of the same project.
+async fn used_component_ids(
+    workspace_id: Uuid,
+    project_id: Option<Uuid>,
+    screens: &[&Parts],
+) -> laravel::Result<Vec<Uuid>> {
+    let direct: Vec<String> = screens
+        .iter()
+        .flat_map(|parts| parts.values())
         .filter_map(|part| own_id(&part.kind))
         .map(|id| id.to_string())
         .collect();
@@ -389,6 +467,7 @@ async fn used_component_ids(workspace_id: Uuid, parts: &Parts) -> laravel::Resul
              UNION \
              SELECT substring(part.value->>'type' FROM 5)::uuid FROM used u \
              JOIN mockups m ON m.id = u.id AND m.workspace_id = {workspace_id} AND m.kind = 'component' \
+                 AND m.project_id IS NOT DISTINCT FROM {project_id} \
              CROSS JOIN jsonb_each(m.parts) part \
              WHERE part.value->>'type' LIKE 'own:%') \
          SELECT id FROM used"
@@ -400,11 +479,21 @@ async fn used_component_ids(workspace_id: Uuid, parts: &Parts) -> laravel::Resul
 }
 
 /// What `parts` must pass before it becomes the content of this mockup.
-async fn ensure_storable(workspace_id: Uuid, mockup_id: Uuid, kind: MockupKind, value: &Parts) -> laravel::Result<()> {
+async fn ensure_storable(
+    workspace_id: Uuid,
+    project_id: Option<Uuid>,
+    mockup_id: Uuid,
+    kind: MockupKind,
+    value: &Parts,
+) -> laravel::Result<()> {
     if let Err(message) = parts::validate(value) {
         invalid!(edits => message);
     }
-    if kind == MockupKind::Component && used_component_ids(workspace_id, value).await?.contains(&mockup_id) {
+    if kind == MockupKind::Component
+        && used_component_ids(workspace_id, project_id, &[value])
+            .await?
+            .contains(&mockup_id)
+    {
         invalid!(edits => "A component cannot contain itself.");
     }
     // Only Postgres knows how long it writes the value.
@@ -523,20 +612,20 @@ pub async fn create_mockup(
 
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
-        if !scope.allows_home(input.project_id) {
-            return Err(laravel::abort(404));
-        }
-        if let Some(project_id) = input.project_id {
+        // What is made on a plan belongs to the plan's project, whatever the request says.
+        let project_id = match plan_id {
+            Some(plan_id) => find_plan(workspace_id, plan_id, scope, false).await?.project_id,
+            None if scope.allows_home(input.project_id) => input.project_id,
+            None => return Err(laravel::abort(404)),
+        };
+        if let Some(project_id) = project_id {
             ensure_project(workspace_id, project_id).await?;
-        }
-        if let Some(plan_id) = plan_id {
-            find_plan(workspace_id, plan_id, scope, false).await?;
         }
         match (&input.content.parts, &input.content.html) {
             (Some(value), None) => {
                 let opens_ids = value.values().filter_map(|part| part.opens_id);
                 ensure_screens(workspace_id, opens_ids, scope).await?;
-                ensure_storable(workspace_id, id, input.kind, value).await?;
+                ensure_storable(workspace_id, project_id, id, input.kind, value).await?;
             }
             (None, Some(html)) if html.len() <= MAX_HTML_BYTES => {}
             (None, Some(_)) => invalid!(content => "The HTML is larger than 500 KB."),
@@ -544,13 +633,13 @@ pub async fn create_mockup(
         }
         let is_component = input.kind == MockupKind::Component;
         if is_component {
-            ensure_free_name(workspace_id, input.project_id, &input.name, None).await?;
+            ensure_free_name(workspace_id, project_id, &input.name, None).await?;
         }
 
         let mut mockup = create!(Mockup {
             id,
             workspace_id,
-            project_id: input.project_id,
+            project_id,
             // A component belongs to the project, so it has no plan.
             plan_id: plan_id.filter(|_| !is_component),
             kind: input.kind,
@@ -563,7 +652,7 @@ pub async fn create_mockup(
             created_by: user_id,
         })
         .await?;
-        save(tx, &mut [&mut mockup], Action::Insert, false).await?;
+        save(tx, &mut [&mut mockup], Action::Insert, false, Vec::new()).await?;
 
         view(mockup).await
     })
@@ -589,7 +678,7 @@ pub async fn change_mockup(
         if let Some(device) = device {
             update!(mockup { device: Some(device) }).await?;
         }
-        save(tx, &mut [&mut mockup], Action::Update, false).await?;
+        save(tx, &mut [&mut mockup], Action::Update, false, Vec::new()).await?;
 
         view(mockup).await
     })
@@ -608,21 +697,23 @@ pub async fn set_mockup_deleted(
         let deleted_at: Option<Timestamp> = is_deleted.then(|| laravel::now().into());
         update!(mockup { deleted_at }).await?;
         let action = if is_deleted { Action::Delete } else { Action::Insert };
-        save(tx, &mut [&mut mockup], action, false).await?;
+        save(tx, &mut [&mut mockup], action, false, Vec::new()).await?;
 
         view(mockup).await
     })
     .await
 }
 
-async fn apply_edits(mockup: &mut Mockup, edits: &[PartEdit]) -> laravel::Result<()> {
-    let Some(Json(mut value)) = mockup.parts.clone() else {
+fn parts_of(mockup: &Mockup) -> laravel::Result<Parts> {
+    let Some(Json(value)) = mockup.parts.clone() else {
         invalid!(edits => "An HTML screen has no parts.");
     };
-    if let Err(message) = parts::apply(&mut value, edits) {
-        invalid!(edits => message);
-    }
-    ensure_storable(mockup.workspace_id, mockup.id, mockup.kind, &value).await?;
+
+    Ok(value)
+}
+
+async fn store_parts(mockup: &mut Mockup, value: Parts) -> laravel::Result<()> {
+    ensure_storable(mockup.workspace_id, mockup.project_id, mockup.id, mockup.kind, &value).await?;
     let revision = mockup.revision + 1;
     update!(mockup {
         parts: Some(Json(value)),
@@ -633,47 +724,65 @@ async fn apply_edits(mockup: &mut Mockup, edits: &[PartEdit]) -> laravel::Result
     Ok(())
 }
 
-/// `from` changes a second screen in the same transaction, for a part that moves between the two.
+/// A part of another screen and where it goes. Only its id is sent, so what the other screen holds now moves.
+#[derive(Deserialize)]
+pub struct PartMove {
+    mockup_id: Uuid,
+    part_id: String,
+    place: PartPlace,
+}
+
+/// `from` moves a part of a second screen here, in the same transaction, after `edits`.
 pub async fn edit_mockup(
     workspace_id: Uuid,
     mockup_ref: &str,
     edits: Vec<PartEdit>,
-    from: Option<(Uuid, Vec<PartEdit>)>,
+    from: Option<PartMove>,
     scope: &ProjectScope,
 ) -> laravel::Result<Edited> {
-    let from_count = from.as_ref().map_or(0, |(_, edits)| edits.len());
-    if edits.len() + from_count > parts::MAX_EDITS {
+    if edits.len() > parts::MAX_EDITS {
         invalid!(edits => "Send at most 300 changes at once.");
     }
 
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut mockup = find_mockup(workspace_id, mockup_ref, scope, false).await?;
-        let from_edits = from.as_ref().map(|(_, edits)| edits.as_slice()).unwrap_or_default();
-        let opens_ids = edits.iter().chain(from_edits).filter_map(PartEdit::opens_id);
+        let opens_ids = edits.iter().filter_map(PartEdit::opens_id);
         ensure_screens(workspace_id, opens_ids, scope).await?;
-        apply_edits(&mut mockup, &edits).await?;
-        let Some((from_id, from_edits)) = &from else {
-            let sync_id = save(tx, &mut [&mut mockup], Action::Update, false).await?;
+        let mut value = parts_of(&mockup)?;
+        if let Err(message) = parts::apply(&mut value, &edits) {
+            invalid!(edits => message);
+        }
+        let Some(from) = &from else {
+            store_parts(&mut mockup, value).await?;
+            let sync_id = save(tx, &mut [&mut mockup], Action::Update, false, Vec::new()).await?;
 
             return Ok(Edited {
                 mockup: view(mockup).await?,
                 from: None,
+                part_id: None,
                 sync_id,
             });
         };
 
-        let mut source = find_mockup(workspace_id, &from_id.to_string(), scope, false).await?;
+        let mut source = find_mockup(workspace_id, &from.mockup_id.to_string(), scope, false).await?;
         if source.id == mockup.id {
             invalid!(edits => "Send the changes of one screen in one list.");
         }
-        apply_edits(&mut source, from_edits).await?;
-        let sync_id = save(tx, &mut [&mut mockup, &mut source], Action::Update, false).await?;
+        let mut source_value = parts_of(&source)?;
+        let part_id = match parts::take(&mut value, &mut source_value, &from.part_id, from.place.clone()) {
+            Ok(part_id) => part_id,
+            Err(message) => invalid!(edits => message),
+        };
+        store_parts(&mut mockup, value).await?;
+        store_parts(&mut source, source_value).await?;
+        let sync_id = save(tx, &mut [&mut mockup, &mut source], Action::Update, false, Vec::new()).await?;
         let mut both = views(workspace_id, vec![mockup, source]).await?.into_iter();
 
         Ok(Edited {
             mockup: both.next().ok_or_else(|| laravel::abort(404))?,
             from: both.next(),
+            part_id: Some(part_id),
             sync_id,
         })
     })
@@ -712,7 +821,7 @@ pub async fn copy_mockup(
                     if source.kind == MockupKind::Component {
                         invalid!(plan_id => "A component belongs to its project, not to a plan.");
                     }
-                    (plan_id, project_id) = (Some(plan.id), plan.project_id.or(project_id));
+                    (plan_id, project_id) = (Some(plan.id), plan.project_id);
                 }
 
                 (shortened(&source.name, " copy"), None)
@@ -743,6 +852,15 @@ pub async fn copy_mockup(
         if source.kind == MockupKind::Component {
             ensure_free_name(workspace_id, project_id, &name, None).await?;
         }
+        let mut parts = source.parts.clone();
+        let mut carried = Carried::default();
+        if project_id != source.project_id
+            && let Some(Json(parts)) = &mut parts
+        {
+            let definitions = definitions_of(workspace_id, source.project_id, &[&*parts]).await?;
+            carried = carry(workspace_id, project_id, definitions).await?;
+            carried.remap(parts);
+        }
 
         let mut mockup = create!(Mockup {
             workspace_id,
@@ -752,14 +870,14 @@ pub async fn copy_mockup(
             number: next_number(workspace_id, source.kind).await?,
             name,
             device: source.device,
-            parts: source.parts.clone(),
+            parts,
             html: source.html.clone(),
             source_path: source.source_path.clone(),
             variant_of_id,
             created_by: user_id,
         })
         .await?;
-        save(tx, &mut [&mut mockup], Action::Insert, false).await?;
+        save(tx, &mut [&mut mockup], Action::Insert, false, carried.changes).await?;
 
         view(mockup).await
     })
@@ -767,16 +885,23 @@ pub async fn copy_mockup(
 }
 
 /// Saves what is there now, then puts other content in its place.
-async fn replace(mockup: &mut Mockup, user_id: Uuid, content: ScreenContent, prompt: String) -> laravel::Result<i32> {
+async fn replace(
+    mockup: &mut Mockup,
+    user_id: Uuid,
+    content: ScreenContent,
+    device: Option<Device>,
+    prompt: String,
+) -> laravel::Result<i32> {
     let saved_version = write_version(mockup, user_id, None).await?;
     if let Some(value) = &content.parts {
         // Older parts can close a circle of components that did not exist then.
-        ensure_storable(mockup.workspace_id, mockup.id, mockup.kind, value).await?;
+        ensure_storable(mockup.workspace_id, mockup.project_id, mockup.id, mockup.kind, value).await?;
     }
     let revision = mockup.revision + 1;
     update!(mockup {
         parts: content.parts.map(Json),
         html: content.html,
+        device,
         revision,
     })
     .await?;
@@ -804,8 +929,8 @@ pub async fn use_variant(
             html: variant.html.clone(),
         };
         let prompt = format!("Use {}", variant.name);
-        let saved_version = replace(&mut root, user_id, content, prompt).await?;
-        save(tx, &mut [&mut root, &mut variant], Action::Update, true).await?;
+        let saved_version = replace(&mut root, user_id, content, variant.device, prompt).await?;
+        save(tx, &mut [&mut root, &mut variant], Action::Update, true, Vec::new()).await?;
 
         Ok(Replaced {
             mockup: view(root).await?,
@@ -813,4 +938,57 @@ pub async fn use_variant(
         })
     })
     .await
+}
+
+/// Moves every screen of a plan, the trashed ones and variants too, into the project, with the components they use.
+/// Call it in the transaction that gives the plan its project, and record the changes it returns.
+pub async fn move_plan_mockups(
+    _tx: &mut Transaction<'_>,
+    plan: &Plan,
+    project_id: Uuid,
+) -> laravel::Result<Vec<Change>> {
+    let mut mockups = Mockup::query()
+        .filter(
+            Mockup::workspace_id.eq(plan.workspace_id)
+                & Mockup::plan_id.eq(plan.id)
+                & (Mockup::project_id.is_null() | Mockup::project_id.ne(project_id)),
+        )
+        .get()
+        .await?;
+    let sources: HashSet<Option<Uuid>> = mockups.iter().map(|mockup| mockup.project_id).collect();
+
+    let mut changes = Vec::new();
+    for source in sources {
+        let screens: Vec<&Parts> = mockups
+            .iter()
+            .filter(|mockup| mockup.project_id == source)
+            .filter_map(|mockup| mockup.parts.as_ref().map(|parts| &parts.0))
+            .collect();
+        let definitions = definitions_of(plan.workspace_id, source, &screens).await?;
+        let carried = carry(plan.workspace_id, Some(project_id), definitions).await?;
+
+        for mockup in mockups.iter_mut().filter(|mockup| mockup.project_id == source) {
+            let mut parts = mockup.parts.clone();
+            if let Some(Json(parts)) = &mut parts {
+                carried.remap(parts);
+            }
+            let revision = mockup.revision + 1;
+            update!(mockup {
+                project_id: Some(project_id),
+                parts,
+                revision,
+                updated_at: laravel::now(),
+            })
+            .await?;
+            remap_versions(mockup, &carried.ids).await?;
+            changes.extend(["mockups", "mockup_versions"].map(|model| Change {
+                model,
+                id: mockup.id,
+                action: Action::Update,
+            }));
+        }
+        changes.extend(carried.changes);
+    }
+
+    Ok(changes)
 }
