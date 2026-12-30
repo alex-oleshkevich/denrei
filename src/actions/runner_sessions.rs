@@ -437,7 +437,7 @@ pub async fn apply_state(key: &RunnerKey, generation: u64, state: SessionState) 
         let mut changes = vec![session_change(session.id, Action::Update)];
         if !matches!(state.state, State::Running)
             && let Some(usage) = state.usage
-            && !store_usage(&mut session, usage).await?
+            && !store_usage(&mut session, usage, &mut changes).await?
         {
             return Ok(false);
         }
@@ -480,7 +480,11 @@ pub async fn apply_state(key: &RunnerKey, generation: u64, state: SessionState) 
 }
 
 // Only a known replay may suppress a terminal state. Invalid usage must not leave the session running.
-async fn store_usage(session: &mut AgentSession, mut usage: SessionUsage) -> laravel::Result<bool> {
+async fn store_usage(
+    session: &mut AgentSession,
+    mut usage: SessionUsage,
+    changes: &mut Vec<Change>,
+) -> laravel::Result<bool> {
     let Ok(prompt_id) = Uuid::parse_str(&usage.prompt_id) else {
         return Ok(true);
     };
@@ -490,8 +494,15 @@ async fn store_usage(session: &mut AgentSession, mut usage: SessionUsage) -> lar
     if prompt.body["usage_recorded"] == true {
         return Ok(false);
     }
-    if prompt.sent_at.is_none() || prompt.steer == Some(SteerState::Requested) {
+    if prompt.steer == Some(SteerState::Requested) {
         return Ok(true);
+    }
+    // The runner's confirmation can be lost, and a late one must not start an ended turn again.
+    if prompt.sent_at.is_none() {
+        // Its answer came after the dispatch, so a later time would make it look unanswered.
+        let sent_at = prompt.dispatched_at.unwrap_or_else(|| laravel::now().into());
+        update!(prompt { sent_at, steer: None }).await?;
+        changes.push(entry_change(prompt_id, Action::Update));
     }
     let mut body = prompt.body.take();
     body["usage_recorded"] = json!(true);
