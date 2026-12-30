@@ -610,8 +610,8 @@ async fn an_agent_does_not_answer_a_round(app: Application) {
 }
 
 // An assistant without a runner plans in the chat of its own plan only.
-// GIVEN a plan with a screen and a selected item, a second plan, and an assistant whose provider calls plan_write on
-// both, each time naming its own screen too, and then issue_create and epic_create
+// GIVEN a plan with a selected item, a second plan, and an assistant whose provider calls plan_write on
+// both, and then issue_create and epic_create
 // WHEN a person starts a chat with it
 // THEN it gets the planning guide, the plan tools and the selection
 // AND only its own plan has the epic, as a change of that prompt
@@ -633,18 +633,11 @@ async fn an_assistant_plans_in_its_own_plan(app: Application) {
             .json();
         plan_ids.push(text(&plan["plan_id"]));
     }
-    let screen: Value = app
-        .post(format!("{PLANS}/{}/mockups", plan_ids[0]))
-        .json(json!({ "kind": "screen", "name": "Inbox", "device": "phone", "content": { "parts": {} } }))
-        .acting_as(&owner)
-        .await
-        .assert_created()
-        .json();
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
     let base = format!("http://{}/v1", listener.local_addr().expect("an address"));
-    let (targets, own_screen) = (plan_ids.clone(), screen["mockup_id"].clone());
+    let targets = plan_ids.clone();
     let handler = move |Json(request): Json<Value>| {
-        let (targets, own_screen) = (targets.clone(), own_screen.clone());
+        let targets = targets.clone();
         async move {
             let messages = request["messages"].as_array().expect("messages");
             if messages.last().expect("a message")["role"] == "tool" {
@@ -658,12 +651,7 @@ async fn an_assistant_plans_in_its_own_plan(app: Application) {
             let epics = json!([{ "id": "e", "title": "Offline" }]);
             let mut wanted: Vec<(&str, Value)> = targets
                 .iter()
-                .map(|plan| {
-                    (
-                        "plan_write",
-                        json!({ "plan": plan, "mockup": own_screen, "epics": epics }),
-                    )
-                })
+                .map(|plan| ("plan_write", json!({ "plan": plan, "epics": epics })))
                 .collect();
             wanted.push((
                 "issue_create",
