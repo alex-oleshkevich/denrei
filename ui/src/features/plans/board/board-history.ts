@@ -60,11 +60,14 @@ const otherWay = (direction: Direction): Direction => (direction === "forward" ?
 const runPlan = async (plan: readonly PlanStep[], direction: Direction) => {
     const steps = direction === "forward" ? plan : [...plan].reverse()
     const results = await Promise.all(steps.map((step) => (direction === "forward" ? step.run() : step.back())))
-    const stepsWith = (result: StepResult) => plan.filter((step) => results[steps.indexOf(step)] === result)
+    const resultOf = (step: PlanStep) => results[steps.indexOf(step)]
     return {
-        done: stepsWith(true),
+        /** What to take back when the board change fails. A deletion without an answer may be done, and a restore is safe. */
+        ran: plan.filter((step) => resultOf(step) === true || (!resultOf(step) && step.deletes === direction)),
         /** The items that stay. Nothing when a step failed. */
-        keptIds: results.includes(false) ? undefined : new Set(stepsWith("kept").map(({ id }) => id)),
+        keptIds: results.includes(false)
+            ? undefined
+            : new Set(plan.filter((step) => resultOf(step) === "kept").map(({ id }) => id)),
     }
 }
 
@@ -116,15 +119,15 @@ export function createBoardHistory(
         stacks.saving += 1
         report()
         try {
-            const ran = runPlan(plan, direction)
+            const planned = runPlan(plan, direction)
             const saved = await save(
                 change,
-                ran.then(({ keptIds }) => keptIds),
+                planned.then(({ keptIds }) => keptIds),
             )
             if (!saved || saved === "unanswered") {
                 const way = otherWay(direction)
                 // The board may have the change after all, and then the plan holds the only copy of what moved there.
-                const steps = (await ran).done.filter((step) => saved !== "unanswered" || step.deletes !== way)
+                const steps = (await planned).ran.filter((step) => saved !== "unanswered" || step.deletes !== way)
                 await runPlan(steps, way)
                 return false
             }
