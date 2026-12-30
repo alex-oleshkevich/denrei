@@ -115,6 +115,13 @@ fn label_routes(route: &mut Router) {
     route.post("/workspaces/{slug}/labels/{label_id}/merge", label_merges::store);
 }
 
+fn account_routes(route: &mut Router) {
+    route.get("/me", me::show);
+    route.patch("/me", me::update);
+    route.delete("/me", me::destroy);
+    route.get("/me/deletion", me::deletion);
+}
+
 fn repository_routes(route: &mut Router) {
     let repositories_path = "/workspaces/{slug}/projects/{project_id}/repositories";
     route.get(
@@ -273,6 +280,7 @@ fn page_routes(route: &mut Router) {
 fn issue_link_routes(route: &mut Router) {
     route.get("/workspaces/{slug}/issues/{key}/pull-requests", issues::pull_requests);
     route.get("/workspaces/{slug}/issues/{key}/environments", issues::environments);
+    route.get("/workspaces/{slug}/issues/{key}/mockups", issues::mockups);
     route.get("/workspaces/{slug}/issues/{key}/agents", issues::agents);
     let path = "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/relations/{kind}/{other_issue_id}";
     route.put(path, issue_relations::update);
@@ -484,6 +492,7 @@ fn mockup_routes(route: &mut Router) {
     let mockup_path = "/workspaces/{slug}/mockups/{mockup_ref}";
     let comment_path = "/workspaces/{slug}/mockups/{mockup_ref}/comments/{comment_id}";
     route.get(mockups_path, mockups::index);
+    route.get("/workspaces/{slug}/mockup-previews", mockups::preview_index);
     route.post(mockups_path, mockups::store);
     route.get(plan_path, mockups::plan_index);
     route.post(plan_path, mockups::plan_store);
@@ -602,8 +611,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                 .middleware(authenticate_token)
                 .middleware(Authenticate::via::<AppGuard>())
                 .group(|route| {
-                    route.get("/me", me::show);
-                    route.patch("/me", me::update);
+                    account_routes(route);
                     route.post("/workspaces", workspaces::store);
                     workspace_routes(route);
                     session_routes(route);

@@ -62,6 +62,8 @@ export function dragPart(editor: DesignEditorStore, event: PointerEvent, from: D
         const row = under?.closest<HTMLElement>("[data-row]")
         const { row: row_id, rowMockup: mockup_id, rowPart: part_id, rowSlot: slot } = row?.dataset ?? {}
         if (!row || !row_id || !mockup_id || !editor.mockupOf(mockup_id)?.content.parts) return nowhere
+        // Over itself there is no new place.
+        if (part_id !== undefined && part_id === movingIn(mockup_id)) return nowhere
         const parts = editor.partsOf(mockup_id)
         const box = row.getBoundingClientRect()
         const at = slot === undefined ? rowSide(parts, part_id, (point.y - box.top) / box.height) : "inside"

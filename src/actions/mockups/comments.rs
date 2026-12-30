@@ -110,7 +110,7 @@ pub async fn add_comment(
             author_id: user_id,
         })
         .await?;
-        save(tx, &mut [&mut mockup], Action::Update, false).await?;
+        save(tx, &mut [&mut mockup], Action::Update, false, Vec::new()).await?;
 
         view(mockup).await
     })
@@ -165,7 +165,7 @@ pub async fn change_comment(
                 update!(comment { deleted_at }).await?;
             }
         }
-        save(tx, &mut [&mut mockup], Action::Update, false).await?;
+        save(tx, &mut [&mut mockup], Action::Update, false, Vec::new()).await?;
 
         view(mockup).await
     })

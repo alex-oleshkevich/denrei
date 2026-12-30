@@ -9,6 +9,7 @@ use crate::actions::issues::{
     IssueChange, IssueView, NewIssue, StatusView, create_issue, find_issue_by_key, issue_view, issue_views,
     project_statuses, release_filter, set_deleted_at, update_issue,
 };
+use crate::actions::mockups::links::{IssueMockup, issue_mockups};
 use crate::actions::projects::{ProjectScope, find_project};
 use crate::actions::pull_requests::{IssuePullRequests, pull_requests_view};
 use crate::actions::relations::{LightIssue, search_issues};
@@ -138,6 +139,15 @@ pub async fn agents(
 ) -> laravel::Result<Json<Vec<IssueAgent>>> {
     let issue = issue_by_key(user.id, params, &scope).await?;
     Ok(Json(issue_agents(issue.workspace_id, &issue).await?))
+}
+
+pub async fn mockups(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<KeyParams>,
+    scope: ProjectScope,
+) -> laravel::Result<Json<Vec<IssueMockup>>> {
+    let issue = issue_by_key(user.id, params, &scope).await?;
+    Ok(Json(issue_mockups(issue.workspace_id, issue.id, &scope).await?))
 }
 
 async fn issue_by_key(

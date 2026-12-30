@@ -2,10 +2,8 @@ import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-stat
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Link } from "@tanstack/react-router"
 import { LayoutTemplate } from "lucide-react"
-import { useCallback } from "react"
 import { ShellHeader } from "@/layouts/PanelLayout"
-import type { PlanEdits } from "../../plan-pane"
-import { usePlan, usePlanActions } from "../../plans-data"
+import { usePlan } from "../../plans-data"
 import { MockupScreen } from "./MockupScreen"
 import type { MockupView } from "./mockup-cache"
 import { useMockup } from "./mockup-queries"
@@ -21,13 +19,7 @@ export function MockupPage({ workspace, mockupKey }: MockupPageProps) {
         return mockup.plan ? (
             <PlannedMockup workspace={workspace} mockup={mockup} planId={mockup.plan.plan_id} />
         ) : (
-            <MockupScreen
-                workspace={workspace}
-                mockup={mockup}
-                issues={NO_ISSUES}
-                onRetryIssues={doNothing}
-                onChangeIssue={doNothing}
-            />
+            <MockupScreen workspace={workspace} mockup={mockup} issues={NO_ISSUES} onRetryIssues={doNothing} />
         )
 
     const home = <Link to="/$workspace/mockups" params={{ workspace }} />
@@ -58,11 +50,6 @@ type PlannedMockupProps = { workspace: string; mockup: MockupView; planId: strin
 /** Approval writes to the draft issues of the plan, so it waits for them. */
 function PlannedMockup({ workspace, mockup, planId }: PlannedMockupProps) {
     const { plan, error, retry } = usePlan(workspace, planId)
-    const { changeItem } = usePlanActions(workspace)
-    const changeIssue = useCallback<PlanEdits["onChange"]>(
-        (plan_item_id, change) => void changeItem(planId, plan_item_id, change),
-        [changeItem, planId],
-    )
 
     return (
         <MockupScreen
@@ -71,7 +58,6 @@ function PlannedMockup({ workspace, mockup, planId }: PlannedMockupProps) {
             issues={plan?.issues}
             issuesError={plan ? undefined : error}
             onRetryIssues={retry}
-            onChangeIssue={changeIssue}
         />
     )
 }

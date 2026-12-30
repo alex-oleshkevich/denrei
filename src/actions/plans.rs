@@ -1,4 +1,5 @@
 pub mod board;
+mod carried;
 pub mod create;
 pub mod draw;
 pub mod facts;
@@ -20,9 +21,11 @@ use serde::Serialize;
 
 use crate::actions::agent_sessions::{MemberRef, NewSession, start_session};
 use crate::actions::members::lock_workspace;
+use crate::actions::mockups::move_plan_mockups;
 use crate::actions::projects::{ProjectScope, ProjectView, ensure_project, projects_by_id};
 use crate::models::{
-    AgentSession, Epic, Hue, Issue, Plan, PlanItem, PlanItemKind, Project, Status, StatusCategory, User,
+    AgentSession, Epic, Hue, Issue, IssueRelation, Plan, PlanItem, PlanItemKind, Project, RelationKind, Status,
+    StatusCategory, User,
 };
 use crate::rules::{NoHiddenCharacters, strip_hidden_characters};
 use crate::sync::{Action, Change, record_change};
@@ -218,6 +221,51 @@ async fn linked_issues(workspace_id: Uuid, ids: Vec<Uuid>) -> laravel::Result<Ha
         .collect())
 }
 
+/// The blockers of each draft. Once both ends are issues, their relation says it and the arrow no longer counts.
+async fn blockers_of(
+    live: &[&PlanItem],
+    issues: &HashMap<Uuid, LinkedIssue>,
+) -> laravel::Result<HashMap<Uuid, Vec<Uuid>>> {
+    let drafts = || live.iter().filter(|row| row.kind == PlanItemKind::Draft);
+    let draft_ids: HashSet<Uuid> = drafts().map(|row| row.id).collect();
+    let created: HashMap<Uuid, Uuid> = drafts().filter_map(|row| Some((row.id, row.issue_id?))).collect();
+
+    let mut blockers: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+    for arrow in live.iter().filter(|row| row.kind == PlanItemKind::Arrow) {
+        if let (Some(from_id), Some(to_id)) = (arrow.from_id, arrow.to_id)
+            && draft_ids.contains(&from_id)
+            && !(created.contains_key(&from_id) && created.contains_key(&to_id))
+        {
+            blockers.entry(to_id).or_default().push(from_id);
+        }
+    }
+
+    let rows_of: HashMap<Uuid, Uuid> = created
+        .into_iter()
+        .filter(|(_, issue_id)| issues.get(issue_id).is_some_and(|issue| !issue.is_trashed))
+        .map(|(row_id, issue_id)| (issue_id, row_id))
+        .collect();
+    let issue_ids: Vec<Uuid> = rows_of.keys().copied().collect();
+    let relations = IssueRelation::query()
+        .filter(
+            IssueRelation::kind.eq(RelationKind::Blocks)
+                & IssueRelation::issue_id.is_in(issue_ids.clone())
+                & IssueRelation::related_issue_id.is_in(issue_ids),
+        )
+        .order_by(IssueRelation::created_at.asc())
+        .get()
+        .await?;
+    for relation in relations {
+        if let (Some(&from_id), Some(&to_id)) =
+            (rows_of.get(&relation.issue_id), rows_of.get(&relation.related_issue_id))
+        {
+            blockers.entry(to_id).or_default().push(from_id);
+        }
+    }
+
+    Ok(blockers)
+}
+
 pub async fn plan_view(plan: Plan) -> laravel::Result<PlanView> {
     let workspace_id = plan.workspace_id;
     let rows = plan_rows(&plan).await?;
@@ -231,18 +279,12 @@ pub async fn plan_view(plan: Plan) -> laravel::Result<PlanView> {
         .await?;
 
     let live: Vec<&PlanItem> = rows.iter().filter(|row| row.deleted_at.is_none()).collect();
-    let ids_of = |kind: PlanItemKind| -> HashSet<Uuid> {
-        live.iter().filter(|row| row.kind == kind).map(|row| row.id).collect()
-    };
-    let (epic_item_ids, draft_ids) = (ids_of(PlanItemKind::Epic), ids_of(PlanItemKind::Draft));
-    let mut blockers: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
-    for arrow in live.iter().filter(|row| row.kind == PlanItemKind::Arrow) {
-        if let (Some(from_id), Some(to_id)) = (arrow.from_id, arrow.to_id)
-            && draft_ids.contains(&from_id)
-        {
-            blockers.entry(to_id).or_default().push(from_id);
-        }
-    }
+    let epic_item_ids: HashSet<Uuid> = live
+        .iter()
+        .filter(|row| row.kind == PlanItemKind::Epic)
+        .map(|row| row.id)
+        .collect();
+    let mut blockers = blockers_of(&live, &issues).await?;
 
     let epic_views = live
         .iter()
@@ -272,15 +314,17 @@ pub async fn plan_view(plan: Plan) -> laravel::Result<PlanView> {
         .filter_map(|row| {
             let epic_item_id = row.epic_item_id.filter(|id| epic_item_ids.contains(id))?;
 
+            let issue = row.issue_id.and_then(|id| issues.get(&id).cloned());
+
             Some(PlanIssueView {
                 plan_item_id: row.id,
                 epic_item_id,
-                title: row.body.title.clone(),
+                title: issue.as_ref().map_or(&row.body.title, |issue| &issue.title).clone(),
                 description: row.body.description.clone(),
                 criteria: row.body.criteria.clone(),
                 is_later: row.body.is_later,
                 blocked_by: blockers.remove(&row.id).unwrap_or_default(),
-                issue: row.issue_id.and_then(|id| issues.get(&id).cloned()),
+                issue,
             })
         })
         .collect();
@@ -309,6 +353,35 @@ async fn save(tx: &mut Transaction<'_>, plan: &mut Plan, action: Action) -> lara
     })
     .await?;
     record_change(tx, plan.workspace_id, &[plan_change(plan.id, action)]).await?;
+
+    Ok(())
+}
+
+/// Screens and the chat of a plan work in its project, so they move with it.
+async fn move_plan(tx: &mut Transaction<'_>, plan: &mut Plan, project_id: Uuid) -> laravel::Result<()> {
+    if plan.project_id == Some(project_id) {
+        return Ok(());
+    }
+    let mut changes = move_plan_mockups(tx, plan, project_id).await?;
+    let session_ids: Vec<Uuid> = AgentSession::query()
+        .filter(AgentSession::workspace_id.eq(plan.workspace_id) & AgentSession::plan_id.eq(plan.id))
+        .pluck(AgentSession::id)
+        .await?;
+    AgentSession::query()
+        .filter(AgentSession::id.is_in(session_ids.clone()))
+        .update()
+        .project_id(Some(project_id))
+        .await?;
+    changes.extend(session_ids.into_iter().map(|id| Change {
+        model: "agent_sessions",
+        id,
+        action: Action::Update,
+    }));
+    update!(plan {
+        project_id: Some(project_id)
+    })
+    .await?;
+    record_change(tx, plan.workspace_id, &changes).await?;
 
     Ok(())
 }
@@ -396,7 +469,7 @@ pub async fn start_plan_session(
         }
         let session = NewSession {
             plan_id: Some(plan.id),
-            project_id: session.project_id.or(plan.project_id),
+            project_id: plan.project_id.or(session.project_id),
             ..session
         };
         start_session(workspace_id, user_id, session).await?;

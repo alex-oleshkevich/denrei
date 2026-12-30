@@ -55,10 +55,13 @@ export type PlanIssue = {
 
 export type PlanView = PlanSummary & { session_id: string | null; epics: PlanEpic[]; issues: PlanIssue[] }
 
+/** `was` is the text the person saw: without it the criterion is new, and without `text` it goes. */
+export type CriterionEdit = { was?: string; text?: string }
+
 /** `position` counts from zero in the list the item ends in. An issue that changes lists without one goes last. */
 export type PlanItemChange = Partial<
     Pick<PlanIssue, "title" | "description" | "criteria" | "is_later" | "blocked_by" | "epic_item_id">
-> & { position?: number; epic_id?: string | null }
+> & { position?: number; epic_id?: string | null; criterion?: CriterionEdit }
 
 export type NewPlanItem =
     | { kind: "epic"; plan_item_id: string; title: string }
@@ -67,7 +70,10 @@ export type NewPlanItem =
 /** Without a text the plan starts empty and has no session. */
 export type NewPlanInput = Partial<NewSessionInput>
 
-export type CreateFromPlanInput = { project_id: string; release_id: string | null }
+export type CreateFromPlanInput = { project_id: string; release_id: string | null; memory_fact_ids: string[] }
+
+/** Names what one press of Create made, for Undo. Nothing when it made nothing. */
+export type CreateBatch = number | null
 
 /** What an agent changed and a person can undo. Without a prompt it came from outside the plan's chat. */
 export type PlanReply = {
@@ -122,7 +128,7 @@ export function usePlan(slug: string, planId: string) {
     const queryKey = planKeyOf(slug, planId)
     const query = useLiveFetch(
         slug,
-        ["plans", "issues", "epics", "projects"],
+        ["plans", "issues", "issue_relations", "epics", "projects"],
         planId,
         async () => {
             // Between two saves the server still has the older plan.
@@ -136,7 +142,8 @@ export function usePlan(slug: string, planId: string) {
                 const isInPlan = (id: string) => plan?.issues.some(({ issue }) => issue?.issue_id === id)
                 const isLinked = (id: string) => plan?.epics.some(({ epic }) => epic?.epic_id === id)
                 if (model === "plans" && !changes.some(({ id }) => id === planId)) return
-                if (model === "issues" && !changes.some(({ id }) => isInPlan(id))) return
+                if ((model === "issues" || model === "issue_relations") && !changes.some(({ id }) => isInPlan(id)))
+                    return
                 if (model === "epics" && !changes.some(({ id }) => isLinked(id))) return
                 void queryClient.invalidateQueries({ queryKey, exact: true })
             },
@@ -271,13 +278,25 @@ export function usePlanActions(slug: string) {
                 ),
             restoreItem: (planId: string, itemId: string) =>
                 save(planId, () => send("POST", `${itemPath(planId, itemId)}/restore`)),
-            createIssues: async (planId: string, input: CreateFromPlanInput) =>
-                showPlan(
-                    await planRequests.sendAfterSaves(queueKey(slug, planId), () =>
-                        send("POST", `${planPath(slug, planId)}/create`, input),
-                    ),
-                ),
-            undoCreate: (planId: string) => save(planId, () => send("POST", `${planPath(slug, planId)}/create/undo`)),
+            createIssues: async (planId: string, input: CreateFromPlanInput) => {
+                const { batch, ...plan } = await planRequests.sendAfterSaves(queueKey(slug, planId), () =>
+                    send<PlanView & { batch: CreateBatch }>("POST", `${planPath(slug, planId)}/create`, input),
+                )
+                showPlan(plan)
+                return batch
+            },
+            undoCreate: async (planId: string, batch: number) => {
+                try {
+                    const { kept, ...plan } = await planRequests.sendAfterSaves(queueKey(slug, planId), () =>
+                        send<PlanView & { kept: string[] }>("POST", `${planPath(slug, planId)}/create/undo`, { batch }),
+                    )
+                    showPlan(plan)
+                    if (kept.length > 0) toast.add({ title: `Kept ${kept.join(", ")}: changed since Create` })
+                } catch (failure) {
+                    reload(planId)
+                    toast.add({ title: apiErrorMessage(failure), type: "error" })
+                }
+            },
             undoReply: async (planId: string, changeId: string) => {
                 const path = `${planPath(slug, planId)}/replies/${encodeURIComponent(changeId)}/undo`
                 try {

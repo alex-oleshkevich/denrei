@@ -12,7 +12,6 @@ const meta = preview.meta({
         mockup: bannerMockup,
         issues: samplePlan.issues,
         onApprove: fn(async () => bannerMockup),
-        onChange: fn(),
         onClose: fn(),
     },
 })

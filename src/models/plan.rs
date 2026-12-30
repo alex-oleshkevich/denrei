@@ -51,12 +51,16 @@ pub struct PlanItemBody {
     pub is_later: bool,
     /// Set on what Create made, to the time of that press, so Undo takes back one press and nothing else.
     pub made_at: Option<i64>,
+    /// Set on an epic row that Create filled but did not make, so Undo leaves its epic alone.
+    pub is_picked: bool,
     pub fact: Option<FactBody>,
     /// The look and the content of a board item.
     pub board: Option<BoardBody>,
     /// Set on a fact while it is a question of the current round.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub asked: Option<Asked>,
+    /// The screens whose approval named this draft; Create links them to its issue.
+    pub mockup_ids: Vec<Uuid>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -95,6 +99,30 @@ pub struct FactBody {
     pub kind: FactKind,
     pub text: String,
     pub is_pinned: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<FactSource>,
+    /// The draft issues that an open question blocks; with none it belongs to the epic.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub issue_item_ids: Vec<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<SavedMemory>,
+}
+
+/// Where a fact came from: a message of the plan's chat, or a web page.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, Validate)]
+#[serde(deny_unknown_fields)]
+pub struct FactSource {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entry_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+/// The project memory that a press of Create made of a decision.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct SavedMemory {
+    pub memory_id: Uuid,
+    pub batch: i64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]

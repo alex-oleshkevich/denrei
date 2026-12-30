@@ -80,7 +80,7 @@ export type PlanOutlineProps = {
     workspace: string
     plan: PlanView
     onAdd: (item: NewPlanItem) => void
-    onChange: (plan_item_id: string, change: PlanItemChange) => void
+    onChange: (plan_item_id: string, change: PlanItemChange) => unknown
     onRemove: (plan_item_id: string, title: string) => void
     ref?: Ref<PlanOutlineHandle>
 }
@@ -108,9 +108,10 @@ export function PlanOutline({ workspace, plan, onAdd, onChange, onRemove, ref }:
         focusNext.current = undefined
     }, [plan])
 
-    const change = useCallback((plan_item_id: string, next: PlanItemChange) => {
-        latest.current.onChange(plan_item_id, next)
-    }, [])
+    const change = useCallback(
+        (plan_item_id: string, next: PlanItemChange) => latest.current.onChange(plan_item_id, next),
+        [],
+    )
 
     const toggle = useCallback((plan_item_id: string) => {
         setOpenIds((current) => {

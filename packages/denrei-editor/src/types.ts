@@ -23,7 +23,8 @@ export type RenderReference = (reference: Reference) => ReactNode
 
 export type DocumentEditorProps = {
     value: string
-    onCommit?: (markdown: string) => void
+    /** `base` is the text that the change was made to, which can be older than `value`. */
+    onCommit?: (markdown: string, base: string) => void
     references?: readonly ReferenceSource[]
     renderReference?: RenderReference
     upload?: UploadFile

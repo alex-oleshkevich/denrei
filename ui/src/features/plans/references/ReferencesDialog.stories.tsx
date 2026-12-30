@@ -31,6 +31,7 @@ const meta = preview.meta({
         onNameChange: fn(),
         onSummaryChange: fn(),
         onRemove: fn(),
+        onActive: fn(),
     },
 })
 

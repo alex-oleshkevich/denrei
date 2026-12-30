@@ -10,7 +10,7 @@ export function PanelStory({ mockups, selected, children }: PanelStoryProps) {
     const [editor] = useState(() => {
         const created = createDesignEditor({
             mockups: () => mockups,
-            actions: { edit: fn(), moveEdits: fn(), rename: fn(), setDevice: fn() },
+            actions: { edit: fn(), movePart: fn(), rename: fn(), setDevice: fn() },
             root: { current: null },
             selectScreen: fn(),
             focus: fn(),

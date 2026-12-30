@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use laravel::db;
+use laravel::db::{self, Transaction};
 use laravel::model::update;
 use laravel::str::{Uuid, uuid};
 use laravel::validation::{Sometimes, Validate, invalid};
@@ -10,12 +10,12 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::actions::members::lock_workspace;
-use crate::actions::plans::facts::{FactChange, NewFact, insert_fact, set_fact_trashed, update_fact};
+use crate::actions::plans::facts::{FactChange, NewFact, fact_rows, insert_fact, set_fact_trashed, update_fact};
 use crate::actions::plans::grill::ask_round;
-use crate::actions::plans::items::{NewItemKind, NewPlanItem, PlanItemChange, insert_item, trash_item, update_item};
-use crate::actions::plans::{PlanRename, find_plan, save, save_content};
+use crate::actions::plans::items::{NewItemKind, NewPlanItem, PlanItemChange, change_row, insert_item, trash_item};
+use crate::actions::plans::{PlanRename, find_plan, move_plan, plan_rows, save, save_content};
 use crate::actions::projects::ProjectScope;
-use crate::models::{AnswerOption, Plan, PlanItem, PlanItemKind};
+use crate::models::{AnswerOption, FactSource, Plan, PlanItem, PlanItemKind};
 use crate::sync::Action;
 
 /// For each list of a call.
@@ -115,6 +115,10 @@ pub struct FactEntry {
     /// Needed to add one.
     pub text: Option<String>,
     pub pinned: Option<bool>,
+    /// Where it came from: an http or https address, or the id of a message of this plan's chat.
+    pub source: Option<String>,
+    /// For a question: the draft issues that wait for its answer, by id or by new name. With none it goes to the epic.
+    pub issue_item_ids: Option<Vec<String>>,
     /// For a question: 2 to 4 answers that the person chooses from. The questions with options of one call are a round
     /// of at most five, which replaces the round before it.
     pub options: Option<Vec<AnswerOption>>,
@@ -133,8 +137,28 @@ pub struct PlanWrite {
 
 const FACT_KINDS: &str = "kind must be decision, constraint, user, metric, risk or question.";
 
+fn fact_source(source: &str) -> FactSource {
+    match source.parse() {
+        Ok(entry_id) => FactSource {
+            entry_id: Some(entry_id),
+            url: None,
+        },
+        Err(_) => FactSource {
+            entry_id: None,
+            url: Some(source.to_owned()),
+        },
+    }
+}
+
+fn ids_of(names: &Names, references: Option<&Vec<String>>) -> laravel::Result<Option<Vec<Uuid>>> {
+    references
+        .map(|references| references.iter().map(|id| names.id(id)).collect())
+        .transpose()
+}
+
 async fn add_item(
     plan: &Plan,
+    rows: &mut Vec<PlanItem>,
     kind: NewItemKind,
     plan_item_id: Uuid,
     title: Option<String>,
@@ -148,7 +172,7 @@ async fn add_item(
     };
     input.validate().await?;
 
-    insert_item(plan, &input).await
+    insert_item(plan, &input, rows).await
 }
 
 /// The ids that the plan has now, by what they are.
@@ -174,14 +198,30 @@ async fn live_ids(plan_id: Uuid) -> laravel::Result<Value> {
     }))
 }
 
-async fn add_entries(plan: &Plan, names: &Names, write: &PlanWrite) -> laravel::Result<()> {
+/// The outline rows and the fact rows of the plan, read once for the whole call and kept up to date.
+struct Rows {
+    outline: Vec<PlanItem>,
+    facts: Vec<PlanItem>,
+}
+
+async fn add_entries(plan: &Plan, names: &Names, write: &PlanWrite, rows: &mut Rows) -> laravel::Result<()> {
     for entry in write.epics.iter().filter(|entry| Names::is_new(&entry.id)) {
-        add_item(plan, NewItemKind::Epic, names.id(&entry.id)?, entry.title.clone(), None).await?;
+        let title = entry.title.clone();
+        add_item(
+            plan,
+            &mut rows.outline,
+            NewItemKind::Epic,
+            names.id(&entry.id)?,
+            title,
+            None,
+        )
+        .await?;
     }
     for entry in write.issues.iter().filter(|entry| Names::is_new(&entry.id)) {
         let epic_item_id = entry.epic.as_deref().map(|epic| names.id(epic)).transpose()?;
         add_item(
             plan,
+            &mut rows.outline,
             NewItemKind::Issue,
             names.id(&entry.id)?,
             entry.title.clone(),
@@ -197,15 +237,24 @@ async fn add_entries(plan: &Plan, names: &Names, write: &PlanWrite) -> laravel::
             plan_item_id: names.id(&entry.id)?,
             kind: word(kind, FACT_KINDS)?,
             text: entry.text.clone().unwrap_or_default(),
+            source: entry.source.as_deref().map(fact_source),
+            issue_item_ids: ids_of(names, entry.issue_item_ids.as_ref())?,
         };
         input.validate().await?;
-        insert_fact(plan, &input).await?;
+        insert_fact(plan, &input, &mut rows.facts).await?;
     }
 
     Ok(())
 }
 
-async fn change_epic(plan: &mut Plan, names: &Names, entry: &EpicEntry, scope: &ProjectScope) -> laravel::Result<()> {
+async fn change_epic(
+    tx: &mut Transaction<'_>,
+    plan: &mut Plan,
+    rows: &mut Vec<PlanItem>,
+    names: &Names,
+    entry: &EpicEntry,
+    scope: &ProjectScope,
+) -> laravel::Result<()> {
     let existing_epic_id = match entry.existing_epic_id.as_deref() {
         None => None,
         Some(NONE) => Some(None),
@@ -215,6 +264,7 @@ async fn change_epic(plan: &mut Plan, names: &Names, entry: &EpicEntry, scope: &
         title: present(entry.title.clone()),
         description: present(entry.description.clone().map(Some)),
         criteria: Sometimes::Missing,
+        criterion: None,
         is_later: Sometimes::Missing,
         blocked_by: Sometimes::Missing,
         epic_item_id: Sometimes::Missing,
@@ -222,26 +272,27 @@ async fn change_epic(plan: &mut Plan, names: &Names, entry: &EpicEntry, scope: &
         position: Sometimes::Missing,
     };
     change.validate().await?;
+    if let Some(project_id) = change_row(plan, rows, names.id(&entry.id)?, &change, scope).await? {
+        move_plan(tx, plan, project_id).await?;
+    }
 
-    update_item(plan, names.id(&entry.id)?, &change, scope).await
+    Ok(())
 }
 
-async fn change_issue(plan: &mut Plan, names: &Names, entry: &IssueEntry, scope: &ProjectScope) -> laravel::Result<()> {
-    let blocked_by = entry
-        .blocked_by
-        .as_ref()
-        .map(|blockers| {
-            blockers
-                .iter()
-                .map(|id| names.id(id))
-                .collect::<laravel::Result<Vec<_>>>()
-        })
-        .transpose()?;
+async fn change_issue(
+    plan: &Plan,
+    rows: &mut Vec<PlanItem>,
+    names: &Names,
+    entry: &IssueEntry,
+    scope: &ProjectScope,
+) -> laravel::Result<()> {
+    let blocked_by = ids_of(names, entry.blocked_by.as_ref())?;
     let epic_item_id = entry.epic.as_deref().map(|epic| names.id(epic)).transpose()?;
     let change = PlanItemChange {
         title: present(entry.title.clone()),
         description: present(entry.description.clone().map(Some)),
         criteria: present(entry.criteria.clone()),
+        criterion: None,
         is_later: present(entry.later),
         blocked_by: present(blocked_by),
         epic_item_id: present(epic_item_id),
@@ -249,44 +300,49 @@ async fn change_issue(plan: &mut Plan, names: &Names, entry: &IssueEntry, scope:
         position: Sometimes::Missing,
     };
     change.validate().await?;
+    change_row(plan, rows, names.id(&entry.id)?, &change, scope).await?;
 
-    update_item(plan, names.id(&entry.id)?, &change, scope).await
+    Ok(())
 }
 
 async fn change_entries(
+    tx: &mut Transaction<'_>,
     plan: &mut Plan,
     names: &Names,
     write: &PlanWrite,
+    rows: &mut Rows,
     scope: &ProjectScope,
 ) -> laravel::Result<()> {
     for entry in write.epics.iter().filter(|entry| !entry.remove.unwrap_or_default()) {
-        change_epic(plan, names, entry, scope).await?;
+        change_epic(tx, plan, &mut rows.outline, names, entry, scope).await?;
     }
     for entry in write.issues.iter().filter(|entry| !entry.remove.unwrap_or_default()) {
-        change_issue(plan, names, entry, scope).await?;
+        change_issue(plan, &mut rows.outline, names, entry, scope).await?;
     }
     for entry in write.facts.iter().filter(|entry| !entry.remove.unwrap_or_default()) {
         let change = FactChange {
             kind: present(entry.kind.as_deref().map(|kind| word(kind, FACT_KINDS)).transpose()?),
             text: present(entry.text.clone()),
             is_pinned: present(entry.pinned),
+            source: entry.source.as_deref().map(fact_source),
+            issue_item_ids: present(ids_of(names, entry.issue_item_ids.as_ref())?),
         };
         change.validate().await?;
-        update_fact(plan, names.id(&entry.id)?, &change).await?;
+        update_fact(plan, names.id(&entry.id)?, &change, &mut rows.facts).await?;
     }
 
     Ok(())
 }
 
 /// Issues first, so an epic removed with them in one call still finds them.
-async fn remove_entries(plan: &Plan, names: &Names, write: &PlanWrite) -> laravel::Result<()> {
+async fn remove_entries(plan: &Plan, names: &Names, write: &PlanWrite, rows: &mut Rows) -> laravel::Result<()> {
     let issues = write.issues.iter().filter(|entry| entry.remove.unwrap_or_default());
     let epics = write.epics.iter().filter(|entry| entry.remove.unwrap_or_default());
     for id in issues.map(|entry| &entry.id).chain(epics.map(|entry| &entry.id)) {
-        trash_item(plan, names.id(id)?).await?;
+        trash_item(plan, &mut rows.outline, names.id(id)?).await?;
     }
     for entry in write.facts.iter().filter(|entry| entry.remove.unwrap_or_default()) {
-        set_fact_trashed(plan, names.id(&entry.id)?, true).await?;
+        set_fact_trashed(names.id(&entry.id)?, true, &mut rows.facts).await?;
     }
 
     Ok(())
@@ -322,10 +378,14 @@ pub async fn write_plan(
         if let Some(title) = write.title.clone() {
             update!(plan { title }).await?;
         }
-        add_entries(&plan, &names, &write).await?;
-        change_entries(&mut plan, &names, &write, scope).await?;
-        ask_round(&plan, &names, &write.facts).await?;
-        remove_entries(&plan, &names, &write).await?;
+        let mut rows = Rows {
+            outline: plan_rows(&plan).await?,
+            facts: fact_rows(&plan).await?,
+        };
+        add_entries(&plan, &names, &write, &mut rows).await?;
+        change_entries(tx, &mut plan, &names, &write, &mut rows, scope).await?;
+        ask_round(&names, &write.facts, &mut rows.facts).await?;
+        remove_entries(&plan, &names, &write, &mut rows).await?;
 
         if !write.facts.is_empty() {
             save_content(tx, &mut plan, "plan_facts").await?;

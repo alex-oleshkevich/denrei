@@ -12,6 +12,7 @@ const project: ProjectData = {
     close_on_merge: true,
     require_passed_criteria: true,
     wake_on_ci_errors: false,
+    repositories: [],
     version_scheme: "none",
     calver_format: "YYYYMMDD.PATCH",
 }

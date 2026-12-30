@@ -3,6 +3,7 @@ import type { EpicData } from "@/features/issues"
 import { changeItem, removeItem } from "@/features/plans/plan-order"
 import {
     type CreateFromPlanInput,
+    type CriterionEdit,
     type NewPlanItem,
     type PlanEpic,
     type PlanIssue,
@@ -27,6 +28,7 @@ const CREATED = 201
 const NO_CONTENT = 204
 const NOT_FOUND = 404
 const UNPROCESSABLE = 422
+const STALE_CRITERION = "Someone changed or removed this criterion. Nothing was overwritten."
 const SERVER_ERROR = 500
 const FIRST_ISSUE_NUMBER = 142
 const TITLE_LENGTH = 60
@@ -69,6 +71,12 @@ function restoreItem(before: PlanView, now: PlanView, id: string): PlanView {
     }
 }
 
+function edited(criteria: readonly string[] = [], { was, text }: CriterionEdit) {
+    if (was === undefined) return text === undefined ? [...criteria] : [...criteria, text]
+    const at = criteria.indexOf(was)
+    return criteria.flatMap((other, index) => (index !== at ? [other] : text === undefined ? [] : [text]))
+}
+
 export type MockPlansOptions = {
     /** Every change of a plan answers with a server error. */
     failsToSave?: boolean
@@ -82,20 +90,20 @@ export function mockPlans(initial: readonly PlanView[], { failsToSave, createErr
     let plans = structuredClone(initial) as PlanView[]
     const trashedPlans = new Map<string, PlanView>()
     const beforeRemoval = new Map<string, PlanView>()
-    const beforeCreate = new Map<string, PlanView>()
+    const beforeCreate = new Map<number, PlanView>()
     const beforePick = new Map<string, PlanEpic>()
     let issueNumber = FIRST_ISSUE_NUMBER
 
     const find = (plan_id: unknown) => plans.find((plan) => plan.plan_id === plan_id)
     const missing = () => HttpResponse.json({ message: "Not found" }, { status: NOT_FOUND })
 
-    const change = (plan_id: unknown, next: (plan: PlanView) => PlanView) => {
+    const change = (plan_id: unknown, next: (plan: PlanView) => PlanView, extra: object = {}) => {
         if (failsToSave) return HttpResponse.json({ message: "Could not save. Try again." }, { status: SERVER_ERROR })
         const plan = find(plan_id)
         if (!plan) return missing()
         const changed = { ...next(plan), updated_at: new Date().toISOString() }
         plans = [changed, ...plans.filter((other) => other !== plan)]
-        return HttpResponse.json(changed)
+        return HttpResponse.json({ ...changed, ...extra })
     }
 
     /** The row shows the text of the epic it is linked to, and its own again without one. */
@@ -192,10 +200,17 @@ export function mockPlans(initial: readonly PlanView[], { failsToSave, createErr
             return change(params.plan_id, (plan) => withItem(plan, item))
         }),
         http.patch(ITEM_PATH, async ({ params, request }) => {
-            const { epic_id, ...input } = (await request.json()) as PlanItemChange
+            const { epic_id, criterion, ...input } = (await request.json()) as PlanItemChange
             const id = String(params.plan_item_id)
+            const criteria = find(params.plan_id)?.issues.find(({ plan_item_id }) => plan_item_id === id)?.criteria
+            if (criterion?.was !== undefined && !criteria?.includes(criterion.was))
+                return HttpResponse.json({ message: STALE_CRITERION }, { status: UNPROCESSABLE })
             return change(params.plan_id, (plan) => {
-                const changed = changeItem(plan, id, input)
+                const changed = changeItem(
+                    plan,
+                    id,
+                    criterion ? { ...input, criteria: edited(criteria, criterion) } : input,
+                )
                 return epic_id === undefined ? changed : pickEpic(changed, id, epic_id)
             })
         }),
@@ -218,14 +233,25 @@ export function mockPlans(initial: readonly PlanView[], { failsToSave, createErr
             const { project_id } = (await request.json()) as CreateFromPlanInput
             record?.("create")
             if (createError) return HttpResponse.json({ message: createError }, { status: UNPROCESSABLE })
-            return change(params.plan_id, (plan) => {
-                beforeCreate.set(plan.plan_id, plan)
-                return createFrom(plan, project_id)
-            })
+            const hasDraft = find(params.plan_id)?.issues.some(({ issue, is_later }) => !issue && !is_later)
+            const batch = hasDraft ? Date.now() : null
+            return change(
+                params.plan_id,
+                (plan) => {
+                    if (batch !== null) beforeCreate.set(batch, plan)
+                    return createFrom(plan, project_id)
+                },
+                { batch },
+            )
         }),
-        http.post(`${PLAN_PATH}/create/undo`, ({ params }) =>
-            change(params.plan_id, (plan) => beforeCreate.get(plan.plan_id) ?? plan),
-        ),
+        http.post(`${PLAN_PATH}/create/undo`, async ({ params, request }) => {
+            const { batch } = (await request.json()) as { batch?: number }
+            if (batch === undefined)
+                return HttpResponse.json({ message: "The batch field is required." }, { status: UNPROCESSABLE })
+            const before = beforeCreate.get(batch)
+            beforeCreate.delete(batch)
+            return change(params.plan_id, (plan) => before ?? plan, { kept: [] })
+        }),
         ...mockPlanFacts(),
         ...mockPlanBoard(),
         ...mockPlanDesign(),

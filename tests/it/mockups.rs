@@ -2,13 +2,21 @@ use crate::common::roster;
 
 use crate::common::http;
 
-use app::models::{User, Workspace};
-use http::a_project;
+use crate::common::mcp;
+
+use app::actions::mockups::links::link_issue_mockups;
+use app::models::{PlanItem, User, Workspace};
+use http::{a_project, an_api_key, an_issue};
+use laravel::db::{self, Json};
+use laravel::model::update;
+use laravel::str::Uuid;
 use laravel::testing::prelude::*;
+use mcp::tool;
 use roster::{a_user, a_workspace, join};
 use serde_json::{Map, Value, json};
 
 const MOCKUPS: &str = "/api/workspaces/acme/mockups";
+const PLANS: &str = "/api/workspaces/acme/plans";
 
 async fn an_owner() -> User {
     let owner = a_user("owner@example.com").await;
@@ -56,6 +64,27 @@ fn id_of(url: &str) -> &str {
     url.rsplit('/').next().expect("an id")
 }
 
+fn uuid_of(value: &Value) -> Uuid {
+    value.as_str().expect("an id").parse().expect("a uuid")
+}
+
+/// Returns the token of a key that may write in one project.
+async fn a_project_key(app: &Application, user: &User, project: &Value) -> String {
+    let body = json!({ "name": "CI", "scope": "write", "project_ids": [project["project_id"]] });
+    let key = post(app, user, "/api/workspaces/acme/connections".to_owned(), body).await;
+
+    key["token"].as_str().expect("a token").to_owned()
+}
+
+async fn a_screen_in(app: &Application, user: &User, url: &str, name: &str, project: &Value, parts: Value) -> Value {
+    let body = json!({
+        "name": name, "device": "phone", "project_id": project["project_id"],
+        "content": { "parts": parts, "html": null },
+    });
+
+    post(app, user, url.to_owned(), body).await
+}
+
 async fn refused_edits(app: &Application, user: &User, url: &str, body: Value) -> Value {
     let reply = app.post(format!("{url}/edits")).json(body).acting_as(user).await;
 
@@ -72,9 +101,8 @@ async fn a_mockup_is_invisible_without_access(app: Application) {
     let web = a_project(&app, "acme", &owner, "WEB").await;
     let url = a_mockup(&app, &owner, "Home", "screen", json!({})).await;
     let stranger = a_user("stranger@example.com").await;
-    let body = json!({ "name": "CI", "scope": "write", "project_ids": [web["project_id"]] });
-    let key = post(&app, &owner, "/api/workspaces/acme/connections".to_owned(), body).await;
-    let bearer = format!("Bearer {}", key["token"].as_str().expect("a token"));
+    let bearer = format!("Bearer {}", a_project_key(&app, &owner, &web).await);
+    let previews = format!("/api/workspaces/acme/mockup-previews?ids={}", id_of(&url));
 
     for path in ["", "/versions"] {
         let path = format!("{url}{path}");
@@ -100,34 +128,49 @@ async fn a_mockup_is_invisible_without_access(app: Application) {
         .assert_ok()
         .json();
     assert_eq!(seen, json!([]));
+    app.get(&previews).acting_as(&stranger).await.assert_not_found();
+    let shown: Value = app
+        .get(&previews)
+        .header("Authorization", &bearer)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(shown["screens"], json!([]));
 }
 
 // A part moves between two screens in one request, or not at all.
-// GIVEN a text on screen "A" and an empty screen "B"
-// WHEN one request adds it to "B" and removes it from "A"
-// THEN only "B" has it, with its empty text kept
-// AND a request whose removal fails changes neither screen
+// GIVEN a stack with an empty text on screen "A" and an empty screen "B"
+// WHEN one request names the stack on "A" and a place on "B"
+// THEN "B" has the stack and its text as they are on the server, and "A" has neither
+// AND a request for a part that "A" does not have changes neither screen
 #[laravel::test]
 async fn a_part_moves_between_screens_in_one_request(app: Application) {
     let owner = an_owner().await;
-    let mut text = part("Text", None);
-    text["props"] = json!({ "text": "" });
-    let a = a_mockup(&app, &owner, "A", "screen", json!({ "p1": text })).await;
+    let mut inside = part("Text", Some("s"));
+    inside["props"] = json!({ "text": "" });
+    let a = a_mockup(
+        &app,
+        &owner,
+        "A",
+        "screen",
+        json!({ "s": part("Stack", None), "t": inside }),
+    )
+    .await;
     let b = a_mockup(&app, &owner, "B", "screen", json!({})).await;
-    let add = json!({ "op": "add", "part_id": "p2", "part": text });
-    let body = |removed: &str| {
-        json!({
-            "edits": [add],
-            "from": { "mockup_id": id_of(&a), "edits": [{ "op": "remove", "part_id": removed }] },
-        })
+    let body = |part_id: &str| {
+        let place = json!({ "parent": null, "slot": "children", "order": 0 });
+
+        json!({ "edits": [], "from": { "mockup_id": id_of(&a), "part_id": part_id, "place": place } })
     };
 
     refused_edits(&app, &owner, &b, body("gone")).await;
     assert_eq!(read(&app, &owner, b.clone()).await["content"]["parts"], json!({}));
 
-    let moved = post(&app, &owner, format!("{b}/edits"), body("p1")).await;
+    let moved = post(&app, &owner, format!("{b}/edits"), body("s")).await;
 
-    assert_eq!(moved["content"]["parts"]["p2"]["props"]["text"], "");
+    assert_eq!(moved["part_id"], "s");
+    assert_eq!(moved["content"]["parts"]["t"]["props"]["text"], "");
+    assert_eq!(moved["content"]["parts"]["t"]["place"]["parent"], "s");
     assert_eq!(moved["from"]["content"]["parts"], json!({}));
 }
 
@@ -163,14 +206,14 @@ async fn nothing_contains_itself(app: Application) {
 // An approved version stays as it was, also when a component it uses changes.
 // GIVEN an approved screen that uses the component "Card"
 // WHEN "Card" gets a part, and I then restore version 1
-// THEN version 1 still has the empty "Card" and the screen says it changed since approval
-// AND the restore names the version saved before it
+// THEN version 1 still has the empty "Card", and the screen says it changed since approval
+// AND the restore gives the screen its own empty copy of "Card", approved, and leaves "Card" as it is
 #[laravel::test]
 async fn an_approved_version_never_changes(app: Application) {
     let owner = an_owner().await;
     let card = a_mockup(&app, &owner, "Card", "component", json!({})).await;
-    let uses_card = json!({ "p1": part(&format!("own:{}", id_of(&card)), None) });
-    let screen = a_mockup(&app, &owner, "Home", "screen", uses_card).await;
+    let card_type = format!("own:{}", id_of(&card));
+    let screen = a_mockup(&app, &owner, "Home", "screen", json!({ "p1": part(&card_type, None) })).await;
     let approved = post(&app, &owner, format!("{screen}/approve"), json!({})).await;
     assert_eq!(approved["approved_version"], 1);
     assert_eq!(approved["is_changed_since_approval"], false);
@@ -186,11 +229,21 @@ async fn an_approved_version_never_changes(app: Application) {
     );
 
     let restored = post(&app, &owner, format!("{screen}/versions/1/restore"), json!({})).await;
-    let versions = read(&app, &owner, format!("{screen}/versions")).await;
 
     assert_eq!(restored["saved_version"], 2);
-    assert_eq!(versions[0]["is_current"], true);
-    assert_eq!(versions.as_array().map(Vec::len), Some(2));
+    assert_eq!(restored["approved_version"], 3);
+    assert_eq!(restored["is_changed_since_approval"], false);
+    assert_ne!(restored["content"]["parts"]["p1"]["type"], card_type);
+    let page = read(&app, &owner, screen.clone()).await;
+    let copy = page["components"]
+        .as_array()
+        .expect("components")
+        .iter()
+        .find(|component| component["name"] == "Card 2")
+        .expect("a copy");
+    assert_eq!(copy["content"]["parts"], json!({}));
+    let kept = read(&app, &owner, card.clone()).await;
+    assert_eq!(kept["content"]["parts"]["t"]["type"], "Text");
 }
 
 // A deleted screen comes back whole, and only its author edits a comment.
@@ -282,4 +335,203 @@ async fn a_variant_is_used_and_copied_into_a_plan(app: Application) {
     let listed = read(&app, &owner, format!("/api/workspaces/acme/plans/{plan_id}/mockups")).await;
     assert_eq!(listed[0]["name"], "Home copy");
     assert_eq!(listed[0]["plan"]["plan_id"], plan_id);
+}
+
+// A component stays in its project, and a copy into another project takes it along.
+// GIVEN screen "Home" of project WEB with WEB's component "Card", and a screen of WEB that names a component of API
+// WHEN I copy "Home" into a plan of API, and a key of WEB reads the saved version of the other screen
+// THEN the copy uses API's own "Card" with the same parts
+// AND the version holds nothing of API's component
+#[laravel::test]
+async fn a_component_stays_inside_its_project(app: Application) {
+    let owner = an_owner().await;
+    let web = a_project(&app, "acme", &owner, "WEB").await;
+    let api = a_project(&app, "acme", &owner, "API").await;
+    let body = json!({
+        "name": "Card", "kind": "component", "device": "phone", "project_id": web["project_id"],
+        "content": { "parts": { "t": part("Text", None) }, "html": null },
+    });
+    let card = post(&app, &owner, MOCKUPS.to_owned(), body).await;
+    let card_type = format!("own:{}", card["mockup_id"].as_str().expect("an id"));
+    let uses_card = json!({ "p1": part(&card_type, None) });
+    let home = a_screen_in(&app, &owner, MOCKUPS, "Home", &web, uses_card).await;
+
+    let plan = post(
+        &app,
+        &owner,
+        PLANS.to_owned(),
+        json!({ "project_id": api["project_id"] }),
+    )
+    .await;
+    let plan_id = plan["plan_id"].as_str().expect("an id");
+    let url = format!("{MOCKUPS}/{}/duplicate", home["mockup_id"].as_str().expect("an id"));
+    let copy = post(&app, &owner, url, json!({ "plan_id": plan_id })).await;
+
+    assert_eq!(copy["project"]["key"], "API");
+    let copied_type = copy["content"]["parts"]["p1"]["type"].clone();
+    assert_ne!(copied_type, card_type);
+    let listed = read(&app, &owner, format!("{PLANS}/{plan_id}/mockups")).await;
+    let component = listed
+        .as_array()
+        .expect("mockups")
+        .iter()
+        .find(|row| row["kind"] == "component")
+        .expect("a component");
+    assert_eq!(
+        copied_type,
+        format!("own:{}", component["mockup_id"].as_str().expect("an id"))
+    );
+    assert_eq!(component["name"], "Card");
+    assert_eq!(component["content"]["parts"]["t"]["type"], "Text");
+
+    let foreign = json!({ "p1": part(copied_type.as_str().expect("a type"), None) });
+    let other = a_screen_in(&app, &owner, MOCKUPS, "Other", &web, foreign).await;
+    let other_url = format!("{MOCKUPS}/{}", other["mockup_id"].as_str().expect("an id"));
+    post(&app, &owner, format!("{other_url}/versions"), json!({})).await;
+    let bearer = format!("Bearer {}", a_project_key(&app, &owner, &web).await);
+    let version: Value = app
+        .get(format!("{other_url}/versions/1"))
+        .header("Authorization", &bearer)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(version["components"], json!([]));
+}
+
+// Approving writes the criterion into the chosen draft issues, all of them or none.
+// GIVEN a screen of a plan, a draft "A" that has 50 criteria and a draft "B" that has none
+// WHEN I approve the screen into "B" and "A", and then into "B" alone
+// THEN the first is refused with the name of "A", and nothing changes
+// AND the second adds "Matches mockup MCK-1" to "B"
+#[laravel::test]
+async fn an_approval_reaches_every_chosen_draft_or_none(app: Application) {
+    let owner = an_owner().await;
+    let web = a_project(&app, "acme", &owner, "WEB").await;
+    let plan = post(
+        &app,
+        &owner,
+        PLANS.to_owned(),
+        json!({ "project_id": web["project_id"] }),
+    )
+    .await;
+    let plan_url = format!("{PLANS}/{}", plan["plan_id"].as_str().expect("an id"));
+    let (epic, a, b) = (laravel::str::uuid(), laravel::str::uuid(), laravel::str::uuid());
+    let items = [
+        (epic, "epic", "Retry", None),
+        (a, "issue", "A", Some(epic)),
+        (b, "issue", "B", Some(epic)),
+    ];
+    for (plan_item_id, kind, title, epic_item_id) in items {
+        let body = json!({
+            "kind": kind, "plan_item_id": plan_item_id, "title": title, "epic_item_id": epic_item_id,
+        });
+        post(&app, &owner, format!("{plan_url}/items"), body).await;
+    }
+    let mut full = PlanItem::find(a).await.expect("a query").expect("a draft");
+    let mut body = full.body.0.clone();
+    body.criteria = (0..50).map(|number| format!("Check {number}")).collect();
+    update!(full { body: Json(body) }).await.expect("a saved draft");
+    let screen = a_screen_in(&app, &owner, &format!("{plan_url}/mockups"), "Home", &web, json!({})).await;
+    let screen_url = format!("{MOCKUPS}/{}", screen["mockup_id"].as_str().expect("an id"));
+
+    let reply = app
+        .post(format!("{screen_url}/approve"))
+        .json(json!({ "draft_ids": [b, a] }))
+        .acting_as(&owner)
+        .await;
+
+    let refused: Value = reply.assert_unprocessable().json();
+    assert_eq!(
+        refused["errors"]["draft_ids"][0],
+        "“A” already has 50 criteria. Remove one, then approve again."
+    );
+    let draft = PlanItem::find(b).await.expect("a query").expect("a draft");
+    assert!(draft.body.0.criteria.is_empty());
+    assert_eq!(
+        read(&app, &owner, screen_url.clone()).await["approved_version"],
+        Value::Null
+    );
+
+    post(
+        &app,
+        &owner,
+        format!("{screen_url}/approve"),
+        json!({ "draft_ids": [b] }),
+    )
+    .await;
+
+    let draft = PlanItem::find(b).await.expect("a query").expect("a draft");
+    assert_eq!(draft.body.0.criteria, ["Matches mockup MCK-1"]);
+    assert_eq!(draft.body.0.mockup_ids, [uuid_of(&screen["mockup_id"])]);
+}
+
+// An issue lists its screens, and an agent gets the approved design as code.
+// GIVEN an issue linked to an approved screen with the button "Retry"
+// WHEN the button is then renamed to "Later"
+// THEN the issue lists the screen as approved, and the screen lists the issue
+// AND `mockup_get` still gives the code with "Retry"
+// AND a key of another project does not read the issue's screens
+#[laravel::test]
+async fn an_issue_keeps_its_approved_design(app: Application) {
+    let owner = an_owner().await;
+    let web = a_project(&app, "acme", &owner, "WEB").await;
+    let api = a_project(&app, "acme", &owner, "API").await;
+    let mut button = part("Button", None);
+    button["props"] = json!({ "text": "Retry", "variant": "outline" });
+    let screen = a_screen_in(&app, &owner, MOCKUPS, "Home", &web, json!({ "b": button })).await;
+    let screen_id = uuid_of(&screen["mockup_id"]);
+    let screen_url = format!("{MOCKUPS}/{screen_id}");
+    post(&app, &owner, format!("{screen_url}/approve"), json!({})).await;
+    let issue = an_issue(&app, "acme", &web, &owner, "Retry button").await;
+    let issue_id = uuid_of(&issue["issue_id"]);
+    let workspace = Workspace::first_where(Workspace::slug.eq("acme"))
+        .await
+        .expect("a query")
+        .expect("a workspace");
+    db::transaction(async |tx| link_issue_mockups(tx, workspace.id, issue_id, &[screen_id]).await)
+        .await
+        .expect("a link");
+
+    let edits = json!({ "edits": [{ "op": "set", "part_id": "b", "props": { "text": "Later" } }] });
+    post(&app, &owner, format!("{screen_url}/edits"), edits).await;
+
+    let linked_url = "/api/workspaces/acme/issues/WEB-1/mockups".to_owned();
+    let linked = read(&app, &owner, linked_url.clone()).await;
+    assert_eq!(linked[0]["key"], "MCK-1");
+    assert_eq!(linked[0]["is_approved"], true);
+    assert_eq!(read(&app, &owner, screen_url).await["issues"][0]["key"], "WEB-1");
+    let token = an_api_key(&app, &owner, "write").await;
+    let got = tool(&app, &token, "mockup_get", json!({ "mockup": "MCK-1" })).await;
+    assert_eq!(
+        got["structuredContent"]["build"]["code"],
+        r#"<Button variant="outline">Retry</Button>"#
+    );
+    let other = format!("Bearer {}", a_project_key(&app, &owner, &api).await);
+    app.get(&linked_url)
+        .header("Authorization", &other)
+        .await
+        .assert_not_found();
+}
+
+// A screen nested deeper than the server can walk is refused.
+// GIVEN 65 stacks, each inside the one before
+// WHEN I create a screen of them
+// THEN it is refused with a sentence
+#[laravel::test]
+async fn a_screen_has_a_depth_limit(app: Application) {
+    let owner = an_owner().await;
+    let stacks: Map<String, Value> = (0..65)
+        .map(|level| {
+            let parent = (level > 0).then(|| format!("s{}", level - 1));
+
+            (format!("s{level}"), part("Stack", parent.as_deref()))
+        })
+        .collect();
+
+    let body = json!({ "name": "Deep", "device": "phone", "content": { "parts": stacks, "html": null } });
+    let reply = app.post(MOCKUPS).json(body).acting_as(&owner).await;
+
+    let refused: Value = reply.assert_unprocessable().json();
+    assert_eq!(refused["errors"]["edits"][0], "Parts can be at most 64 levels deep.");
 }

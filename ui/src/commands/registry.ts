@@ -62,6 +62,8 @@ export type CommandScope =
     | "planChange"
     | "planRound"
     | "planItem"
+    | "planCriterion"
+    | "planScratchpad"
     | "planBoard"
     | "planPlay"
     | "planDesign"
@@ -130,6 +132,8 @@ export type CommandContext = {
         toggleCloseOnMerge(): void
         toggleRequirePassedCriteria(): void
         toggleWakeOnCiErrors(): void
+        addRepository?(): void
+        removeRepository?(): void
     }
     epics?: { create(): void }
     app?: { title: string; rename(): void; setVersion(): void; openDeliveryStatuses(): void }
@@ -262,6 +266,10 @@ export type CommandContext = {
     mockupsPage?: MockupsPageContext
     planFact?: PlanFactContext
     planReferences?: PlanReferencesContext
+    /** The criterion of a draft issue that has focus. */
+    planCriterion?: { remove(): void }
+    /** Notes of the scratchpad that an earlier visit could not save. */
+    planScratchpad?: { restore(): void; discard(): void }
     planItem?: {
         isFirst: boolean
         isLast: boolean
@@ -1695,6 +1703,25 @@ export const commands: readonly Command[] = [
         keywords: ["github", "pull request", "checks", "agent"],
         scope: "projectSettings",
         run: ({ projectSettings }) => projectSettings.toggleWakeOnCiErrors(),
+    },
+    {
+        id: "add-repository",
+        title: "Add repository",
+        section: "General",
+        keywords: ["github", "git", "link"],
+        scope: "projectSettings",
+        when: ({ projectSettings }) => projectSettings?.addRepository !== undefined,
+        run: ({ projectSettings }) => projectSettings.addRepository?.(),
+    },
+    {
+        id: "remove-repository",
+        title: "Remove repository",
+        section: "General",
+        keywords: ["github", "git", "unlink"],
+        destructive: true,
+        scope: "projectSettings",
+        when: ({ projectSettings }) => projectSettings?.removeRepository !== undefined,
+        run: ({ projectSettings }) => projectSettings.removeRepository?.(),
     },
 ]
 

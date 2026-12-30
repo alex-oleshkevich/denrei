@@ -39,7 +39,7 @@ const stackPart = (place: PartPlace, direction: Direction): Part => ({
 })
 
 /** The place at a spot, and the edits that make it. */
-function openSpot(parts: Parts, spot: Spot, moving_id?: string): { edits: PartEdit[]; place: PartPlace } {
+export function openSpot(parts: Parts, spot: Spot, moving_id?: string): { edits: PartEdit[]; place: PartPlace } {
     const { parent, slot, index, wrap } = spot
     const wrapped = wrap && parts[wrap.part_id]
     if (!wrap || !wrapped) return { edits: [], place: { parent, slot, order: orderAt(parts, spot, index, moving_id) } }
@@ -118,12 +118,22 @@ export function copyPiece(parts: Parts, part_id: string): Piece {
     return { root_id: ids.get(part_id) ?? "", parts: copied }
 }
 
+/** A part and what is in it, under the same ids. */
+export const branchPiece = (parts: Parts, part_id: string): Piece => ({
+    root_id: part_id,
+    parts: Object.fromEntries(Object.entries(parts).filter(([id]) => isInside(parts, id, part_id))),
+})
+
+/** The edits that add a piece at a place. */
+export function placedEdits({ root_id, parts }: Piece, place: PartPlace): PartEdit[] {
+    const root = parts[root_id]
+    return root ? addEdits({ ...parts, [root_id]: { ...root, place } }, root_id) : []
+}
+
 export function insertPiece(parts: Parts, piece: Piece, spot: Spot): PartChange {
     const { edits, place } = openSpot(parts, spot)
-    const root = piece.parts[piece.root_id]
-    if (!root) return { edits: [], select: null }
-    const placed = { ...piece.parts, [piece.root_id]: { ...root, place } }
-    return { edits: [...edits, ...addEdits(placed, piece.root_id)], select: piece.root_id }
+    if (!piece.parts[piece.root_id]) return { edits: [], select: null }
+    return { edits: [...edits, ...placedEdits(piece, place)], select: piece.root_id }
 }
 
 /** Nothing when the part would stay where it is, or would end inside itself. */

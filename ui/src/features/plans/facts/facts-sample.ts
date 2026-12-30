@@ -10,7 +10,7 @@ const fact = (
     text: string,
     source: FactSource | null = null,
     is_pinned = false,
-): PlanFact => ({ plan_item_id, kind, text, source, is_pinned, created_at: CREATED_AT })
+): PlanFact => ({ plan_item_id, kind, text, source, is_pinned, is_saved_as_memory: false, created_at: CREATED_AT })
 
 const firstMessage = { entry_id: "plan-1", label: "Alex: Couriers lose signal…" }
 const firstReply = { entry_id: "plan-2", label: "Agent: I drafted two epics…" }

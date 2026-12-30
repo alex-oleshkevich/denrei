@@ -55,6 +55,10 @@ export const Default = meta.story({})
 
 export const SearchNarrows = meta.story({})
 
+export const DisabledOption = meta.story({
+    args: { options: [...fields, { value: "epic", label: "Epic", meta: "Locked", disabled: true }] },
+})
+
 export const SearchSkipsHiddenValues = meta.story({
     args: {
         options: [

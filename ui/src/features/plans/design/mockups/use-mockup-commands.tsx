@@ -1,11 +1,9 @@
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useCallback, useState } from "react"
 import { type CommandContext, commandActions, commandIdsOf } from "@/commands"
-import type { PlanEdits } from "../../plan-pane"
 import type { PlanIssue } from "../../plans-data"
 import type { Mockup } from "../design-types"
 import { ApproveDialog } from "./ApproveDialog"
-import { criteriaWithout, matchesMockup } from "./approval"
 import type { MockupSummary } from "./mockup-cache"
 import { useMockupActions, useOpenMockup } from "./mockups-data"
 import { RenameMockupDialog } from "./RenameMockupDialog"
@@ -20,7 +18,7 @@ export const mockupMenuActions = (workspace: string, mockup: MockupCommands) =>
 
 export type MockupCommandsOptions = {
     /** The issues of the plan, for the criterion that names the mockup. Without them nothing can be approved here. */
-    approval?: { issues: readonly PlanIssue[]; onChange: PlanEdits["onChange"] }
+    approval?: { issues: readonly PlanIssue[] }
     /** Resolves to nothing when it did not go through. */
     rename?: (mockup_id: string, name: string) => Promise<unknown>
     /** Shows a copy or a variant that was just made. */
@@ -36,7 +34,6 @@ export function useMockupCommands(workspace: string, { approval, rename, onCreat
     const [dialog, setDialog] = useState<OpenDialog>()
     const close = () => setDialog(undefined)
     const issues = approval?.issues
-    const onChange = approval?.onChange
 
     const commandsFor = useCallback(
         (mockup: Mockup | MockupSummary, more?: Partial<MockupCommands>): MockupCommands => {
@@ -55,12 +52,8 @@ export function useMockupCommands(workspace: string, { approval, rename, onCreat
             }
             if (mockup.kind === "component" || !key) return { ...common, ...more }
 
-            const unapprove = async (draftIssues: readonly PlanIssue[], change: PlanEdits["onChange"]) => {
-                if (!(await actions.unapprove(mockup_id))) return
-                for (const issue of draftIssues)
-                    if (issue.issue === null && matchesMockup(issue, key))
-                        change(issue.plan_item_id, { criteria: criteriaWithout(issue, key) })
-                toast.add({ title: `${key} is no longer approved` })
+            const unapprove = async () => {
+                if (await actions.unapprove(mockup_id)) toast.add({ title: `${key} is no longer approved` })
             }
             return {
                 ...common,
@@ -68,15 +61,14 @@ export function useMockupCommands(workspace: string, { approval, rename, onCreat
                 setDevice: (next) => void actions.setDevice(mockup_id, next),
                 addVariant: () => void actions.addVariant(mockup).then((variant) => variant && onCreated?.(variant)),
                 chooseVariant: variant_of_id ? () => void actions.chooseVariant(mockup) : undefined,
-                ...(issues &&
-                    onChange && {
-                        approve: () => setDialog({ kind: "approve", mockup }),
-                        unapprove: () => void unapprove(issues, onChange),
-                    }),
+                ...(issues && {
+                    approve: () => setDialog({ kind: "approve", mockup }),
+                    unapprove: () => void unapprove(),
+                }),
                 ...more,
             }
         },
-        [actions, openMockup, issues, onChange, onCreated],
+        [actions, openMockup, issues, onCreated],
     )
 
     const target = dialog?.mockup
@@ -102,8 +94,7 @@ export function useMockupCommands(workspace: string, { approval, rename, onCreat
                 <ApproveDialog
                     mockup={target}
                     issues={issues ?? []}
-                    onApprove={() => actions.approve(target.mockup_id)}
-                    onChange={onChange}
+                    onApprove={(drafts) => actions.approve(target.mockup_id, drafts)}
                     onClose={close}
                 />
             )}

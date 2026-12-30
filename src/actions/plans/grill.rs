@@ -10,11 +10,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::actions::agent_sessions::{SendMode, send_prompt};
 use crate::actions::members::lock_workspace;
+use crate::actions::plans::facts::fact_rows;
 use crate::actions::plans::replies::{Author, running_prompt};
 use crate::actions::plans::write::{FactEntry, Names};
 use crate::actions::plans::{find_plan, save_content};
 use crate::actions::projects::ProjectScope;
-use crate::models::{AgentSession, AnswerOption, Asked, FactKind, Plan, PlanItem, PlanItemKind};
+use crate::models::{AgentSession, AnswerOption, Asked, FactKind, Plan, PlanItem};
 use crate::rules::{NoHiddenCharacters, is_hidden};
 
 const MAX_QUESTIONS: usize = 5;
@@ -84,23 +85,16 @@ fn question_of(row: &PlanItem) -> Option<QuestionView> {
     })
 }
 
-async fn live_facts(plan: &Plan) -> laravel::Result<Vec<PlanItem>> {
-    PlanItem::query()
-        .filter(
-            PlanItem::workspace_id.eq(plan.workspace_id)
-                & PlanItem::plan_id.eq(plan.id)
-                & PlanItem::kind.eq(PlanItemKind::Fact)
-                & PlanItem::deleted_at.is_null(),
-        )
-        .order_by(PlanItem::created_at.asc())
-        .order_by(PlanItem::id.asc())
-        .get()
-        .await
+async fn round_rows(plan: &Plan) -> laravel::Result<Vec<PlanItem>> {
+    let mut rows = fact_rows(plan).await?;
+    rows.retain(|row| row.deleted_at.is_none() && question_of(row).is_some());
+
+    Ok(rows)
 }
 
 /// The questions that the agent waits for now.
 pub async fn round_view(plan: &Plan) -> laravel::Result<Vec<QuestionView>> {
-    Ok(live_facts(plan).await?.iter().filter_map(question_of).collect())
+    Ok(round_rows(plan).await?.iter().filter_map(question_of).collect())
 }
 
 fn is_line(text: &str, max_chars: usize) -> bool {
@@ -131,7 +125,8 @@ fn ensure_valid(options: &[AnswerOption], recommended: Option<usize>) -> laravel
 }
 
 /// The questions with options of one call are a round and replace the round before it, whose questions stay open facts.
-pub(super) async fn ask_round(plan: &Plan, names: &Names, entries: &[FactEntry]) -> laravel::Result<()> {
+/// `rows` are the fact rows of the plan, and stay what the database has.
+pub(super) async fn ask_round(names: &Names, entries: &[FactEntry], rows: &mut [PlanItem]) -> laravel::Result<()> {
     let mut asked = HashMap::new();
     for entry in entries.iter().filter(|entry| !entry.remove.unwrap_or_default()) {
         if let Some(options) = &entry.options {
@@ -146,11 +141,10 @@ pub(super) async fn ask_round(plan: &Plan, names: &Names, entries: &[FactEntry])
         invalid!(facts => "Ask at most five questions with options at once.");
     }
 
-    let rows = live_facts(plan).await?;
     let is_correction = asked
         .keys()
         .all(|item_id| rows.iter().any(|row| row.id == *item_id && row.body.asked.is_some()));
-    for mut row in rows {
+    for row in rows.iter_mut().filter(|row| row.deleted_at.is_none()) {
         let next = asked.remove(&row.id);
         if next.is_none() && (is_correction || row.body.asked.is_none()) {
             continue;
@@ -202,7 +196,7 @@ pub async fn answer_question(
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut plan = find_plan(workspace_id, plan_id, scope, false).await?;
-        let mut rows = live_facts(&plan).await?;
+        let mut rows = round_rows(&plan).await?;
         let (row, asked) = rows
             .iter_mut()
             .find(|row| row.id == item_id)
@@ -246,8 +240,7 @@ pub async fn end_round(workspace_id: Uuid, user_id: Uuid, plan_id: Uuid, end: Ro
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut plan = find_plan(workspace_id, plan_id, &ProjectScope::All, false).await?;
-        let mut rows = live_facts(&plan).await?;
-        rows.retain(|row| question_of(row).is_some());
+        let mut rows = round_rows(&plan).await?;
         if rows.is_empty() {
             return Ok(());
         }

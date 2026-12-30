@@ -4,12 +4,12 @@ import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { cn } from "@denrei/kit/lib/utils"
 import { Link } from "@tanstack/react-router"
 import { ImageOff } from "lucide-react"
-import { type ComponentProps, memo } from "react"
+import { type ComponentProps, memo, useMemo } from "react"
 import { withContextMenu } from "@/hoc/withContextMenu"
-import { DEVICE_SIZE, type Device, type Mockup } from "../design-types"
+import { DEVICE_SIZE, type Device } from "../design-types"
 import type { MockupSummary } from "./mockup-cache"
 import { ApprovalMark, DeviceIcon } from "./mockup-parts"
-import { useMockup } from "./mockup-queries"
+import { useMockupPreview } from "./mockup-queries"
 import { ScreenFrame } from "./ScreenFrame"
 import { type MockupCommands, mockupMenuActions } from "./use-mockup-commands"
 
@@ -38,7 +38,13 @@ function MockupCardView({ workspace, mockup, isFocused, getCommands, className, 
             {...props}
         >
             <div className="flex min-h-0 flex-1 justify-center overflow-hidden bg-band px-3 pt-3">
-                <Thumbnail workspace={workspace} mockupKey={key} name={name} device={device} />
+                <Thumbnail
+                    workspace={workspace}
+                    mockup_id={mockup.mockup_id}
+                    project_id={project?.project_id}
+                    name={name}
+                    device={device}
+                />
             </div>
             <div className="flex shrink-0 flex-col gap-0.5 border-line-secondary border-t py-2 pr-1.5 pl-3">
                 <div className="flex min-h-7 items-center gap-2">
@@ -72,25 +78,27 @@ export const MockupCard = withContextMenu(MockupCardView, ({ workspace, mockup, 
     mockupMenuActions(workspace, getCommands(mockup)),
 )
 
-type ThumbnailProps = Pick<Mockup, "name" | "device"> & { workspace: string; mockupKey: string }
+type ThumbnailProps = Pick<MockupSummary, "mockup_id" | "name" | "device"> & {
+    workspace: string
+    project_id: string | undefined
+}
 
-const Thumbnail = memo(function Thumbnail({ workspace, mockupKey, name, device }: ThumbnailProps) {
-    const { mockup, error } = useMockup(workspace, mockupKey)
+const Thumbnail = memo(function Thumbnail({ workspace, mockup_id, project_id, name, device }: ThumbnailProps) {
+    const { preview, isError } = useMockupPreview(workspace, mockup_id)
+    // One reply carries the components of every project on the page.
+    const components = useMemo(
+        () => preview?.components.filter(({ project }) => project?.project_id === project_id),
+        [preview, project_id],
+    )
     const scale = THUMBNAIL_SCALE[device]
     const { width, height } = DEVICE_SIZE[device]
 
-    if (mockup)
+    if (preview && components)
         return (
-            <ScreenFrame
-                content={mockup.content}
-                components={mockup.components}
-                device={device}
-                title={name}
-                scale={scale}
-            />
+            <ScreenFrame content={preview.content} components={components} device={device} title={name} scale={scale} />
         )
 
-    if (error)
+    if (isError)
         return (
             <span className="flex items-center gap-1.5 self-center text-fg-tertiary text-meta">
                 <ImageOff aria-hidden className="size-3.5" />

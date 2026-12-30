@@ -4,6 +4,7 @@ import { sampleProjects } from "@/test/sample-data"
 import { ScreenAt } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import { CreatePlanDialog } from "./CreatePlanDialog"
+import { sampleFacts } from "./facts/facts-sample"
 import { largePlan, longPlan, samplePlan } from "./plans-sample"
 
 const meta = preview.meta({
@@ -15,7 +16,9 @@ const meta = preview.meta({
         workspace: "acme",
         plan: samplePlan,
         projects: sampleProjects,
-        onCreate: fn(async () => undefined),
+        facts: sampleFacts,
+        onMoveToNow: fn(),
+        onCreate: fn(async () => 1),
         onUndo: fn(),
     },
     parameters: { layout: "fullscreen" },
@@ -33,6 +36,22 @@ export const NoProject = meta.story({ args: { plan: { ...samplePlan, project: nu
 export const ManyIssues = meta.story({ args: { plan: largePlan } })
 
 export const LongText = meta.story({ args: { plan: longPlan } })
+
+const firstIssueId = samplePlan.issues[0]?.plan_item_id ?? ""
+
+export const WaitsForLater = meta.story({
+    args: {
+        plan: {
+            ...samplePlan,
+            issues: samplePlan.issues.map((issue, index) => ({
+                ...issue,
+                is_later: index === 0,
+                blocked_by: index === 1 ? [firstIssueId] : [],
+                issue: null,
+            })),
+        },
+    },
+})
 
 export const ServerError = meta.story({
     args: {

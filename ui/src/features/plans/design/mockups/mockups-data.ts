@@ -8,9 +8,10 @@ import { type ApiMethod, api, apiErrorMessage } from "@/lib/api"
 import { markOwnSync } from "@/lib/live"
 import { workspaceQueryKey } from "@/lib/live/sync"
 import { planPath } from "../../plans-data"
-import type { Device, Mockup, MockupComment, PartEdit } from "../design-types"
+import type { Device, Mockup, MockupComment, PartEdit, PartPlace } from "../design-types"
 import { applyEdits } from "../editor/apply-edits"
 import {
+    type ApprovedDrafts,
     type CachedMockups,
     changedIn,
     isWhole,
@@ -43,6 +44,9 @@ export function useOpenMockup(workspace: string) {
 
 type Edited = Mockup & { sync_id: number }
 type ScreenEdits = { mockup_id: string; edits: readonly PartEdit[] }
+/** A part of another screen and where it goes, with what then changes on that screen. */
+export type PartMove = ScreenEdits & { part_id: string; place: PartPlace }
+type Moved = Edited & { from: Mockup; part_id: string }
 
 export type MockupActions = ReturnType<typeof useMockupActions>
 
@@ -146,12 +150,12 @@ export function useMockupActions(slug: string) {
             }
         }
 
-        const change = (mockup_id: string, fields: Partial<Pick<Mockup, "name" | "device">>) =>
-            save(
-                mockup_id,
-                () => send("PATCH", mockupPath(slug, mockup_id), fields),
-                () => fields,
-            )
+        const change = (mockup_id: string, fields: Partial<Pick<Mockup, "name" | "device">>) => {
+            const saving = save(mockup_id, () => send("PATCH", mockupPath(slug, mockup_id), fields))
+            // The grid has only rows without content, and they change at once too.
+            show(mockup_id, fields)
+            return saving
+        }
 
         const add = (mockup: Mockup, plan_id: string | null) => {
             if (plan_id)
@@ -211,8 +215,9 @@ export function useMockupActions(slug: string) {
             mockup_id: string,
             path: string,
             expected?: () => Partial<Mockup>,
+            body?: ApprovedDrafts,
         ) => {
-            const reply = await save(mockup_id, () => send<Reply>("POST", path), expected)
+            const reply = await save(mockup_id, () => send<Reply>("POST", path, body), expected)
             if (reply) reloadVersions(mockup_id)
             return reply
         }
@@ -235,22 +240,30 @@ export function useMockupActions(slug: string) {
                     async () => ownEdit(await send<Edited>("POST", `${mockupPath(slug, mockup_id)}/edits`, { edits })),
                     edited(edits),
                 ),
-            /** A part goes to another screen in one request, so a failure leaves both as they were. */
-            moveEdits: async (to: ScreenEdits, from: ScreenEdits) => {
+            /**
+             * A part goes to another screen in one request, so a failure leaves both as they were. `shown` is what both
+             * screens look like until the reply. Resolves to the id of the part there, or to nothing after a toast.
+             */
+            movePart: async (
+                to: ScreenEdits,
+                from: PartMove,
+                shown: { to: readonly PartEdit[]; from: readonly PartEdit[] },
+            ) => {
                 const sent = Promise.all([to, from].map(({ mockup_id }) => mockupRequests.settled(queueKey(mockup_id))))
                     .then(() =>
-                        send<Edited & { from: Mockup }>("POST", `${mockupPath(slug, to.mockup_id)}/edits`, {
-                            edits: to.edits,
-                            from,
-                        }),
+                        send<Moved>("POST", `${mockupPath(slug, to.mockup_id)}/edits`, { edits: to.edits, from }),
                     )
                     .then(ownEdit)
                 const [reply] = await Promise.all([
-                    save(to.mockup_id, () => sent.then(({ from: _, ...mockup }) => mockup), edited(to.edits)),
+                    save(
+                        to.mockup_id,
+                        () => sent.then(({ from: _, part_id: __, ...mockup }) => mockup),
+                        edited(shown.to),
+                    ),
                     // The first one has told the person already.
-                    save(from.mockup_id, () => sent.then((moved) => moved.from), edited(from.edits), reload),
+                    save(from.mockup_id, () => sent.then((moved) => moved.from), edited(shown.from), reload),
                 ])
-                return reply !== undefined
+                return reply && (await sent).part_id
             },
             rename: (mockup_id: string, name: string) => change(mockup_id, { name }),
             setDevice: (mockup_id: string, device: Device) => change(mockup_id, { device }),
@@ -305,7 +318,8 @@ export function useMockupActions(slug: string) {
                 if (replaced)
                     toastWithUndo(`Restored version ${number}`, () => putVersion(mockup_id, replaced.saved_version))
             },
-            approve: (mockup_id: string) => saveWithVersion(mockup_id, `${mockupPath(slug, mockup_id)}/approve`),
+            approve: (mockup_id: string, drafts: ApprovedDrafts) =>
+                saveWithVersion(mockup_id, `${mockupPath(slug, mockup_id)}/approve`, undefined, drafts),
             unapprove: (mockup_id: string) =>
                 saveWithVersion(mockup_id, `${mockupPath(slug, mockup_id)}/unapprove`, () => ({
                     approved_version: null,

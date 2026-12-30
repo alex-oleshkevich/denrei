@@ -146,7 +146,7 @@ fn new_input(plan_item_id: Uuid, kind: BoardItemKind, body: BoardBody, rect: Rec
 }
 
 /// The pages of a board, first one first. A board without any has one page all the same.
-fn page_ids(rows: &[PlanItem]) -> Vec<Uuid> {
+pub(super) fn page_ids(rows: &[PlanItem]) -> Vec<Uuid> {
     let mut pages: Vec<&PlanItem> = rows
         .iter()
         .filter(|row| row.kind == PlanItemKind::Page && row.deleted_at.is_none())
@@ -383,6 +383,7 @@ async fn set_blockers(
             title: Sometimes::Missing,
             description: Sometimes::Missing,
             criteria: Sometimes::Missing,
+            criterion: None,
             is_later: Sometimes::Missing,
             blocked_by: Sometimes::Present(blocked_by.clone()),
             epic_item_id: Sometimes::Missing,
