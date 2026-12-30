@@ -8,6 +8,7 @@ use crate::actions::mockups::plan_screens;
 use crate::actions::plans::board::{BoardItemView, board_view};
 use crate::actions::plans::draw::{DrawItem, draw};
 use crate::actions::plans::facts::facts_view;
+use crate::actions::plans::grill::ensure_answers_chat;
 use crate::actions::plans::replies::recorded;
 use crate::actions::plans::scratchpad::read_scratchpad;
 use crate::actions::plans::write::{EpicEntry, FactEntry, IssueEntry, PlanWrite, write_plan};
@@ -112,6 +113,9 @@ impl Denrei {
             issues: params.issues.unwrap_or_default(),
             facts: params.facts.unwrap_or_default(),
         };
+        if write.facts.iter().any(|entry| entry.options.is_some()) {
+            ensure_answers_chat(&caller.author(), plan_id).await?;
+        }
 
         let write = write_plan(caller.workspace_id, plan_id, write, &caller.projects);
 

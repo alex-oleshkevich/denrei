@@ -70,18 +70,13 @@ pub struct AnswerOption {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Asked {
+    /// An answered question is a decision that says both, so this keeps it for a change of mind.
+    pub question: String,
     pub options: Vec<AnswerOption>,
     /// The index of the option that the agent would take.
     pub recommended: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub answered: Option<Answered>,
-}
-
-/// The fact then says both as one decision, so this keeps the question for a change of mind.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Answered {
-    pub question: String,
-    pub answer: String,
+    pub answer: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]

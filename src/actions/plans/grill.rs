@@ -10,10 +10,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::actions::agent_sessions::{SendMode, send_prompt};
 use crate::actions::members::lock_workspace;
+use crate::actions::plans::replies::{Author, running_prompt};
 use crate::actions::plans::write::{FactEntry, Names};
 use crate::actions::plans::{find_plan, save_content};
 use crate::actions::projects::ProjectScope;
-use crate::models::{AgentSession, AnswerOption, Answered, Asked, FactKind, Plan, PlanItem, PlanItemKind};
+use crate::models::{AgentSession, AnswerOption, Asked, FactKind, Plan, PlanItem, PlanItemKind};
 use crate::rules::{NoHiddenCharacters, is_hidden};
 
 const MAX_QUESTIONS: usize = 5;
@@ -66,22 +67,20 @@ fn decision(question: &str, answer: &str) -> String {
     format!("{question}{separator}{answer}")
 }
 
-/// Nothing for a fact that a person has rewritten by hand since.
+/// Nothing for a fact that says something else since: a person sends only what the agent asked.
 fn question_of(row: &PlanItem) -> Option<QuestionView> {
     let (fact, asked) = (row.body.fact.as_ref()?, row.body.asked.as_ref()?);
-    let question = match &asked.answered {
-        Some(Answered { question, answer }) => {
-            (fact.kind == FactKind::Decision && fact.text == decision(question, answer)).then_some(question)
-        }
-        None => (fact.kind == FactKind::Question).then_some(&fact.text),
-    }?;
+    let is_unchanged = match &asked.answer {
+        Some(answer) => fact.kind == FactKind::Decision && fact.text == decision(&asked.question, answer),
+        None => fact.kind == FactKind::Question && fact.text == asked.question,
+    };
 
-    Some(QuestionView {
+    is_unchanged.then(|| QuestionView {
         plan_item_id: row.id,
-        question: question.clone(),
+        question: asked.question.clone(),
         options: asked.options.clone(),
         recommended: asked.recommended,
-        answer: asked.answered.as_ref().map(|answered| answered.answer.clone()),
+        answer: asked.answer.clone(),
     })
 }
 
@@ -108,7 +107,16 @@ fn is_line(text: &str, max_chars: usize) -> bool {
     !text.trim().is_empty() && text.chars().count() <= max_chars && !text.chars().any(is_hidden)
 }
 
-fn checked(options: &[AnswerOption], recommended: Option<usize>) -> laravel::Result<Asked> {
+/// A person sends the round as their own message, so nothing outside the plan's chat may put words in it.
+pub async fn ensure_answers_chat(author: &Author, plan_id: Uuid) -> laravel::Result<()> {
+    if running_prompt(author, plan_id).await?.is_none() {
+        invalid!(options => "Only the agent in the plan's chat can ask questions with options.");
+    }
+
+    Ok(())
+}
+
+fn ensure_valid(options: &[AnswerOption], recommended: Option<usize>) -> laravel::Result<usize> {
     let is_valid = |option: &AnswerOption| {
         is_line(&option.label, MAX_LABEL_CHARS) && option.hint.as_ref().is_none_or(|hint| is_line(hint, MAX_HINT_CHARS))
     };
@@ -119,11 +127,7 @@ fn checked(options: &[AnswerOption], recommended: Option<usize>) -> laravel::Res
         invalid!(recommended => "Say which option you recommend, counted from 0.");
     };
 
-    Ok(Asked {
-        options: options.to_vec(),
-        recommended,
-        answered: None,
-    })
+    Ok(recommended)
 }
 
 /// The questions with options of one call are a round and replace the round before it, whose questions stay open facts.
@@ -131,7 +135,8 @@ pub(super) async fn ask_round(plan: &Plan, names: &Names, entries: &[FactEntry])
     let mut asked = HashMap::new();
     for entry in entries.iter().filter(|entry| !entry.remove.unwrap_or_default()) {
         if let Some(options) = &entry.options {
-            asked.insert(names.id(&entry.id)?, checked(options, entry.recommended)?);
+            let recommended = ensure_valid(options, entry.recommended)?;
+            asked.insert(names.id(&entry.id)?, (options, recommended));
         }
     }
     if asked.is_empty() {
@@ -147,19 +152,24 @@ pub(super) async fn ask_round(plan: &Plan, names: &Names, entries: &[FactEntry])
         .all(|item_id| rows.iter().any(|row| row.id == *item_id && row.body.asked.is_some()));
     for mut row in rows {
         let next = asked.remove(&row.id);
-        let is_question = row
-            .body
-            .fact
-            .as_ref()
-            .is_some_and(|fact| fact.kind == FactKind::Question && fact.text.chars().count() <= MAX_QUESTION_CHARS);
-        if next.is_some() && !is_question {
-            invalid!(options => "Only a question of at most 500 characters has options.");
-        }
         if next.is_none() && (is_correction || row.body.asked.is_none()) {
             continue;
         }
         let mut body = row.body.clone();
-        body.0.asked = next;
+        body.0.asked = match (next, &row.body.fact) {
+            (None, _) => None,
+            (Some((options, recommended)), Some(fact))
+                if fact.kind == FactKind::Question && fact.text.chars().count() <= MAX_QUESTION_CHARS =>
+            {
+                Some(Asked {
+                    question: fact.text.clone(),
+                    options: options.clone(),
+                    recommended,
+                    answer: None,
+                })
+            }
+            _ => invalid!(options => "Only a question of at most 500 characters has options."),
+        };
         update!(row { body }).await?;
     }
 
@@ -175,10 +185,7 @@ async fn set_answer(row: &mut PlanItem, question: &str, answer: &str) -> laravel
     if let (Some(fact), Some(asked)) = (&mut body.0.fact, &mut body.0.asked) {
         fact.kind = FactKind::Decision;
         fact.text = text;
-        asked.answered = Some(Answered {
-            question: question.to_owned(),
-            answer: answer.to_owned(),
-        });
+        asked.answer = Some(answer.to_owned());
     }
     update!(row { body }).await?;
 

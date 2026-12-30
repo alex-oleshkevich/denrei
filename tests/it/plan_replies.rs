@@ -473,6 +473,8 @@ async fn a_terminal_call_is_a_change_of_its_own(app: Application) {
 
 // The answers to a round become decisions and reach the agent as one message.
 // GIVEN a round of two questions with options that the agent asked in the chat
+// WHEN a terminal asks a question of its own with options
+// THEN it is refused, because the person would send its words to the agent
 // WHEN a person answers the first with words of their own, and ends the round twice with "draft"
 // THEN the first is a decision and the second is still an open question
 // AND the agent gets one message with the answer, the open question and the request to draft
@@ -488,6 +490,14 @@ async fn a_round_of_questions_ends_in_decisions_and_one_message(app: Application
         )
         .await;
     let round_url = format!("{}/round", chat.plan_url);
+    let terminal = an_api_key(&chat.app, &chat.owner, "write").await;
+    let refused = tool(
+        &chat.app,
+        &terminal,
+        "plan_write",
+        json!({ "plan": chat.plan_id, "facts": [question("own", "Which key do we use?")] }),
+    )
+    .await;
     let asked = chat.read("/round").await;
 
     let answered: Value = chat
@@ -507,6 +517,8 @@ async fn a_round_of_questions_ends_in_decisions_and_one_message(app: Application
             .assert_no_content();
     }
 
+    assert_eq!(refused["isError"], true, "{refused}");
+    assert_eq!(asked.as_array().map(Vec::len), Some(2));
     assert_eq!(asked[0]["options"], options);
     assert_eq!(asked[0]["recommended"], 1);
     assert_eq!(answered[0]["answer"], "Two days");

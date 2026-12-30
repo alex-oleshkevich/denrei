@@ -85,7 +85,7 @@ pub struct Author {
     pub origin: Origin,
 }
 
-async fn running_prompt(author: &Author, plan_id: Uuid) -> laravel::Result<Option<Uuid>> {
+pub(super) async fn running_prompt(author: &Author, plan_id: Uuid) -> laravel::Result<Option<Uuid>> {
     let Author {
         workspace_id,
         agent_id,
