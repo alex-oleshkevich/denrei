@@ -52,6 +52,14 @@ pub struct CriterionEdit {
     pub text: Option<String>,
 }
 
+/// What one person adds and removes, so blockers that someone else set meanwhile stay.
+#[derive(Clone, Debug, Deserialize, Validate)]
+#[serde(deny_unknown_fields)]
+pub struct BlockersEdit {
+    pub add: Vec<Uuid>,
+    pub remove: Vec<Uuid>,
+}
+
 #[laravel::input]
 #[validate(authenticated)]
 pub struct PlanItemChange {
@@ -62,7 +70,9 @@ pub struct PlanItemChange {
     pub criteria: Sometimes<Vec<String>>,
     pub criterion: Option<CriterionEdit>,
     pub is_later: Sometimes<bool>,
+    /// Replaces the whole list.
     pub blocked_by: Sometimes<Vec<Uuid>>,
+    pub blockers: Option<BlockersEdit>,
     pub epic_item_id: Sometimes<Uuid>,
     /// For a draft epic: the existing epic Create adds its issues to.
     pub epic_id: Sometimes<Option<Uuid>>,
@@ -194,6 +204,14 @@ async fn shown_blockers(rows: &[PlanItem]) -> laravel::Result<HashMap<Uuid, Vec<
     };
 
     blockers_of(&live, &live_issue_ids).await
+}
+
+async fn edited_blockers(rows: &[PlanItem], item_id: Uuid, edit: &BlockersEdit) -> laravel::Result<Vec<Uuid>> {
+    let mut blockers = shown_blockers(rows).await?.remove(&item_id).unwrap_or_default();
+    blockers.retain(|id| !edit.remove.contains(id));
+    blockers.extend(&edit.add);
+
+    Ok(blockers)
 }
 
 /// `links` are pairs of a blocker and the issue it blocks.
@@ -502,8 +520,12 @@ pub(super) async fn change_row(
     if is_rewritten {
         ensure_not_created(plan.workspace_id, &item).await?;
     }
-    if is_draft && let Some(blockers) = change.blocked_by.present() {
-        set_blockers(plan, rows, &item, blockers).await?;
+    let blockers = match &change.blockers {
+        Some(edit) => Some(edited_blockers(rows, item_id, edit).await?),
+        None => change.blocked_by.present().cloned(),
+    };
+    if is_draft && let Some(blockers) = blockers {
+        set_blockers(plan, rows, &item, &blockers).await?;
     }
 
     let mut project_id = None;

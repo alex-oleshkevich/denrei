@@ -164,7 +164,7 @@ function useNewBoard({
     const [board] = useState((): FullBoard => {
         const ui = createBoardUi(page)
         const editor = createDesignEditor({
-            mockups: () => latest.current.mockups,
+            mockups: () => mockupActions.shownIn(planId),
             actions: mockupActions,
             root,
             selectScreen: (mockup_id) => core.selectExactly(screens.itemOfMockup(mockup_id)?.plan_item_id),

@@ -356,6 +356,27 @@ async fn a_cycle_of_blockers_is_refused(app: Application) {
     assert_eq!(refused["errors"]["blocked_by"][0], "“C” already waits for “A”");
 }
 
+// Two people who set blockers of one issue do not overwrite each other.
+// GIVEN the issue "C", which one person makes wait for "A"
+// WHEN another person, who has not seen that, makes it wait for "B"
+// THEN it waits for both
+// AND removing "A" leaves "B"
+#[laravel::test]
+async fn blockers_that_two_people_add_both_stay(app: Application) {
+    let plan = a_plan(&app).await;
+    let epic = add(&app, &plan, "epic", "Offline", None).await;
+    let a = add(&app, &plan, "issue", "A", Some(epic)).await;
+    let b = add(&app, &plan, "issue", "B", Some(epic)).await;
+    let c = add(&app, &plan, "issue", "C", Some(epic)).await;
+
+    change(&app, &plan, c, json!({ "blockers": { "add": [a], "remove": [] } })).await;
+    let both = change(&app, &plan, c, json!({ "blockers": { "add": [b], "remove": [] } })).await;
+    let left = change(&app, &plan, c, json!({ "blockers": { "add": [], "remove": [a] } })).await;
+
+    assert_eq!(both["issues"][2]["blocked_by"], json!([a, b]));
+    assert_eq!(left["issues"][2]["blocked_by"], json!([b]));
+}
+
 // Deleting a draft epic takes its issues, and restore brings back the same ones in order.
 // GIVEN an epic with issues "First", "Gone" (deleted earlier) and "Last" that waits for "First"
 // WHEN I delete the epic and restore it

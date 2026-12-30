@@ -229,6 +229,9 @@ export function useMockupActions(slug: string) {
             `${mockupPath(slug, mockup_id)}/comments/${encodeURIComponent(comment_id)}`
 
         return {
+            /** The screens of a plan with every change made so far, also before React draws it. */
+            shownIn: (plan_id: string) =>
+                queryClient.getQueryData<Mockup[]>(workspaceQueryKey(slug, MOCKUPS_MODEL, planScope(plan_id))) ?? [],
             create: async ({ plan_id, ...input }: NewMockup) =>
                 add(
                     await send("POST", plan_id ? `${planPath(slug, plan_id)}/mockups` : mockupsPath(slug), input),
