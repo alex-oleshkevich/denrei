@@ -98,6 +98,7 @@ export type CommandContext = {
         toggleCloseOnMerge(): void
         toggleRequirePassedCriteria(): void
         toggleWakeOnCiErrors(): void
+        toggleWakeOnReviews?(): void
         addRepository?(): void
         removeRepository?(): void
     }
@@ -1603,6 +1604,15 @@ export const commands: readonly Command[] = [
         keywords: ["github", "pull request", "checks", "agent"],
         scope: "projectSettings",
         run: ({ projectSettings }) => projectSettings.toggleWakeOnCiErrors(),
+    },
+    {
+        id: "toggle-wake-on-reviews",
+        title: "Toggle act on reviews",
+        section: "General",
+        keywords: ["github", "pull request", "comments", "agent"],
+        scope: "projectSettings",
+        when: ({ projectSettings }) => projectSettings?.toggleWakeOnReviews !== undefined,
+        run: ({ projectSettings }) => projectSettings.toggleWakeOnReviews?.(),
     },
     {
         id: "add-repository",

@@ -4,7 +4,17 @@ import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Switch } from "@denrei/kit/components/ui/switch"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router"
-import { Boxes, CircleDashed, GitMerge, KeyRound, Lightbulb, ListChecks, Tag, Wrench } from "lucide-react"
+import {
+    Boxes,
+    CircleDashed,
+    GitMerge,
+    KeyRound,
+    Lightbulb,
+    ListChecks,
+    MessageSquareReply,
+    Tag,
+    Wrench,
+} from "lucide-react"
 import { useMemo, useRef, useState } from "react"
 import { usePageCommandContext } from "@/commands"
 import {
@@ -39,6 +49,7 @@ function ProjectSettingsRoute() {
         setCloseOnMerge,
         setRequirePassedCriteria,
         setWakeOnCiErrors,
+        setWakeOnReviews,
         addRepository,
         removeRepository,
         deleteProject,
@@ -73,11 +84,16 @@ function ProjectSettingsRoute() {
         )
     const toggleWakeOnCiErrors = () =>
         saveOrToast(({ project_id, wake_on_ci_errors }) => setWakeOnCiErrors(project_id, !wake_on_ci_errors))
+    const toggleWakeOnReviews = () =>
+        saveOrToast(({ project_id, wake_on_reviews }) => setWakeOnReviews(project_id, !wake_on_reviews))
+    const hasRepository = project !== undefined && project.repositories.length > 0
+    const canToggleReviews = hasRepository || project?.wake_on_reviews
     usePageCommandContext({
         projectSettings: project && {
             toggleCloseOnMerge,
             toggleRequirePassedCriteria,
             toggleWakeOnCiErrors,
+            toggleWakeOnReviews: canToggleReviews ? toggleWakeOnReviews : undefined,
             addRepository: canManage && isConnected ? () => setPicking("add") : undefined,
             removeRepository: canManage && project.repositories.length > 0 ? () => setPicking("remove") : undefined,
         },
@@ -169,6 +185,24 @@ function ProjectSettingsRoute() {
                                 aria-label="Fix CI errors"
                                 checked={project.wake_on_ci_errors}
                                 onCheckedChange={toggleWakeOnCiErrors}
+                            />
+                        }
+                    />
+                    <SettingsRow
+                        icon={<MessageSquareReply />}
+                        title="Act on reviews"
+                        description={
+                            hasRepository
+                                ? "Wake the issue's agent when a person with write access reviews its pull request."
+                                : "Link a repository to this project first."
+                        }
+                        columns
+                        control={
+                            <Switch
+                                aria-label="Act on reviews"
+                                checked={project.wake_on_reviews}
+                                disabled={!canToggleReviews}
+                                onCheckedChange={toggleWakeOnReviews}
                             />
                         }
                     />

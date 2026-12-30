@@ -78,6 +78,7 @@ const longProjects = ["one", "two", "three"].map((word, index) => ({
     close_on_merge: true,
     require_passed_criteria: true,
     wake_on_ci_errors: false,
+    wake_on_reviews: false,
     repositories: [],
     project_id: `01900000-0000-7000-8000-00000000c0${index}`,
     name: `Project ${word} with an extremely long title that must truncate`,
