@@ -89,10 +89,10 @@ export function createBoardActions(board: Board, screens: BoardScreens) {
         const drafts = issues.filter(isDraft)
         const change = removeItems(items(), idsOf([...free, ...drafts]))
         const freed = [...new Set(blockers.map(({ to }) => to))].flatMap((id) => {
-            const from = new Set(blockers.filter((blocker) => blocker.to === id).map((blocker) => blocker.from))
+            const from = blockers.filter((blocker) => blocker.to === id).map((blocker) => blocker.from)
             const issue = board.issueOf(id)
             if (!issue || drafts.includes(issue)) return []
-            return board.changeStep(id, { blocked_by: issue.blocked_by.filter((blocker) => !from.has(blocker)) })
+            return board.changeStep(id, { blockers: { add: [], remove: from } })
         })
         const trashed = free.flatMap(({ plan_item_id, mockup_id }) =>
             screens.mockupOf(mockup_id)?.kind === "screen" ? [screens.trashStep(plan_item_id, mockup_id ?? "")] : [],
@@ -220,7 +220,7 @@ export function createBoardActions(board: Board, screens: BoardScreens) {
 
             // An arrow that now ties two issues becomes the blocker. One to anything else stays an arrow.
             const all = [...plan().issues.map((issue) => ({ ...issue, blocked_by: [...issue.blocked_by] })), ...issues]
-            const blockedIds = new Set<string>()
+            const blockersOf = new Map<string, string[]>()
             const kept: BoardItem[] = []
             for (const arrow of items().filter(({ kind }) => kind === "arrow")) {
                 const from = issueIds.get(arrow.from_id ?? "")
@@ -230,18 +230,24 @@ export function createBoardActions(board: Board, screens: BoardScreens) {
                 const blocker = all.find(({ plan_item_id }) => plan_item_id === from_id)
                 const blocked = all.find(({ plan_item_id }) => plan_item_id === to_id)
                 if (!blocker || !blocked) kept.push({ ...arrow, from_id, to_id })
-                else if (!waitingFor(all, blocked.plan_item_id).has(blocker.plan_item_id)) {
-                    if (!blocked.blocked_by.includes(blocker.plan_item_id))
-                        blocked.blocked_by.push(blocker.plan_item_id)
-                    blockedIds.add(blocked.plan_item_id)
+                else if (
+                    !blocked.blocked_by.includes(blocker.plan_item_id) &&
+                    !waitingFor(all, blocked.plan_item_id).has(blocker.plan_item_id)
+                ) {
+                    blocked.blocked_by.push(blocker.plan_item_id)
+                    blockersOf.set(blocked.plan_item_id, [
+                        ...(blockersOf.get(blocked.plan_item_id) ?? []),
+                        blocker.plan_item_id,
+                    ])
                 }
             }
 
             const newIds = idsOf(issues)
-            const steps = all.flatMap(({ plan_item_id, description, blocked_by }): PlanStep[] => {
+            const steps = all.flatMap(({ plan_item_id, description }): PlanStep[] => {
+                const add = blockersOf.get(plan_item_id)
                 const change = {
                     ...(newIds.has(plan_item_id) && description && { description }),
-                    ...(blockedIds.has(plan_item_id) && { blocked_by }),
+                    ...(add && { blockers: { add, remove: [] } }),
                 }
                 return Object.keys(change).length > 0 ? [board.changeStep(plan_item_id, change)] : []
             })

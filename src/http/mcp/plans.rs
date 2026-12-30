@@ -137,6 +137,7 @@ impl Denrei {
 
         let drawing = draw(
             caller.workspace_id,
+            caller.user_id,
             plan_id,
             page_id,
             params.items.unwrap_or_default(),

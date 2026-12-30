@@ -39,7 +39,12 @@ export function makeStep(
     }
 }
 
-type Entry = Record<Direction, BoardChange> & { order: number; plan: readonly PlanStep[] }
+type Entry = Record<Direction, BoardChange> & {
+    order: number
+    plan: readonly PlanStep[]
+    /** Its last save. It resolves false when that did not go through. */
+    saved: Promise<boolean>
+}
 type HistoryState = { canUndo: boolean; canRedo: boolean; isSaving: boolean }
 type Stacks = {
     done: Entry[]
@@ -47,6 +52,8 @@ type Stacks = {
     /** The order of the last edit. */
     order: number
     saving: number
+    /** Resolves when the last Undo or Redo has begun, so they begin in the order of the key presses. */
+    begun: Promise<unknown>
     onChange: (state: HistoryState) => void
 }
 
@@ -100,7 +107,14 @@ export function createBoardHistory(
     /** Undo or Redo is about to touch these. */
     onMove: (ids: readonly string[], change: BoardChange) => void,
 ) {
-    const stacks: Stacks = stacksOfPlans.get(key) ?? { done: [], undone: [], order: 0, saving: 0, onChange }
+    const stacks: Stacks = stacksOfPlans.get(key) ?? {
+        done: [],
+        undone: [],
+        order: 0,
+        saving: 0,
+        begun: Promise.resolve(),
+        onChange,
+    }
     stacksOfPlans.set(key, stacks)
     const report = () =>
         stacks.onChange({
@@ -148,13 +162,26 @@ export function createBoardHistory(
         const { order } = stacks
         to.push(entry)
         report()
-        const { upsert, remove } = entry[direction]
-        onMove(
-            [...upsert.map(({ plan_item_id }) => plan_item_id), ...remove, ...entry.plan.map(({ id }) => id)],
-            entry[direction],
-        )
-        if (await run(entry, direction, true)) return
-        take(to, entry)
+
+        // The save before this one still says what else went. When it failed, there is nothing to take back.
+        const begun = Promise.all([entry.saved, stacks.begun]).then(([wasSaved]) => {
+            if (!wasSaved) return undefined
+            const { upsert, remove } = entry[direction]
+            onMove(
+                [...upsert.map(({ plan_item_id }) => plan_item_id), ...remove, ...entry.plan.map(({ id }) => id)],
+                entry[direction],
+            )
+            return { saved: run(entry, direction, true) }
+        })
+        stacks.begun = begun
+        const saved = begun.then((move) => move?.saved ?? false)
+        entry.saved = saved
+        if ((await saved) || !(await begun)) return
+
+        // A press since then may have moved it on, and that one does nothing now.
+        take(stacks.done, entry)
+        take(stacks.undone, entry)
+        entry.saved = Promise.resolve(true)
         // An edit since then has ended what could be redone.
         if (from === stacks.done || stacks.order === order) from.push(entry)
         // Several can fail at once, and each goes back to where it was.
@@ -170,11 +197,18 @@ export function createBoardHistory(
         },
         edit: async (forward: BoardChange, plan: readonly PlanStep[] = []) => {
             stacks.order += 1
-            const entry = { forward, back: invertChange(items(), forward), plan, order: stacks.order }
+            const entry: Entry = {
+                forward,
+                back: invertChange(items(), forward),
+                plan,
+                order: stacks.order,
+                saved: Promise.resolve(true),
+            }
             stacks.done.push(entry)
             if (stacks.done.length > MAX_ENTRIES) stacks.done.shift()
             stacks.undone.length = 0
-            const isSaved = await run(entry, "forward", false)
+            entry.saved = run(entry, "forward", false)
+            const isSaved = await entry.saved
             if (!isSaved) {
                 take(stacks.done, entry)
                 take(stacks.undone, entry)

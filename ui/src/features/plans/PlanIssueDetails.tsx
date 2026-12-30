@@ -8,7 +8,7 @@ import { Circle, ListOrdered, X } from "lucide-react"
 import { type FocusEvent, type ReactNode, useMemo, useState } from "react"
 import { commandActions, commandIdsOf, OVERLAY_SELECTOR, usePageCommandContext } from "@/commands"
 import { isRealLink, waitingFor } from "./plan-order"
-import type { CriterionEdit, PlanIssue, PlanItemChange, PlanView } from "./plans-data"
+import type { BlockersEdit, CriterionEdit, PlanIssue, PlanItemChange, PlanView } from "./plans-data"
 
 const CRITERION_MAX_LENGTH = 500
 const CRITERION_COMMAND_IDS = commandIdsOf("planCriterion")
@@ -111,7 +111,7 @@ function Criteria({ criteria, onChange }: CriteriaProps) {
     )
 }
 
-type BlockersProps = { issue: PlanIssue; plan: PlanView; onChange: (blocked_by: string[]) => void }
+type BlockersProps = { issue: PlanIssue; plan: PlanView; onChange: (blockers: BlockersEdit) => void }
 
 function Blockers({ issue, plan, onChange }: BlockersProps) {
     const [isOpen, setOpen] = useState(false)
@@ -149,9 +149,7 @@ function Blockers({ issue, plan, onChange }: BlockersProps) {
                     options={options}
                     isSelected={(id) => blocked_by.includes(id)}
                     onSelect={(id) =>
-                        onChange(
-                            blocked_by.includes(id) ? blocked_by.filter((other) => other !== id) : [...blocked_by, id],
-                        )
+                        onChange(blocked_by.includes(id) ? { add: [], remove: [id] } : { add: [id], remove: [] })
                     }
                     placeholder="Do this after…"
                     emptyText="No other issue to wait for"
@@ -186,7 +184,7 @@ export function PlanIssueDetails({ issue, plan, onChange }: PlanIssueDetailsProp
                 </>
             )}
             <Section title="Do this after">
-                <Blockers issue={issue} plan={plan} onChange={(blocked_by) => onChange({ blocked_by })} />
+                <Blockers issue={issue} plan={plan} onChange={(blockers) => onChange({ blockers })} />
             </Section>
         </div>
     )

@@ -58,10 +58,13 @@ export type PlanView = PlanSummary & { session_id: string | null; epics: PlanEpi
 /** `was` is the text the person saw: without it the criterion is new, and without `text` it goes. */
 export type CriterionEdit = { was?: string; text?: string }
 
+/** Only what the person adds and removes, so blockers that someone else set meanwhile stay. */
+export type BlockersEdit = { add: readonly string[]; remove: readonly string[] }
+
 /** `position` counts from zero in the list the item ends in. An issue that changes lists without one goes last. */
 export type PlanItemChange = Partial<
-    Pick<PlanIssue, "title" | "description" | "criteria" | "is_later" | "blocked_by" | "epic_item_id">
-> & { position?: number; epic_id?: string | null; criterion?: CriterionEdit }
+    Pick<PlanIssue, "title" | "description" | "criteria" | "is_later" | "epic_item_id">
+> & { position?: number; epic_id?: string | null; criterion?: CriterionEdit; blockers?: BlockersEdit }
 
 export type NewPlanItem =
     | { kind: "epic"; plan_item_id: string; title: string }
@@ -230,6 +233,8 @@ export function usePlanActions(slug: string) {
             `${planPath(slug, planId)}/items/${encodeURIComponent(itemId)}`
 
         return {
+            /** The plan with every change made so far, also before React draws it. */
+            shown: (planId: string) => queryClient.getQueryData<PlanView>(planKeyOf(slug, planId)),
             create: async ({ text, ...session }: NewPlanInput) => {
                 const plan = await send("POST", plansPath(slug), { ...session, prompt: text })
                 queryClient.setQueryData(planKeyOf(slug, plan.plan_id), plan)
@@ -280,8 +285,8 @@ export function usePlanActions(slug: string) {
                     () => send("DELETE", itemPath(planId, itemId)),
                     (plan) => removeItem(plan, itemId),
                 ),
-            restoreItem: (planId: string, itemId: string) =>
-                save(planId, () => send("POST", `${itemPath(planId, itemId)}/restore`)),
+            restoreItem: (planId: string, itemId: string, expected?: (plan: PlanView) => PlanView) =>
+                save(planId, () => send("POST", `${itemPath(planId, itemId)}/restore`), expected),
             createIssues: async (planId: string, input: CreateFromPlanInput) => {
                 const { batch, ...plan } = await planRequests.sendAfterSaves(queueKey(slug, planId), () =>
                     send<PlanView & { batch: CreateBatch }>("POST", `${planPath(slug, planId)}/create`, input),

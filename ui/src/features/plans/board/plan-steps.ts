@@ -1,5 +1,13 @@
 import { isRealLink, waitingFor } from "../plan-order"
-import type { NewPlanItem, PlanActions, PlanIssue, PlanItemChange, PlanView } from "../plans-data"
+import {
+    type BlockersEdit,
+    type NewPlanItem,
+    type PlanActions,
+    type PlanIssue,
+    type PlanItemChange,
+    type PlanView,
+    withItem,
+} from "../plans-data"
 import { makeStep, type PlanStep } from "./board-history"
 
 type IssueText = Pick<PlanIssue, "title" | "description" | "criteria">
@@ -7,13 +15,19 @@ type FieldName = keyof IssueText | "is_later" | "epic_item_id"
 type IssueFields = Partial<Pick<PlanIssue, FieldName>>
 type Turn = { from: IssueFields; to: IssueFields; add: readonly string[]; drop: readonly string[] }
 
+const NO_BLOCKERS: BlockersEdit = { add: [], remove: [] }
+
 const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 const hasText = (issue: PlanIssue, { title, description, criteria }: IssueText) =>
     isSame([issue.title, issue.description, issue.criteria], [title, description, criteria])
 
-/** Changes of the plan that the board makes, each with its way back for Undo. */
-export function createPlanSteps(planId: string, planActions: PlanActions, plan: () => PlanView) {
+/**
+ * Changes of the plan that the board makes, each with its way back for Undo. A step can run after its board has closed,
+ * and right after another step of the same edit, so it never reads what a board has drawn.
+ */
+export function createPlanSteps(planId: string, planActions: PlanActions) {
+    const plan = (): Pick<PlanView, "issues" | "epics"> => planActions.shown(planId) ?? { issues: [], epics: [] }
     const issueOf = (id: string) => plan().issues.find(({ plan_item_id }) => plan_item_id === id)
     const epicOf = (id: string) => plan().epics.find(({ plan_item_id }) => plan_item_id === id)
     const isThere = (id: string) => issueOf(id) !== undefined || epicOf(id) !== undefined
@@ -31,7 +45,7 @@ export function createPlanSteps(planId: string, planActions: PlanActions, plan: 
         return makeStep(
             id,
             () => planActions.addItem(planId, item),
-            () => planActions.restoreItem(planId, id),
+            () => planActions.restoreItem(planId, id, (now) => (isThere(id) ? now : withItem(now, item))),
             () => removeNow(id),
             (direction, { ids, keptIds }) => {
                 if (direction === "forward") return false
@@ -43,8 +57,15 @@ export function createPlanSteps(planId: string, planActions: PlanActions, plan: 
         )
     }
 
-    /** What is still to change. It leaves the fields and the blockers that someone else changed since. */
-    const changeNow = (id: string, { from, to, add, drop }: Turn): PlanItemChange => {
+    /**
+     * What is still to change. It leaves the fields and the blockers that someone else changed since. `isComing` says
+     * that another step of the same edit brings an issue back.
+     */
+    const changeNow = (
+        id: string,
+        { from, to, add, drop }: Turn,
+        isComing: (other_id: string) => boolean = () => false,
+    ): PlanItemChange => {
         const issue = issueOf(id)
         if (!issue) return {}
         // The text of a created issue is changed on its own page.
@@ -53,15 +74,14 @@ export function createPlanSteps(planId: string, planActions: PlanActions, plan: 
 
         const canLink = (other_id: string) => {
             const other = issueOf(other_id)
-            return other !== undefined && !isRealLink(other, issue)
+            return other ? !isRealLink(other, issue) : isComing(other_id)
         }
         const waiting = waitingFor(plan().issues, id)
         const added = add.filter(
             (other_id) => canLink(other_id) && !waiting.has(other_id) && !issue.blocked_by.includes(other_id),
         )
-        const left = issue.blocked_by.filter((other_id) => !drop.includes(other_id) || !canLink(other_id))
-        const isChanged = added.length > 0 || left.length < issue.blocked_by.length
-        return isChanged ? { ...change, blocked_by: [...left, ...added] } : change
+        const remove = drop.filter((other_id) => canLink(other_id) && issue.blocked_by.includes(other_id))
+        return added.length + remove.length > 0 ? { ...change, blockers: { add: added, remove } } : change
     }
 
     const changeStep = (id: string, change: PlanItemChange): PlanStep => {
@@ -72,12 +92,12 @@ export function createPlanSteps(planId: string, planActions: PlanActions, plan: 
             return makeStep(id, () => planActions.changeItem(planId, id, change), isDone, isDone)
         }
 
-        const { blocked_by = issue.blocked_by, ...to } = change
+        const { blockers = NO_BLOCKERS, ...to } = change
         const from: IssueFields = Object.fromEntries(
             (Object.keys(to) as FieldName[]).map((name) => [name, issue[name]]),
         )
-        const add = blocked_by.filter((other_id) => !issue.blocked_by.includes(other_id))
-        const drop = issue.blocked_by.filter((other_id) => !blocked_by.includes(other_id))
+        const add = blockers.add.filter((other_id) => !issue.blocked_by.includes(other_id))
+        const drop = blockers.remove.filter((other_id) => issue.blocked_by.includes(other_id))
         const turns: Record<"forward" | "back", Turn> = {
             forward: { from, to, add, drop },
             back: { from: to, to: from, add: drop, drop: add },
@@ -90,7 +110,10 @@ export function createPlanSteps(planId: string, planActions: PlanActions, plan: 
             id,
             run: () => turn("forward"),
             back: () => turn("back"),
-            isKept: (direction) => Object.keys(changeNow(id, turns[direction])).length === 0,
+            isKept: (direction, { ids, keptIds }) => {
+                const isComing = (other_id: string) => ids.has(other_id) && !keptIds.has(other_id)
+                return Object.keys(changeNow(id, turns[direction], isComing)).length === 0
+            },
         }
     }
 
@@ -99,7 +122,10 @@ export function createPlanSteps(planId: string, planActions: PlanActions, plan: 
         return {
             id,
             run: () => removeNow(id),
-            back: () => planActions.restoreItem(planId, id),
+            back: () =>
+                planActions.restoreItem(planId, id, (now) =>
+                    isThere(id) || !issue ? now : { ...now, issues: [...now.issues, issue] },
+                ),
             isKept: (direction) => direction === "forward" && issue !== undefined && isIssueKept(id, issue),
         }
     }

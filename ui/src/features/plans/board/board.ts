@@ -110,7 +110,7 @@ export function createBoard(parts: BoardParts) {
     const plan = () => latest.current.plan
     const issueOf = (id: string) => plan().issues.find(({ plan_item_id }) => plan_item_id === id)
     const itemOf = (id: string) => allItems().find(({ plan_item_id }) => plan_item_id === id)
-    const { addStep, changeStep, removeStep } = createPlanSteps(planId, planActions, plan)
+    const { addStep, changeStep, removeStep } = createPlanSteps(planId, planActions)
     /** A loose arrow can go to the left or up, so its size can be below zero. */
     const boxOfItem = (item: BoardItem): Box =>
         boxOf(item.plan_item_id) ?? boxBetween(item, { x: item.x + item.w, y: item.y + item.h })
@@ -234,7 +234,7 @@ export function createBoard(parts: BoardParts) {
             toast.add({ title: `“${blocker.title}” already waits for “${issue.title}”`, type: "error" })
             return undefined
         }
-        return [changeStep(to, { blocked_by: [...issue.blocked_by, from] })]
+        return [changeStep(to, { blockers: { add: [from], remove: [] } })]
     }
 
     const connect = (from: ArrowEnd, to: ArrowEnd) => {

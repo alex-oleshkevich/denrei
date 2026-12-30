@@ -24,11 +24,15 @@ function withCriterion(criteria: string[], { was, text }: CriterionEdit) {
 }
 
 export function changeItem(plan: PlanView, plan_item_id: string, change: PlanItemChange): PlanView {
-    const { position, criterion, ...fields } = change
+    const { position, criterion, blockers, ...fields } = change
     const issue = plan.issues.find((item) => item.plan_item_id === plan_item_id)
     if (issue) {
         const next = { ...issue, ...fields }
         if (criterion) next.criteria = withCriterion(issue.criteria, criterion)
+        if (blockers) {
+            const left = issue.blocked_by.filter((id) => !blockers.remove.includes(id))
+            next.blocked_by = [...left, ...blockers.add.filter((id) => !left.includes(id))]
+        }
         const isPeer = (other: PlanIssue) =>
             other.epic_item_id === next.epic_item_id && other.is_later === next.is_later
         const end = isPeer(issue) ? undefined : plan.issues.length

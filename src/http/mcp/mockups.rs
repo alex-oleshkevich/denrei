@@ -79,6 +79,7 @@ async fn create(caller: &Caller, plan_id: Uuid, input: NewMockup, device: Device
         if is_screen {
             place_screen(
                 caller.workspace_id,
+                caller.user_id,
                 plan_id,
                 mockup.mockup_id(),
                 device,
