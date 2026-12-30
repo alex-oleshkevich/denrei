@@ -212,20 +212,20 @@ export function useProjectReleases(slug: string, project_id: string) {
                 return reply as ReleaseReply
             },
             updateDelivery: async (release_id: string, app_id: string, delivery_status_id: string) => {
-                const transaction = createTransaction({
-                    mutationFn: async () => {
-                        const saving = saveInOrder(release_id, () =>
-                            api<ReleaseReply>(
-                                "PATCH",
-                                `${path}/${release_id}/apps/${app_id}/delivery`,
-                                { status_id: delivery_status_id },
-                                getToken,
-                            ),
-                        )
-                        const reply = await saving
-                        if (isLatestSave(release_id, saving)) save(reply)
-                    },
-                })
+                const send = async () => {
+                    const saving = saveInOrder(release_id, () =>
+                        api<ReleaseReply>(
+                            "PATCH",
+                            `${path}/${release_id}/apps/${app_id}/delivery`,
+                            { status_id: delivery_status_id },
+                            getToken,
+                        ),
+                    )
+                    const reply = await saving
+                    if (isLatestSave(release_id, saving)) save(reply)
+                }
+                if (!releaseCollection.has(release_id)) return send()
+                const transaction = createTransaction({ mutationFn: send })
                 transaction.mutate(() =>
                     releaseCollection.update(release_id, (draft) => {
                         const app = draft.apps.find((candidate) => candidate.app_id === app_id)
@@ -236,6 +236,7 @@ export function useProjectReleases(slug: string, project_id: string) {
             },
             reloadRelease: async (release_id: string) => {
                 const detail = await api<ReleaseDetail>("GET", `${path}/${release_id}`, undefined, getToken)
+                save({ ...detail, version_hint: null })
                 return withStatus(detail.release, statuses)
             },
             shipRelease: async (release_id: string, released_on?: string, move_unfinished_to?: string) => {
@@ -255,7 +256,8 @@ export function useProjectReleases(slug: string, project_id: string) {
         error: queryErrorOf(slug, project_id, RELEASES_MODEL, query.isSyncError || query.isLoadingError) ?? statusError,
         retry: () => {
             retryStatuses()
-            void collection.releases.utils.refetch()
+            const { releases: rows } = collection
+            void (query.isLoadingError ? rows.reload() : rows.utils.refetch()).catch(() => undefined)
         },
         ...actions,
     }
@@ -286,7 +288,7 @@ export function useTrashedReleases(slug: string, project_id: string, isShown: bo
 export function useRelease(slug: string, project_id: string, release_id: string) {
     const { getToken } = useAuthAdapter()
     const { releases } = useProjectReleases(slug, project_id)
-    const { statuses, error: statusError, retry } = useReleaseStatuses(slug, project_id)
+    const { statuses, isLoading: areStatusesLoading, error: statusError, retry } = useReleaseStatuses(slug, project_id)
     const query = useLiveFetch(
         slug,
         [RELEASES_MODEL, "issues", "epics", "apps"],
@@ -305,7 +307,7 @@ export function useRelease(slug: string, project_id: string, release_id: string)
 
     return {
         detail,
-        isLoading: query.isLoading,
+        isLoading: query.isLoading || areStatusesLoading,
         error: query.error ?? statusError,
         retry: () => {
             retry()

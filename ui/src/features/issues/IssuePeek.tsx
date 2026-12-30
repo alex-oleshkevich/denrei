@@ -62,7 +62,7 @@ export function IssuePeek({
         releases,
         reloadRelease,
         projectKey: project.key,
-        issues,
+        issues: referableIssues,
         statuses,
     })
     const onChange = useCallback(

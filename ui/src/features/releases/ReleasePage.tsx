@@ -5,7 +5,7 @@ import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { formatShortDay } from "@denrei/kit/lib/dates"
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link, useLocation, useNavigate } from "@tanstack/react-router"
 import { CircleDot, Rocket } from "lucide-react"
 import { type ReactElement, type ReactNode, useCallback } from "react"
 import { commandActions, commandIdsOf, usePageCommandContext } from "@/commands"
@@ -328,12 +328,14 @@ function ReleaseDiscussion({ workspace, projectId, releaseId, viewer, ...props }
         releaseId,
     )
     const activity = useReleaseActivity(workspace, projectId, releaseId)
+    const linkedCommentId = useLocation({ select: ({ hash }) => /^comment-(.+)$/.exec(hash)?.[1] })
     const report = (failure: unknown) =>
         toast.add({ title: failure instanceof Error ? failure.message : "Could not save the change", type: "error" })
 
     return (
         <ReleaseFeed
             {...props}
+            linkedCommentId={linkedCommentId}
             comments={comments}
             activity={activity.data ?? NO_ACTIVITY}
             linkTo={(key) => <Link to="/$workspace/issue/$key" params={{ workspace, key }} />}
