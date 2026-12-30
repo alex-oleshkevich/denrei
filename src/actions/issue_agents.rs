@@ -5,13 +5,21 @@ use laravel::db;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::Serialize;
+use serde_json::Value;
 
-use crate::actions::agent_sessions::{SessionSummary, summaries};
+use crate::actions::agent_sessions::{
+    SessionSummary, attached_file_ids, entry_change, find_session, insert_prompt, reopen, session_change, summaries,
+};
+use crate::actions::agents::find_active_agent;
+use crate::actions::files::attach_files_to_entry;
+use crate::actions::members::lock_workspace;
 use crate::actions::runners::active_agents;
-use crate::models::{AgentSession, Issue, SessionStatus};
+use crate::models::{AgentSession, File, Issue, SessionEntry, SessionEntryKind, SessionStatus};
+use crate::sync::{Action, record_change};
 
 const MAX_ISSUE_AGENTS: usize = 20;
 const MAX_ISSUE_SESSIONS: u64 = 500;
+const MAX_RERUN_PROMPTS: u64 = 1000;
 const MAX_QUESTION_CHARS: usize = 300;
 const MAX_REPLY_TAIL_CHARS: i32 = 2000;
 
@@ -31,6 +39,7 @@ struct SessionFacts {
     has_waiting_prompt: bool,
     is_held: bool,
     reply_tail: Option<String>,
+    answered_at: Option<Timestamp>,
     run_started_at: Option<Timestamp>,
     has_unanswered_prompt: bool,
     has_output: bool,
@@ -94,6 +103,53 @@ pub async fn issue_agents(workspace_id: Uuid, issue: &Issue) -> laravel::Result<
         .collect())
 }
 
+pub async fn run_again(workspace_id: Uuid, session_id: Uuid, user_id: Uuid) -> laravel::Result<()> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let mut session = find_session(workspace_id, session_id)
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        if find_active_agent(workspace_id, session.agent_id).await?.is_none() {
+            return Err(laravel::abort_with(409, "The agent was removed from this workspace."));
+        }
+        let facts = session_facts(workspace_id, &[session.id])
+            .await?
+            .remove(&session.id)
+            .unwrap_or_default();
+        if !can_run_again(&session, &facts) {
+            return Err(laravel::abort_with(409, "There is nothing to run again."));
+        }
+        let prompts = unanswered_prompts(&session, facts.answered_at).await?;
+        let file_ids: Vec<Uuid> = prompts
+            .iter()
+            .flat_map(|prompt| attached_file_ids(&prompt.body))
+            .collect();
+        let mut files = File::query()
+            .filter(File::workspace_id.eq(workspace_id) & File::id.is_in(file_ids))
+            .get()
+            .await?;
+
+        reopen(&mut session).await?;
+        let mut changes = vec![session_change(session.id, Action::Update)];
+        for (queue_position, prompt) in (0..).zip(prompts) {
+            let file_ids = attached_file_ids(&prompt.body);
+            let attached: Vec<File> = files.extract_if(.., |file| file_ids.contains(&file.id)).collect();
+            let mut body = prompt.body;
+            if let Value::Object(fields) = &mut body {
+                fields.remove("usage_recorded");
+            }
+            // A new row, because the runner refuses a prompt id it has seen.
+            let entry = insert_prompt(workspace_id, &session, user_id, body, queue_position, None).await?;
+            attach_files_to_entry(entry.id, &attached).await?;
+            changes.push(entry_change(entry.id, Action::Insert));
+        }
+        record_change(tx, workspace_id, &changes).await?;
+
+        Ok(())
+    })
+    .await
+}
+
 fn is_running(session: &AgentSession) -> bool {
     matches!(session.status, SessionStatus::Running | SessionStatus::Asking)
 }
@@ -114,6 +170,7 @@ async fn session_facts(workspace_id: Uuid, session_ids: &[Uuid]) -> laravel::Res
              EXISTS (SELECT 1 FROM session_entries w WHERE w.workspace_id = {workspace_id} AND w.session_id = s.id AND w.kind = 'prompt' AND w.sent_at IS NULL) AS has_waiting_prompt,
              EXISTS (SELECT 1 FROM session_entries h WHERE h.workspace_id = {workspace_id} AND h.session_id = s.id AND h.kind = 'stop' AND h.body ->> 'holds_queue' = 'true') AS is_held,
              CASE WHEN answer.kind = 'reply' THEN right(answer.body ->> 'text', {MAX_REPLY_TAIL_CHARS}::int) END AS reply_tail,
+             answer.sent_at AS answered_at,
              run.sent_at AS run_started_at,
              unanswered.has_unanswered_prompt,
              unanswered.has_output,
@@ -142,6 +199,36 @@ async fn session_facts(workspace_id: Uuid, session_ids: &[Uuid]) -> laravel::Res
     .await?;
 
     Ok(rows.into_iter().map(|facts| (facts.session_id, facts)).collect())
+}
+
+// The prompts to send again, in the order they went out.
+async fn unanswered_prompts(
+    session: &AgentSession,
+    answered_at: Option<Timestamp>,
+) -> laravel::Result<Vec<SessionEntry>> {
+    let mut unanswered = SessionEntry::workspace_id.eq(session.workspace_id)
+        & SessionEntry::session_id.eq(session.id)
+        & SessionEntry::kind.eq(SessionEntryKind::Prompt)
+        & SessionEntry::sent_at.is_not_null();
+    if let Some(answered_at) = answered_at {
+        unanswered &= SessionEntry::sent_at.gt(answered_at);
+    }
+    let mut prompts = SessionEntry::query()
+        .filter(unanswered)
+        .order_by(SessionEntry::sent_at.asc())
+        .order_by(SessionEntry::id.asc())
+        .limit(MAX_RERUN_PROMPTS)
+        .get()
+        .await?;
+    // An earlier run's copies repeat their originals.
+    let mut seen = HashSet::new();
+    prompts.retain(|prompt| {
+        let text = prompt.body["text"].as_str().map(str::to_owned);
+
+        seen.insert((text, attached_file_ids(&prompt.body)))
+    });
+
+    Ok(prompts)
 }
 
 fn closing_question(markdown: &str) -> Option<String> {

@@ -362,6 +362,10 @@ fn session_routes(route: &mut Router) {
         "/workspaces/{slug}/sessions/{session_id}/messages/{entry_id}/steer",
         agent_sessions::steer_message,
     );
+    route.post(
+        "/workspaces/{slug}/sessions/{session_id}/run-again",
+        agent_sessions::run_again,
+    );
     route.get("/workspaces/{slug}/agent-choices", agent_sessions::choices);
 }
 
@@ -461,6 +465,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                 .middleware(Authenticate::via::<AppGuard>())
                 .group(|route| {
                     route.get("/me", me::show);
+                    route.patch("/me", me::update);
                     route.post("/workspaces", workspaces::store);
                     workspace_routes(route);
                     session_routes(route);

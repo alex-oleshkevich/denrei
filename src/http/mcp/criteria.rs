@@ -18,7 +18,8 @@ struct CriteriaUpdateParams {
     key: String,
     /// Criteria to add at the end, in order.
     add: Option<Vec<String>>,
-    /// Status changes, each `{criterion_id, status}`; status is `open`, `passed` or `failed`.
+    /// Status changes, each `{criterion_id, status, evidence_url?, evidence_reference_id?, evidence_note?}`; status
+    /// is `open`, `passed` or `failed`. Evidence goes with `passed`: a link or a reference of the issue, and a note.
     mark: Option<Vec<CriterionMark>>,
     /// Text changes, each `{criterion_id, text}`; the status stays.
     edit: Option<Vec<CriterionEdit>>,
@@ -31,6 +32,9 @@ struct CriteriaUpdateParams {
 struct CriterionMark {
     criterion_id: String,
     status: String,
+    evidence_url: Option<String>,
+    evidence_reference_id: Option<String>,
+    evidence_note: Option<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -45,6 +49,9 @@ async fn new_criterion(text: String) -> Result<NewCriterion, ToolError> {
         text: text.trim().to_owned(),
         status: None,
         position: None,
+        evidence_url: None,
+        evidence_reference_id: None,
+        evidence_note: None,
     };
     criterion.validate().await?;
 
@@ -64,6 +71,10 @@ pub(super) async fn new_criteria(texts: Vec<String>) -> Result<Vec<NewCriterion>
     Ok(criteria)
 }
 
+fn trimmed(text: Option<String>) -> Option<String> {
+    text.map(|text| text.trim().to_owned()).filter(|text| !text.is_empty())
+}
+
 fn ensure_listed_once(field: &str, ids: &[Uuid]) -> Result<(), ToolError> {
     if ids.len() > CRITERIA_PER_ISSUE {
         return Err(invalid(format!("{field} can have at most {CRITERIA_PER_ISSUE} items.")));
@@ -79,7 +90,7 @@ fn ensure_listed_once(field: &str, ids: &[Uuid]) -> Result<(), ToolError> {
 #[tool_router(router = criteria_router, vis = "pub(super)")]
 impl Denrei {
     #[tool(
-        description = "Add, edit, mark or delete an issue's acceptance criteria in one call. Edit changes the text and keeps the status. Mark sets open, passed or failed."
+        description = "Add, edit, mark or delete an issue's acceptance criteria in one call. Edit changes the text and keeps the status. Mark sets open, passed or failed, and can attach evidence to passed: new evidence replaces the old."
     )]
     async fn criteria_update(
         &self,
@@ -116,7 +127,17 @@ impl Denrei {
         };
         for (mark, id) in marks.into_iter().zip(mark_ids) {
             let status = parse_enum(&mark.status, "status must be open, passed or failed.")?;
-            changes.change.push((id, CriterionChange::mark(status)));
+            let change = CriterionChange {
+                evidence_url: trimmed(mark.evidence_url),
+                evidence_reference_id: mark
+                    .evidence_reference_id
+                    .map(|id| parse_id("evidence_reference_id", &id))
+                    .transpose()?,
+                evidence_note: trimmed(mark.evidence_note),
+                ..CriterionChange::mark(status)
+            };
+            change.validate().await?;
+            changes.change.push((id, change));
         }
         for (edit, id) in edits.into_iter().zip(edit_ids) {
             changes

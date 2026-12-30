@@ -87,7 +87,11 @@ export const IssueCriteriaConnected = memo(function IssueCriteriaConnected({
                     title: "Criterion deleted",
                     actionProps: {
                         children: "Undo",
-                        onClick: () => add(criterion.text, { status: criterion.status, position }).catch(reportFailure),
+                        onClick: () => {
+                            // The rest also holds the evidence, which the page does not show yet.
+                            const { criterion_id: _, text, ...kept } = criterion
+                            add(text, { ...kept, position }).catch(reportFailure)
+                        },
                     },
                 })
             }, reportFailure)

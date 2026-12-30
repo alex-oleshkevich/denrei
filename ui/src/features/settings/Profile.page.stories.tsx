@@ -1,3 +1,4 @@
+import { HttpResponse, http } from "msw"
 import { Route } from "@/routes/$workspace/settings/profile"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt, screen } from "@/test/screen-story"
@@ -7,6 +8,13 @@ const meta = preview.meta({
     title: "Pages/Settings/Profile",
     parameters: screen,
     render: () => <AppAt to={Route.to} params={{ workspace: "acme" }} user={sampleUser} />,
+    beforeEach({ msw }) {
+        msw.use(
+            http.patch("/api/me", async ({ request }) =>
+                HttpResponse.json({ ...sampleUser, ...((await request.json()) as object) }),
+            ),
+        )
+    },
 })
 
 export const Default = meta.story()
