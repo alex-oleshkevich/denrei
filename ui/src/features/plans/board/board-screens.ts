@@ -11,6 +11,8 @@ import { topOf } from "./board-edits"
 import { screenItem, sizeOfScreen } from "./board-items"
 import { type Box, freeSpot, inReadingOrder, roomOf, SCREEN_GAP, SCREEN_HEAD, snap } from "./geometry"
 
+const DOUBLE_CLICK_MS = 300
+
 /** What takes the focus in each panel. */
 const PANEL_FOCUS: Record<ScreenPanel, string> = {
     components: "input",
@@ -47,7 +49,10 @@ export function createBoardScreens(board: Board, actions: MockupActions) {
 
     const show = (id: string) => {
         board.focus(id)
-        requestAnimationFrame(() => board.reveal(id))
+        requestAnimationFrame(() => {
+            const box = board.boxOf(id)
+            if (box) board.revealReadable(box)
+        })
     }
 
     const openComponent = (component: Mockup) => {
@@ -81,6 +86,7 @@ export function createBoardScreens(board: Board, actions: MockupActions) {
         const box = board.boxOf(id)
         const item = board.itemOf(id)
         if (!item) return box ? [box] : []
+        if (item.kind === "page") return []
         const ends = [item.from_id, item.to_id].flatMap((end) => (end ? boxesOf(end) : []))
         return ends.length > 0 ? ends : [{ ...(box ?? item), x: item.x, y: item.y }]
     }
@@ -146,11 +152,16 @@ export function createBoardScreens(board: Board, actions: MockupActions) {
         /** After a click on a part, which is when a person wants to see its options. */
         showOptions: () => {
             const { isPanelOpen, screenPanel } = ui.get()
-            const isWanted = latest.current.view.isPanelWanted && !board.isNarrow()
-            ui.set({
-                isPanelOpen: isPanelOpen || isWanted,
-                screenPanel: isPanelOpen && screenPanel === "layers" ? "layers" : "options",
-            })
+            ui.set({ screenPanel: isPanelOpen && screenPanel === "layers" ? "layers" : "options" })
+            if (isPanelOpen || !latest.current.view.isPanelWanted || board.isNarrow()) return
+            // The panel can cover the part, and the second click of a double click has to hit it.
+            setTimeout(() => {
+                const { selected } = editor.getState()
+                const part = selected && boxOfPart(selected)
+                if (!part) return
+                ui.set({ isPanelOpen: true })
+                board.revealBox(part)
+            }, DOUBLE_CLICK_MS)
         },
         toggleTheme: () => {
             const { resolvedTheme } = latest.current
@@ -231,10 +242,10 @@ export function createBoardScreens(board: Board, actions: MockupActions) {
         },
         /** What Undo changes comes into view, on a board that shows it. */
         bringBack: (ids: readonly string[], { upsert }: BoardChange = NO_CHANGE) => {
-            const known = ids.map(board.itemOf).filter((item) => item && item.kind !== "page")
-            const pageIds = [...upsert.filter(({ kind }) => kind !== "page"), ...known].map(
-                (item) => item?.page_id ?? board.pages()[0].page_id,
-            )
+            const pageIds = ids
+                .map((id) => upsert.find(({ plan_item_id }) => plan_item_id === id) ?? board.itemOf(id))
+                .filter((item) => item && item.kind !== "page")
+                .map((item) => item?.page_id ?? board.pages()[0].page_id)
             if (pageIds.length > 0 && !pageIds.includes(board.page().page_id)) board.openPage(pageIds[0])
             const { twinId } = ui.get()
             if (twinId && !ids.includes(itemOfMockup(twinId)?.plan_item_id ?? "")) board.endTwin()

@@ -117,12 +117,21 @@ const partCommands: readonly DesignCommand[] = [
         movesFocus: true,
         action: ({ part }) => part?.ask,
     },
+    {
+        id: "design-add",
+        title: "Add component…",
+        keywords: ["insert", "part", "button"],
+        startsGroup: true,
+        hotkey: "A",
+        keysIn: FOR_LETTERS,
+        isPartKey: true,
+        action: ({ addPart }) => addPart,
+    },
     ...sideRows.map(
-        ([side, hotkey], index): DesignCommand => ({
+        ([side, hotkey]): DesignCommand => ({
             id: `design-add-${side}`,
             title: side === "above" || side === "below" ? `Add ${side}…` : `Add on the ${side}…`,
             keywords: ["insert", "new", "component"],
-            ...(index === 0 && { startsGroup: true as const }),
             hotkey,
             action: ({ part }) => part?.add[side],
         }),
@@ -219,15 +228,6 @@ const partCommands: readonly DesignCommand[] = [
 ]
 
 const canvasCommands: readonly DesignCommand[] = [
-    {
-        id: "design-add",
-        title: "Add component…",
-        keywords: ["insert", "part", "button"],
-        hotkey: "A",
-        keysIn: FOR_LETTERS,
-        isPartKey: true,
-        action: ({ addPart }) => addPart,
-    },
     {
         id: "design-select-first-part",
         title: "Select the first part",

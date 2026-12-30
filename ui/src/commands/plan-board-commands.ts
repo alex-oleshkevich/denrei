@@ -62,6 +62,7 @@ export type PlanBoardContext = {
     addScreen(): void
     addMockup(): void
     addTemplate(): void
+    addNote(): void
     undo?(): void
     redo?(): void
     paste(): void

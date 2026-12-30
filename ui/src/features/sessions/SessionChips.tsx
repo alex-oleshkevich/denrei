@@ -132,7 +132,7 @@ export const AgentChip = memo(function AgentChip({ agents, value, onChange }: Ag
             defaultLabel={null}
             choices={choices}
             value={value}
-            className="min-w-20 shrink"
+            className="min-w-20 shrink justify-end"
             mark={
                 selected && (
                     <span aria-hidden className="flex @max-sm/panel:hidden">

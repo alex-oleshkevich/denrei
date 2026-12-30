@@ -167,6 +167,7 @@ export function boardContext(
         addScreen: () => ui.set({ dialog: { kind: "addScreen", at: menuPoint } }),
         addMockup: () => ui.set({ dialog: { kind: "addMockup", at: menuPoint } }),
         addTemplate: () => actions.addTemplate(menuPoint),
+        addNote: () => placeAt("sticky"),
         ...(canUndo && { undo: board.undo }),
         ...(canRedo && { redo: board.redo }),
         paste: () =>

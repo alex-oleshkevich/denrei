@@ -55,7 +55,7 @@ export const withoutFact = (facts: readonly PlanFact[], plan_item_id: string) =>
     facts.filter((fact) => fact.plan_item_id !== plan_item_id)
 
 // One request at a time per plan, so the server gets the changes in the order the person made them.
-const factRequests = createSaveQueue<PlanFact[]>()
+const factRequests = createSaveQueue<PlanFact[]>({ waitsForConnection: true })
 
 export function usePlanFacts(slug: string, planId: string) {
     const { getToken } = useAuthAdapter()
