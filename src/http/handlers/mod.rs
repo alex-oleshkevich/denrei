@@ -2,6 +2,7 @@ pub mod activity;
 pub mod agent_sessions;
 pub mod agents;
 pub mod apps;
+pub mod clerk_webhooks;
 pub mod comment_reactions;
 pub mod comments;
 pub mod config;
