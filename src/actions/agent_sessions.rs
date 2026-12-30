@@ -1564,6 +1564,7 @@ async fn entry_views(entries: Vec<SessionEntry>) -> laravel::Result<Vec<Value>> 
             match entry.kind {
                 SessionEntryKind::Prompt => {
                     view.remove("usage_recorded");
+                    view.remove("tool_write_started");
                     view.remove("pull_request");
                     view.insert("author".into(), author);
                     view.insert("is_queued".into(), json!(entry.sent_at.is_none()));
