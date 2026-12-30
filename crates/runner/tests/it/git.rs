@@ -293,7 +293,7 @@ async fn a_new_branch_is_pushed_and_force_pushed_upstream() {
 // A session changes only the branches it created.
 // GIVEN upstream branches "main" and "theirs", and the session's own branch "good"
 // AND an owner git config with its own core.hooksPath
-// WHEN the agent pushes to main, to theirs, a tag, a delete, or a good branch together with main
+// WHEN the agent pushes to main, to theirs, a tag, a delete, or multiple branches
 // THEN every push fails
 // AND upstream is unchanged
 #[tokio::test]
@@ -312,6 +312,7 @@ async fn pushes_outside_the_own_branches_are_refused() {
         &[":theirs"],
         &[":good"],
         &["good", "main"],
+        &["--atomic", "good", "HEAD:other"],
     ] {
         let arguments = [&["push", "origin"], refs].concat();
         let (is_success, stderr) = fixture.try_agent("work", &arguments).await;
@@ -557,16 +558,19 @@ fn only_plain_https_repository_urls_are_accepted() {
 #[tokio::test]
 async fn a_released_session_loses_its_checkouts_and_nothing_else() {
     let cloned = format!("sessions/{CLONED_SESSION}");
+    let checkout = format!("{cloned}/work/.git/refs/remotes");
     let copies = format!("git/{CLONED_SESSION}/copies");
     let plain = format!("sessions/{PLAIN_SESSION}");
     let plain_git = format!("git/{PLAIN_SESSION}");
+    let listed = format!("{plain_git}/copies");
     let mut fixture = Fixture::start(
         "git-release",
-        &[&cloned, &copies, &plain, &plain_git],
+        &[&checkout, &copies, &plain, &listed],
         &[CLONED_SESSION, PLAIN_SESSION],
     )
     .await;
-    fixture.agent("", &["clone", "--quiet", REPOSITORY, "work"]).await;
+    let work = format!("ws/sessions/{SESSION_ID}/work");
+    fixture.agent("", &["clone", "--quiet", REPOSITORY, &work]).await;
     loop {
         let frame = timeout(LIMIT, answer_of(&mut fixture.socket)).await.unwrap();
         if frame["params"]["state"] == "idle" {

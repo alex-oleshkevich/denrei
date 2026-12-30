@@ -2,7 +2,7 @@ import { InitialMark } from "@denrei/kit/components/app/initial-mark"
 import { Chip } from "@denrei/kit/components/app/pills"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useNavigate } from "@tanstack/react-router"
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import { closeOverlay, useOverlayRequest } from "@/commands"
 import { type ProjectData, ProjectPicker } from "@/features/projects"
 import { EnvironmentFormDialog } from "./EnvironmentFormDialog"
@@ -16,7 +16,6 @@ export type CreateEnvironmentHostProps = {
 
 export function CreateEnvironmentHost({ workspace, projects, routeProjectKey }: CreateEnvironmentHostProps) {
     const { name, seq } = useOverlayRequest()
-    useEffect(() => closeOverlay, [])
     const defaultProject = projects.find((project) => project.key === routeProjectKey) ?? projects[0]
     if (name !== "createEnvironment" || !defaultProject) return null
 

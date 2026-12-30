@@ -148,20 +148,23 @@ pub async fn requeue_lost_deliveries() -> laravel::Result<()> {
         .timestamp();
     let lost_before = lost_before.timestamp();
     let text_edits = db::Json(TEXT_EDITS);
-    let delivery_ids = db::query!(
-        "SELECT id FROM webhook_deliveries \
-         WHERE state = 'queued' AND attempts = 0 AND created_at < {lost_before} \
+    let deliveries = db::query!(
+        "SELECT id, attempts FROM webhook_deliveries \
+         WHERE state = 'queued' AND last_attempt_at IS NULL AND created_at < {lost_before} \
            AND (created_at < {lost_text_before} OR NOT {text_edits}::jsonb @> to_jsonb(event)) \
          ORDER BY created_at LIMIT {REQUEUED_AT_ONCE}"
     )
-    .select_as::<Uuid>()
+    .select_as::<(Uuid, i32)>()
     .await?;
 
-    queue::bulk(delivery_ids.into_iter().map(|delivery_id| SendWebhook {
-        delivery_id,
-        earlier_attempts: 0,
-    }))
-    .await?;
+    let mut jobs = Vec::with_capacity(deliveries.len());
+    for (delivery_id, attempts) in deliveries {
+        jobs.push(SendWebhook {
+            delivery_id,
+            earlier_attempts: u32::try_from(attempts)?,
+        });
+    }
+    queue::bulk(jobs).await?;
 
     Ok(())
 }
@@ -209,15 +212,22 @@ pub async fn send_delivery(delivery_id: Uuid, earlier_attempts: u32, attempt: u3
 
     let body = match &delivery.body {
         Some(body) => body.clone(),
-        None => {
-            let body = message(&webhook, &delivery).await?;
-            update!(delivery {
-                body: Some(body.clone())
-            })
-            .await?;
-            body
-        }
+        None => message(&webhook, &delivery).await?,
     };
+    if !subscribed(&webhook, &delivery, &body).await? {
+        update!(delivery {
+            state: WebhookDeliveryState::Failed,
+            error: Some("The event is outside this webhook's subscription.".to_owned())
+        })
+        .await?;
+        return Ok(());
+    }
+    if delivery.body.is_none() {
+        update!(delivery {
+            body: Some(body.clone())
+        })
+        .await?;
+    }
     let (http_status, error) = post(&webhook, &delivery, body).await?;
 
     let is_delivered = error.is_none();
@@ -251,6 +261,41 @@ pub async fn send_delivery(delivery_id: Uuid, earlier_attempts: u32, attempt: u3
         Some(error) if !is_last => Err(laravel::Error::msg(error)),
         _ => Ok(()),
     }
+}
+
+async fn subscribed(webhook: &Webhook, delivery: &WebhookDelivery, body: &str) -> laravel::Result<bool> {
+    let Some(activity_id) = delivery.activity_id else {
+        return Ok(delivery.event == "webhook.test");
+    };
+    if !webhook.events.contains(&delivery.event) {
+        return Ok(false);
+    }
+    if webhook.all_projects {
+        return Ok(true);
+    }
+
+    // Both the page and the subscription can change while a saved message awaits a retry.
+    let payload: serde_json::Value = serde_json::from_str(body)?;
+    let project_id = payload["project"]["id"].as_str().and_then(|id| id.parse::<Uuid>().ok());
+    let allowed = db::query!(
+        "WITH allowed AS (SELECT project_id FROM webhook_projects WHERE webhook_id = {webhook.id})
+         SELECT EXISTS (
+             SELECT 1 FROM activity a
+             WHERE a.workspace_id = {webhook.workspace_id} AND a.id = {activity_id}
+               AND {project_id}::uuid IN (SELECT project_id FROM allowed)
+               AND (a.page_id IS NULL OR EXISTS (
+                   SELECT 1 FROM pages p WHERE p.id = a.page_id AND p.project_id IN (SELECT project_id FROM allowed)))
+               AND (a.kind <> 'page.moved' OR (
+                   (a.data->'from'->>'project_id')::uuid IN (SELECT project_id FROM allowed)
+                   AND (a.data->'to'->>'project_id')::uuid IN (SELECT project_id FROM allowed)))
+               AND (a.kind NOT LIKE 'relation.%' OR EXISTS (
+                   SELECT 1 FROM issues i WHERE i.id = (a.data->>'issue_id')::uuid
+                     AND i.project_id IN (SELECT project_id FROM allowed))))"
+    )
+    .scalar::<bool>()
+    .await?;
+
+    Ok(allowed.unwrap_or_default())
 }
 
 /// A delivery can have two jobs after a requeue or Send again. Only the first to reach an attempt number makes it.
@@ -435,6 +480,7 @@ pub async fn resend(workspace_id: Uuid, webhook_id: Uuid, delivery_id: Uuid, use
     let tried = WebhookDelivery::query().filter(WebhookDelivery::id.eq(delivery.id) & WebhookDelivery::attempts.gt(0));
     let restarted = update!(tried {
         state: WebhookDeliveryState::Queued,
+        last_attempt_at: None,
         http_status: None,
         error: None
     })

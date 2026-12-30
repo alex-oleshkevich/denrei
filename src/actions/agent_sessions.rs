@@ -798,19 +798,6 @@ pub(crate) async fn wake_session(
         return Ok(None);
     }
 
-    let github_id = github_user_id().await?;
-    // A closed session sends nothing until it reopens, so its old prompt must not block the wake.
-    // A waiting CI prompt already covers a later failure. Nothing stands in for a review.
-    let is_prompt_waiting = !is_review
-        && session.status != SessionStatus::Closed
-        && SessionEntry::query()
-            .filter(
-                is_waiting(workspace_id, session.id)
-                    & SessionEntry::author_id.eq(github_id)
-                    & db::raw!("starts_with(session_entries.body ->> 'text', {CI_PROMPT_START})"),
-            )
-            .exists()
-            .await?;
     let event_key = wake.event_key(pull);
     let is_spent = db::query!(
         "SELECT count(*) FILTER (WHERE kind IN ('pull_request.ci_failed', 'pull_request.reviewed') AND created_at > now() - interval '1 day') >= {MAX_WAKES_PER_DAY}
@@ -821,7 +808,7 @@ pub(crate) async fn wake_session(
     .await?
     .unwrap_or_default();
 
-    Ok((!is_prompt_waiting && !is_spent).then_some(session))
+    Ok((!is_spent).then_some(session))
 }
 
 pub(crate) async fn wake_agent(
@@ -850,8 +837,25 @@ pub(crate) async fn wake_agent(
         return Ok(Vec::new());
     };
 
+    let mut held = None;
     if session.status == SessionStatus::Closed {
         reopen(&mut session).await?;
+        if SessionEntry::query()
+            .filter(is_waiting(workspace_id, session.id))
+            .exists()
+            .await?
+        {
+            let stop = create!(SessionEntry {
+                workspace_id,
+                session_id: session.id,
+                kind: SessionEntryKind::Stop,
+                author_id: github_id,
+                body: json!({ "holds_queue": true, "is_pending": false, "earlier_only": true }),
+                sent_at: laravel::now(),
+            })
+            .await?;
+            held = Some(entry_change(stop.id, Action::Insert));
+        }
     }
 
     let issue = find_issue(workspace_id, issue_id)
@@ -890,6 +894,7 @@ pub(crate) async fn wake_agent(
         .statement()
         .await?;
     }
+    changes.extend(held);
     changes.push(recorded);
     notify_runner(tx, &key).await?;
 
