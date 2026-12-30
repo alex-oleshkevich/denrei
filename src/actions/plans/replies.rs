@@ -503,7 +503,7 @@ pub async fn undo_reply(
             undoable(plan.id) & PlanChange::workspace_id.eq(workspace_id) & PlanChange::id.eq(change_id),
         )
         .await?
-        .ok_or_else(|| laravel::abort(404))?;
+        .ok_or_else(|| laravel::abort_with(404, "This change was undone already, or it is too old to undo."))?;
         if let Some(prompt_entry_id) = row.prompt_entry_id
             && is_running(workspace_id, prompt_entry_id).await?
         {

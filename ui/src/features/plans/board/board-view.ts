@@ -54,6 +54,17 @@ export function createBoardView(
         return getViewportForBounds({ x, y, width: w, height: h }, room.w, room.h, MIN_ZOOM, 1, padding)
     }
 
+    const isAnySeen = (boxes: readonly Box[], { x, y, zoom }: Viewport) => {
+        const room = roomInView()
+        return boxes.some(
+            (box) =>
+                box.x * zoom + x < room.w &&
+                (box.x + box.w) * zoom + x > 0 &&
+                box.y * zoom + y < room.h &&
+                (box.y + box.h) * zoom + y > 0,
+        )
+    }
+
     const centerOn = (box: Box, zoom: number) => {
         const { x, y } = centerOf(box)
         const room = roomInView()
@@ -111,15 +122,8 @@ export function createBoardView(
             void rf.fitBounds({ x, y, width: w, height: h }, { padding: 1, duration: viewMs() }),
         /** Goes there only when a person sees none of it. */
         bringIntoView: (boxes: readonly Box[]) => {
-            const { x, y, zoom } = rf.getViewport()
-            const room = roomInView()
-            const isSeen = (box: Box) =>
-                box.x * zoom + x < room.w &&
-                (box.x + box.w) * zoom + x > 0 &&
-                box.y * zoom + y < room.h &&
-                (box.y + box.h) * zoom + y > 0
-            if (boxes.length === 0 || boxes.some(isSeen)) return
-            centerOn(boundsOf(boxes), zoom)
+            const viewport = rf.getViewport()
+            if (boxes.length > 0 && !isAnySeen(boxes, viewport)) centerOn(boundsOf(boxes), viewport.zoom)
         },
         /** Shows one screen alone, and later goes back to where the person was. */
         showTwin: (twinId: string) => {
@@ -137,14 +141,18 @@ export function createBoardView(
         zoomIn: () => void rf.zoomIn({ duration: viewMs() }),
         zoomOut: () => void rf.zoomOut({ duration: viewMs() }),
         zoomReset: () => void rf.zoomTo(1, { duration: viewMs() }),
-        /** Opens where the person left the board, or on all of it. */
+        showAll: (nodes: readonly BoardNode[]) => void rf.setViewport(viewOf(nodes)),
+        /** Opens where the person left the board while something is still there, or on all of it. */
         showStart: (nodes: readonly BoardNode[]) => {
             if (nodes.length === 0) return void rf.setViewport(EMPTY_VIEW)
+            const left = viewports.get(keyOf())
+            const boxes = nodes.map(roomOfNode)
+            if (left && isAnySeen(boxes, left)) return void rf.setViewport(left)
             const whole = viewOf(nodes)
-            const { x, y } = boundsOf(nodes.map(roomOfNode))
+            const { x, y } = boundsOf(boxes)
             const edge = isNarrow() ? NARROW_PADDING : FIT_PADDING.left
             const start = { x: edge - x * START_ZOOM, y: edge / 2 - y * START_ZOOM, zoom: START_ZOOM }
-            void rf.setViewport(viewports.get(keyOf()) ?? (whole.zoom < READABLE_ZOOM ? start : whole))
+            void rf.setViewport(whole.zoom < READABLE_ZOOM ? start : whole)
         },
         rememberViewport: () => viewports.set(keyOf(), beforeTwin ?? rf.getViewport()),
     }

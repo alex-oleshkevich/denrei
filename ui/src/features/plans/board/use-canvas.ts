@@ -88,7 +88,8 @@ export function useShownItems({ plan, items, mockups, showsBlockers }: Omit<Show
         untouchedView.current = undefined
         shownPage.current = page_id
         if (!isNewPage && !isWatching) return
-        board.showStart(nodes)
+        if (isWatching && nodes.length > 0) board.showAll(nodes)
+        else board.showStart(nodes)
         if (isWatching || nodes.length === 0) untouchedView.current = rf.getViewport()
     }, [board, rf, plan, items, mockups, places, showsBlockers, twinId, page_id, isFirstPage])
 

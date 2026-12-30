@@ -291,6 +291,7 @@ function BoardSurface({ view: _, children, ...props }: BoardSurfaceProps) {
                 const files = imageFiles(event.dataTransfer)
                 if (!event.dataTransfer.types.includes("Files")) return
                 event.preventDefault()
+                event.currentTarget.focus()
                 if (files.length > 0) void board.images.add(files, placeOf(event))
                 else toast.add({ title: "Only images can go on the board." })
             }}
