@@ -241,6 +241,64 @@ async fn an_account_is_erased_only_after_clerk_dropped_the_sign_in(app: Applicat
     assert!(erased.is_erased() && erased.external_id.is_none());
 }
 
+async fn linked_user() -> User {
+    create!(User {
+        name: "Ada",
+        email: "ada@example.com",
+        external_id: SUBJECT,
+    })
+    .await
+    .expect("a linked user")
+}
+
+async fn deletion_event(app: &Application) -> laravel::testing::TestResponse {
+    app.post("/hooks/clerk")
+        .json(json!({ "type": "user.deleted", "data": { "id": SUBJECT } }))
+        .await
+}
+
+// GIVEN a linked user Clerk answers 404 for
+// WHEN the user.deleted event arrives twice
+// THEN both are 202, the account is erased, and Clerk was asked once
+#[laravel::test(app = app_in_clerk_mode)]
+async fn a_user_deleted_at_clerk_is_erased(app: Application) {
+    let http = client::fake()
+        .with("api.clerk.com/v1/users/*", 404)
+        .prevent_stray_requests();
+    let user = linked_user().await;
+
+    deletion_event(&app).await.assert_status(202);
+    deletion_event(&app).await.assert_status(202);
+
+    let erased = User::find(user.id).await.expect("a query").expect("the user");
+    assert!(erased.is_erased() && erased.external_id.is_none());
+    http.assert_sent_count(1);
+}
+
+// GIVEN a linked user Clerk still knows, then a Clerk that answers 500
+// WHEN a user.deleted event arrives for each
+// THEN the first is 202 and the second a server error
+// AND the account is unchanged
+#[laravel::test(app = app_in_clerk_mode)]
+async fn a_deletion_clerk_does_not_confirm_changes_nothing(app: Application) {
+    let _http = client::fake()
+        .with(
+            "api.clerk.com/v1/users/*",
+            client::sequence().push(clerk_user()).push(500),
+        )
+        .prevent_stray_requests();
+    let user = linked_user().await;
+
+    deletion_event(&app).await.assert_status(202);
+    deletion_event(&app).await.assert_server_error();
+
+    let kept = User::find(user.id).await.expect("a query").expect("the user");
+    assert_eq!(
+        (kept.email.as_str(), kept.external_id.as_deref()),
+        ("ada@example.com", Some(SUBJECT))
+    );
+}
+
 // GIVEN another user already has the email Clerk reports for a new sub
 // WHEN /api/me is called with that sub's valid token, twice
 // THEN both are 409 with a message, the accounts are not linked, and no row is added
