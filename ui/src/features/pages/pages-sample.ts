@@ -1,3 +1,4 @@
+import type { PersonData } from "@denrei/kit/components/app/people"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import type { PageDetailData, PageSummaryData } from "./pages-data"
 
@@ -17,7 +18,6 @@ export const samplePage = (index: number, change: Partial<PageSummaryData> = {})
     sort_order: 1,
     title: `Page ${index}`,
     icon: null,
-    version: 1,
     author_id: ANA_ID,
     created_at: minutesAgo(index * 60 + 600),
     updated_at: minutesAgo(index * 60),
@@ -43,6 +43,13 @@ export const manyPages: PageSummaryData[] = Array.from({ length: MANY_PAGES }, (
 
 export const sampleAuthor: PersonOption = { id: ANA_ID, name: "Ana Kim", hue: "indigo" }
 
+export const samplePresence: (PersonData & { id: string })[] = [
+    { id: ANA_ID, name: "Ana Kim", hue: "indigo" },
+    { id: "01900000-0000-7000-8000-0000000000a2", name: "Omar Haddad", hue: "red" },
+    { id: "01900000-0000-7000-8000-0000000000a3", name: "Ben Ito", hue: "orange" },
+    { id: "01900000-0000-7000-8000-0000000000a4", name: "Lea Novak", hue: "teal" },
+]
+
 export const sampleHomes = [
     { project_id: null, label: "Wiki" },
     { project_id: "p1", label: "Mobile app" },
@@ -50,7 +57,7 @@ export const sampleHomes = [
 ]
 
 export const samplePageDetail = (change: Partial<PageDetailData> = {}): PageDetailData => ({
-    ...samplePage(1, { title: "Release checklist", icon: "📦", version: 3 }),
+    ...samplePage(1, { title: "Release checklist", icon: "📦" }),
     body: "## Before the freeze\n\nAsk the team to merge.",
     discardable: false,
     full_width: false,

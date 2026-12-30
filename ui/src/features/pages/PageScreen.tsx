@@ -1,15 +1,24 @@
-import type { ReferenceSource, RenderReference } from "@denrei/editor"
+import { editorMarkdown, type ReferenceSource, type RenderReference } from "@denrei/editor"
 import type { BreadcrumbItem } from "@denrei/kit/components/app/chrome"
+import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
 import { SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState } from "@denrei/kit/components/app/route-states"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
 import { useQueryClient } from "@tanstack/react-query"
-import { Link, linkOptions, useLocation, useNavigate, useRouter } from "@tanstack/react-router"
+import {
+    Link,
+    linkOptions,
+    useBlocker,
+    useLocation,
+    useNavigate,
+    useRouteContext,
+    useRouter,
+} from "@tanstack/react-router"
 import { Trash2 } from "lucide-react"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { type CommandContext, usePageCommandContext } from "@/commands"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { type CommandContext, usePageCommandContext, useRunCommand } from "@/commands"
 import {
     type IssueData,
     type StatusData,
@@ -22,6 +31,7 @@ import {
 import { type ProjectData, ProjectHeader, useWorkspaceProjects } from "@/features/projects"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
+import type { PageDocumentState } from "@/lib/page-document"
 import { pageIdFromRef, pageLink } from "@/lib/page-path"
 import { useFileTransfer } from "@/lib/uploads"
 import { FavoriteButton } from "./FavoriteButton"
@@ -30,13 +40,13 @@ import { PageAside } from "./PageAside"
 import { PageCrumbMenu } from "./PageCrumbMenu"
 import { PageDocument } from "./PageDocument"
 import { PageMenu } from "./PageMenu"
+import { PagePresence } from "./PagePresence"
 import { PagesLoading, PagesNotFound } from "./PageStates"
+import type { PageSyncState } from "./PageSyncNotice"
 import { moveTargetsOf } from "./page-tree"
 import {
     type PageChange,
-    type PageConflict,
     type PageDetailData,
-    pageConflict,
     pageQueryKey,
     useFavoritePages,
     useHomePages,
@@ -46,6 +56,7 @@ import {
 import { Subpages } from "./Subpages"
 import { useHomes } from "./use-home"
 import { useNewPage } from "./use-new-page"
+import { usePageDocument, usePagePeople } from "./use-page-document"
 
 const NEW_PAGE_TITLE = "Untitled"
 const WIKI_HOME = "wiki"
@@ -56,8 +67,22 @@ const failureTitle = (failure: unknown, fallback: string) => (failure instanceof
 const reportFailure = (fallback: string) => (failure: unknown) =>
     toast.add({ title: failureTitle(failure, fallback), type: "error" })
 
-const isBlank = (page: PageDetailData) =>
-    page.discardable && page.title === NEW_PAGE_TITLE && page.body === "" && page.icon === null
+const isBlank = (page: PageDetailData) => page.discardable && page.title === NEW_PAGE_TITLE && page.icon === null
+
+function syncNotice(shared: PageDocumentState | undefined): PageSyncState | undefined {
+    // The page shows as trashed once it is fetched again.
+    if (shared?.ending === "trashed") return
+    if (shared?.ending) return shared.ending === "no_access" ? "no_access" : "failed"
+    if (!shared?.isSynced) return "connecting"
+    if (shared.isOffline) return "reconnecting"
+    if (shared.isTooLong) return "too_long"
+}
+
+// The text in the editor; the cached body is only what the page held when it was first loaded.
+const liveBody = () => {
+    const body = document.querySelector<HTMLElement>("[data-page-body]")
+    return body ? editorMarkdown(body) : undefined
+}
 
 const renameTitle = () => {
     const title = document.querySelector<HTMLTextAreaElement>("[data-page-title]")
@@ -96,46 +121,49 @@ function PageById({ workspace, page_id }: { workspace: string; page_id: string }
 
 type PageViewProps = { workspace: string; page: PageDetailData }
 
-function PageView({ workspace, page }: PageViewProps) {
-    return page.project_id ? (
-        <ProjectPageView workspace={workspace} page={page} project_id={page.project_id} />
-    ) : (
-        <ReferencedPageView workspace={workspace} page={page} />
-    )
+type ProjectReferences = {
+    project_id?: string
+    project?: ProjectData
+    issues: readonly IssueData[]
+    statuses: readonly StatusData[]
 }
 
-function ProjectPageView({ workspace, page, project_id }: PageViewProps & { project_id: string }) {
+const NO_PROJECT: ProjectReferences = { issues: NO_ISSUES, statuses: NO_STATUSES }
+
+type ProjectLoaderProps = { workspace: string; project_id: string; onLoad: (references: ProjectReferences) => void }
+
+function ProjectLoader({ workspace, project_id, onLoad }: ProjectLoaderProps) {
     const { projects } = useWorkspaceProjects(workspace)
     const { issues, statuses } = useProjectIssues(workspace, project_id)
     const project = projects.find((candidate) => candidate.project_id === project_id)
-    return (
-        <ReferencedPageView workspace={workspace} page={page} project={project} issues={issues} statuses={statuses} />
-    )
+    useEffect(() => onLoad({ project_id, project, issues, statuses }), [onLoad, project_id, project, issues, statuses])
+    return null
 }
 
-type ReferencedPageViewProps = PageViewProps & {
-    project?: ProjectData
-    issues?: readonly IssueData[]
-    statuses?: readonly StatusData[]
-}
-
-function ReferencedPageView({
-    workspace,
-    page,
-    project,
-    issues = NO_ISSUES,
-    statuses = NO_STATUSES,
-}: ReferencedPageViewProps) {
+// A page that moves to another home stays the same page: only the loader of its project's issues changes.
+function PageView({ workspace, page }: PageViewProps) {
+    const [loaded, setLoaded] = useState(NO_PROJECT)
+    const { project, issues, statuses } = page.project_id && loaded.project_id === page.project_id ? loaded : NO_PROJECT
     const { people, assignable } = useWorkspacePeople(workspace)
     const { renderLinkedReference } = useReferenceChips(workspace, project, issues, statuses, people)
     const references = useReferenceSources(workspace, project, undefined, issues, statuses, assignable)
     return (
-        <PageViewBody
-            workspace={workspace}
-            page={page}
-            references={references}
-            renderReference={renderLinkedReference}
-        />
+        <>
+            {page.project_id && (
+                <ProjectLoader
+                    key={page.project_id}
+                    workspace={workspace}
+                    project_id={page.project_id}
+                    onLoad={setLoaded}
+                />
+            )}
+            <PageViewBody
+                workspace={workspace}
+                page={page}
+                references={references}
+                renderReference={renderLinkedReference}
+            />
+        </>
     )
 }
 
@@ -151,11 +179,9 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
     const { people } = useWorkspacePeople(workspace)
     const { upload, resolveFile } = useFileTransfer(workspace)
     const newPage = useNewPage(workspace, page.project_id)
-    const [conflict, setConflict] = useState<PageConflict>()
-    const [reloads, setReloads] = useState(0)
+    const viewer_id = useRouteContext({ from: "/$workspace", select: (context) => context.user.user_id })
     const [isMoving, setMoving] = useState(false)
     const [isDuplicating, setDuplicating] = useState(false)
-    const unsavedBody = useRef("")
     const latest = useRef(page)
     latest.current = page
     const hasSentChange = useRef(false)
@@ -169,6 +195,30 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
     const href = router.buildLocation(link).pathname
     const isTrashed = page.deleted_at !== null
     const page_id = page.page_id
+    const shared = usePageDocument(workspace, page_id, isTrashed)
+    const { present, collaboration } = usePagePeople(shared, viewer_id, people)
+    const latestShared = useRef(shared)
+    latestShared.current = shared
+    const runCommandById = useRunCommand()
+    const isUnsafeToLeave = () =>
+        latestShared.current?.hasUnsent() === true || latestShared.current?.isUploading() === true
+    const leaving = useBlocker({
+        // A rename changes the address of this same page, which is no leaving.
+        shouldBlockFn: ({ next }) => isUnsafeToLeave() && !next.pathname.includes(latest.current.page_id),
+        enableBeforeUnload: isUnsafeToLeave,
+        withResolver: true,
+    })
+
+    useLayoutEffect(
+        () => () => {
+            const body = liveBody()
+            if (body === undefined) return
+            queryClient.setQueryData<PageDetailData>(pageQueryKey(workspace, page_id), (cached) =>
+                cached ? { ...cached, body } : cached,
+            )
+        },
+        [queryClient, workspace, page_id],
+    )
 
     useEffect(() => {
         if (pathname.includes(page_id) && href !== pathname) router.history.replace(href)
@@ -176,7 +226,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
 
     useEffect(() => {
         const discardBlank = (keepalive: boolean) => {
-            if (!hasSentChange.current && isBlank(latest.current))
+            if (!hasSentChange.current && isBlank(latest.current) && latestShared.current?.isBlank())
                 void actions.discardPage(latest.current.page_id, keepalive).catch(() => {})
         }
         const onPageHide = () => discardBlank(true)
@@ -192,32 +242,16 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
     const onChange = useCallback(
         (change: PageChange) => {
             hasSentChange.current = true
-            if (change.body !== undefined) unsavedBody.current = change.body
             return actions
                 .updatePage(page_id, change)
                 .then(() => true)
                 .catch((failure) => {
-                    const conflicting = pageConflict(failure)
-                    if (conflicting) setConflict(conflicting)
-                    else reportFailure("Could not save the page")(failure)
+                    reportFailure("Could not save the page")(failure)
                     return false
                 })
         },
         [actions, page_id],
     )
-
-    const onReload = useCallback(() => {
-        if (!conflict) return
-        queryClient.setQueryData(pageQueryKey(workspace, page_id), {
-            ...latest.current,
-            version: conflict.version,
-            body: conflict.body,
-        })
-        setConflict(undefined)
-        setReloads((count) => count + 1)
-    }, [conflict, queryClient, workspace, page_id])
-
-    const onCopyMine = useCallback(() => void copyToClipboard(unsavedBody.current, "text"), [])
 
     const toggleFullWidth = () => {
         const key = pageQueryKey(workspace, page_id)
@@ -259,11 +293,14 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
         actions.setFavorite(page_id, !isFavorite).catch(reportFailure("Could not change the favorite"))
 
     const url = new URL(router.buildLocation(link).href, location.origin).href
+    const notice = isTrashed ? undefined : syncNotice(shared)
+    const offersCopy = notice === "no_access" || notice === "failed"
     // an open menu makes the page inert, so focus waits until it closes
     const commands: NonNullable<CommandContext["page"]> = {
         title: page.title || NEW_PAGE_TITLE,
         rename: () => void setTimeout(renameTitle),
         copyLink: () => void copyToClipboard(url, "page link"),
+        copyText: offersCopy ? () => void copyToClipboard(liveBody() ?? page.body, "text") : undefined,
         newSubpage: () => newPage(page_id),
         duplicate,
         openPicker: () => setMoving(true),
@@ -323,6 +360,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
             actions={
                 isTrashed ? undefined : (
                     <>
+                        <PagePresence people={present} />
                         <PageMenu workspace={workspace} commands={commands} />
                         <MoveToPicker
                             homes={homes}
@@ -388,16 +426,16 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
                             </div>
                         )}
                         <PageDocument
-                            key={reloads}
                             page={page}
                             references={references}
                             renderReference={renderReference}
                             upload={upload}
                             resolveFile={resolveFile}
-                            conflict={conflict}
+                            collaboration={collaboration}
+                            notice={notice}
+                            editable={!shared?.ending}
+                            onCopyMine={() => runCommandById("copy-page-text")}
                             onChange={onChange}
-                            onReload={onReload}
-                            onCopyMine={onCopyMine}
                             subpages={
                                 isTrashed ? undefined : (
                                     <Subpages
@@ -411,6 +449,17 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
                     </>
                 }
                 aside={<PageAside page={page} author={author} workspace={workspace} linkedFrom={linkedFrom} />}
+            />
+            <ConfirmDialog
+                open={leaving.status === "blocked"}
+                onOpenChange={(open) => !open && leaving.reset?.()}
+                title="Leave without your latest changes?"
+                description="Some of your changes or files have not reached the server yet. They are lost if you leave now."
+                confirmLabel="Leave"
+                onConfirm={() => {
+                    latestShared.current?.dropUploads()
+                    leaving.proceed?.()
+                }}
             />
         </>
     )

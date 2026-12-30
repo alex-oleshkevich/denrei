@@ -308,8 +308,9 @@ A page reply is `{page, body, full_width, children}`. `page` has `page_id`, `par
   - Give `home` (a project key or `wiki`) or `parent` (a page id). With `parent`, the page goes last under it and stays in the parent's home.
   - `icon` is one emoji.
   - Titles run up to 255 characters.
-- **`page_update {page, base_version?, title?, body?, icon?, full_width?}`**
-  - `base_version` is the `version` you read. It is required with `body`.
+- **`page_update {page, edits?, base_version?, title?, body?, icon?, full_width?}`**
+  - `edits` is a list of `{old_text, new_text}`, applied in order to the current body. Each `old_text` must occur exactly once. It needs no `base_version`. Send at most 100, and not together with `body`.
+  - `body` replaces the whole body. `base_version` is the `version` you read, and is required with `body`.
   - `icon: "none"` clears the icon.
   - `full_width` shows the page across the whole content area.
 - **`page_move {page, home?, parent?, after?}`** needs at least one of the three.
@@ -319,7 +320,7 @@ A page reply is `{page, body, full_width, children}`. `page` has `page_id`, `par
 - **`page_delete {page}`** moves the page and its subpages to the trash and returns `{page}`. **`page_restore {page}`** brings back the page, its subpages and its trashed parents, and returns the page reply. A trashed page is purged after 30 days.
 - **`page_duplicate {page}`** copies the title, icon, body and width into a new page right after the original, titled "<title> (copy)". Subpages are not copied.
 
-Page conflict: when the page changed since `base_version`, `page_update` returns an error with `{message, version, body}`. The message reads "This page changed since version N." Merge your edit into the returned `body`. Then retry with the returned `version`.
+Page conflict: when the page changed since `base_version`, `page_update` with `body` returns an error with `{message, version, body}`. The message reads "This page changed since version N." Merge your edit into the returned `body`. Then retry with the returned `version`.
 
 Links in `body` and `description` fields: `[[page:Page title]]` and `[[page:<page_id>]]` turn into links when saved. A title must match exactly one page, or the write fails and lists up to five candidates. The Glossary page exists once in each project home and once in the wiki, so link it, and any title that is not unique, by page id. A body holds at most 200 such links. A bare `[[Page title]]` is a lenient form: it links only when exactly one page matches and otherwise stays plain text with no error. Epic descriptions never convert it. Use the `page:` form.
 

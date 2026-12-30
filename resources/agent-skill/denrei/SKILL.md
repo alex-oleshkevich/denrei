@@ -115,12 +115,13 @@ Full parameters, enums, limits and errors are in `references/tools.md`.
 - **Comment**: `comment_create {key or epic_id, body, parent_comment_id?}`. A reply goes one level deep, on issues only. `comment_list {key or epic_id, trashed?, limit?, cursor?}`, `comment_update {comment_id, body}`, `comment_delete {comment_id}` and `comment_restore {comment_id}`.
 - **Relations**: `relation_add` and `relation_remove {key, kind: blocks|blocked_by|related|duplicate_of, other}`
 - **Epics**: `epic_get {epic_id}` (the 100 newest issues), `epic_create {project, title, description?, lead?, start_date?, target_date?, hue?}`, `epic_update`, `epic_page_add` and `epic_page_remove {epic_id, page}`. Put an issue in an epic with `issue_update {epic}`.
-- **Pages**: `page_search {query, home?}` (no body), `page_get {page}`, `page_create {home | parent, title, body?, icon?}`, `page_update {page, base_version (required with body), body?, title?}`, `page_move`, `page_duplicate`. A page id is the last 36 characters of its URL.
+- **Pages**: `page_search {query, home?}` (no body), `page_get {page}`, `page_create {home | parent, title, body?, icon?}`, `page_update {page, edits? | body? with base_version, title?}`, `page_move`, `page_duplicate`. A page id is the last 36 characters of its URL.
 - **Memory**: `memory_record {project, text, kind, pinned?, supersedes?, source_issue?, source_comment_id?, source_epic_id?}`, `memory_forget {memory_id}`
 - **Webhooks**: `webhook_list`, `webhook_create {name, url, events, projects?}`, `webhook_update`, `webhook_test {webhook_id}` and `webhook_deliveries {webhook_id}`. They need an owner or admin. Use them only if your user asks.
 - **Overview**: `overview_get {project?}`, then `overview_write {project?, title, blocks}` once, also when nothing changed. The workspace reply's `projects` names the projects whose page you also write: after the workspace page, call both once with `project` for each. Plain words for a busy owner, no technical words or issue keys. Title: where things stand now, at most 8 words. Project page: lists Now, Next and Done of at most 5 linked rows of a few words, then goals, releases or pull requests aside. Workspace page: the title and releases aside; Denrei shows the issues in `waiting` and each project's title, so leave them out of every list. Finished work is not live until its release is out. Only the chosen agent may write.
 - **Errors**: a failed call returns `isError` with one line of text. Read it, fix the input and retry once. An unknown name lists the valid ones.
-- **Page conflict**: if the page changed under you, `page_update` returns `{message, version, body}`. Merge your edit into that body. Retry with the new version.
+- **Page edits**: change a body with `edits: [{old_text, new_text}]`. They need no version and do not conflict while people type.
+- **Page conflict**: if the page changed under you, `page_update` with `body` returns `{message, version, body}`. Merge your edit into that body. Retry with the new version.
 
 ## Links and markdown
 

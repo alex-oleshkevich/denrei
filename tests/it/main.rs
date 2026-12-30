@@ -67,6 +67,7 @@ mod mentions;
 mod mockups;
 mod oauth;
 mod overviews;
+mod page_socket;
 mod pages;
 mod pages_api;
 mod password;

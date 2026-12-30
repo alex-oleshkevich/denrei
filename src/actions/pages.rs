@@ -1,12 +1,18 @@
+use std::sync::Arc;
+
+use denrei_document::{Block, TooComplex, apply, read};
 use laravel::db::{self, Condition, Transaction};
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::str::Uuid;
+use laravel::str::{Uuid, uuid};
+use laravel::task;
 use laravel::time::Timestamp;
 use laravel::validation::{InvalidInput, Sometimes};
-use serde::Serialize;
+use rmcp::schemars;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use unicode_segmentation::UnicodeSegmentation;
+use yrs::{ReadTxn, StateVector, Transact};
 
 use crate::actions::activity::{Subject, record_subject_activity};
 use crate::actions::epics::find_epic_in_project;
@@ -17,6 +23,7 @@ use crate::actions::projects::{ProjectScope, find_project};
 use crate::actions::relations::SEARCH_QUERY_CHARS;
 use crate::actions::trash::TRASH_RETENTION_DAYS;
 use crate::models::{Activity, Hue, Page};
+use crate::page_rooms::{Room, Rooms, is_over_limit, yrs_document};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
@@ -31,6 +38,11 @@ const TITLE_MAX_CHARS: usize = 255;
 const UNTITLED: &str = "Untitled";
 const COPY_SUFFIX: &str = " (copy)";
 const COMBINING_KEYCAP: char = '\u{20E3}';
+pub const MAX_BODY_CHARS: usize = 100_000;
+// The table's check holds the same number.
+pub const MAX_STATE_BYTES: usize = 4 * 1024 * 1024;
+const DOCUMENT_RETENTION_DAYS: i64 = 7;
+const QUOTED_EDIT_CHARS: usize = 80;
 
 #[derive(db::FromRow, Serialize)]
 pub struct PageSummary {
@@ -68,7 +80,7 @@ pub struct PageCrumb {
 pub struct PageDetail {
     #[serde(flatten)]
     page: PageSummary,
-    body: Option<String>,
+    pub body: Option<String>,
     discardable: bool,
     full_width: bool,
     epics: Vec<PageEpic>,
@@ -145,6 +157,10 @@ pub enum PageWrite {
     Conflict(Page),
 }
 
+fn scoped_page(workspace_id: Uuid, page_id: Uuid) -> db::Builder<Page> {
+    Page::query().filter(Page::workspace_id.eq(workspace_id) & Page::id.eq(page_id))
+}
+
 pub async fn find_page(workspace_id: Uuid, page_id: Uuid) -> laravel::Result<Option<Page>> {
     Page::first_where(Page::workspace_id.eq(workspace_id) & Page::id.eq(page_id)).await
 }
@@ -161,7 +177,11 @@ fn is_blank(page: &Page) -> bool {
 
 /// A page enters the activity log when it first gets a title, icon or body.
 async fn is_unannounced(page: &Page) -> laravel::Result<bool> {
-    Ok(is_blank(page) && !Activity::query().filter(Activity::page_id.eq(page.id)).exists().await?)
+    Ok(is_blank(page)
+        && !Activity::query()
+            .filter(Activity::workspace_id.eq(page.workspace_id) & Activity::page_id.eq(page.id))
+            .exists()
+            .await?)
 }
 
 fn page_edits(before: &Page, after: &Page) -> Vec<(&'static str, Value)> {
@@ -180,6 +200,34 @@ fn page_edits(before: &Page, after: &Page) -> Vec<(&'static str, Value)> {
     .filter(|(is_changed, ..)| *is_changed)
     .map(|(_, kind, data)| (kind, data))
     .collect()
+}
+
+async fn record_page_edits(
+    tx: &mut Transaction<'_>,
+    editor_ids: &[Uuid],
+    was_unannounced: bool,
+    before: &Page,
+    after: &Page,
+) -> laravel::Result<()> {
+    let mut changes = page_changes(&[after.id], Action::Update);
+    if was_unannounced {
+        if let Some(&editor_id) = editor_ids.first().filter(|_| !is_blank(after)) {
+            let subject = Subject::Page(after.id);
+            changes.push(
+                record_subject_activity(after.workspace_id, subject, editor_id, "page.created", json!({})).await?,
+            );
+        }
+    } else {
+        for &editor_id in editor_ids {
+            for (kind, data) in page_edits(before, after) {
+                let subject = Subject::Page(after.id);
+                changes.push(record_subject_activity(after.workspace_id, subject, editor_id, kind, data).await?);
+            }
+        }
+    }
+    record_change(tx, after.workspace_id, &changes).await?;
+
+    Ok(())
 }
 
 fn page_changes(page_ids: &[Uuid], action: Action) -> Vec<Change> {
@@ -202,6 +250,277 @@ async fn record_page_changes(
     record_change(tx, workspace_id, &page_changes(page_ids, action)).await?;
 
     Ok(())
+}
+
+/// What a changed body brings with it: its files and its links.
+async fn record_body(workspace_id: Uuid, editor_ids: &[Uuid], page: &Page) -> laravel::Result<()> {
+    for &editor_id in editor_ids {
+        claim_page_files(workspace_id, editor_id, page).await?;
+    }
+
+    write_links(workspace_id, LinkSource::Page(page.id), &page.body).await
+}
+
+#[derive(db::FromRow)]
+pub struct StoredDocument {
+    pub id: Uuid,
+    pub state: Vec<u8>,
+    pub revision: i64,
+}
+
+pub struct PageSave {
+    pub revision: i64,
+    pub is_too_long: bool,
+    pub is_trashed: bool,
+}
+
+async fn read_markdown(markdown: String) -> laravel::Result<Block> {
+    task::spawn_blocking(move || read(&markdown))
+        .await?
+        .map_err(|TooComplex| {
+            InvalidInput::new()
+                .with("body", "Nest lists and quotes less deeply.")
+                .into()
+        })
+}
+
+fn new_state(document: &Block, stored: Option<&[u8]>) -> laravel::Result<Vec<u8>> {
+    let (doc, fragment) = match stored {
+        Some(stored) => {
+            let (doc, fragment) = yrs_document(stored)?;
+            // The body lacks the text over the limit, so writing it here would delete that text.
+            if is_over_limit(&doc, &fragment) {
+                return Err(InvalidInput::new()
+                    .with(
+                        "body",
+                        "This page is too long to save. A person must shorten it in the editor first.",
+                    )
+                    .into());
+            }
+            (doc, fragment)
+        }
+        None => {
+            let doc = yrs::Doc::new();
+            let fragment = doc.get_or_insert_xml_fragment("default");
+            (doc, fragment)
+        }
+    };
+    apply(&fragment, &mut doc.transact_mut(), document);
+
+    Ok(doc.transact().encode_state_as_update_v1(&StateVector::default()))
+}
+
+async fn write_state(
+    tx: &mut Transaction<'_>,
+    workspace_id: Uuid,
+    page_id: Uuid,
+    state: Vec<u8>,
+) -> laravel::Result<i64> {
+    let now = laravel::now().timestamp();
+    let revision = db::query!(
+        tx,
+        "UPDATE page_documents SET state = {state}, revision = revision + 1, updated_at = {now} \
+         WHERE workspace_id = {workspace_id} AND page_id = {page_id} \
+         RETURNING revision"
+    )
+    .scalar::<i64>()
+    .await?
+    .ok_or_else(|| laravel::Error::msg("the page document is gone"))?;
+    // Tells the rooms of every process, once the transaction commits.
+    let payload = serde_json::json!({ "page_id": page_id, "revision": revision }).to_string();
+    db::query!(tx, "SELECT pg_notify('page_document', {payload})")
+        .statement()
+        .await?;
+
+    Ok(revision)
+}
+
+async fn lock_document(
+    tx: &mut Transaction<'_>,
+    workspace_id: Uuid,
+    page_id: Uuid,
+) -> laravel::Result<Option<StoredDocument>> {
+    db::query!(
+        tx,
+        "SELECT id, state, revision FROM page_documents \
+         WHERE workspace_id = {workspace_id} AND page_id = {page_id} FOR UPDATE"
+    )
+    .select_one_as::<StoredDocument>()
+    .await
+}
+
+/// Applies a new body to the stored document, so that what people typed since its last save merges.
+async fn apply_to_document(
+    tx: &mut Transaction<'_>,
+    workspace_id: Uuid,
+    page_id: Uuid,
+    body: &str,
+) -> laravel::Result<()> {
+    let document = read_markdown(body.to_owned()).await?;
+    let Some(stored) = lock_document(tx, workspace_id, page_id).await? else {
+        return Ok(());
+    };
+    let state = task::spawn_blocking(move || new_state(&document, Some(&stored.state))).await??;
+    write_state(tx, workspace_id, page_id, state).await?;
+
+    Ok(())
+}
+
+/// The page's document, built from the body when there is none. Opening changes neither text nor version.
+pub async fn open_page_document(workspace_id: Uuid, page_id: Uuid) -> laravel::Result<Option<StoredDocument>> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let Some(page) = find_page(workspace_id, page_id)
+            .await?
+            .filter(|page| page.deleted_at.is_none())
+        else {
+            return Ok(None);
+        };
+
+        let now = laravel::now().timestamp();
+        let stored = db::query!(
+            tx,
+            "UPDATE page_documents SET updated_at = {now} \
+             WHERE workspace_id = {workspace_id} AND page_id = {page_id} RETURNING id, state, revision"
+        )
+        .select_one_as::<StoredDocument>()
+        .await?;
+        if stored.is_some() {
+            return Ok(stored);
+        }
+
+        let body = page.body;
+        let Some(state) = task::spawn_blocking(move || read(&body).ok().map(|document| new_state(&document, None)))
+            .await?
+            .transpose()?
+        else {
+            return Ok(None);
+        };
+        let id = uuid();
+        let inserted = state.clone();
+        db::query!(
+            tx,
+            "INSERT INTO page_documents (id, workspace_id, page_id, state, created_at, updated_at) \
+             VALUES ({id}, {workspace_id}, {page_id}, {inserted}, {now}, {now})"
+        )
+        .statement()
+        .await?;
+
+        Ok(Some(StoredDocument { id, state, revision: 1 }))
+    })
+    .await
+}
+
+pub async fn stored_page_document(
+    workspace_id: Uuid,
+    page_id: Uuid,
+) -> laravel::Result<Option<(StoredDocument, bool)>> {
+    let is_trashed =
+        db::query!("SELECT deleted_at IS NOT NULL FROM pages WHERE workspace_id = {workspace_id} AND id = {page_id}")
+            .scalar::<bool>()
+            .await?;
+    let stored = db::query!(
+        "SELECT id, state, revision FROM page_documents WHERE workspace_id = {workspace_id} AND page_id = {page_id}"
+    )
+    .select_one_as::<StoredDocument>()
+    .await?;
+
+    Ok(stored.zip(is_trashed))
+}
+
+/// Writes what people typed in an open page and is not saved yet. The save takes its own locks, so call it first.
+pub async fn save_open_page(workspace_id: Uuid, page_id: Uuid) -> laravel::Result<()> {
+    laravel::resolve::<Rooms>()
+        .await?
+        .save_open(workspace_id, page_id)
+        .await
+}
+
+/// Saves a room's document and, when its markdown differs, the page's body. `None` when the document is gone.
+pub async fn save_page_document(room: &Arc<Room>, editor_ids: &[Uuid]) -> laravel::Result<Option<PageSave>> {
+    let (workspace_id, page_id) = (room.workspace_id, room.page_id);
+
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let Some(stored) = lock_document(tx, workspace_id, page_id)
+            .await?
+            .filter(|stored| stored.id == room.document_id)
+        else {
+            return Ok(None);
+        };
+        let mut page = require_page(workspace_id, page_id).await?;
+        if stored.revision != room.revision() {
+            room.merge(stored.state, stored.revision).await?;
+        }
+
+        let (state, body) = room.encode().await?;
+        let is_too_long = body.chars().count() > MAX_BODY_CHARS;
+        let revision = write_state(tx, workspace_id, page_id, state).await?;
+        let is_trashed = page.deleted_at.is_some();
+
+        let target = scoped_page(workspace_id, page_id);
+        if !is_too_long && body != page.body {
+            let was_unannounced = is_unannounced(&page).await?;
+            let before = page.clone();
+            page.body = body;
+            page.version += 1;
+            target
+                .update()
+                .body(page.body.clone())
+                .version(page.version)
+                .discardable(false)
+                .await?;
+            record_body(workspace_id, editor_ids, &page).await?;
+            record_page_edits(tx, editor_ids, was_unannounced, &before, &page).await?;
+        } else if page.discardable && !body.is_empty() {
+            target.update().discardable(false).await?;
+        }
+
+        Ok(Some(PageSave {
+            revision,
+            is_too_long,
+            is_trashed,
+        }))
+    })
+    .await
+}
+
+pub async fn delete_stale_page_documents() -> laravel::Result<()> {
+    let cutoff = laravel::now().minus(DOCUMENT_RETENTION_DAYS.days()).timestamp();
+    // A state this long may hold text over the body's limit, which only the document then has.
+    let body_limit = MAX_BODY_CHARS as i64;
+    db::query!("DELETE FROM page_documents WHERE updated_at < {cutoff} AND octet_length(state) <= {body_limit}")
+        .statement()
+        .await?;
+
+    Ok(())
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+pub struct TextEdit {
+    /// Text of the body as it is now. It must occur exactly once.
+    pub old_text: String,
+    pub new_text: String,
+}
+
+fn edited(body: &str, edits: &[TextEdit]) -> laravel::Result<String> {
+    let mut body = body.to_owned();
+
+    for edit in edits {
+        let found = body.matches(&edit.old_text).count();
+        if found != 1 {
+            let quoted: String = edit.old_text.chars().take(QUOTED_EDIT_CHARS).collect();
+            return Err(InvalidInput::new()
+                .with(
+                    "edits",
+                    format!("{quoted:?} occurs {found} times in the body. It must occur exactly once."),
+                )
+                .into());
+        }
+        body = body.replacen(&edit.old_text, &edit.new_text, 1);
+    }
+
+    Ok(body)
 }
 
 pub async fn page_summaries(
@@ -286,7 +605,7 @@ pub async fn page_summary(workspace_id: Uuid, page: &Page) -> laravel::Result<Pa
     })
 }
 
-pub async fn page_detail(workspace_id: Uuid, page: &Page, known_version: Option<i32>) -> laravel::Result<PageDetail> {
+pub async fn page_detail(workspace_id: Uuid, page: &Page) -> laravel::Result<PageDetail> {
     let page_id = page.id;
     let epics = db::query!(
         "SELECT e.id AS epic_id, e.project_id, pr.key AS home, e.title, e.hue \
@@ -310,11 +629,10 @@ pub async fn page_detail(workspace_id: Uuid, page: &Page, known_version: Option<
     )
     .select_as::<PageCrumb>()
     .await?;
-    let is_known = known_version == Some(page.version);
 
     Ok(PageDetail {
         page: page_summary(workspace_id, page).await?,
-        body: (!is_known).then(|| page.body.clone()),
+        body: Some(page.body.clone()),
         discardable: page.discardable,
         full_width: page.full_width,
         epics,
@@ -477,7 +795,7 @@ async fn renumber_siblings(
                FROM pages p \
                WHERE p.workspace_id = {workspace_id} AND p.project_id IS NOT DISTINCT FROM {project_id}::uuid \
                  AND p.parent_id IS NOT DISTINCT FROM {parent_id}::uuid AND p.id <> {page_id}) ordered \
-         WHERE pages.id = ordered.id \
+         WHERE pages.workspace_id = {workspace_id} AND pages.id = ordered.id \
          RETURNING pages.id"
     )
     .select_as::<Uuid>()
@@ -520,9 +838,12 @@ pub async fn place_page_after(
             gap.midpoint()
         }
     };
-    db::query!(tx, "UPDATE pages SET sort_order = {sort_order} WHERE id = {page_id}")
-        .statement()
-        .await?;
+    db::query!(
+        tx,
+        "UPDATE pages SET sort_order = {sort_order} WHERE workspace_id = {workspace_id} AND id = {page_id}"
+    )
+    .statement()
+    .await?;
 
     Ok(sort_order)
 }
@@ -609,6 +930,7 @@ pub async fn create_page(
         };
         ensure_project_exists(workspace_id, project_id).await?;
         let body = link_page_titles(workspace_id, input.body.as_deref().unwrap_or_default(), scope, "body").await?;
+        read_markdown(body.clone()).await?;
         let sort_order = end_of_siblings(workspace_id, project_id, input.parent_id, None).await?;
 
         let page = create!(Page {
@@ -625,8 +947,7 @@ pub async fn create_page(
         })
         .await?;
         if !page.body.is_empty() {
-            claim_page_files(workspace_id, user_id, &page).await?;
-            write_links(workspace_id, LinkSource::Page(page.id), &page.body).await?;
+            record_body(workspace_id, &[user_id], &page).await?;
         }
         if let Some(parent_id) = input.parent_id {
             keep_parent(tx, workspace_id, parent_id).await?;
@@ -649,6 +970,8 @@ pub async fn duplicate_page(
     page_id: Uuid,
     scope: &ProjectScope,
 ) -> laravel::Result<Page> {
+    save_open_page(workspace_id, page_id).await?;
+
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let original = require_page(workspace_id, page_id).await?;
@@ -665,7 +988,7 @@ pub async fn duplicate_page(
             body: Some(original.body.clone()),
             icon: original.icon.clone(),
         };
-        let mut copy = create_page(workspace_id, user_id, input, false, scope).await?;
+        let copy = create_page(workspace_id, user_id, input, false, scope).await?;
         let sort_order = place_page_after(
             tx,
             workspace_id,
@@ -676,11 +999,23 @@ pub async fn duplicate_page(
         )
         .await?;
         let full_width = original.full_width;
-        update!(copy { sort_order, full_width }).await?;
+        update!(scoped_page(workspace_id, copy.id) { sort_order, full_width }).await?;
+        let copy = require_page(workspace_id, copy.id).await?;
 
         Ok(copy)
     })
     .await
+}
+
+async fn linked_body(workspace_id: Uuid, body: &str, scope: &ProjectScope) -> laravel::Result<String> {
+    let body = link_page_titles(workspace_id, body, scope, "body").await?;
+    if body.chars().count() > MAX_BODY_CHARS {
+        return Err(InvalidInput::new()
+            .with("body", "Keep it under 100,000 characters.")
+            .into());
+    }
+
+    Ok(body)
 }
 
 pub async fn update_page(
@@ -688,6 +1023,7 @@ pub async fn update_page(
     user_id: Uuid,
     page_id: Uuid,
     change: PageChange,
+    edits: &[TextEdit],
     scope: &ProjectScope,
 ) -> laravel::Result<PageWrite> {
     db::transaction(async |tx| {
@@ -698,17 +1034,29 @@ pub async fn update_page(
         }
 
         let mut version = page.version;
-        let body = match change.body.present() {
-            Some(body) => {
-                let base_version = change.base_version.ok_or_else(|| {
-                    InvalidInput::new().with("base_version", "Send the version this change is based on.")
-                })?;
-                if base_version != page.version {
-                    return Ok(PageWrite::Conflict(page));
+        // Edits apply to the body as it is under the lock, so they need no version.
+        let new_body = if edits.is_empty() {
+            match change.body.present() {
+                Some(body) => {
+                    let base_version = change.base_version.ok_or_else(|| {
+                        InvalidInput::new().with("base_version", "Send the version this change is based on.")
+                    })?;
+                    if base_version != page.version {
+                        return Ok(PageWrite::Conflict(page));
+                    }
+                    Some(body.clone().unwrap_or_default())
                 }
-                let body = link_page_titles(workspace_id, body.as_deref().unwrap_or_default(), scope, "body").await?;
+                None => None,
+            }
+        } else {
+            Some(edited(&page.body, edits)?)
+        };
+        let body = match new_body {
+            Some(body) => {
+                let body = linked_body(workspace_id, &body, scope).await?;
                 if body != page.body {
                     version += 1;
+                    apply_to_document(tx, workspace_id, page.id, &body).await?;
                 }
                 body
             }
@@ -732,6 +1080,7 @@ pub async fn update_page(
             && change.title.is_missing()
             && change.icon.is_missing()
             && change.body.is_missing()
+            && edits.is_empty()
             && change.full_width.is_missing()
             && change.project_id.is_missing()
             && change.parent_id.is_missing();
@@ -758,7 +1107,7 @@ pub async fn update_page(
         } else {
             let is_body_changed = version != page.version;
 
-            update!(page {
+            update!(scoped_page(workspace_id, page.id) {
                 title,
                 icon,
                 body,
@@ -770,24 +1119,12 @@ pub async fn update_page(
                 discardable: false
             })
             .await?;
+            page = require_page(workspace_id, page.id).await?;
             if is_body_changed {
-                claim_page_files(workspace_id, user_id, &page).await?;
-                write_links(workspace_id, LinkSource::Page(page.id), &page.body).await?;
+                record_body(workspace_id, &[user_id], &page).await?;
             }
         }
-        let activity = if was_unannounced {
-            (!is_blank(&page))
-                .then(|| ("page.created", json!({})))
-                .into_iter()
-                .collect()
-        } else {
-            page_edits(&before, &page)
-        };
-        let mut changes = page_changes(&[page.id], Action::Update);
-        for (kind, data) in activity {
-            changes.push(record_subject_activity(workspace_id, Subject::Page(page.id), user_id, kind, data).await?);
-        }
-        record_change(tx, workspace_id, &changes).await?;
+        record_page_edits(tx, &[user_id], was_unannounced, &before, &page).await?;
 
         Ok(PageWrite::Saved(page))
     })
@@ -813,6 +1150,15 @@ pub async fn trash_page(workspace_id: Uuid, actor_id: Uuid, page_id: Uuid) -> la
              RETURNING id"
         )
         .select_as::<Uuid>()
+        .await?;
+        // An open room saves what is typed and closes.
+        db::query!(
+            tx,
+            "SELECT pg_notify('page_document', json_build_object('page_id', d.page_id)::text) \
+             FROM page_documents d JOIN pages p ON p.id = d.page_id \
+             WHERE d.workspace_id = {workspace_id} AND p.workspace_id = {workspace_id} AND p.deleted_at = {deleted_at}"
+        )
+        .statement()
         .await?;
 
         let mut changes = page_changes(&page_ids, Action::Update);
@@ -883,7 +1229,7 @@ pub async fn delete_page_forever(workspace_id: Uuid, page_id: Uuid) -> laravel::
         )
         .select_as::<Uuid>()
         .await?;
-        Page::query().filter(Page::id.eq(page.id)).delete().await?;
+        scoped_page(workspace_id, page.id).delete().await?;
 
         record_page_changes(tx, workspace_id, &page_ids, Action::Delete).await
     })
@@ -891,6 +1237,8 @@ pub async fn delete_page_forever(workspace_id: Uuid, page_id: Uuid) -> laravel::
 }
 
 pub async fn discard_page(workspace_id: Uuid, user_id: Uuid, page_id: Uuid) -> laravel::Result<()> {
+    save_open_page(workspace_id, page_id).await?;
+
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let page = require_page(workspace_id, page_id).await?;
@@ -898,7 +1246,7 @@ pub async fn discard_page(workspace_id: Uuid, user_id: Uuid, page_id: Uuid) -> l
             return Ok(());
         }
 
-        Page::query().filter(Page::id.eq(page.id)).delete().await?;
+        scoped_page(workspace_id, page.id).delete().await?;
         record_page_changes(tx, workspace_id, &[page.id], Action::Delete).await
     })
     .await
@@ -940,7 +1288,10 @@ async fn delete_expired_pages(is_expired: fn() -> Condition) -> laravel::Result<
                 return Ok(());
             }
 
-            Page::query().filter(Page::id.is_in(&expired)).delete().await?;
+            Page::query()
+                .filter(Page::workspace_id.eq(workspace_id) & Page::id.is_in(&expired))
+                .delete()
+                .await?;
             let changes: Vec<Change> = expired
                 .into_iter()
                 .map(|page_id| Change {
@@ -1097,9 +1448,12 @@ pub async fn set_favorite(workspace_id: Uuid, user_id: Uuid, page_id: Uuid, is_f
             .await?;
             Action::Insert
         } else {
-            db::query!("DELETE FROM page_favorites WHERE user_id = {user_id} AND page_id = {page_id}")
-                .statement()
-                .await?;
+            db::query!(
+                "DELETE FROM page_favorites \
+                 WHERE workspace_id = {workspace_id} AND user_id = {user_id} AND page_id = {page_id}"
+            )
+            .statement()
+            .await?;
             Action::Delete
         };
         let changes = [Change {
@@ -1178,7 +1532,9 @@ pub async fn detach_epic_page(
         require_page_in_scope(workspace_id, page_id, scope).await?;
         let detached = db::query!(
             tx,
-            "DELETE FROM epic_pages WHERE epic_id = {epic_id} AND page_id = {page_id} RETURNING page_id"
+            "DELETE FROM epic_pages \
+             WHERE workspace_id = {workspace_id} AND epic_id = {epic_id} AND page_id = {page_id} \
+             RETURNING page_id"
         )
         .scalar::<Uuid>()
         .await?;

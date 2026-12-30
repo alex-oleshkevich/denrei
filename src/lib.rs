@@ -8,6 +8,7 @@ pub mod hub;
 pub mod jobs;
 pub mod mail;
 pub mod models;
+pub mod page_rooms;
 pub mod routes;
 pub mod rules;
 pub mod runner;

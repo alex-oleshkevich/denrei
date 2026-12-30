@@ -1,5 +1,5 @@
 export { CommandButton, useRunCommand } from "./command-button"
-export { isOverlayOpen, OVERLAY_SELECTOR, useCommandHotkeys } from "./hotkeys"
+export { holdKeys, isOverlayOpen, OVERLAY_SELECTOR, useCommandHotkeys } from "./hotkeys"
 export {
     type CreateIssueDefaults,
     type CreateIssueEpic,

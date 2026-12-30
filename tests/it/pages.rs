@@ -13,7 +13,7 @@ use app::actions::pages::{
     set_favorite, trash_page, update_page,
 };
 use app::actions::projects::ProjectScope;
-use app::models::{Epic, File, Hue, Page, Project, User, Workspace};
+use app::models::{Activity, Epic, File, Hue, Page, Project, User, Workspace};
 use common::{CommittedRow, committing};
 use http::{a_file_row, fake_default_disk};
 use laravel::db::{self, Connection};
@@ -67,7 +67,15 @@ impl Site {
     }
 
     async fn update(&self, page: &Page, change: PageChange) -> laravel::Result<PageWrite> {
-        update_page(self.workspace.id, self.member.id, page.id, change, &ProjectScope::All).await
+        update_page(
+            self.workspace.id,
+            self.member.id,
+            page.id,
+            change,
+            &[],
+            &ProjectScope::All,
+        )
+        .await
     }
 
     async fn trashed_at(&self, page: &Page) -> Option<Timestamp> {
@@ -90,14 +98,12 @@ impl Site {
         titles(favorite_pages(self.workspace.id, self.member.id).await.expect("a list"))
     }
 
-    async fn detail(&self, page: &Page, known_version: Option<i32>) -> Value {
+    async fn detail(&self, page: &Page) -> Value {
         let page = find_page(self.workspace.id, page.id)
             .await
             .expect("a query")
             .expect("the page");
-        let detail = page_detail(self.workspace.id, &page, known_version)
-            .await
-            .expect("a detail");
+        let detail = page_detail(self.workspace.id, &page).await.expect("a detail");
 
         serde_json::to_value(detail).expect("json")
     }
@@ -112,6 +118,28 @@ async fn a_project(workspace: &Workspace, key: &str) -> Project {
     })
     .await
     .expect("a project")
+}
+
+#[laravel::test]
+async fn page_edits_coalesce_only_with_activity_in_the_pages_workspace(_app: Application) {
+    let site = Site::new().await;
+    let mut page = site.page("Notes").await;
+    let other = a_workspace(&site.member, "other").await;
+    create!(Activity {
+        workspace_id: other.id,
+        page_id: Some(page.id),
+        actor_id: site.member.id,
+        kind: "page.changed",
+        data: json!({ "field": "body" })
+    })
+    .await
+    .expect("an activity fixture in the other workspace");
+
+    for body in ["First edit", "Second edit"] {
+        page = saved(site.update(&page, body_change(body, page.version)).await);
+    }
+
+    assert_eq!(logged(&site.workspace, "page.changed").await.len(), 1);
 }
 
 fn no_change() -> PageChange {
@@ -190,7 +218,7 @@ async fn moving_a_page_changes_only_its_home(app: Application) {
     assert_eq!((moved.id, moved.project_id), (page.id, None));
     app.assert_database_count("page_favorites", 1).await;
     app.assert_database_count("epic_pages", 1).await;
-    let detail = site.detail(&page, None).await;
+    let detail = site.detail(&page).await;
     assert_eq!(detail["home"], "wiki");
     assert_eq!(
         detail["epics"],
@@ -250,7 +278,7 @@ async fn a_page_goes_only_to_a_project_of_its_workspace(_app: Application) {
         rejected_on(error, "project_id", "This project does not exist.");
     }
 
-    assert_eq!(site.detail(&page, None).await["home"], "wiki");
+    assert_eq!(site.detail(&page).await["home"], "wiki");
 }
 
 fn titles(list: Vec<impl serde::Serialize>) -> Vec<String> {
@@ -658,7 +686,7 @@ async fn a_parent_must_be_a_live_page_of_the_workspace(_app: Application) {
         rejected_on(error, "parent_id", "Pick a page in this workspace.");
     }
 
-    assert_eq!(site.detail(&page, None).await["parent_id"], Value::Null);
+    assert_eq!(site.detail(&page).await["parent_id"], Value::Null);
     assert_eq!(last_sync_id(&site.workspace).await, before);
 }
 
