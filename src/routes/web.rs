@@ -467,6 +467,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                 .middleware(Authenticate::via::<AppGuard>())
                 .group(|route| {
                     route.get("/me", me::show);
+                    route.patch("/me", me::update);
                     route.post("/workspaces", workspaces::store);
                     workspace_routes(route);
                     session_routes(route);
