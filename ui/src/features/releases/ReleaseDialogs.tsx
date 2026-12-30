@@ -162,11 +162,15 @@ function AppDeliveryPicker({ workspace, project_id, app_id, value, onPick, onClo
     const { statuses } = useDeliveryStatuses(workspace, project_id, app_id)
     // A choice closes the picker too, and the command goes on to the confirmation.
     const hasPicked = useRef(false)
+    const [isOpen, setOpen] = useState(true)
 
     return (
         <DeliveryStatusPicker
-            open
-            onOpenChange={(open) => !open && !hasPicked.current && onClose()}
+            open={isOpen}
+            onOpenChange={(open) => {
+                setOpen(open)
+                if (!open && !hasPicked.current) onClose()
+            }}
             value={value}
             statuses={statuses}
             onChange={(delivery_status_id) => {
