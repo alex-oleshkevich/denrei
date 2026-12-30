@@ -11,6 +11,8 @@ import { topOf } from "./board-edits"
 import { screenItem, sizeOfScreen } from "./board-items"
 import { type Box, freeSpot, inReadingOrder, roomOf, SCREEN_GAP, SCREEN_HEAD, snap } from "./geometry"
 
+const DOUBLE_CLICK_MS = 300
+
 /** What takes the focus in each panel. */
 const PANEL_FOCUS: Record<ScreenPanel, string> = {
     components: "input",
@@ -147,11 +149,16 @@ export function createBoardScreens(board: Board, actions: MockupActions) {
         /** After a click on a part, which is when a person wants to see its options. */
         showOptions: () => {
             const { isPanelOpen, screenPanel } = ui.get()
-            const isWanted = latest.current.view.isPanelWanted && !board.isNarrow()
-            ui.set({
-                isPanelOpen: isPanelOpen || isWanted,
-                screenPanel: isPanelOpen && screenPanel === "layers" ? "layers" : "options",
-            })
+            ui.set({ screenPanel: isPanelOpen && screenPanel === "layers" ? "layers" : "options" })
+            if (isPanelOpen || !latest.current.view.isPanelWanted || board.isNarrow()) return
+            // The panel can cover the part, and the second click of a double click has to hit it.
+            setTimeout(() => {
+                const { selected } = editor.getState()
+                const part = selected && boxOfPart(selected)
+                if (!part) return
+                ui.set({ isPanelOpen: true })
+                board.revealBox(part)
+            }, DOUBLE_CLICK_MS)
         },
         toggleTheme: () => {
             const { resolvedTheme } = latest.current
