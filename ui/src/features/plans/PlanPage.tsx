@@ -278,8 +278,10 @@ function PlanScreen({ workspace, plan, tab, onTabChange, page, onPageChange, isZ
     )
 }
 
+type CreateDialogProps = Omit<CreatePlanDialogProps, "open" | "facts">
+
 /** The dialog with the facts, which load only while it is open. */
-function CreateDialog(props: Omit<CreatePlanDialogProps, "open" | "facts">) {
+function CreateDialog(props: CreateDialogProps) {
     const { facts } = usePlanFacts(props.workspace, props.plan.plan_id)
 
     return <CreatePlanDialog {...props} open facts={facts ?? []} />
