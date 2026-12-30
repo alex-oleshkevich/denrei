@@ -3,6 +3,7 @@ pub mod create;
 pub mod draw;
 pub mod facts;
 pub mod items;
+pub mod note;
 mod placement;
 pub mod replies;
 pub mod scratchpad;

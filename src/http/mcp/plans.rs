@@ -115,7 +115,7 @@ impl Denrei {
 
         let write = write_plan(caller.workspace_id, plan_id, write, &caller.projects);
 
-        reply(recorded(caller.workspace_id, caller.user_id, plan_id, None, write).await?)
+        reply(recorded(caller.author(), plan_id, None, |_| None, write).await?)
     }
 
     #[tool(
@@ -140,6 +140,6 @@ impl Denrei {
             &caller.projects,
         );
 
-        reply(recorded(caller.workspace_id, caller.user_id, plan_id, None, drawing).await?)
+        reply(recorded(caller.author(), plan_id, None, |_| None, drawing).await?)
     }
 }

@@ -118,6 +118,7 @@ pub async fn store(
             agent_id: input.agent_id,
             text: input.text,
             file_ids: input.file_ids,
+            plan_item_ids: Vec::new(),
             model: input.model,
             effort: input.effort,
             title: None,

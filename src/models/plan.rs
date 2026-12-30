@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use laravel::db::Json;
 use laravel::model::model;
@@ -178,10 +178,19 @@ pub struct BoardBody {
     pub target: Option<CardRef>,
 }
 
-/// `plan`, `item:<id>` and `screen:<id>`, each with what it was before the reply and after it.
-pub type PlanChanges = BTreeMap<String, (Value, Value)>;
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlanChanges {
+    #[serde(default)]
+    pub agent_id: Option<Uuid>,
+    /// The rows where a person changed what the agent had written before it wrote again.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub kept: BTreeSet<String>,
+    /// `plan`, `item:<id>` and `screen:<id>` (a component too), each with what it was before the reply and after it.
+    #[serde(flatten)]
+    pub rows: BTreeMap<String, (Value, Value)>,
+}
 
-/// One agent reply, as what it changed.
+/// One agent reply, or one call of an agent outside the chat, as what it changed.
 #[model]
 pub struct PlanChange {
     pub id: Uuid,

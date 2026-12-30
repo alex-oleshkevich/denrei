@@ -511,6 +511,7 @@ async fn start_run(loop_: Loop) -> laravel::Result<Uuid> {
             agent_id,
             text: loop_.instructions,
             file_ids: Vec::new(),
+            plan_item_ids: Vec::new(),
             model: None,
             effort: None,
             title: Some(loop_.title),

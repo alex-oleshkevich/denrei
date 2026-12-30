@@ -622,6 +622,11 @@ async fn apply_edits(mockup: &mut Mockup, edits: &[PartEdit]) -> laravel::Result
     if let Err(message) = parts::apply(&mut value, edits) {
         invalid!(edits => message);
     }
+
+    store_parts(mockup, value).await
+}
+
+pub(crate) async fn store_parts(mockup: &mut Mockup, value: Parts) -> laravel::Result<()> {
     ensure_storable(mockup.workspace_id, mockup.id, mockup.kind, &value).await?;
     let revision = mockup.revision + 1;
     update!(mockup {

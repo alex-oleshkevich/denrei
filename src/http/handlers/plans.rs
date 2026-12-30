@@ -8,7 +8,7 @@ use super::workspaces::{SlugParam, human_workspace};
 use crate::actions::agent_sessions::NewSession;
 use crate::actions::plans::create::{create_from_plan, undo_create};
 use crate::actions::plans::items::{NewPlanItem, PlanItemChange, add_item, change_item, remove_item, restore_item};
-use crate::actions::plans::replies::{UndoneReply, undo_reply, undoable_replies};
+use crate::actions::plans::replies::{PlanReply, UndoneReply, undo_reply, undoable_replies};
 use crate::actions::plans::{
     NewPlan, PlanRename, PlanSummary, PlanView, create_plan, find_plan, list_plans, plan_view, rename_plan,
     set_plan_deleted, start_plan_session,
@@ -33,7 +33,7 @@ pub struct PlanItemParams {
 pub struct PlanReplyParams {
     slug: SlugParam,
     plan_id: Uuid,
-    entry_id: Uuid,
+    change_id: Uuid,
 }
 
 #[laravel::input]
@@ -55,6 +55,7 @@ pub struct PlanSessionInput {
     #[validate(required)]
     text: String,
     file_ids: Option<Vec<Uuid>>,
+    plan_item_ids: Option<Vec<String>>,
     #[validate(min_length(1), max_length(100))]
     model: Option<String>,
     #[validate(min_length(1), max_length(100))]
@@ -113,6 +114,7 @@ pub async fn store(
                 agent_id,
                 text: prompt,
                 file_ids: input.file_ids.unwrap_or_default(),
+                plan_item_ids: Vec::new(),
                 model: input.model,
                 effort: input.effort,
                 title: None,
@@ -190,6 +192,7 @@ pub async fn session(
         agent_id: input.agent_id,
         text: input.text,
         file_ids: input.file_ids.unwrap_or_default(),
+        plan_item_ids: input.plan_item_ids.unwrap_or_default(),
         model: input.model,
         effort: input.effort,
         title: None,
@@ -286,7 +289,7 @@ pub async fn replies(
     Authenticated(user): Authenticated<User>,
     Params(params): Params<PlanParams>,
     scope: ProjectScope,
-) -> laravel::Result<Json<Vec<Uuid>>> {
+) -> laravel::Result<Json<Vec<PlanReply>>> {
     let workspace_id = workspace_id(&params.slug, user.id).await?;
     let plan = find_plan(workspace_id, params.plan_id, &scope, false).await?;
 
@@ -301,6 +304,6 @@ pub async fn undo_reply_changes(
     let workspace_id = workspace_id(&params.slug, user.id).await?;
 
     Ok(Json(
-        undo_reply(workspace_id, params.plan_id, params.entry_id, &scope).await?,
+        undo_reply(workspace_id, params.plan_id, params.change_id, &scope).await?,
     ))
 }

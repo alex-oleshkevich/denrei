@@ -17,7 +17,7 @@ use crate::actions::mockups::{
 };
 use crate::actions::plans::draw::place_screen;
 use crate::actions::plans::find_plan;
-use crate::actions::plans::replies::recorded;
+use crate::actions::plans::replies::{chat_plan, recorded};
 use crate::models::{Device, MockupKind, Parts};
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -111,10 +111,8 @@ async fn edit(caller: &Caller, mockup_ref: &str, edits: Vec<PartEdit>) -> larave
         if let Err(message) = check_edits(&value, &edits, &components) {
             invalid_input!(edits => message);
         }
-        // What the screen was before the agent stays as a version; an unchanged screen gets no new one.
-        if mockup.kind == MockupKind::Screen {
-            save_version(caller.workspace_id, caller.user_id, mockup_ref, &caller.projects).await?;
-        }
+        // What it was before the agent stays as a version; an unchanged one gets no new one.
+        save_version(caller.workspace_id, caller.user_id, mockup_ref, &caller.projects).await?;
 
         edit_mockup(caller.workspace_id, mockup_ref, edits, None, &caller.projects).await
     })
@@ -164,7 +162,7 @@ impl Denrei {
     }
 
     #[tool(
-        description = "Create a screen on a plan's board (parts or HTML) or a component, or change parts by id. Everything is checked against the catalog of mockup_get first. A version of a changed screen is saved before an edit."
+        description = "Create a screen on a plan's board (parts or HTML) or a component, or change parts by id. Everything is checked against the catalog of mockup_get first. A version is saved before an edit."
     )]
     async fn mockup_write(&self, Parameters(params): Parameters<MockupWriteParams>, caller: Caller) -> ToolResult {
         if let Some(mockup_ref) = &params.mockup {
@@ -177,9 +175,13 @@ impl Denrei {
 
             let mockup = find_mockup(caller.workspace_id, mockup_ref, &caller.projects, false).await?;
             let write = edit(&caller, mockup_ref, edits);
-            // A component belongs to its project, so no reply of a plan covers it.
-            let edited = match mockup.plan_id {
-                Some(plan_id) => recorded(caller.workspace_id, caller.user_id, plan_id, Some(mockup.id), write).await?,
+            // A component belongs to its project, so only the chat that makes the call says which plan it is for.
+            let plan_id = match mockup.plan_id {
+                Some(plan_id) => Some(plan_id),
+                None => chat_plan(&caller.author(), mockup.project_id).await?,
+            };
+            let edited = match plan_id {
+                Some(plan_id) => recorded(caller.author(), plan_id, Some(mockup.id), |_| None, write).await?,
                 None => write.await?,
             };
 
@@ -219,7 +221,7 @@ impl Denrei {
         let write = create(&caller, plan_id, input, device);
 
         reply(json!(
-            recorded(caller.workspace_id, caller.user_id, plan_id, None, write).await?
+            recorded(caller.author(), plan_id, None, |mockup| Some(mockup.mockup_id()), write).await?
         ))
     }
 }
