@@ -2,10 +2,14 @@ use laravel::db::Transaction;
 use laravel::model::create;
 use laravel::str::{self, Uuid};
 
-use crate::models::{User, UserKind, WorkspaceMember};
+use crate::models::{AgentSetting, User, UserKind, WorkspaceMember};
 use crate::sync::{Action, Change, record_change};
 
 pub const MAX_AGENTS_PER_WORKSPACE: u64 = 50;
+
+pub async fn agent_setting(workspace_id: Uuid, agent_id: Uuid) -> laravel::Result<Option<AgentSetting>> {
+    AgentSetting::first_where(AgentSetting::workspace_id.eq(workspace_id) & AgentSetting::agent_id.eq(agent_id)).await
+}
 
 /// The caller holds `lock_workspace`.
 pub async fn create_agent(tx: &mut Transaction<'_>, workspace_id: Uuid, name: &str) -> laravel::Result<(User, i64)> {

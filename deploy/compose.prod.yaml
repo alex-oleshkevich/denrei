@@ -108,7 +108,7 @@ services:
       - denrei-prod
       - denrei-prod-postgres
 
-  denrei-prod-worker:
+  denrei-prod-worker: &worker
     <<: *hardened
     build:
       context: ..
@@ -126,6 +126,11 @@ services:
     depends_on:
       - denrei-prod
       - denrei-prod-postgres
+
+  denrei-prod-assistant-worker:
+    <<: *worker
+    command: ["queue:work", "--queue=assistant", "--concurrency=4"]
+    stop_grace_period: 11m
 
   denrei-prod-webhook-worker:
     <<: *hardened

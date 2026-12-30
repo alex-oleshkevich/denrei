@@ -188,7 +188,7 @@ async fn session_facts(workspace_id: Uuid, session_ids: &[Uuid]) -> laravel::Res
          ) run ON true
          LEFT JOIN LATERAL (
              SELECT coalesce(bool_or(u.kind = 'prompt'), false) AS has_unanswered_prompt,
-                 coalesce(bool_or(u.kind IN ('thought', 'tool')), false) AS has_output,
+                 coalesce(bool_or(u.kind IN ('thought', 'tool') OR (u.kind = 'prompt' AND u.body ->> 'tool_write_started' = 'true')), false) AS has_output,
                  coalesce(bool_or(u.kind = 'error'), false) AS has_error
              FROM session_entries u
              WHERE u.workspace_id = {workspace_id} AND u.session_id = s.id AND u.sent_at > coalesce(answer.sent_at, '-infinity')

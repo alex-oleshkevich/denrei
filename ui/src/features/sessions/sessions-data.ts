@@ -58,11 +58,12 @@ export type IssueRef = { issue_id: string; key: string; title: string }
 export type RunnerRef = { runner_id: string; name: string; is_online: boolean }
 export type Choice = { id: string; name: string }
 export type RunnerChoice = RunnerRef & { models: Choice[]; efforts: Choice[] }
-export type AgentChoice = MemberRef & { runner: RunnerChoice | null }
+export type AgentChoice = MemberRef & { is_assistant?: boolean; runner: RunnerChoice | null }
 
 export const agentNameOf = ({ agent }: { agent: MemberRef | null }) => agent?.name ?? "Deleted agent"
 export const isRunnerOnline = (runner: RunnerRef | null) => runner?.is_online ?? false
-export const isRunnerOffline = (runner: RunnerRef | null) => !isRunnerOnline(runner)
+export const isRunnerOffline = ({ runner, is_assistant }: Pick<SessionSummary, "runner" | "is_assistant">) =>
+    !is_assistant && !isRunnerOnline(runner)
 
 export type ContextUsage = { used_tokens: number; window_tokens: number }
 export type TokenUsage = { input: number; output: number; cached_input: number }
@@ -76,6 +77,7 @@ export type Quotas = { windows: QuotaWindow[]; reported_at: string }
 export type SessionStep = { content: string; status: "pending" | "in_progress" | "completed" }
 
 export type SessionSummary = {
+    is_assistant?: boolean
     session_id: string
     title: string
     status: SessionStatus
@@ -153,6 +155,7 @@ type EntryBody =
           kind: "error"
           entry_id: string
           reason: ErrorReason
+          provider_error?: "access" | "configuration" | "rate_limit" | "timeout" | "interrupted" | "failed"
           resets_at: string | null
           stop_reason?: StopReason
           at: string
@@ -188,8 +191,7 @@ export type SessionDetail = SessionSummary & {
 
 export type SendInput = { text: string; file_ids: string[]; mode?: SendMode }
 export type MessageChange = { text: string; file_ids: string[] } | { position: number }
-export type SessionOptions = { model: string | null; effort: string | null }
-export type NewSessionInput = SendInput & SessionOptions & { project_id?: string; agent_id: string }
+export type NewSessionInput = SendInput & { project_id?: string; agent_id: string }
 
 const workspacePath = (slug: string) => `/api/workspaces/${encodeURIComponent(slug)}`
 
@@ -310,7 +312,6 @@ export function useSession(slug: string, sessionId: string) {
             send.mutateAsync({ method: "DELETE", path: `/messages/${encodeURIComponent(entry_id)}` }),
         onStop: () => send.mutateAsync({ method: "POST", path: "/stop" }),
         onRelease: () => send.mutateAsync({ method: "POST", path: "/release" }),
-        onSetOptions: (options: SessionOptions) => send.mutateAsync({ method: "PATCH", path: "", body: options }),
     }
 }
 
@@ -325,11 +326,10 @@ export function useStartSession(slug: string) {
     }
 }
 
-export function useAgentChoices(slug: string, sessionId = "") {
+export function useAgentChoices(slug: string) {
     const { getToken } = useAuthAdapter()
-    const search = sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ""
-    const query = useLiveFetch(slug, ["agent-choices", "runners", "workspace_members"], sessionId, () =>
-        api<AgentChoice[]>("GET", `${workspacePath(slug)}/agent-choices${search}`, undefined, getToken),
+    const query = useLiveFetch(slug, ["agent-choices", "runners", "workspace_members"], "", () =>
+        api<AgentChoice[]>("GET", `${workspacePath(slug)}/agent-choices`, undefined, getToken),
     )
     const { refetch } = query
     const retry = useCallback(() => void refetch(), [refetch])

@@ -195,10 +195,10 @@ function PropertiesSection({ session, workspace }: PropertiesSectionProps) {
         <PropGroup title={<span className="@max-5xl/panel:sr-only">Properties</span>}>
             <PropRow
                 render={<div />}
-                icon={<SessionStatusIcon status={status} isRunnerOffline={isRunnerOffline(runner)} />}
+                icon={<SessionStatusIcon status={status} isRunnerOffline={isRunnerOffline(session)} />}
                 className={staticRow}
             >
-                {statusLabelOf(status, isRunnerOffline(runner))}
+                {statusLabelOf(status, isRunnerOffline(session))}
             </PropRow>
             {issue && (
                 <PropRow
@@ -235,13 +235,13 @@ function PropertiesSection({ session, workspace }: PropertiesSectionProps) {
 export type SessionAsideProps = { session: SessionDetail; workspace: string; now: number }
 
 export const SessionAside = memo(function SessionAside({ session, workspace, now }: SessionAsideProps) {
-    const { quotas, runner, steps } = session
+    const { quotas, steps } = session
     return (
         <div className="flex flex-col gap-2 [&>section:last-child]:mb-0">
             <PropertiesSection session={session} workspace={workspace} />
             {steps.length > 0 && (
                 <PropGroup title="Steps">
-                    <StepsSection steps={steps} isRunnerOffline={isRunnerOffline(runner)} />
+                    <StepsSection steps={steps} isRunnerOffline={isRunnerOffline(session)} />
                 </PropGroup>
             )}
             <PropGroup title="This session">
@@ -251,7 +251,7 @@ export const SessionAside = memo(function SessionAside({ session, workspace, now
                 <PropGroup
                     title="Quotas"
                     action={
-                        isRunnerOffline(runner) && (
+                        isRunnerOffline(session) && (
                             <span className="pr-2 text-fg-tertiary text-meta">{asOfText(quotas.reported_at)}</span>
                         )
                     }
@@ -275,7 +275,7 @@ export const SessionAsideSummary = memo(function SessionAsideSummary({ session }
     const { status, context } = session
     return (
         <>
-            <SessionStatusLabel status={status} isRunnerOffline={isRunnerOffline(session.runner)} />
+            <SessionStatusLabel status={status} isRunnerOffline={isRunnerOffline(session)} />
             {context && <ContextRing context={context} className="tabular text-fg-secondary text-meta" />}
         </>
     )
