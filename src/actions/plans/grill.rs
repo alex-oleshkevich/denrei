@@ -26,6 +26,7 @@ const MAX_FACT_CHARS: usize = 1000;
 const MAX_LABEL_CHARS: usize = 100;
 const MAX_HINT_CHARS: usize = 200;
 const MODEL: &str = "plan_facts";
+const CHANGED: &str = "The questions changed. Look at them again.";
 
 /// How a person finishes a round.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
@@ -44,6 +45,9 @@ pub enum RoundEnd {
 pub struct AnswerInput {
     #[validate(required, max_length(480), NoHiddenCharacters)]
     pub answer: String,
+    /// The question that the person saw.
+    #[validate(required, max_length(500))]
+    pub question: String,
 }
 
 #[laravel::input]
@@ -51,9 +55,11 @@ pub struct AnswerInput {
 pub struct RoundEndInput {
     #[validate(required)]
     pub end: RoundEnd,
+    /// The round that the person saw.
+    pub questions: Vec<QuestionView>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct QuestionView {
     plan_item_id: Uuid,
     question: String,
@@ -83,6 +89,25 @@ fn question_of(row: &PlanItem) -> Option<QuestionView> {
         recommended: asked.recommended,
         answer: asked.answer.clone(),
     })
+}
+
+/// Without the spaces at the ends of its texts, which a request loses on its way.
+fn trimmed(asked: &QuestionView) -> QuestionView {
+    let trim = |text: &String| text.trim().to_owned();
+
+    QuestionView {
+        question: trim(&asked.question),
+        options: asked
+            .options
+            .iter()
+            .map(|option| AnswerOption {
+                label: trim(&option.label),
+                hint: option.hint.as_ref().map(trim),
+            })
+            .collect(),
+        answer: asked.answer.as_ref().map(trim),
+        ..asked.clone()
+    }
 }
 
 async fn round_rows(plan: &Plan) -> laravel::Result<Vec<PlanItem>> {
@@ -144,7 +169,8 @@ pub(super) async fn ask_round(names: &Names, entries: &[FactEntry], rows: &mut [
     let is_correction = asked
         .keys()
         .all(|item_id| rows.iter().any(|row| row.id == *item_id && row.body.asked.is_some()));
-    for row in rows.iter_mut().filter(|row| row.deleted_at.is_none()) {
+    // The trashed ones too, or a question that comes back would join this round.
+    for row in rows.iter_mut() {
         let next = asked.remove(&row.id);
         if next.is_none() && (is_correction || row.body.asked.is_none()) {
             continue;
@@ -190,19 +216,19 @@ pub async fn answer_question(
     workspace_id: Uuid,
     plan_id: Uuid,
     item_id: Uuid,
-    answer: &str,
-    scope: &ProjectScope,
+    input: &AnswerInput,
 ) -> laravel::Result<Vec<QuestionView>> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
-        let mut plan = find_plan(workspace_id, plan_id, scope, false).await?;
+        let mut plan = find_plan(workspace_id, plan_id, &ProjectScope::All, false).await?;
         let mut rows = round_rows(&plan).await?;
         let (row, asked) = rows
             .iter_mut()
             .find(|row| row.id == item_id)
             .and_then(|row| question_of(row).map(|asked| (row, asked)))
-            .ok_or_else(|| laravel::abort(404))?;
-        set_answer(row, &asked.question, answer).await?;
+            .filter(|(_, asked)| asked.question.trim() == input.question.trim())
+            .ok_or_else(|| laravel::abort_with(409, CHANGED))?;
+        set_answer(row, &asked.question, &input.answer).await?;
         save_content(tx, &mut plan, MODEL).await?;
 
         round_view(&plan).await
@@ -236,13 +262,19 @@ fn message_of(round: &[QuestionView], end: RoundEnd) -> String {
 }
 
 /// Sends the round to the agent as one message of the person. A second press finds no round and sends nothing.
-pub async fn end_round(workspace_id: Uuid, user_id: Uuid, plan_id: Uuid, end: RoundEnd) -> laravel::Result<()> {
+pub async fn end_round(workspace_id: Uuid, user_id: Uuid, plan_id: Uuid, input: &RoundEndInput) -> laravel::Result<()> {
+    let end = input.end;
+
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut plan = find_plan(workspace_id, plan_id, &ProjectScope::All, false).await?;
         let mut rows = round_rows(&plan).await?;
         if rows.is_empty() {
             return Ok(());
+        }
+        let waiting: Vec<QuestionView> = rows.iter().filter_map(question_of).collect();
+        if !waiting.iter().map(trimmed).eq(input.questions.iter().map(trimmed)) {
+            return Err(laravel::abort_with(409, CHANGED));
         }
         let session = AgentSession::first_where(
             AgentSession::workspace_id.eq(workspace_id)
