@@ -7,13 +7,14 @@ use crate::actions::environments::{IssueEnvironment, issue_environments};
 use crate::actions::issue_agents::{IssueAgent, issue_agents};
 use crate::actions::issues::{
     IssueChange, IssueView, NewIssue, StatusView, create_issue, find_issue_by_key, issue_view, issue_views,
-    project_statuses, set_deleted_at, update_issue,
+    project_statuses, release_filter, set_deleted_at, update_issue,
 };
 use crate::actions::projects::{ProjectScope, find_project};
 use crate::actions::pull_requests::{IssuePullRequests, pull_requests_view};
 use crate::actions::relations::{LightIssue, search_issues};
 use crate::http::handlers::projects::ProjectParams;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
+use crate::http::principal::ByPerson;
 use crate::models::{Issue, User};
 
 const ISSUES_PER_PROJECT: u64 = 1000;
@@ -31,12 +32,18 @@ pub struct KeyParams {
     key: String,
 }
 
+#[laravel::query]
+pub struct IssueFilters {
+    release_id: Option<Uuid>,
+}
+
 pub async fn index(
     Authenticated(user): Authenticated<User>,
     Params(ProjectParams {
         slug: SlugParam(slug),
         project_id,
     }): Params<ProjectParams>,
+    Query(filters): Query<IssueFilters>,
 ) -> laravel::Result<Json<Vec<IssueView>>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
@@ -45,8 +52,13 @@ pub async fn index(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
+    let mut scope = Issue::project_id.eq(project.id) & Issue::deleted_at.is_null();
+    if let Some(release_id) = filters.release_id {
+        scope &= release_filter(Some(release_id));
+    }
+
     let issues = Issue::query()
-        .filter(Issue::project_id.eq(project.id) & Issue::deleted_at.is_null())
+        .filter(scope)
         .order_by(Issue::number.desc())
         .limit(ISSUES_PER_PROJECT)
         .get()
@@ -152,12 +164,16 @@ pub async fn store(
         project_id,
     }): Params<ProjectParams>,
     scope: ProjectScope,
-    Valid(input): Valid<NewIssue>,
+    ByPerson(by_person): ByPerson,
+    Valid(mut input): Valid<NewIssue>,
 ) -> laravel::Result<Created<IssueView>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
+    if !by_person {
+        input.late_fix = None;
+    }
     let issue = create_issue(workspace.id, user.id, project_id, input, &scope).await?;
 
     Ok(Created(issue))
@@ -171,12 +187,16 @@ pub async fn update(
         issue_id,
     }): Params<IssueParams>,
     scope: ProjectScope,
-    Valid(change): Valid<IssueChange>,
+    ByPerson(by_person): ByPerson,
+    Valid(mut change): Valid<IssueChange>,
 ) -> laravel::Result<Json<IssueView>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
+    if !by_person {
+        change.late_fix = None;
+    }
     let issue = update_issue(workspace.id, user.id, project_id, issue_id, change, &scope).await?;
 
     Ok(Json(issue))
@@ -189,12 +209,21 @@ pub async fn destroy(
         project_id,
         issue_id,
     }): Params<IssueParams>,
+    ByPerson(by_person): ByPerson,
 ) -> laravel::Result<Json<IssueView>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
     Ok(Json(
-        set_deleted_at(workspace.id, user.id, project_id, issue_id, Some(laravel::now().into())).await?,
+        set_deleted_at(
+            workspace.id,
+            user.id,
+            project_id,
+            issue_id,
+            Some(laravel::now().into()),
+            by_person,
+        )
+        .await?,
     ))
 }

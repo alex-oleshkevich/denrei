@@ -28,6 +28,7 @@ import { useProjectApps } from "@/features/apps"
 import { useIssueEnvironments } from "@/features/environments/environments-data"
 import { IssueEnvironments } from "@/features/environments/IssueEnvironments"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
+import { LateFixDialog } from "@/features/releases/LateFixDialog"
 import { useProjectReleases } from "@/features/releases/releases-data"
 import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
@@ -43,12 +44,14 @@ import { IssueMain } from "./IssueMain"
 import { IssueProperties, type IssuePropertiesProps } from "./IssueProperties"
 import { IssueReferences, useFilePicker } from "./IssueReferences"
 import { IssueRelationsSection } from "./IssueRelationsConnected"
+import { IssueSessions, type IssueSessionsProps } from "./IssueSessions"
 import { IssueSubIssues } from "./IssueSubIssues"
 import { useIssueFeed } from "./issue-feed-data"
 import { issueKey as formatIssueKey, issueErrorMessage, reportIssueError } from "./issue-format"
 import { PriorityIcon, StatusIcon } from "./issue-icons"
 import { useWorkspacePeople } from "./issue-people"
 import { useReferenceChips, useReferenceSources } from "./issue-references"
+import { useIssueSessions } from "./issue-sessions-data"
 import {
     AVATAR_SIZE,
     type IssueChange,
@@ -71,6 +74,7 @@ import {
     usePickerSheet,
 } from "./use-issue-properties"
 import { useIssueRemoval } from "./use-issue-removal"
+import { useReleaseChange } from "./use-release-change"
 
 const ISSUE_COMMAND_IDS = commandIdsOf("issue")
 // On phones these have no chip, so their pickers live in the "More" sheet.
@@ -149,7 +153,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     const { issues, allIssues, statuses, isLoading, updateIssue, deleteIssue, restoreIssue, loadIssueByKey } =
         useProjectIssues(workspace, project.project_id)
     const { epics } = useProjectEpics(workspace, project.project_id)
-    const { releases } = useProjectReleases(workspace, project.project_id)
+    const { releases, reloadRelease } = useProjectReleases(workspace, project.project_id)
     const { apps } = useProjectApps(workspace, project.project_id)
     const { people, assignable, agents } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
@@ -178,19 +182,28 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     }, [isLoading, issue, key, loadIssueByKey])
 
     const issueId = issue?.issue_id
+    const issueSessions = useIssueSessions(workspace, key, issueId)
+    const failedSession = issueSessions.sessions.find((session) => session.can_run_again)
     const issueCommandsRef = useRef<CommandContext["issue"]>(undefined)
     const getActions = useCallback(
         () => commandActions(ISSUE_COMMAND_IDS, { navigate, workspace, issue: issueCommandsRef.current }),
         [navigate, workspace],
     )
+    const { save, lateFix } = useReleaseChange({
+        releases,
+        reloadRelease,
+        projectKey: project.key,
+        issues,
+        statuses,
+    })
     const failedToast = useRef<string>(undefined)
     const onChange = useCallback(
         (change: IssueChange) => {
             if (!issueId) return
-            return updateIssue(issueId, change).then(
-                () => {
-                    if (failedToast.current) toast.close(failedToast.current)
-                    return true
+            return save(change, (next) => updateIssue(issueId, next), issueId).then(
+                (isSaved) => {
+                    if (isSaved && failedToast.current) toast.close(failedToast.current)
+                    return isSaved
                 },
                 (failure) => {
                     failedToast.current = toast.add({ title: issueErrorMessage(failure), type: "error" })
@@ -198,7 +211,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                 },
             )
         },
-        [issueId, updateIssue],
+        [issueId, updateIssue, save],
     )
 
     const changeSubIssue = useCallback(
@@ -291,6 +304,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                       parent: { issue_id: issue.issue_id, key, project_id: project.project_id },
                   }),
               addCriterion: () => setAddingCriterion(true),
+              runAgain: failedSession && (() => issueSessions.onRunAgain(failedSession.session_id)),
               openPicker: (kind) => {
                   const store = isMobile && MORE_SHEET_PICKERS.includes(kind) ? morePickers : pickers
                   store.setOpen(kind)
@@ -358,6 +372,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     const aside = (
         <IssueAside
             withRelated={!isMobile}
+            sessions={issueSessions}
             pickers={pickers}
             workspace={workspace}
             issue={issue}
@@ -378,6 +393,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     return (
         <IssueRelatedProvider workspace={workspace} issueKey={key} issueId={issue.issue_id}>
             {header}
+            {lateFix && <LateFixDialog {...lateFix} />}
             <SplitView
                 asideLabel="Properties"
                 asideFirstWhenStacked
@@ -411,6 +427,12 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                         />
                         {isMobile && (
                             <div className="mt-6 empty:hidden">
+                                <IssueSessions
+                                    {...issueSessions}
+                                    workspace={workspace}
+                                    delegateId={issue.delegate_id}
+                                    isLoading={false}
+                                />
                                 <IssuePullRequests withLoading={false} />
                                 <IssueEnvironmentsGroup workspace={workspace} withLoading={false} />
                             </div>
@@ -504,15 +526,17 @@ function IssueCriteriaWithEvidence({ references, ...props }: IssueCriteriaWithEv
 
 type IssueAsideProps = Omit<IssuePropertiesProps, "open" | "onOpenChange" | "children"> & {
     pickers: PickerStore
+    sessions: Omit<IssueSessionsProps, "workspace" | "delegateId">
     withRelated?: boolean
 }
 
-const IssueAside = memo(function IssueAside({ pickers, withRelated, ...props }: IssueAsideProps) {
+const IssueAside = memo(function IssueAside({ pickers, sessions, withRelated, ...props }: IssueAsideProps) {
     const { open, openChange } = usePickerOpen(pickers)
     return (
         <IssueProperties {...props} open={open} onOpenChange={openChange}>
             {withRelated && (
                 <>
+                    <IssueSessions {...sessions} workspace={props.workspace} delegateId={props.issue.delegate_id} />
                     <IssuePullRequests />
                     <IssueEnvironmentsGroup workspace={props.workspace} />
                 </>

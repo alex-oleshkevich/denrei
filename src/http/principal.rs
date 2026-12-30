@@ -10,6 +10,7 @@ use laravel::str::Uuid;
 use crate::actions::connections::{TOKEN_PREFIX, TokenKind, parse_token, secret_matches};
 use crate::actions::oauth::{RUNNER_CLIENT_ID, app_url, project_key_of};
 use crate::actions::projects::{ProjectScope, find_project_by_key};
+use crate::actions::workspaces::in_live_workspace;
 use crate::models::{Connection, User, UserKind, Workspace, WorkspaceMember};
 
 const UNAUTHORIZED_CHALLENGE: &str = r#"Bearer error="invalid_token""#;
@@ -34,6 +35,17 @@ impl<S: Send + Sync> FromRequestParts<S> for ProjectScope {
     }
 }
 
+// A token is never a person, whoever owns it: only a person may open a locked release scope.
+pub struct ByPerson(pub bool);
+
+impl<S: Send + Sync> FromRequestParts<S> for ByPerson {
+    type Rejection = Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        Ok(Self(parts.extensions.get::<Principal>().is_none()))
+    }
+}
+
 impl Principal {
     pub fn can_write(&self) -> bool {
         self.connection.scope == "write"
@@ -52,7 +64,8 @@ pub async fn active_member(workspace_id: Uuid, user_id: Uuid) -> laravel::Result
     WorkspaceMember::first_where(
         WorkspaceMember::workspace_id.eq(workspace_id)
             & WorkspaceMember::user_id.eq(user_id)
-            & WorkspaceMember::removed_at.is_null(),
+            & WorkspaceMember::removed_at.is_null()
+            & in_live_workspace("workspace_members.workspace_id"),
     )
     .await
 }
@@ -112,8 +125,9 @@ fn is_in_scope(path: &str, workspace: &Workspace) -> bool {
 }
 
 fn is_open_to_limited(project_ids: &[Uuid], method: &Method, path: &str, workspace: &Workspace) -> bool {
+    let is_read = matches!(*method, Method::GET | Method::HEAD);
     if path == "/api/me" {
-        return true;
+        return is_read;
     }
     let own = format!("/api/workspaces/{}", workspace.slug);
     let rest = if path == own {
@@ -126,7 +140,6 @@ fn is_open_to_limited(project_ids: &[Uuid], method: &Method, path: &str, workspa
     } else {
         rest.split('/').collect()
     };
-    let is_read = matches!(*method, Method::GET | Method::HEAD);
 
     match segments.as_slice() {
         []

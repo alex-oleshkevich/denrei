@@ -46,6 +46,8 @@ export type CommandScope =
     | "environment"
     | "app"
     | "labels"
+    | "releaseStatuses"
+    | "deliveryStatuses"
     | "mcpServers"
     | "mcpServer"
     | "secretEntry"
@@ -83,9 +85,7 @@ export type EpicPickerKind = "lead" | "start_date" | "target_date" | "hue" | "is
 export type PagePickerKind = "moveTo"
 
 export type LoopPickerKind = "agent" | "project" | "owner" | "recurrence"
-export type ReleaseDialogKind = "ship" | "version" | "name" | "target_date" | "apps"
-
-export type ReleaseStageTarget = "planned" | "in_progress" | "canceled"
+export type ReleaseDialogKind = "status" | "ship" | "version" | "name" | "target_date" | "apps" | "delivery"
 
 export type CriterionStatus = "open" | "passed" | "failed"
 
@@ -103,9 +103,11 @@ export type CommandContext = {
         toggleWakeOnCiErrors(): void
     }
     epics?: { create(): void }
-    app?: { title: string; rename(): void; setVersion(): void }
+    app?: { title: string; rename(): void; setVersion(): void; openDeliveryStatuses(): void }
     labels?: { create(): void }
     overview?: { canEdit: boolean; canWrite: boolean; write(): void; chooseWriter(): void }
+    releaseStatuses?: { create(category: "planning" | "stabilizing"): void }
+    deliveryStatuses?: { create(category: "pending" | "active" | "live" | "failed"): void }
     mcpServers?: { create(): void }
     secretEntry?: { edit(): void; check(): void; remove(): void }
     secretAccess?: { refresh(): void }
@@ -161,6 +163,7 @@ export type CommandContext = {
         restore?(): void
         addSubIssue(): void
         addCriterion?(): void
+        runAgain?(): void
         openPicker(kind: IssuePickerKind): void
         pickers?: readonly IssuePickerKind[]
     }
@@ -200,12 +203,15 @@ export type CommandContext = {
         release_id: string
         projectKey: string
         title: string
-        stage: ReleaseStageTarget | "released"
+        stage: "planning" | "stabilizing" | "released" | "canceled"
         /** A release that shipped once is never canceled or deleted. */
         wasReleased: boolean
         isTrashed: boolean
+        hasApps: boolean
+        /** The release is the screen's subject, so its hotkeys work. */
+        isSubject?: true
         openDialog(kind: ReleaseDialogKind): void
-        moveTo(stage: ReleaseStageTarget): void
+        cancel(): void
         reopen(): void
         remove(): void
         restore(): void
@@ -249,6 +255,7 @@ export type CommandEnv = {
     toggleTheme(): void
     installApp?(): void
     signOut?(): void
+    emailOnAgentStop?: { isOn: boolean; toggle(): void }
 }
 
 export type CommandRunContext = CommandEnv & CommandContext
@@ -291,7 +298,7 @@ const isLivePage = ({ page }: CommandRunContext) => page?.isTrashed === false
 const isLiveRelease = ({ release }: CommandRunContext) => release?.isTrashed === false
 
 const isOpenRelease = (ctx: CommandRunContext) =>
-    isLiveRelease(ctx) && (ctx.release?.stage === "planned" || ctx.release?.stage === "in_progress")
+    isLiveRelease(ctx) && (ctx.release?.stage === "planning" || ctx.release?.stage === "stabilizing")
 
 const releaseDialogRows: readonly (readonly [
     id: string,
@@ -304,6 +311,13 @@ const releaseDialogRows: readonly (readonly [
     ["release-change-version", "Change version…", "version", isOpenRelease],
     ["release-target-date", "Set target date…", "target_date", isLiveRelease],
     ["release-change-apps", "Change apps…", "apps", isOpenRelease],
+    [
+        "release-delivery",
+        "Change delivery status…",
+        "delivery",
+        (ctx) => isLiveRelease(ctx) && ctx.release?.stage !== "canceled" && ctx.release?.hasApps === true,
+        ["deploy", "app", "live"],
+    ],
 ]
 
 const releaseDialogCommands: readonly Command[] = releaseDialogRows.map(([id, title, kind, when, keywords]) => ({
@@ -328,22 +342,15 @@ const releaseCommands: readonly Command[] = [
         run: ({ release }) => release.openDialog("ship"),
     },
     {
-        id: "release-start",
-        title: "Move to In progress",
+        id: "release-status",
+        title: "Change status…",
         section: "Release",
-        keywords: ["start", "stage"],
+        hotkey: "S",
+        hotkeyWhen: ({ release }) => release?.isSubject === true,
+        keywords: ["stage", "freeze", "staging"],
         scope: "release",
-        when: (ctx) => isLiveRelease(ctx) && ctx.release?.stage === "planned",
-        run: ({ release }) => release.moveTo("in_progress"),
-    },
-    {
-        id: "release-plan",
-        title: "Move to Planned",
-        section: "Release",
-        keywords: ["stage"],
-        scope: "release",
-        when: (ctx) => isLiveRelease(ctx) && ctx.release?.stage === "in_progress",
-        run: ({ release }) => release.moveTo("planned"),
+        when: isLiveRelease,
+        run: ({ release }) => release.openDialog("status"),
     },
     {
         id: "release-reopen",
@@ -385,7 +392,7 @@ const releaseCommands: readonly Command[] = [
         scope: "release",
         startsGroup: true,
         when: (ctx) => isOpenRelease(ctx) && ctx.release?.wasReleased === false,
-        run: ({ release }) => release.moveTo("canceled"),
+        run: ({ release }) => release.cancel(),
     },
     {
         id: "release-delete",
@@ -606,6 +613,24 @@ export const commands: readonly Command[] = [
         run: ({ toggleTheme }) => toggleTheme(),
     },
     {
+        id: "turn-on-agent-stop-email",
+        title: "Turn on agent stop emails",
+        section: "General",
+        keywords: ["notifications", "mail", "profile"],
+        scope: "global",
+        when: ({ emailOnAgentStop }) => emailOnAgentStop?.isOn === false,
+        run: ({ emailOnAgentStop }) => emailOnAgentStop.toggle(),
+    },
+    {
+        id: "turn-off-agent-stop-email",
+        title: "Turn off agent stop emails",
+        section: "General",
+        keywords: ["notifications", "mail", "profile"],
+        scope: "global",
+        when: ({ emailOnAgentStop }) => emailOnAgentStop?.isOn === true,
+        run: ({ emailOnAgentStop }) => emailOnAgentStop.toggle(),
+    },
+    {
         id: "show-shortcuts",
         hiddenOnPhone: true,
         title: "Show keyboard shortcuts",
@@ -694,6 +719,14 @@ export const commands: readonly Command[] = [
         scope: "app",
         movesFocus: true,
         run: ({ app }) => app.setVersion(),
+    },
+    {
+        id: "app-delivery-statuses",
+        title: "Delivery statuses",
+        section: "App",
+        keywords: ["rollout", "pipeline", "ci"],
+        scope: "app",
+        run: ({ app }) => app.openDeliveryStatuses(),
     },
     {
         id: "new-agent",
@@ -798,6 +831,32 @@ export const commands: readonly Command[] = [
         scope: "secretAccess",
         run: ({ secretAccess }) => secretAccess.refresh(),
     },
+    {
+        id: "new-planning-status",
+        title: "New planning status",
+        section: "General",
+        keywords: ["create", "release"],
+        scope: "releaseStatuses",
+        run: ({ releaseStatuses }) => releaseStatuses.create("planning"),
+    },
+    {
+        id: "new-stabilizing-status",
+        title: "New stabilizing status",
+        section: "General",
+        keywords: ["create", "release", "freeze"],
+        scope: "releaseStatuses",
+        run: ({ releaseStatuses }) => releaseStatuses.create("stabilizing"),
+    },
+    ...(["pending", "active", "live", "failed"] as const).map(
+        (category): Command => ({
+            id: `new-${category}-status`,
+            title: `New ${category} status`,
+            section: "General",
+            keywords: ["create", "delivery"],
+            scope: "deliveryStatuses",
+            run: ({ deliveryStatuses }) => deliveryStatuses.create(category),
+        }),
+    ),
     {
         id: "add-mcp-server",
         title: "Add MCP server",
@@ -1255,6 +1314,15 @@ export const commands: readonly Command[] = [
         scope: "issue",
         when: (ctx) => isLiveIssue(ctx) && ctx.issue?.addCriterion !== undefined,
         run: ({ issue }) => issue.addCriterion?.(),
+    },
+    {
+        id: "issue-run-again",
+        title: "Run again",
+        section: "Issue",
+        keywords: ["retry", "restart", "session"],
+        scope: "issue",
+        when: (ctx) => isLiveIssue(ctx) && ctx.issue?.runAgain !== undefined,
+        run: ({ issue }) => issue.runAgain?.(),
     },
     ...criterionMarkCommands,
     {

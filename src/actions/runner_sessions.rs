@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use crate::actions::agent_sessions::{clear_stop_flag, entry_change, find_prompt, session_change};
 use crate::actions::members::lock_workspace;
 use crate::actions::runners::{refresh_state, running_count};
+use crate::jobs::email_agent_stopped::EmailAgentStopped;
 use crate::models::{AgentSession, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, SteerState};
 use crate::runner::{RunnerKey, RunnerRegistry};
 use crate::sync::{Action, Change, record_change};
@@ -672,12 +673,21 @@ async fn set_status(
     status: SessionStatus,
     error_reason: Option<SessionErrorReason>,
 ) -> laravel::Result<()> {
+    let is_changed = session.status != status;
     update!(session {
         status,
         error_reason,
         last_activity_at: laravel::now(),
     })
     .await?;
+    if is_changed && status != SessionStatus::Running && session.issue_id.is_some() {
+        EmailAgentStopped {
+            workspace_id: session.workspace_id,
+            session_id: session.id,
+        }
+        .dispatch()
+        .await?;
+    }
 
     Ok(())
 }

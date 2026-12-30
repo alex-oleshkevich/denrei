@@ -1,7 +1,16 @@
+use crate::common::http::an_api_key;
+use crate::common::roster::{an_agent, invite, join};
+
+use app::actions::connections::hash_secret;
+use app::actions::oauth::RUNNER_CLIENT_ID;
 use app::actions::workspaces::create_with_owner;
-use app::models::{User, Workspace, WorkspaceMember};
+use app::models::{Connection, User, Workspace, WorkspaceMember};
+use app::runner::{RunnerKey, RunnerRegistry};
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use laravel::time::ToSpan;
+use serde_json::Value;
+use tokio::sync::mpsc;
 
 async fn a_user(email: &str) -> User {
     create!(User { name: "Ada", email }).await.expect("a valid user")
@@ -107,4 +116,154 @@ async fn only_active_members_see_a_workspace(app: Application) {
         .acting_as(&a)
         .await
         .assert_not_found();
+}
+
+// Only the owner, signed in as a person, deletes a workspace.
+// GIVEN `acme` with an owner, an admin, a member and the owner's write key
+// WHEN an outsider, the member, the admin and the key DELETE /api/workspaces/acme
+// THEN they get 404, 403, 403 and 403, the key may not restore either, and the workspace is still there
+#[laravel::test]
+async fn only_the_owner_in_person_deletes_a_workspace(app: Application) {
+    let (owner, admin, member) = (
+        a_user("owner@example.com").await,
+        a_user("admin@example.com").await,
+        a_user("member@example.com").await,
+    );
+    let outsider = a_user("outsider@example.com").await;
+    let workspace = a_member(&owner, "acme").await;
+    join(&workspace, &admin, "admin").await;
+    join(&workspace, &member, "member").await;
+    let key = an_api_key(&app, &owner, "write").await;
+
+    for (user, status) in [(&outsider, 404), (&member, 403), (&admin, 403)] {
+        app.delete("/api/workspaces/acme")
+            .acting_as(user)
+            .await
+            .assert_status(status);
+    }
+    for request in [
+        app.delete("/api/workspaces/acme"),
+        app.post("/api/workspaces/acme/restore"),
+    ] {
+        request.token(&key).await.assert_forbidden();
+    }
+
+    app.get("/api/workspaces/acme").acting_as(&owner).await.assert_ok();
+}
+
+// A deleted workspace closes every way in.
+// GIVEN `acme` with an owner, an admin, a member, an invitation, a connected runner and the owner's write key
+// WHEN the owner DELETEs /api/workspaces/acme
+// THEN the members get 404, the key gets 401 on the API and MCP, and the invitation gives 404
+// AND /api/me lists it only for the owner, as deleted, and the runner is told 4401
+#[laravel::test]
+async fn a_deleted_workspace_closes_every_way_in(app: Application) {
+    let (owner, admin, member) = (
+        a_user("owner@example.com").await,
+        a_user("admin@example.com").await,
+        a_user("member@example.com").await,
+    );
+    let workspace = a_member(&owner, "acme").await;
+    join(&workspace, &admin, "admin").await;
+    join(&workspace, &member, "member").await;
+    invite(&workspace, &owner, "new@example.com", "a-token").await;
+    let agent = an_agent(&workspace, "Builder").await;
+    create!(Connection {
+        id: laravel::str::uuid7(),
+        workspace_id: workspace.id,
+        user_id: agent.id,
+        client_id: RUNNER_CLIENT_ID,
+        scope: "write",
+        granted_by: Some(owner.id),
+        secret_hash: hash_secret("refresh"),
+        expires_at: laravel::now().plus(30.days()).timestamp(),
+    })
+    .await
+    .expect("a runner connection");
+    let key = an_api_key(&app, &owner, "write").await;
+    let bearer = format!("Bearer {key}");
+    let (sender, mut runner) = mpsc::channel(1);
+    let runner_key = RunnerKey {
+        workspace_id: workspace.id,
+        user_id: agent.id,
+    };
+    laravel::resolve::<RunnerRegistry>()
+        .await
+        .expect("a registry")
+        .start(runner_key, sender);
+
+    app.delete("/api/workspaces/acme")
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
+
+    for user in [&owner, &admin, &member] {
+        app.get("/api/workspaces/acme").acting_as(user).await.assert_not_found();
+    }
+    app.get("/api/me")
+        .header("authorization", bearer.clone())
+        .await
+        .assert_status(401);
+    app.post("/mcp")
+        .header("authorization", bearer)
+        .await
+        .assert_status(401);
+    app.get("/api/invitations/a-token").await.assert_not_found();
+    for (user, deleted) in [(&owner, json!(["acme"])), (&admin, json!([]))] {
+        let me = app.get("/api/me").acting_as(user).await.assert_ok().json();
+        let slugs: Vec<&Value> = me["deleted_workspaces"]
+            .as_array()
+            .expect("a list")
+            .iter()
+            .map(|workspace| &workspace["slug"])
+            .collect();
+        assert_eq!(me["workspaces"], json!([]));
+        assert_eq!(json!(slugs), deleted);
+    }
+    assert_eq!(runner.try_recv().map(|close| close.code).ok(), Some(4401));
+}
+
+// The owner restores a deleted workspace for 30 days.
+// GIVEN a deleted workspace with a member and the owner's key
+// WHEN the member and then the owner POST /api/workspaces/acme/restore
+// THEN they get 404 and 204, and the member and the key get in again
+// AND 31 days after a second delete the owner gets 404 and /api/me no longer lists it
+#[laravel::test]
+async fn the_owner_restores_a_deleted_workspace_for_30_days(app: Application) {
+    let (owner, member) = (a_user("owner@example.com").await, a_user("member@example.com").await);
+    let workspace = a_member(&owner, "acme").await;
+    join(&workspace, &member, "member").await;
+    let key = an_api_key(&app, &owner, "read").await;
+    app.delete("/api/workspaces/acme")
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
+
+    app.post("/api/workspaces/acme/restore")
+        .acting_as(&member)
+        .await
+        .assert_not_found();
+    app.post("/api/workspaces/acme/restore")
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
+
+    app.get("/api/workspaces/acme").acting_as(&member).await.assert_ok();
+    app.get("/api/workspaces/acme")
+        .header("authorization", format!("Bearer {key}"))
+        .await
+        .assert_ok();
+
+    app.delete("/api/workspaces/acme")
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
+    app.travel(31.days());
+
+    app.post("/api/workspaces/acme/restore")
+        .acting_as(&owner)
+        .await
+        .assert_not_found();
+    let me = app.get("/api/me").acting_as(&owner).await.assert_ok().json();
+    assert_eq!(me["deleted_workspaces"], json!([]));
 }

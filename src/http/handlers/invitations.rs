@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::actions::members::{
     InvitationAccepted, InvitationView, accept_invitation, issue, lock_workspace, manager, take_invitation_quota,
 };
+use crate::actions::workspaces::in_live_workspace;
 use crate::http::handlers::spa;
 use crate::http::handlers::workspaces::SlugParam;
 use crate::models::{User, Workspace, WorkspaceInvitation};
@@ -148,7 +149,8 @@ async fn pending_by_token(token: &str) -> laravel::Result<WorkspaceInvitation> {
     WorkspaceInvitation::query()
         .filter(
             WorkspaceInvitation::token_hash.eq(WorkspaceInvitation::hash_token(token))
-                & WorkspaceInvitation::is_pending(),
+                & WorkspaceInvitation::is_pending()
+                & in_live_workspace("workspace_invitations.workspace_id"),
         )
         .first()
         .await?

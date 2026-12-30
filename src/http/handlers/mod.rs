@@ -7,6 +7,8 @@ pub mod comments;
 pub mod config;
 pub mod connections;
 pub mod criteria;
+pub mod deliveries;
+pub mod delivery_statuses;
 pub mod deployments;
 pub mod environments;
 pub mod epic_activity;

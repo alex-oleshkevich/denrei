@@ -5,10 +5,24 @@ import {
     PickerPopover,
     usePickerOpen,
 } from "@denrei/kit/components/app/pickers"
-import { memo, useMemo } from "react"
+import { memo, type ReactNode, useMemo } from "react"
 import { StatusIcon, type StatusIconData } from "./issue-icons"
 
-export type StatusPickerStatus = StatusIconData & { id: string }
+export type StatusPickerStatus = StatusIconData & { id: string; group?: string }
+
+export function statusOptions<S extends { id: string; name: string; category: string; group?: string }>(
+    statuses: readonly S[],
+    iconOf: (status: S) => ReactNode,
+): PickerOption[] {
+    return statuses.map((status, index) => ({
+        value: status.id,
+        label: status.name,
+        group: status.group,
+        keywords: [status.category],
+        icon: iconOf(status),
+        shortcut: index < 9 ? String(index + 1) : undefined,
+    }))
+}
 
 export type StatusPickerProps = Omit<PickerBaseProps, "title"> & {
     value: string
@@ -28,17 +42,7 @@ export const StatusPicker = memo(function StatusPicker({
     side,
 }: StatusPickerProps) {
     const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
-    const options = useMemo<PickerOption[]>(
-        () =>
-            statuses.map((status, index) => ({
-                value: status.id,
-                label: status.name,
-                keywords: [status.category],
-                icon: <StatusIcon status={status} />,
-                shortcut: index < 9 ? String(index + 1) : undefined,
-            })),
-        [statuses],
-    )
+    const options = useMemo(() => statusOptions(statuses, (status) => <StatusIcon status={status} />), [statuses])
     return (
         <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} side={side} title="Status">
             <PickerList
