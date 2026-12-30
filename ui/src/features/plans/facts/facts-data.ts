@@ -5,9 +5,8 @@ import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { type ApiMethod, api, apiErrorMessage } from "@/lib/api"
 import { useLiveFetch } from "@/lib/live"
-import { createSaveQueue } from "@/lib/live/save-queue"
 import { workspaceQueryKey } from "@/lib/live/sync"
-import { planPath } from "../plans-data"
+import { factRequests, factsPath } from "../plans-data"
 
 /** With room for the answer that a question gets. */
 export const FACT_MAX_LENGTH = 1000
@@ -54,13 +53,10 @@ export const changeFact = (facts: readonly PlanFact[], plan_item_id: string, cha
 export const withoutFact = (facts: readonly PlanFact[], plan_item_id: string) =>
     facts.filter((fact) => fact.plan_item_id !== plan_item_id)
 
-// One request at a time per plan, so the server gets the changes in the order the person made them.
-const factRequests = createSaveQueue<PlanFact[]>({ waitsForConnection: true })
-
 export function usePlanFacts(slug: string, planId: string) {
     const { getToken } = useAuthAdapter()
     const queryClient = useQueryClient()
-    const path = `${planPath(slug, planId)}/facts`
+    const path = factsPath(slug, planId)
     const query = useLiveFetch(slug, "plan_facts", planId, async () => {
         // Between two saves the server still has the older facts.
         await factRequests.settled(path)

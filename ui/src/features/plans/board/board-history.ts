@@ -119,6 +119,8 @@ export function createBoardHistory(
                 change,
                 ran.then(({ keptIds }) => keptIds),
             )
+            // Taking back what the plan got could delete the only copy of what the board change moved there.
+            if (saved === "unanswered") return false
             if (!saved) {
                 await runPlan((await ran).done, otherWay(direction))
                 return false

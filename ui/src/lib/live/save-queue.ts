@@ -6,14 +6,11 @@ const RECONNECT_MS = 1000
 let connection: Promise<void> | undefined
 
 async function reconnect() {
-    const askBeforeClosing = (event: BeforeUnloadEvent) => event.preventDefault()
-    window.addEventListener("beforeunload", askBeforeClosing)
     toast.add({ title: "You are offline. Your changes are saved when the connection is back." })
     while (!navigator.onLine) {
         await new Promise((resolve) => window.addEventListener("online", resolve, { once: true }))
         await new Promise((resolve) => setTimeout(resolve, RECONNECT_MS))
     }
-    window.removeEventListener("beforeunload", askBeforeClosing)
     connection = undefined
 }
 
@@ -21,6 +18,13 @@ async function reconnect() {
 export async function whenOnline() {
     if (!navigator.onLine) connection ??= reconnect()
     await connection
+}
+
+async function askBeforeClosingUntil(save: Promise<unknown>) {
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener("beforeunload", ask)
+    await save.catch(() => undefined)
+    window.removeEventListener("beforeunload", ask)
 }
 
 export type SaveQueueOptions = {
@@ -37,6 +41,7 @@ export function createSaveQueue<T>({ waitsForConnection = false }: SaveQueueOpti
                 .catch(() => undefined)
                 .then(() => (waitsForConnection ? whenOnline().then(send) : send()))
             saves.set(key, save)
+            if (waitsForConnection && !navigator.onLine) void askBeforeClosingUntil(save)
             save.catch(() => saves.get(key) === save && saves.delete(key))
             return save
         },
