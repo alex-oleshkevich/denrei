@@ -16,6 +16,8 @@ import { ArrowStyleField, ShapeField, TextStyleField } from "./StyleFields"
 
 const GAP_PX = 12
 const EDGE_PX = 8
+/** The tools and the zoom buttons at the bottom of the board. */
+const CONTROLS_PX = 64
 /** The name over a screen, which stays as tall at every zoom. */
 const SCREEN_NAME_PX = 32
 const PICKED = '[aria-pressed="true"], [data-checked]'
@@ -82,7 +84,7 @@ function FloatingBar({ context, selected, selectedIds }: FloatingBarProps) {
             className="absolute z-6 flex items-center gap-0.5 rounded-xl border border-line-secondary bg-popover p-1 shadow-medium"
             style={{
                 left: clamp(box.x + box.w / 2 - size.w / 2, room.w - size.w),
-                top: clamp(top, room.h - size.h),
+                top: clamp(top, room.h - size.h - CONTROLS_PX),
             }}
         >
             {selection.changeColor && (

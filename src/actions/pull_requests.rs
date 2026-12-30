@@ -54,7 +54,7 @@ pub(crate) struct PullRequestHead {
 
 impl PullRequestHead {
     pub(crate) fn new(head: &GithubHead, base_repository_id: i64, is_draft: bool) -> Option<Self> {
-        valid_head_sha(&head.sha).then(|| Self {
+        (valid_head_sha(&head.sha) && !head.branch.is_empty()).then(|| Self {
             sha: head.sha.clone(),
             branch: strip_hidden_characters(&head.branch)
                 .chars()

@@ -345,17 +345,21 @@ async fn a_move_and_its_undo_keep_what_others_changed(app: Application) {
     assert_eq!(read(&app, &plan, "board").await, json!([]));
 }
 
-// GIVEN a page that one person added, and a note that another person put on it since
+// GIVEN a second page that one person added together with the first one, and a note that another person put on it since
 // WHEN the first person takes the page back, and then removes it for good
-// THEN Undo keeps the page with the note
+// THEN Undo keeps the page with the note, and the first page with what was on the board before
 // AND the removal answers with the note, and with a screen that comes back to its place
 #[laravel::test]
 async fn undo_of_a_page_keeps_what_others_put_on_it(app: Application) {
     let plan = a_plan(&app).await;
     let mockup = a_screen(&plan).await;
-    let [page, note, screen] = std::array::from_fn(|_| uuid());
-    let added = item(page, "page", json!({ "sort_order": 0.0 }));
-    let late = vec![
+    let [first, loose, page, note, screen] = std::array::from_fn(|_| uuid());
+    let added = vec![
+        item(first, "page", json!({ "sort_order": 0.0 })),
+        item(page, "page", json!({ "sort_order": 1.0 })),
+    ];
+    let others = vec![
+        item(loose, "sticky", json!({})),
         item(note, "sticky", json!({ "page_id": page, "body": { "text": "Theirs" } })),
         item(
             screen,
@@ -363,16 +367,19 @@ async fn undo_of_a_page_keeps_what_others_put_on_it(app: Application) {
             json!({ "page_id": page, "mockup_id": mockup, "x": 320.0 }),
         ),
     ];
-    let upsert = [vec![added.clone()], late].concat();
+    let upsert = [added.clone(), others].concat();
     change_board(&app, &plan, upsert, vec![]).await.assert_ok();
     let before = read(&app, &plan, "board").await;
 
-    let undo = json!({ "upsert": [], "remove": [page], "was": [added], "is_undo": true });
-    assert_eq!(save_board(&app, &plan, undo).await["kept"], json!([page]));
+    let undo = json!({ "upsert": [], "remove": [first, page], "was": added, "is_undo": true });
+    let kept = save_board(&app, &plan, undo).await["kept"].clone();
+    assert_eq!(kept.as_array().map(Vec::len), Some(2));
     assert_eq!(read(&app, &plan, "board").await, before);
 
     let removed = save_board(&app, &plan, json!({ "upsert": [], "remove": [page] })).await["removed"].clone();
-    assert_eq!(read(&app, &plan, "board").await, json!([]));
+    let left = read(&app, &plan, "board").await;
+    assert_eq!(left.as_array().map(Vec::len), Some(2));
+    assert!(found(&left, first).is_some() && found(&left, loose).is_some());
     let restore = json!({ "upsert": removed, "remove": [], "is_undo": true });
     save_board(&app, &plan, restore).await;
 

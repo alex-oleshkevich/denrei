@@ -39,7 +39,6 @@ function TextField({
     className,
 }: Omit<InlineTextProps, "emptyText">) {
     const board = useBoard()
-    const isCanceled = useRef(false)
     const [before] = useState(text)
     /** What is not saved yet. */
     const typed = useRef<string>(undefined)
@@ -68,7 +67,6 @@ function TextField({
         if (event.key !== "Escape" && !isAddKey && !(event.key === "Enter" && !event.shiftKey)) return
 
         event.preventDefault()
-        isCanceled.current = event.key === "Escape"
         event.currentTarget.blur()
         if (isAddKey) board.addConnectedStep(id, event.shiftKey ? "bottom" : "right")
         else board.focus(id)
@@ -89,7 +87,7 @@ function TextField({
                 if (board.ui.get().isTextChanged !== (value !== before))
                     board.ui.set({ isTextChanged: value !== before })
             }}
-            onBlur={(event) => commit(isCanceled.current ? before : event.currentTarget.value)}
+            onBlur={(event) => commit(event.currentTarget.value)}
             onKeyDown={onKeyDown}
             className={cn(
                 "nodrag nopan nowheel field-sizing-content block w-full resize-none bg-transparent outline-none placeholder:text-fg-tertiary",

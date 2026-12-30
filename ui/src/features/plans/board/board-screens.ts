@@ -167,14 +167,21 @@ export function createBoardScreens(board: Board, actions: MockupActions) {
             requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-screen-panel] ${target}`)?.focus())
         },
         show,
+        showMockup: (mockup_id: string) => {
+            const id = itemOfMockup(mockup_id)?.plan_item_id
+            if (id) goTo(id, () => show(id))
+        },
         mockupOf,
         itemOfMockup,
         openComponent,
-        /** Puts a new screen beside the one it is a variant of, or where a person asked for it. */
+        /** Puts a new screen beside the one it is a variant of, where a person asked for it, or after the last one. */
         place: (mockup: Mockup, at?: Point) => {
             if (mockup.kind === "component") return openComponent(mockup)
             board.endTwin()
-            const item = screenItem(mockup, placeFor(mockup, itemOfMockup(mockup.variant_of_id), at), topOf(items()))
+            const screens = items().filter(({ kind }) => kind === "screen")
+            const last = at ? undefined : inReadingOrder(screens, board.boxOfItem).at(-1)
+            const beside = itemOfMockup(mockup.variant_of_id) ?? last
+            const item = screenItem(mockup, placeFor(mockup, beside, at), topOf(items()))
             void board.add([item])
             requestAnimationFrame(() => show(item.plan_item_id))
         },

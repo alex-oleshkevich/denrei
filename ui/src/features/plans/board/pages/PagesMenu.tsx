@@ -19,7 +19,10 @@ export function PagesMenu({ getContext, openName }: PagesMenuProps) {
         <RowMenu
             label={openName ? `Pages, ${openName} is open` : "Pages"}
             title="Pages"
-            className={cn("text-fg-secondary", openName && "@2xl/toolbar:w-auto @2xl/toolbar:px-2")}
+            className={cn(
+                "text-fg-secondary",
+                openName && "@2xl/toolbar:w-auto @2xl/toolbar:gap-1.5 @2xl/toolbar:px-2",
+            )}
             getActions={() => [
                 ...board.pages().map(({ page_id, name: label }) => ({
                     id: page_id,

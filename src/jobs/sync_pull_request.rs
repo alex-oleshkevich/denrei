@@ -200,7 +200,7 @@ impl SyncPullRequest {
         Ok(false)
     }
 
-    /// A closed pull request does not count, so one that reopens with finished checks reports them again.
+    /// A sync that read the pull request before it reopened can store the old checks again, with the closed state.
     async fn has_checks(&self, head_sha: &str, checks: Option<PullRequestChecks>) -> laravel::Result<bool> {
         let Some(pull_request_id) = self.existing_id().await? else {
             return Ok(false);

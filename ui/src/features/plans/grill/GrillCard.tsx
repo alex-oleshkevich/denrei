@@ -20,15 +20,16 @@ export type GrillCardProps = {
 /** The questions of the agent, one at a time. It opens at the first one without an answer. */
 export function GrillCard({ questions, onAnswer, onEnd }: GrillCardProps) {
     const [shownId, setShownId] = useState<string>()
-    // The answer of each question as this person last saw or gave it.
+    // The answer of each question as this person last saw or gave it. One that was not shown yet counts from the first load.
     const seen = useRef(new Map<string, string | null>())
     const question =
         questions.find(({ plan_item_id }) => plan_item_id === shownId) ??
         questions.find(({ answer }) => answer === null) ??
         questions.at(-1)
     useEffect(() => {
+        for (const { plan_item_id: id, answer } of questions) if (!seen.current.has(id)) seen.current.set(id, answer)
         if (question) seen.current.set(question.plan_item_id, question.answer)
-    }, [question])
+    }, [question, questions])
     if (!question) return null
 
     const index = questions.indexOf(question)
@@ -41,8 +42,7 @@ export function GrillCard({ questions, onAnswer, onEnd }: GrillCardProps) {
     }
     const end = async (how: RoundEnd, answer: string) => {
         const changed = questions.find(({ plan_item_id: id, answer: now }) => {
-            const known = seen.current.get(id)
-            return id !== plan_item_id && known !== undefined && known !== now
+            return id !== plan_item_id && seen.current.get(id) !== now
         })
         if (changed) {
             setShownId(changed.plan_item_id)

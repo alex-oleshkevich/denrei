@@ -326,7 +326,9 @@ async fn subscribed(webhook: &Webhook, delivery: &WebhookDelivery, body: &str) -
 
     // Both the page and the subscription can change while a saved message awaits a retry.
     let payload: serde_json::Value = serde_json::from_str(body)?;
-    let project_id = payload["project"]["id"].as_str().and_then(|id| id.parse::<Uuid>().ok());
+    let Some(project_id) = payload["project"]["id"].as_str().and_then(|id| id.parse::<Uuid>().ok()) else {
+        return Ok(false);
+    };
     let activity_id = delivery.activity_id;
     let allowed = db::query!(
         "WITH allowed AS (SELECT project_id FROM webhook_projects WHERE webhook_id = {webhook.id})

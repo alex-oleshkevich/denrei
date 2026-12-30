@@ -163,6 +163,19 @@ fn keep_needed(settled: &mut Settled, others: &[&PlanItem], by_id: &HashMap<Uuid
     }
 }
 
+/// Items without a page are on the first one, so Undo leaves it while another page stays.
+fn keep_first_page(settled: &mut Settled, rows: &[PlanItem]) {
+    let pages = || rows.iter().filter(|row| row.kind == PlanItemKind::Page);
+    let place = |row: &PlanItem| row.sort_order.unwrap_or_default();
+    let first = pages().min_by(|a, b| place(a).total_cmp(&place(b)).then(a.id.cmp(&b.id)));
+    let has_other = pages().any(|row| !settled.gone.contains(&row.id));
+    if let Some(first) = first.filter(|_| has_other)
+        && settled.gone.remove(&first.id)
+    {
+        settled.kept.insert(first.id);
+    }
+}
+
 /// A frame or a page that is gone lets go of its items, and an arrow goes with its end.
 fn mend(rows: &[PlanItem], was: &HashMap<Uuid, &BoardItemInput>, is_undo: bool, settled: &mut Settled) {
     let after = kinds_after(rows, &settled.upsert, &settled.gone);
@@ -242,6 +255,7 @@ pub(super) fn settle(
         .collect();
     if is_undo {
         keep_needed(&mut settled, &others, &by_id);
+        keep_first_page(&mut settled, rows);
     } else {
         take_along(&mut settled.gone, &others, &by_id);
     }

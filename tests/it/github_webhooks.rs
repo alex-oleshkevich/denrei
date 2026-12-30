@@ -743,6 +743,7 @@ async fn sent_checks() -> Vec<(String, Value)> {
 // GIVEN a webhook for every event and a pull request from a fork whose checks passed
 // WHEN it syncs twice
 // THEN one message names the commit, the branch and the issue, and says that the code is from a fork
+// AND a close and a reopen before the next sync send it again
 #[laravel::test(app = configured_app)]
 async fn passed_checks_are_sent_once(app: Application) {
     let ci = a_pull_with_ci(&app, 999, "fix", "", "success").await;
@@ -760,6 +761,18 @@ async fn passed_checks_are_sent_once(app: Application) {
     assert_eq!(body["change"]["sha"], HEAD_SHA);
     assert_eq!(body["change"]["branch"], "fix");
     assert_eq!(body["change"]["is_fork"], true);
+
+    for action in ["closed", "reopened"] {
+        let delivery = json!({
+            "action": action, "number": 1, "installation": {"id": 101},
+            "repository": {"id": 201, "full_name": "acme/api"}, "pull_request": {},
+        });
+        signed_delivery(&app, "pull_request", delivery.to_string())
+            .await
+            .assert_status(202);
+    }
+    ci.sync(&app).await;
+    assert_eq!(sent_checks().await.len(), 2);
 }
 
 async fn unsent_prompts() -> Vec<SessionEntry> {

@@ -122,8 +122,16 @@ export function PlanChat({ sessionId, projectId, onStart, onShow, ref, ...chat }
     const [replacedId, setReplacedId] = useState<string>()
     const replies = usePlanReplies(workspace, planId) ?? NO_REPLIES
     const { undoReply } = usePlanActions(workspace)
+    const undoing = useRef(new Set<string>())
     const undo = useCallback(
-        (change_id: string) => void undoReply(planId, change_id).then(reportUndoneReply, reportFailure),
+        (change_id: string) => {
+            if (undoing.current.has(change_id)) return
+            undoing.current.add(change_id)
+            undoReply(planId, change_id).then(reportUndoneReply, (failure) => {
+                undoing.current.delete(change_id)
+                reportFailure(failure)
+            })
+        },
         [undoReply, planId],
     )
 

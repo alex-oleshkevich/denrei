@@ -8,6 +8,8 @@ import type { Mockup } from "../design/design-types"
 import { EditableScreen, frameIdOf } from "../design/editor/EditableScreen"
 import { useEditorState } from "../design/editor/editor-state"
 import { zoomOf } from "../design/editor/FrameOverlay"
+import { spotAfterSelection } from "../design/editor/part-changes"
+import { idsIn, SCREEN_SLOT } from "../design/editor/part-tree"
 import { CommentPins } from "../design/mockups/CommentPins"
 import { ApprovalMark } from "../design/mockups/mockup-parts"
 import { Anchor } from "./Anchor"
@@ -16,6 +18,7 @@ import { useBoard } from "./board-ui"
 import { SCREEN_GRIP, type ScreenNodeType, TWIN_GAP } from "./flow-nodes"
 import { panByTouch } from "./gestures"
 
+const SELECTED_LINE_PX = 2
 /** Below this zoom the names get smaller with the screens, so they do not cover what is above them. */
 const MIN_NAME_ZOOM = 0.4
 /** Below this zoom the pins get smaller too, so they do not cover the parts. */
@@ -42,15 +45,20 @@ export const ScreenNodeView = memo(function ScreenNodeView({ id, data, selected 
     const { mockup, widths, item } = data
     const { theme, components } = use(ScreenLookContext)
     const { screens } = useBoard()
-    const pins = useMemo(() => mockup.kind === "screen" && <ScreenPins mockup={mockup} />, [mockup])
+    const marks = useMemo(
+        () => (
+            <>
+                <EmptyScreen mockup={mockup} />
+                {mockup.kind === "screen" && <ScreenPins mockup={mockup} />}
+            </>
+        ),
+        [mockup],
+    )
     const isWhole = useEditorState((state) => state.selected?.mockup_id !== mockup.mockup_id || !state.selected.part_id)
 
     return (
         <div className="flex items-start" style={{ gap: TWIN_GAP }} onTouchStart={panFromScreen}>
             <ScreenHead id={id} mockup={mockup} isLocked={item.body.is_locked === true} />
-            {selected && isWhole && (
-                <span aria-hidden className="pointer-events-none absolute inset-0 rounded-lg ring-2 ring-focus" />
-            )}
             {widths.map((width, index) => (
                 <EditableScreen
                     key={frameIdOf(mockup.mockup_id, width)}
@@ -62,13 +70,50 @@ export const ScreenNodeView = memo(function ScreenNodeView({ id, data, selected 
                     canPick={screens.canPick}
                     onPick={screens.showOptions}
                 >
-                    {index === 0 && pins}
+                    {index === 0 && marks}
                 </EditableScreen>
             ))}
+            {selected && isWhole && <SelectedLine />}
             <Anchor />
         </div>
     )
 }, isSameScreen)
+
+/** As thick at every zoom, so it can be seen from far away. */
+function SelectedLine() {
+    const zoom = useViewportStore(zoomOf)
+
+    return (
+        <span
+            aria-hidden
+            className="pointer-events-none absolute inset-0 rounded-lg outline-focus outline-solid"
+            style={{ outlineWidth: SELECTED_LINE_PX / zoom }}
+        />
+    )
+}
+
+type EmptyScreenProps = { mockup: Mockup }
+
+function EmptyScreen({ mockup: { mockup_id, content } }: EmptyScreenProps) {
+    const { ui } = useBoard()
+    const { parts } = content
+    if (!parts || idsIn(parts, SCREEN_SLOT).length > 0) return null
+
+    return (
+        <div className="pointer-events-none absolute inset-0 grid place-items-center">
+            <Button
+                variant="outline"
+                className="nodrag pointer-events-auto"
+                onClick={() => {
+                    const spot = spotAfterSelection(parts, null)
+                    ui.set({ dialog: { kind: "addPart", mockup_id, spot, label: "Add component" } })
+                }}
+            >
+                Add component
+            </Button>
+        </div>
+    )
+}
 
 type ScreenPinsProps = { mockup: Mockup }
 
