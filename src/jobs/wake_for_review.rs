@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::actions::agent_sessions::{Wake, wake_agent, wake_session};
 use crate::actions::members::lock_workspace;
 use crate::actions::pull_requests::{active_installation, matching_issue_ids, pull_request_title};
-use crate::http::github::{self, GithubRateLimit, GithubReviewComment, MAX_REVIEW_COMMENTS};
+use crate::http::github::{self, GithubRateLimit, GithubReviewComment};
 use crate::jobs::sync_pull_request::fetch_pull_request;
 use crate::models::CodeHost;
 use crate::rules::strip_hidden_characters;
@@ -114,15 +114,16 @@ impl WakeForReview {
             return Ok(());
         }
 
-        let comments = github::review_comments(self.installation_id, path, self.number, self.review_id).await?;
+        let (comments, may_have_more) =
+            github::review_comments(self.installation_id, path, self.number, self.review_id).await?;
         // Thread replies alone wake nobody: the agent's own replies look like a person's.
-        if strip_hidden_characters(&self.summary).trim().is_empty()
-            && comments.iter().all(|comment| comment.in_reply_to_id.is_some())
-        {
+        let has_only_replies = comments.iter().all(|comment| comment.in_reply_to_id.is_some());
+        let is_unread = comments.is_empty() && may_have_more;
+        if strip_hidden_characters(&self.summary).trim().is_empty() && has_only_replies && !is_unread {
             return Ok(());
         }
         let url = format!("https://github.com/{path}/pull/{}", self.number);
-        let wake = review(quoted_review(&self.summary, &comments, &url));
+        let wake = review(quoted_review(&self.summary, &comments, may_have_more, &url));
 
         db::transaction(async |tx| {
             lock_workspace(self.workspace_id).await?;
@@ -149,9 +150,9 @@ fn quote(text: &str) -> String {
         .join("\n")
 }
 
-fn quoted_review(summary: &str, comments: &[GithubReviewComment], url: &str) -> String {
+fn quoted_review(summary: &str, comments: &[GithubReviewComment], may_have_more: bool, url: &str) -> String {
     let cut = |text: &str, limit: usize| text.chars().take(limit).collect::<String>();
-    let mut is_cut = comments.len() == MAX_REVIEW_COMMENTS
+    let mut is_cut = may_have_more
         || summary.chars().count() > MAX_SUMMARY_CHARS
         || comments
             .iter()
@@ -176,7 +177,9 @@ fn quoted_review(summary: &str, comments: &[GithubReviewComment], url: &str) -> 
         text.push_str("\n\n");
     }
     if is_cut {
-        text.push_str(&format!("The review is cut here. Read the rest at {url}"));
+        text.push_str(&format!(
+            "Parts of the review may be missing here. Read all of it at {url}"
+        ));
     }
 
     text.trim_end().to_owned()

@@ -24,7 +24,7 @@ const MAX_INSTALLATION_PAGES: usize = 10;
 const MAX_CHECK_RUN_PAGES: usize = 10;
 const MAX_REPOSITORY_PAGES: usize = 10;
 // A page of this size stays under the body limit with 20 KB for each comment.
-pub(crate) const MAX_REVIEW_COMMENTS: usize = 50;
+const MAX_REVIEW_COMMENTS: usize = 50;
 const MAX_LOGIN_LENGTH: usize = 39;
 const MAX_TOKEN_LENGTH: usize = 1024;
 const MAX_INSTALLATION_TOKEN_LENGTH: usize = 4096;
@@ -412,7 +412,7 @@ pub(crate) async fn review_comments(
     path: &str,
     number: i32,
     review_id: u64,
-) -> laravel::Result<Vec<GithubReviewComment>> {
+) -> laravel::Result<(Vec<GithubReviewComment>, bool)> {
     let (owner, repo) = repository_path(path).ok_or_else(github_error)?;
     // The comments of one review come without a line, so read the newest of the pull request.
     let request = APP_CLIENT
@@ -424,10 +424,11 @@ pub(crate) async fn review_comments(
             ("per_page", &MAX_REVIEW_COMMENTS.to_string()),
         ]);
     let mut comments: Vec<GithubReviewComment> = read_with_installation_token(installation_id, request).await?;
+    let may_have_more = comments.len() == MAX_REVIEW_COMMENTS;
     comments.retain(|comment| comment.pull_request_review_id == Some(review_id));
     comments.reverse();
 
-    Ok(comments)
+    Ok((comments, may_have_more))
 }
 
 async fn read_with_installation_token<T: DeserializeOwned>(

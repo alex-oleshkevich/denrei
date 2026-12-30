@@ -35,6 +35,7 @@ const MAX_PROMPT_CHARS: usize = 100_000;
 const MAX_SWEPT_WORKSPACES: u64 = 100;
 const MAX_MENTIONED_AGENTS: usize = 10;
 const MAX_WAKES_PER_DAY: i64 = 20;
+const CI_PROMPT_START: &str = "CI failed on pull request";
 const MENTION_OPEN: &str = "[[user:";
 const UUID_LENGTH: usize = 36;
 const MICRO_USD_PER_USD: f64 = 1_000_000.0;
@@ -731,11 +732,15 @@ pub(crate) async fn wake_session(
 
     let github_id = github_user_id().await?;
     // A closed session sends nothing until it reopens, so its old prompt must not block the wake.
-    // A waiting prompt already asks for a look at CI, but it cannot stand in for a review.
+    // A waiting CI prompt already covers a later failure. Nothing stands in for a review.
     let is_prompt_waiting = !is_review
         && session.status != SessionStatus::Closed
         && SessionEntry::query()
-            .filter(is_waiting(workspace_id, session.id) & SessionEntry::author_id.eq(github_id))
+            .filter(
+                is_waiting(workspace_id, session.id)
+                    & SessionEntry::author_id.eq(github_id)
+                    & db::raw!("starts_with(session_entries.body ->> 'text', {CI_PROMPT_START})"),
+            )
             .exists()
             .await?;
     let event_key = wake.event_key(pull);
@@ -787,7 +792,7 @@ pub(crate) async fn wake_agent(
     let link = issue_link(workspace_id, &issue).await?;
     let prompt = match wake {
         Wake::CiFailure => format!(
-            "CI failed on pull request {path}#{number}.\n\n\
+            "{CI_PROMPT_START} {path}#{number}.\n\n\
              Pull request: https://github.com/{path}/pull/{number}\nCommit: {sha}\nIssue: {link}\n\n\
              Read the logs of the failed checks of the pull request's current commit. Fix the failure and push to the same branch. \
              If the pull request did not cause the failure (an expired secret, an outage, a flaky network), say so in this session and push nothing. \
