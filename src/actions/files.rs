@@ -23,8 +23,6 @@ pub const UPLOADS_PER_DAY: u32 = 500;
 const PENDING_UPLOAD_MARGIN_MINUTES: i64 = 60;
 const UNCLAIMED_FILE_HOURS: i64 = 24;
 const DELETED_FILE_RETENTION_DAYS: i64 = 1;
-// purge_file re-checks deleted_at < cutoff, so the cutoff must sit after the mark.
-pub const PURGE_AFTER_MARK_SECONDS: i64 = 1;
 const SWEEP_BATCH: u64 = 500;
 const PENDING_UPLOADS_EXAMINED_PER_RUN: usize = 2000;
 const UUID_LENGTH: usize = 36;
@@ -725,8 +723,7 @@ pub async fn purge_file(file: File, cutoff: Timestamp) -> laravel::Result<()> {
                 .deleted_at(None::<Timestamp>)
                 .await?;
         } else {
-            storage::disk(&file.disk)?.delete(&file.path).await?;
-            File::query().filter(File::id.eq(file.id)).delete().await?;
+            delete_stored_file(&file).await?;
         }
 
         Ok(())
@@ -734,15 +731,15 @@ pub async fn purge_file(file: File, cutoff: Timestamp) -> laravel::Result<()> {
     .await
 }
 
-pub async fn purge_workspace_files(workspace_id: Uuid) -> laravel::Result<()> {
-    let marked_at = laravel::now().timestamp();
-    File::query()
-        .filter(File::workspace_id.eq(workspace_id) & File::deleted_at.is_null())
-        .update()
-        .deleted_at(Some(marked_at))
-        .await?;
+async fn delete_stored_file(file: &File) -> laravel::Result<()> {
+    storage::disk(&file.disk)?.delete(&file.path).await?;
+    File::query().filter(File::id.eq(file.id)).delete().await?;
 
-    let cutoff = marked_at.plus(PURGE_AFTER_MARK_SECONDS.seconds());
+    Ok(())
+}
+
+// Nothing outlives the workspace, so a file goes even if a text or a plan of it still names it.
+pub async fn purge_workspace_files(workspace_id: Uuid) -> laravel::Result<()> {
     let mut last_id = Uuid::nil();
     loop {
         let files = File::query()
@@ -757,9 +754,8 @@ pub async fn purge_workspace_files(workspace_id: Uuid) -> laravel::Result<()> {
         last_id = last.id;
 
         for file in files {
-            let file_id = file.id;
-            if let Err(error) = purge_file(file, cutoff).await {
-                error!(file_id = %file_id, error = %format_args!("{error:#}"), "file purge before workspace delete failed");
+            if let Err(error) = delete_stored_file(&file).await {
+                error!(file_id = %file.id, error = %format_args!("{error:#}"), "file purge before workspace delete failed");
             }
         }
     }

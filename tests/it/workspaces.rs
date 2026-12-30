@@ -321,6 +321,27 @@ async fn files_everywhere(app: &Application, owner: &User, agent: &User) -> Vec<
         .acting_as(owner)
         .await
         .assert_created();
+    let plan: Value = app
+        .post("/api/workspaces/acme/plans")
+        .json(json!({ "project_id": project["project_id"] }))
+        .acting_as(owner)
+        .await
+        .assert_created()
+        .json();
+    let image = json!({
+        "plan_item_id": laravel::str::uuid7(), "kind": "image", "body": {}, "file_id": files[0]["file_id"],
+        "x": 8.0, "y": 16.0, "w": 240.0, "h": 96.0, "z": 1.0,
+        "frame_id": null, "from_id": null, "to_id": null, "mockup_id": null, "page_id": null, "sort_order": null,
+    });
+    app.patch(format!(
+        "/api/workspaces/acme/plans/{}/board",
+        plan["plan_id"].as_str().expect("an id")
+    ))
+    .json(json!({ "upsert": [image], "remove": [] }))
+    .acting_as(owner)
+    .await
+    .assert_ok();
+
     let mut paths = Vec::new();
     for file in &files {
         paths.push(file_with_id(file).await.path);
@@ -330,7 +351,7 @@ async fn files_everywhere(app: &Application, owner: &User, agent: &User) -> Vec<
 }
 
 // A deleted workspace leaves nothing behind after 30 days.
-// GIVEN a deleted workspace with files in an issue, a comment, a page and a session, a secret access log and an AI provider in use
+// GIVEN a deleted workspace with files in an issue, a comment, a page and a session, one of them also on a plan's board, a secret access log and an AI provider in use
 // WHEN the purge runs on day 29 and on day 31
 // THEN day 29 keeps everything, and day 31 leaves no row and no stored file of it
 // AND the other workspace and the owner's account stay
