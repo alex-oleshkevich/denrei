@@ -344,14 +344,9 @@ async fn a_deleted_workspace_is_purged_after_30_days(app: Application) {
     let agent = an_agent_with_runner(&workspace, "Builder", "disconnected").await;
     let paths = files_everywhere(&app, &owner, &agent).await;
     db::query!(
-        "INSERT INTO secret_access (workspace_id, project_id, agent_id, session_id, operation, result) \
-        VALUES ({workspace.id}, gen_random_uuid(), {agent.id}, gen_random_uuid(), 'read', 'allowed')"
-    )
-    .statement()
-    .await
-    .expect("a log row");
-    db::query!(
-        "WITH provider AS (INSERT INTO ai_providers (id, workspace_id, name, kind, encrypted_api_key, created_at, updated_at) \
+        "WITH log AS (INSERT INTO secret_access (workspace_id, project_id, agent_id, session_id, operation, result) \
+            VALUES ({workspace.id}, gen_random_uuid(), {agent.id}, gen_random_uuid(), 'read', 'allowed')), \
+        provider AS (INSERT INTO ai_providers (id, workspace_id, name, kind, encrypted_api_key, created_at, updated_at) \
             VALUES (gen_random_uuid(), {workspace.id}, 'Main', 'openai', 'x', now(), now()) RETURNING id), \
         settings AS (INSERT INTO agent_settings (workspace_id, agent_id, provider_id, model) \
             SELECT {workspace.id}, {agent.id}, id, 'mock' FROM provider) \
@@ -359,7 +354,7 @@ async fn a_deleted_workspace_is_purged_after_30_days(app: Application) {
     )
     .statement()
     .await
-    .expect("an AI provider in use");
+    .expect("a log row and an AI provider in use");
     app.delete("/api/workspaces/acme")
         .acting_as(&owner)
         .await
