@@ -34,6 +34,7 @@ async fn another_origin_may_not_read_me(app: Application) {
 // GIVEN a user with workspaces acme and beta, and a write key for acme
 // WHEN /api/me is called with that key, and then without a token
 // THEN the key sees only acme and the session sees both
+// AND the key gets 403 when it turns the agent emails off, and the session can
 #[laravel::test]
 async fn a_workspace_key_lists_only_its_workspace(app: Application) {
     app.post("/api/workspaces")
@@ -60,4 +61,14 @@ async fn a_workspace_key_lists_only_its_workspace(app: Application) {
     assert_eq!(scoped["workspaces"].as_array().map(Vec::len), Some(1));
     assert_eq!(scoped["workspaces"][0]["slug"], "acme");
     assert_eq!(session["workspaces"].as_array().map(Vec::len), Some(2));
+
+    let off = json!({ "email_on_agent_stop": false });
+    app.patch("/api/me")
+        .token(&key)
+        .json(off.clone())
+        .await
+        .assert_forbidden();
+    assert_eq!(session["email_on_agent_stop"], true);
+    let changed = app.patch("/api/me").json(off).await.assert_ok().json();
+    assert_eq!(changed["email_on_agent_stop"], false);
 }
