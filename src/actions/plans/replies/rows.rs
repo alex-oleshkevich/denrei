@@ -7,32 +7,15 @@ use serde_json::{Value, json};
 
 use super::merge::{is_same_content, without_reply};
 use super::{Rows, UndoneReply};
+use crate::actions::plans::items::waiting_for;
 
 const LINK_FIELDS: [&str; 4] = ["epic_item_id", "frame_id", "from_id", "to_id"];
 
-type Edge = (String, String);
+/// A blocker and the draft it blocks.
+type Edge = (Uuid, Uuid);
 
 fn joined<'a>(ids: impl IntoIterator<Item = &'a String>) -> String {
     ids.into_iter().map(String::as_str).collect::<Vec<_>>().join(",")
-}
-
-/// Whether `end` waits for `start`, also through others.
-fn leads_to(edges: &[Edge], start: &str, end: &str) -> bool {
-    let mut reached = vec![start];
-    let mut next = 0;
-    while let Some(&id) = reached.get(next) {
-        if id == end {
-            return true;
-        }
-        next += 1;
-        for (_, to_id) in edges.iter().filter(|(from_id, _)| from_id == id) {
-            if !reached.contains(&to_id.as_str()) {
-                reached.push(to_id);
-            }
-        }
-    }
-
-    false
 }
 
 /// The rows of the plan to write and to delete so that the reply is gone from them.
@@ -110,10 +93,11 @@ impl ItemUndo {
         }
     }
 
-    /// Holds what comes back to the rules of a normal edit. `epic_ids` are the epics that the plan may link.
-    pub(super) fn mend(&mut self, epic_ids: &BTreeSet<String>, reply: &mut UndoneReply) {
+    /// Holds what comes back to the rules of a normal edit. `epic_ids` are the epics that the plan may link, and
+    /// `shown` the blockers that it shows now.
+    pub(super) fn mend(&mut self, epic_ids: &BTreeSet<String>, shown: &[Edge], reply: &mut UndoneReply) {
         self.keep_depended_on(reply);
-        self.mend_arrows(reply);
+        self.mend_arrows(shown, reply);
         self.mend_parents(reply);
         self.mend_epics(epic_ids, reply);
         // A row that stays as it is can hang on something that was to go.
@@ -177,13 +161,18 @@ impl ItemUndo {
         let draft = |end: &str| {
             let id = arrow[end].as_str()?;
 
-            (arrow["kind"] == "arrow" && self.rows.get(id)?["kind"] == "draft").then(|| id.to_owned())
+            (arrow["kind"] == "arrow" && self.rows.get(id)?["kind"] == "draft").then(|| id.parse::<Uuid>().ok())?
         };
 
         Some((draft("from_id")?, draft("to_id")?))
     }
 
-    fn mend_arrows(&mut self, reply: &mut UndoneReply) {
+    /// Between two created issues their relation counts, and not the arrow.
+    fn is_real(&self, (from_id, to_id): &Edge) -> bool {
+        self.created.contains(&from_id.to_string()) && self.created.contains(&to_id.to_string())
+    }
+
+    fn mend_arrows(&mut self, shown: &[Edge], reply: &mut UndoneReply) {
         let restored: Vec<String> = self
             .written
             .iter()
@@ -195,6 +184,8 @@ impl ItemUndo {
             .iter()
             .filter(|(item_id, _)| self.is_there(item_id) && !self.written.contains(*item_id))
             .filter_map(|(_, row)| self.blocker(row))
+            .filter(|blocker| !self.is_real(blocker))
+            .chain(shown.iter().copied().filter(|blocker| self.is_real(blocker)))
             .collect();
 
         for item_id in restored {
@@ -209,8 +200,8 @@ impl ItemUndo {
             };
             if blockers.contains(&blocker) {
                 self.leave(&item_id);
-            } else if leads_to(&blockers, &blocker.1, &blocker.0) {
-                reply.keep(&self.rows[&blocker.1]);
+            } else if waiting_for(&blockers, blocker.1).contains(&blocker.0) {
+                reply.keep(&self.rows[&blocker.1.to_string()]);
                 self.leave(&item_id);
             } else {
                 blockers.push(blocker);

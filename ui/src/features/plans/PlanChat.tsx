@@ -19,7 +19,7 @@ import {
     useSession,
 } from "@/features/sessions"
 import { GrillCard } from "./grill/GrillCard"
-import { type RoundEnd, usePlanRound } from "./grill/round-data"
+import { type RoundEnd, type RoundQuestion, usePlanRound } from "./grill/round-data"
 import { OutsideChanges } from "./OutsideChanges"
 import { PlanReplyActions } from "./PlanReplyActions"
 import type { PlanSelection } from "./plan-pane"
@@ -265,8 +265,8 @@ function RunningChat({
         planReply: newest && actionsOf(newest),
     })
 
-    const endRound = async (how: RoundEnd) => {
-        await end(how)
+    const endRound = async (how: RoundEnd, shown: readonly RoundQuestion[]) => {
+        await end(how, shown)
         // The card had the focus. On a phone this would open the keyboard.
         if (!isMobile) conversation.current?.focus()
     }

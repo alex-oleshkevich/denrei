@@ -20,8 +20,11 @@ fn is_plan_tool(name: &str) -> bool {
     )
 }
 
-/// The plan tools only in the chat of a plan.
+/// The plan tools only in the chat of a plan, where a person makes the issues and epics with Create.
 fn allowed(session: &AgentSession, name: &str) -> bool {
+    if matches!(name, "issue_create" | "epic_create") {
+        return session.plan_id.is_none();
+    }
     if is_plan_tool(name) {
         return session.plan_id.is_some();
     }

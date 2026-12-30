@@ -11,8 +11,9 @@ const NOT_CHOSEN = -1
 
 export type GrillCardProps = {
     questions: readonly RoundQuestion[]
-    onAnswer: (plan_item_id: string, answer: string) => Promise<unknown>
-    onEnd: (end: RoundEnd) => Promise<unknown>
+    onAnswer: (question: RoundQuestion, answer: string) => Promise<unknown>
+    /** `questions` is the round as the person saw it, with the answer just given. */
+    onEnd: (end: RoundEnd, questions: readonly RoundQuestion[]) => Promise<unknown>
 }
 
 /** The questions of the agent, one at a time. It opens at the first one without an answer. */
@@ -26,31 +27,39 @@ export function GrillCard({ questions, onAnswer, onEnd }: GrillCardProps) {
 
     const index = questions.indexOf(question)
     const [before, after] = [questions[index - 1], questions[index + 1]]
+    const { plan_item_id, options } = question
 
     return (
         <QuestionForm
-            key={question.plan_item_id}
+            // A choice belongs to the options it was made from.
+            key={JSON.stringify([plan_item_id, question.question, options])}
             question={question}
             hasAnswers={questions.some(({ answer }) => answer !== null)}
             onAnswer={onAnswer}
             onBack={before && (() => setShownId(before.plan_item_id))}
             onNext={after && (() => setShownId(after.plan_item_id))}
-            onEnd={onEnd}
+            onEnd={(how, answer) =>
+                onEnd(
+                    how,
+                    questions.map((other) => (other === question && answer ? { ...question, answer } : other)),
+                )
+            }
         />
     )
 }
 
-type QuestionFormProps = Pick<GrillCardProps, "onAnswer" | "onEnd"> & {
+type QuestionFormProps = Pick<GrillCardProps, "onAnswer"> & {
     question: RoundQuestion
     /** Some question of the round has an answer already. */
     hasAnswers: boolean
     onBack?: () => void
     /** Nothing for the last question, which ends the round. */
     onNext?: () => void
+    onEnd: (how: RoundEnd, answer: string) => Promise<unknown>
 }
 
 function QuestionForm({ question, hasAnswers, onAnswer, onBack, onNext, onEnd }: QuestionFormProps) {
-    const { plan_item_id, options, recommended } = question
+    const { options, recommended } = question
     const saved = question.answer ?? ""
     const savedChoice = options.findIndex(({ label }) => label === saved)
     const [choice, setChoice] = useState(savedChoice)
@@ -76,7 +85,7 @@ function QuestionForm({ question, hasAnswers, onAnswer, onBack, onNext, onEnd }:
         if (isSaving) return
         setSaving(true)
         const save = async () => {
-            if (answer && answer !== saved) await onAnswer(plan_item_id, answer)
+            if (answer && answer !== saved) await onAnswer(question, answer)
             await then()
         }
         save()
@@ -84,11 +93,11 @@ function QuestionForm({ question, hasAnswers, onAnswer, onBack, onNext, onEnd }:
             .finally(() => setSaving(false))
     }
     const goOn = () => {
-        if (canGoOn) saveAnd(onNext ?? (() => onEnd("answered")))
+        if (canGoOn) saveAnd(onNext ?? (() => onEnd("answered", answer)))
     }
     const goBack = onBack && (() => saveAnd(onBack))
-    const acceptAll = () => saveAnd(() => onEnd("recommended"))
-    const draft = () => saveAnd(() => onEnd("draft"))
+    const acceptAll = () => saveAnd(() => onEnd("recommended", answer))
+    const draft = () => saveAnd(() => onEnd("draft", answer))
     usePageCommandContext({
         planRound: { isLast: !onNext, goOn: canGoOn ? goOn : undefined, goBack, acceptAll, draft },
     })
