@@ -173,7 +173,7 @@ export function createBoardHistory(
             )
             return { saved: run(entry, direction, true) }
         })
-        stacks.begun = begun
+        stacks.begun = begun.catch(() => undefined)
         const saved = begun.then((move) => move?.saved ?? false)
         entry.saved = saved
         if ((await saved) || !(await begun)) return
