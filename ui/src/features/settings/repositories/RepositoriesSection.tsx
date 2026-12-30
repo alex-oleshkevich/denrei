@@ -11,15 +11,13 @@ export type AvailableRepository = {
     code_host_id: string
     host_repository_id: number
     path: string
-    project_id: string | null
 }
 
 export type RepositoryPicking = "add" | "remove"
 
 export type RepositoriesSectionProps = {
-    project_id: string
     repositories: readonly ProjectRepository[]
-    projects: readonly Pick<ProjectData, "project_id" | "key">[]
+    projects: readonly Pick<ProjectData, "key" | "repositories">[]
     canManage: boolean
     isConnected: boolean | undefined
     settingsLink: ReactElement
@@ -35,7 +33,6 @@ export type RepositoriesSectionProps = {
 const optionValue = (repository: AvailableRepository) => `${repository.code_host_id}:${repository.host_repository_id}`
 
 export function RepositoriesSection({
-    project_id,
     repositories,
     projects,
     canManage,
@@ -49,13 +46,10 @@ export function RepositoriesSection({
     onAdd,
     onRemove,
 }: RepositoriesSectionProps) {
-    // By path, not project: a list loaded before the last add or remove is still right.
+    // The projects are live and this list is not, so the projects say who holds a repository.
     const offered = available?.filter((candidate) => !repositories.some((row) => row.path === candidate.path)) ?? []
     const addOptions: PickerOption[] = offered.map((repository) => {
-        const holder =
-            repository.project_id === project_id
-                ? undefined
-                : projects.find((project) => project.project_id === repository.project_id)
+        const holder = projects.find((project) => project.repositories.some((row) => row.path === repository.path))
         return {
             value: optionValue(repository),
             label: repository.path,
