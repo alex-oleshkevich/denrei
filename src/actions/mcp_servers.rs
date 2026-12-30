@@ -21,6 +21,7 @@ use serde::Serialize;
 use crate::actions::mcp_oauth::{allow_private_urls, oauth_grants, queue_revocation, queue_token_refresh};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::checked_project_ids;
+use crate::actions::workspaces::in_live_workspace;
 use crate::models::{McpAuthKind, McpCredentials, McpServer, McpServerStatus, McpServerTool};
 use crate::rules::{NoHiddenCharacters, is_hidden};
 use crate::sync::{Action, mcp_change, record_change};
@@ -450,7 +451,9 @@ pub async fn refresh_mcp_server(workspace_id: Uuid, mcp_server_id: Uuid) -> lara
 }
 
 pub async fn queue_mcp_server_listings() -> laravel::Result<()> {
-    let mut servers = McpServer::query().cursor();
+    let mut servers = McpServer::query()
+        .filter(in_live_workspace("mcp_servers.workspace_id"))
+        .cursor();
     while let Some(server) = servers.try_next().await? {
         queue_listing(&server).await?;
     }
@@ -501,7 +504,9 @@ fn guarded_client_for(url: &str) -> Option<Client> {
 }
 
 pub async fn list_mcp_server_tools(mcp_server_id: Uuid, after_refresh: bool) -> laravel::Result<()> {
-    let Some(server) = McpServer::first_where(McpServer::id.eq(mcp_server_id)).await? else {
+    let Some(server) =
+        McpServer::first_where(McpServer::id.eq(mcp_server_id) & in_live_workspace("mcp_servers.workspace_id")).await?
+    else {
         return Ok(());
     };
     let Some(headers) = server.request_headers() else {

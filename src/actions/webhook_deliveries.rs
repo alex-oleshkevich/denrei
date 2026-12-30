@@ -18,7 +18,7 @@ use crate::actions::members::lock_workspace;
 use crate::actions::webhook_messages::message;
 use crate::actions::webhooks::{allow_private_urls, event_name, find_webhook, webhook_change};
 use crate::jobs::send_webhook::SendWebhook;
-use crate::models::{Activity, Webhook, WebhookDelivery, WebhookDeliveryState};
+use crate::models::{Activity, Webhook, WebhookDelivery, WebhookDeliveryState, Workspace};
 use crate::sync::{Action, record_change};
 
 const SEND_TIMEOUT: Duration = Duration::from_secs(10);
@@ -189,10 +189,19 @@ pub async fn send_delivery(delivery_id: Uuid, earlier_attempts: u32, attempt: u3
         return Ok(());
     };
     let webhook = Webhook::find_or_fail(delivery.webhook_id).await?;
-    if !webhook.is_enabled {
+    let is_deleted = Workspace::find_or_fail(webhook.workspace_id)
+        .await?
+        .deleted_at
+        .is_some();
+    let stopped = if is_deleted {
+        Some("The workspace was deleted.")
+    } else {
+        (!webhook.is_enabled).then_some("The webhook was turned off.")
+    };
+    if let Some(error) = stopped {
         update!(delivery {
             state: WebhookDeliveryState::Failed,
-            error: Some("The webhook was turned off.".to_owned())
+            error: Some(error.to_owned())
         })
         .await?;
         return Ok(());

@@ -16,6 +16,7 @@ use crate::actions::issues::{ensure_active_member, ensure_user_kind};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::{ProjectView, ensure_project, projects_by_id};
 use crate::actions::recurrence::Recurrence;
+use crate::actions::workspaces::in_live_workspace;
 use crate::http::principal::{active_member, is_active_member};
 use crate::models::{Loop, MemberPolicy, Project, SessionStatus, User, UserKind, Workspace};
 use crate::rules::NoHiddenCharacters;
@@ -426,7 +427,12 @@ pub async fn run_due_loops() -> laravel::Result<()> {
     loop {
         // A loop that fails stays due, so only the id cursor ends the tick.
         let due = Loop::query()
-            .filter(Loop::enabled.eq(true) & Loop::next_run_at.le(now) & Loop::id.gt(last_id))
+            .filter(
+                Loop::enabled.eq(true)
+                    & Loop::next_run_at.le(now)
+                    & Loop::id.gt(last_id)
+                    & in_live_workspace("loops.workspace_id"),
+            )
             .order_by(Loop::id.asc())
             .limit(DUE_BATCH)
             .get()
@@ -450,7 +456,8 @@ async fn run_due_loop(due_loop: Loop, now: Timestamp) -> laravel::Result<()> {
     db::transaction(async |tx| {
         let workspace = lock_workspace(workspace_id).await?;
         let mut current = find_loop(workspace_id, loop_id).await?;
-        if !current.enabled || current.next_run_at != due_loop.next_run_at {
+        // Deleted after the due query: the member checks below would turn the loop off for good.
+        if workspace.deleted_at.is_some() || !current.enabled || current.next_run_at != due_loop.next_run_at {
             return Ok(());
         }
         let oldest_due = now.checked_sub(DUE_GRACE_MINUTES.minutes())?;

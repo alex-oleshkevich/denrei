@@ -1,4 +1,5 @@
-use laravel::http::Created;
+use laravel::db;
+use laravel::http::{Created, NoContent};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::Sometimes;
@@ -6,9 +7,10 @@ use laravel::validation::{Field, RuleError, ValidationRule};
 use serde::{Deserialize, Serialize};
 
 use crate::actions;
-use crate::actions::workspaces::update_settings;
-use crate::http::principal::{active_member, ensure_human};
-use crate::models::{User, Workspace, WorkspaceMember};
+use crate::actions::connections::close_runners;
+use crate::actions::workspaces::{restore_workspace, trash_workspace, update_settings};
+use crate::http::principal::{Principal, active_member, ensure_human};
+use crate::models::{MemberPolicy, User, Workspace, WorkspaceMember};
 use crate::rules::NoHiddenCharacters;
 
 #[derive(Serialize)]
@@ -121,6 +123,43 @@ pub async fn update(
     .await?;
 
     Ok(Json(WorkspaceView::new(&workspace, &member)))
+}
+
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    Params(SlugParam(slug)): Params<SlugParam>,
+    request: Request,
+) -> laravel::Result<NoContent> {
+    let (workspace, membership) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    ensure_no_key(&request)?;
+    user.authorize(MemberPolicy::delete_workspace, &membership).await?;
+
+    let runners = db::transaction(async |tx| trash_workspace(tx, workspace.id).await).await?;
+    close_runners(&runners).await?;
+
+    Ok(NoContent)
+}
+
+pub async fn restore(
+    Authenticated(user): Authenticated<User>,
+    Params(SlugParam(slug)): Params<SlugParam>,
+    request: Request,
+) -> laravel::Result<NoContent> {
+    ensure_no_key(&request)?;
+    restore_workspace(&slug, &user).await?;
+
+    Ok(NoContent)
+}
+
+// An owner's key in an agent's hands must not delete or restore a workspace: this needs a person's session.
+fn ensure_no_key(request: &Request) -> laravel::Result<()> {
+    if request.extension::<Principal>().is_some() {
+        return Err(laravel::abort(403));
+    }
+
+    Ok(())
 }
 
 /// Postgres rejects a NUL byte with an error, which would be a 500.
