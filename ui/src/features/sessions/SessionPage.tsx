@@ -2,12 +2,12 @@ import { SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { Link } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
-import { type ReactElement, useState } from "react"
+import { type ReactElement, useEffect, useRef, useState } from "react"
 import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { useDocumentTitle } from "@/lib/document-title"
 import { SessionAside, SessionAsideSummary } from "./SessionAside"
-import { SessionConversation } from "./SessionConversation"
+import { SessionConversation, type SessionConversationHandle } from "./SessionConversation"
 import { SessionHeader, sessionsCrumb } from "./SessionHeader"
 import { canReleaseQueue, useSession } from "./sessions-data"
 
@@ -15,7 +15,13 @@ type PageLink = { label: string; render: ReactElement }
 
 export type SessionArea = { crumb: PageLink; backLabel: string; newSession: PageLink; hasAside: boolean }
 
-export type SessionPageProps = { workspace: string; sessionId: string; area?: SessionArea }
+export type SessionPageProps = {
+    workspace: string
+    sessionId: string
+    area?: SessionArea
+    /** The message to open the chat at. */
+    entryId?: string
+}
 
 const sessionsArea = (workspace: string): SessionArea => ({
     crumb: sessionsCrumb(workspace),
@@ -24,16 +30,24 @@ const sessionsArea = (workspace: string): SessionArea => ({
     hasAside: true,
 })
 
-export function SessionPage({ workspace, sessionId, area = sessionsArea(workspace) }: SessionPageProps) {
+export function SessionPage({ workspace, sessionId, area = sessionsArea(workspace), entryId }: SessionPageProps) {
     const sessionState = useSession(workspace, sessionId)
     const { session, isLoading, notFound, error, retry, onStop, onRelease } = sessionState
     const [now] = useState(Date.now)
 
     useDocumentTitle([session?.title, area.crumb.label])
 
+    const conversation = useRef<SessionConversationHandle>(null)
+    const isLoaded = session !== undefined
+    // Once: a later message must not pull the reader back.
+    useEffect(() => {
+        if (entryId && isLoaded) conversation.current?.showEntry(entryId)
+    }, [entryId, isLoaded])
+
     if (session) {
         const chat = (
             <SessionConversation
+                ref={conversation}
                 workspace={workspace}
                 session={session}
                 actions={sessionState}

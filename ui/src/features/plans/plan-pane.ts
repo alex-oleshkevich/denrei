@@ -25,5 +25,5 @@ export type PlanPaneProps = PlanEdits & {
     /** Opens the chat and puts the text in the message box. Without a chat there is nobody to ask. */
     onAsk?: (text: string) => void
     /** Opens the chat at the message a fact came from. */
-    onShowMessage?: (entry_id: string) => void
+    onShowMessage?: (entry_id: string, session_id: string) => void
 }

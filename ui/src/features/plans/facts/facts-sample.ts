@@ -1,4 +1,4 @@
-import { samplePlan } from "../plans-sample"
+import { samplePlan, samplePlanSession } from "../plans-sample"
 import type { FactKind, FactSource, PlanFact } from "./facts-data"
 
 const CREATED_AT = "2026-12-23T09:00:00Z"
@@ -12,8 +12,9 @@ const fact = (
     is_pinned = false,
 ): PlanFact => ({ plan_item_id, kind, text, source, is_pinned, is_saved_as_memory: false, created_at: CREATED_AT })
 
-const firstMessage = { entry_id: "plan-1", label: "Alex: Couriers lose signal…" }
-const firstReply = { entry_id: "plan-2", label: "Agent: I drafted two epics…" }
+const { session_id } = samplePlanSession
+const firstMessage = { entry_id: "plan-1", session_id, label: "Alex: Couriers lose signal…" }
+const firstReply = { entry_id: "plan-2", session_id, label: "Agent: I drafted two epics…" }
 
 export const sampleFacts: PlanFact[] = [
     fact("fact-search", "decision", "Search and conflicts with the depot come later", firstReply),
