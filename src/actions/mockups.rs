@@ -4,6 +4,7 @@ mod code;
 pub mod comments;
 pub mod links;
 pub mod parts;
+pub mod variants;
 pub mod versions;
 
 use std::collections::{HashMap, HashSet};
@@ -33,6 +34,7 @@ const MAX_HTML_BYTES: usize = 512_000;
 const MAX_PARTS_BYTES: i32 = 1_048_576;
 const MAX_VARIANTS: usize = 25;
 const MAX_PREVIEWS: usize = 48;
+const LETTERS: u8 = 26;
 const MAX_NAME_CHARS: usize = 255;
 const MAX_SOURCE_PATH_CHARS: usize = 1024;
 const KEY_PREFIX: &str = "MCK-";
@@ -120,6 +122,8 @@ pub struct Edited {
     /// The id that a moved part has on this screen.
     #[serde(skip_serializing_if = "Option::is_none")]
     part_id: Option<String>,
+    /// Something that was to be removed stays, as it was filled since.
+    is_kept: bool,
     /// The tab that made the change shows it already and skips the reload of this sync.
     sync_id: i64,
 }
@@ -499,6 +503,21 @@ async fn used_component_ids(
     Ok(rows.into_iter().map(|(id,)| id).collect())
 }
 
+/// Whether the parts of another screen or component name this component.
+pub(crate) async fn is_used(workspace_id: Uuid, component_id: Uuid) -> laravel::Result<bool> {
+    let kind = format!("own:{component_id}");
+
+    Ok(db::query!(
+        "SELECT EXISTS ( \
+             SELECT 1 FROM mockups m CROSS JOIN jsonb_each(m.parts) part \
+             WHERE m.workspace_id = {workspace_id} AND m.deleted_at IS NULL AND m.id <> {component_id} \
+               AND part.value->>'type' = {kind})"
+    )
+    .scalar::<bool>()
+    .await?
+    .unwrap_or_default())
+}
+
 /// What `parts` must pass before it becomes the content of this mockup.
 async fn ensure_storable(
     workspace_id: Uuid,
@@ -556,6 +575,21 @@ async fn ensure_screens(
     Ok(())
 }
 
+async fn component_named(workspace_id: Uuid, project_id: Option<Uuid>, name: &str) -> laravel::Result<Option<Mockup>> {
+    let in_project = match project_id {
+        Some(project_id) => Mockup::project_id.eq(project_id),
+        None => Mockup::project_id.is_null(),
+    };
+
+    Mockup::first_where(
+        Mockup::workspace_id.eq(workspace_id)
+            & Mockup::kind.eq(MockupKind::Component)
+            & Mockup::name.eq(name)
+            & in_project,
+    )
+    .await
+}
+
 /// A component has a unique name in its project; one in the trash keeps its name.
 async fn ensure_free_name(
     workspace_id: Uuid,
@@ -563,17 +597,7 @@ async fn ensure_free_name(
     name: &str,
     except: Option<Uuid>,
 ) -> laravel::Result<()> {
-    let in_project = match project_id {
-        Some(project_id) => Mockup::project_id.eq(project_id),
-        None => Mockup::project_id.is_null(),
-    };
-    let holder = Mockup::first_where(
-        Mockup::workspace_id.eq(workspace_id)
-            & Mockup::kind.eq(MockupKind::Component)
-            & Mockup::name.eq(name)
-            & in_project,
-    )
-    .await?;
+    let holder = component_named(workspace_id, project_id, name).await?;
     if holder.is_some_and(|holder| Some(holder.id) != except) {
         invalid!(name => "A component with this name already exists or is in the trash.");
     }
@@ -775,9 +799,10 @@ pub async fn edit_mockup(
         let opens_ids = edits.iter().chain(tidying).filter_map(PartEdit::opens_id);
         ensure_screens(workspace_id, opens_ids, scope).await?;
         let mut value = parts_of(&mockup)?;
-        if let Err(message) = parts::apply(&mut value, &edits) {
-            invalid!(edits => message);
-        }
+        let mut is_kept = match parts::apply(&mut value, &edits) {
+            Ok(is_kept) => is_kept,
+            Err(message) => invalid!(edits => message),
+        };
         let Some(from) = &from else {
             store_parts(&mut mockup, value).await?;
             let sync_id = save(tx, &mut [&mut mockup], Action::Update, false, Vec::new()).await?;
@@ -786,6 +811,7 @@ pub async fn edit_mockup(
                 mockup: view(mockup).await?,
                 from: None,
                 part_id: None,
+                is_kept,
                 sync_id,
             });
         };
@@ -799,8 +825,9 @@ pub async fn edit_mockup(
             Ok(part_id) => part_id,
             Err(message) => invalid!(edits => message),
         };
-        if let Err(message) = parts::apply(&mut source_value, tidying) {
-            invalid!(edits => message);
+        match parts::apply(&mut source_value, tidying) {
+            Ok(is_left) => is_kept |= is_left,
+            Err(message) => invalid!(edits => message),
         }
         store_parts(&mut mockup, value).await?;
         store_parts(&mut source, source_value).await?;
@@ -811,6 +838,7 @@ pub async fn edit_mockup(
             mockup: both.next().ok_or_else(|| laravel::abort(404))?,
             from: both.next(),
             part_id: Some(part_id),
+            is_kept,
             sync_id,
         })
     })
@@ -821,6 +849,14 @@ fn shortened(name: &str, suffix: &str) -> String {
     let kept: String = name.chars().take(MAX_NAME_CHARS - suffix.chars().count()).collect();
 
     kept + suffix
+}
+
+/// The first screen counts as A, so the first variant is B.
+fn variant_suffix(index: usize) -> String {
+    match u8::try_from(index) {
+        Ok(index) if index < LETTERS => format!(" {}", char::from(b'A' + index)),
+        _ => format!(" {}", index + 1),
+    }
 }
 
 pub enum CopyAs {
@@ -871,10 +907,17 @@ pub async fn copy_mockup(
                     .iter()
                     .find(|other| other.id == root_id)
                     .map_or(&source.name, |root| &root.name);
-                // The first screen counts as A, so the first variant is B.
-                let letter = (b'A' + u8::try_from(group.len()).unwrap_or_default()) as char;
+                let mut index = group.len();
+                let mut name = shortened(root_name, &variant_suffix(index));
+                // A component keeps its name in the trash, so the next one that is free counts.
+                while source.kind == MockupKind::Component
+                    && component_named(workspace_id, project_id, &name).await?.is_some()
+                {
+                    index += 1;
+                    name = shortened(root_name, &variant_suffix(index));
+                }
 
-                (shortened(root_name, &format!(" {letter}")), Some(root_id))
+                (name, Some(root_id))
             }
         };
         if source.kind == MockupKind::Component {
@@ -936,36 +979,6 @@ async fn replace(
     write_version(mockup, user_id, Some(prompt)).await?;
 
     Ok(saved_version)
-}
-
-/// The first screen takes over the design of the variant and keeps its key.
-pub async fn use_variant(
-    workspace_id: Uuid,
-    user_id: Uuid,
-    mockup_ref: &str,
-    scope: &ProjectScope,
-) -> laravel::Result<Replaced> {
-    db::transaction(async |tx| {
-        lock_workspace(workspace_id).await?;
-        let mut variant = find_mockup(workspace_id, mockup_ref, scope, false).await?;
-        let root_id = variant.variant_of_id.ok_or_else(|| laravel::abort(404))?;
-        let mut root = find_mockup(workspace_id, &root_id.to_string(), scope, false).await?;
-        let deleted_at: Option<Timestamp> = Some(laravel::now().into());
-        update!(variant { deleted_at }).await?;
-        let content = ScreenContent {
-            parts: variant.parts.clone().map(|parts| parts.0),
-            html: variant.html.clone(),
-        };
-        let prompt = format!("Use {}", variant.name);
-        let saved_version = replace(&mut root, user_id, content, variant.device, prompt).await?;
-        save(tx, &mut [&mut root, &mut variant], Action::Update, true, Vec::new()).await?;
-
-        Ok(Replaced {
-            mockup: view(root).await?,
-            saved_version,
-        })
-    })
-    .await
 }
 
 /// Moves every screen of a plan, the trashed ones and variants too, into the project, with the components they use.

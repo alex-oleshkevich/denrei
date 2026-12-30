@@ -9,6 +9,7 @@ use super::apps::workspace_id;
 use super::workspaces::{SlugParam, human_workspace};
 use crate::actions::mockups::comments::{CommentChange, NewComment, add_comment, change_comment};
 use crate::actions::mockups::parts::PartEdit;
+use crate::actions::mockups::variants::{undo_use_variant, use_variant};
 use crate::actions::mockups::versions::{
     VersionSummary, VersionView, approve as approve_mockup, list_versions, restore_version, save_version, show_version,
     unapprove as unapprove_mockup,
@@ -16,7 +17,7 @@ use crate::actions::mockups::versions::{
 use crate::actions::mockups::{
     CopyAs, Edited, MockupPage, MockupSummary, MockupView, NewMockup, PartMove, Previews, Replaced, change_mockup,
     copy_mockup, create_mockup, edit_mockup, find_mockup, list_mockups, mockup_page, plan_mockups, previews,
-    set_mockup_deleted, use_variant,
+    set_mockup_deleted,
 };
 use crate::actions::plans::find_plan;
 use crate::actions::projects::ProjectScope;
@@ -282,6 +283,18 @@ pub async fn use_this(
 
     Ok(Json(
         use_variant(workspace_id, user.id, &params.mockup_ref, &scope).await?,
+    ))
+}
+
+pub async fn undo_use(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<MockupParams>,
+    scope: ProjectScope,
+) -> laravel::Result<Json<Replaced>> {
+    let workspace_id = workspace_id(&params.slug, user.id).await?;
+
+    Ok(Json(
+        undo_use_variant(workspace_id, user.id, &params.mockup_ref, &scope).await?,
     ))
 }
 

@@ -38,6 +38,9 @@ pub enum PartEdit {
     },
     Remove {
         part_id: String,
+        /// Only a part that holds nothing. Undo takes out what it added, and leaves what was filled since.
+        #[serde(default)]
+        if_empty: bool,
     },
 }
 
@@ -79,8 +82,10 @@ fn existing<'a>(parts: &'a mut Parts, part_id: &str) -> Result<&'a mut Part, &'s
     parts.get_mut(part_id).ok_or("A part of this change was removed.")
 }
 
-/// The order of the edits counts, so the last change of an option wins.
-pub fn apply(parts: &mut Parts, edits: &[PartEdit]) -> Result<(), &'static str> {
+/// The order of the edits counts, so the last change of an option wins. Returns whether a part that was to go stays,
+/// because something is in it.
+pub fn apply(parts: &mut Parts, edits: &[PartEdit]) -> Result<bool, &'static str> {
+    let mut is_kept = false;
     for edit in edits {
         match edit {
             PartEdit::Add { part_id, part } => {
@@ -99,7 +104,17 @@ pub fn apply(parts: &mut Parts, edits: &[PartEdit]) -> Result<(), &'static str> 
             }
             PartEdit::Link { part_id, opens_id } => existing(parts, part_id)?.opens_id = *opens_id,
             PartEdit::Move { part_id, place } => existing(parts, part_id)?.place = place.clone(),
-            PartEdit::Remove { part_id } => {
+            PartEdit::Remove {
+                part_id,
+                if_empty: true,
+            } => {
+                if parts.values().any(|part| part.place.parent.as_ref() == Some(part_id)) {
+                    is_kept = true;
+                } else {
+                    parts.remove(part_id);
+                }
+            }
+            PartEdit::Remove { part_id, .. } => {
                 existing(parts, part_id)?;
                 for part_id in branch_of(parts, part_id) {
                     parts.remove(&part_id);
@@ -108,7 +123,7 @@ pub fn apply(parts: &mut Parts, edits: &[PartEdit]) -> Result<(), &'static str> 
         }
     }
 
-    Ok(())
+    Ok(is_kept)
 }
 
 /// Moves the part and everything in it, as it is in `source` now, into `parts`. Returns the id it has there.
