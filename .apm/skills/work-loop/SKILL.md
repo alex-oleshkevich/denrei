@@ -49,7 +49,7 @@ Every round runs all of these against the whole batch:
    issue.
 4. **Record findings**: every failure, warning, wrong output, rough edge or gap against the
    acceptance criteria. Reviewers report correctness and spec gaps; style belongs to the linters.
-   Fix it in this issue, or mention it in the hand-off.
+   Fix every defect in this issue; the hand-off only mentions observations that are not defects.
 
 ## 4. Fix and iterate
 

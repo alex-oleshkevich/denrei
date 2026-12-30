@@ -105,7 +105,8 @@ Watch `just dev-logs` during the run: any error or panic is a bug.
 ## Findings
 
 - Confirm each finding before fixing it: steps, expected, actual, screenshot path, how often.
-- Fix it in this issue, then run the failed steps again, or mention it in the hand-off.
+- Fix every bug in this issue, then run the failed steps again. The hand-off only mentions
+  observations that are not bugs.
 - Set each acceptance criterion of the tested issue to passed or failed with `criteria_update`,
   from what the run showed.
 
@@ -117,7 +118,7 @@ delete your temp files. Report what could not be deleted.
 ## Report
 
 - A table per area (happy, error, boundary, UI, keyboard, speed): step, PASS or FAIL, evidence.
-- Bugs fixed (what changed, retest result) and bugs left (one line, severity).
+- Bugs fixed (what changed, retest result).
 - Not run, with the reason. Never count it as passed.
 - Screenshot paths for every screen and theme.
 
