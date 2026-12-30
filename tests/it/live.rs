@@ -1,4 +1,6 @@
 use crate::common;
+use crate::common::http;
+use crate::common::roster::{a_user, a_workspace};
 
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -689,6 +691,82 @@ async fn issue_pull_requests_read_and_follow_sync_and_installation_changes(_app:
     assert_eq!(change["id"], json!(code_host_id));
     assert!(change["data"].is_null());
     assert_eq!(read_pull_requests().await, expected);
+}
+
+// The issue list gets one pull request per issue.
+// GIVEN PAY-1 with open, merged and newer draft pull requests, PAY-2 with only a closed one, and PAY-3 with none
+// WHEN the owner asks for the project's pull requests
+// THEN PAY-1 has the failing open pull request and PAY-2 the closed one
+// AND PAY-3 is absent
+// AND an outsider gets 404
+#[laravel::test]
+async fn a_project_lists_one_pull_request_per_issue(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    let project = http::a_project(&app, "acme", &owner, "PAY").await;
+    let first = http::an_issue(&app, "acme", &project, &owner, "First").await;
+    let second = http::an_issue(&app, "acme", &project, &owner, "Second").await;
+    http::an_issue(&app, "acme", &project, &owner, "Third").await;
+    let workspace_id = workspace.id;
+    let (code_host_id, repository_id) = (uuid(), uuid());
+    db::query!(
+        "WITH host AS (
+             INSERT INTO code_hosts (id, workspace_id, kind, state, account_id, account_name, installation_id, created_at, updated_at)
+             VALUES ({code_host_id}, {workspace_id}, 'github', 'active', '1', 'acme', '1', now(), now())
+             RETURNING id
+         )
+         INSERT INTO repositories (id, workspace_id, code_host_id, host_repository_id, path, created_at, updated_at)
+         SELECT {repository_id}, {workspace_id}, id, 1, 'acme/pay', now(), now() FROM host"
+    )
+    .statement()
+    .await
+    .expect("a repository");
+    for (issue, number, state, checks) in [
+        (&first, 1, "open", "failing"),
+        (&first, 2, "open", "passing"),
+        (&first, 3, "merged", "passing"),
+        (&second, 4, "closed", "failing"),
+        (&first, 5, "draft", "failing"),
+    ] {
+        let pull_request_id = uuid();
+        let issue_id: Uuid = issue["issue_id"]
+            .as_str()
+            .and_then(|id| id.parse().ok())
+            .expect("an issue id");
+        db::query!(
+            "WITH pr AS (
+                 INSERT INTO pull_requests (id, workspace_id, repository_id, number, title, state, checks, head_sha, created_at, updated_at)
+                 VALUES ({pull_request_id}, {workspace_id}, {repository_id}, {number}, 'Fix', {state}, {checks}, repeat('a', 40), now(), now())
+                 RETURNING id
+             )
+             INSERT INTO pull_request_issues (pull_request_id, issue_id) SELECT id, {issue_id} FROM pr"
+        )
+        .statement()
+        .await
+        .expect("a linked pull request");
+    }
+    let url = format!(
+        "/api/workspaces/acme/projects/{}/pull-requests",
+        project["project_id"].as_str().expect("a project id")
+    );
+
+    app.get(&url)
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_exact_json(json!([
+            {
+                "issue_id": second["issue_id"], "state": "closed", "checks": "failing", "number": 4, "title": "Fix",
+                "link": "https://github.com/acme/pay/pull/4", "code_host_state": "active"
+            },
+            {
+                "issue_id": first["issue_id"], "state": "open", "checks": "failing", "number": 1, "title": "Fix",
+                "link": "https://github.com/acme/pay/pull/1", "code_host_state": "active"
+            }
+        ]));
+    let outsider = a_user("outsider@example.com").await;
+    a_workspace(&outsider, "other").await;
+    app.get(&url).acting_as(&outsider).await.assert_not_found();
 }
 
 // GIVEN an open socket on a workspace with an issue

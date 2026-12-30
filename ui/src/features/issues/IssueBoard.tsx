@@ -2,6 +2,7 @@ import { BoardColumn } from "@denrei/kit/components/app/board-column"
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { positionStyle } from "@denrei/kit/components/app/list"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
+import type { PullRequestLinkProps } from "@denrei/kit/components/app/pull-requests"
 import { TabPills } from "@denrei/kit/components/app/responsive"
 import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
@@ -125,6 +126,7 @@ type BoardContext = GroupLookups & {
     peopleById: ReadonlyMap<string, PersonOption>
     labelById: ReadonlyMap<string, WorkspaceLabel>
     apps: readonly AppView[]
+    pullRequests: ReadonlyMap<string, PullRequestLinkProps> | undefined
     hide: IssueViewSearch["hide"]
     getActions?: (issue: IssueData) => readonly RowMenuAction[]
 }
@@ -153,6 +155,7 @@ const BoardCard = memo(function BoardCard({ issue, board, ...props }: BoardCardP
             release={release && releaseLabel(release)}
             releaseStatus={release?.status}
             apps={appNames(issue.app_ids, board.apps)}
+            pullRequest={board.pullRequests?.get(issue.issue_id)}
             hide={board.hide}
             updated={compactAgo(issue.updated_at)}
             link={link}
@@ -210,8 +213,9 @@ function DraggableCardView({
             {...listeners}
             onFocus={() => onFocusCard(issue)}
             onKeyDown={(event) => {
+                if (event.target !== event.currentTarget) return
                 listeners?.onKeyDown?.(event)
-                if (isDragging || event.target !== event.currentTarget) return
+                if (isDragging) return
                 if (event.code === "Space") {
                     event.preventDefault()
                     onPeek(issue)
@@ -317,6 +321,7 @@ export type IssueBoardProps = {
     epics: readonly EpicData[]
     releases: readonly ReleaseView[]
     apps: readonly AppView[]
+    pullRequests?: ReadonlyMap<string, PullRequestLinkProps>
     search?: IssueViewSearch
     isLoading?: boolean
     error?: string
@@ -343,6 +348,7 @@ export function IssueBoard({
     epics,
     releases,
     apps,
+    pullRequests,
     search = NO_SEARCH,
     isLoading,
     error,
@@ -412,10 +418,24 @@ export function IssueBoard({
             releaseById: new Map(releases.map((release) => [release.release_id, release])),
             appById: new Map(apps.map((app) => [app.app_id, app])),
             apps,
+            pullRequests,
             hide,
             getActions: isMobile ? getActions : undefined,
         }),
-        [workspace, projectKey, statuses, people, labels, epics, releases, apps, hide, isMobile, getActions],
+        [
+            workspace,
+            projectKey,
+            statuses,
+            people,
+            labels,
+            epics,
+            releases,
+            apps,
+            pullRequests,
+            hide,
+            isMobile,
+            getActions,
+        ],
     )
     const setCollapsed = useCallback(
         (group_id: string, collapsed: boolean) =>

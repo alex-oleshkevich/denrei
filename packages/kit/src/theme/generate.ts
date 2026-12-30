@@ -71,6 +71,9 @@ const MIN_CONTRAST_TEXT = 4.6
 const MIN_CONTRAST_SECONDARY = MIN_CONTRAST_TEXT
 /** White on a `--hue-*-solid` fill (avatar initials, project marks): the same margin. */
 const MIN_CONTRAST_SOLID = 4.6
+/** WCAG non-text contrast is 3 for icons, with the same margin. */
+const MIN_CONTRAST_ICON = 3.1
+const ICON_HUES = ["green", "amber", "blue", "purple"] as const
 export const HUE_ANGLE = {
     red: 25,
     orange: 55,
@@ -145,6 +148,12 @@ export function generateTheme(input: ThemeInput): ThemeResult {
         ([name, angle]) => [name, ensureContrast(make(0.55, 0.075, angle), [onSolid], MIN_CONTRAST_SOLID, -1)] as const,
     )
 
+    // Hue strokes of status icons: unlike the solids, bright enough to tell apart at 1.5px.
+    const iconL = mode === "dark" ? 0.8 : 0.7
+    const hueIcons = ICON_HUES.map(
+        (name) => [name, ensureContrast(make(iconL, 0.16, HUE_ANGLE[name]), levels, MIN_CONTRAST_ICON, dir)] as const,
+    )
+
     // Text: offsets from the base, then forced to AA against the worst surface it sits on. Tertiary is readable text too (meta, descriptions, muted-foreground), so it gets AA; quaternary is for
     // placeholders, disabled and decorative text and stays below it.
     const textL = ladder.text.map((o) => clamp(base.l + dir * o, 0, ladder.textMax))
@@ -209,6 +218,7 @@ export function generateTheme(input: ThemeInput): ThemeResult {
         // text / icons on saturated solids
         "--on-solid": fmt(onSolid),
         ...Object.fromEntries(hueSolids.map(([name, solid]) => [`--hue-${name}-solid`, fmt(solid)])),
+        ...Object.fromEntries(hueIcons.map(([name, icon]) => [`--hue-${name}-icon`, fmt(icon)])),
         "--focus": fmt(accent),
         "--hover": fmt(tp, hoverAlpha),
         "--error": fmt(error),

@@ -11,7 +11,7 @@ use crate::actions::issues::{
 };
 use crate::actions::mockups::links::{IssueMockup, issue_mockups};
 use crate::actions::projects::{ProjectScope, find_project};
-use crate::actions::pull_requests::{IssuePullRequests, pull_requests_view};
+use crate::actions::pull_requests::{IssuePullRequest, IssuePullRequests, project_pull_requests, pull_requests_view};
 use crate::actions::relations::{LightIssue, search_issues};
 use crate::http::handlers::projects::ProjectParams;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
@@ -103,6 +103,27 @@ pub async fn statuses(
     let statuses = project_statuses(project.id).await?;
 
     Ok(Json(statuses.iter().map(StatusView::from).collect()))
+}
+
+pub async fn project_pull_request_marks(
+    Authenticated(user): Authenticated<User>,
+    Params(ProjectParams {
+        slug: SlugParam(slug),
+        project_id,
+    }): Params<ProjectParams>,
+) -> laravel::Result<Json<Vec<IssuePullRequest>>> {
+    let (workspace, _) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    let project = find_project(workspace.id, project_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+
+    let issue_limit = ISSUES_PER_PROJECT.cast_signed();
+
+    Ok(Json(
+        project_pull_requests(workspace.id, project.id, issue_limit).await?,
+    ))
 }
 
 pub async fn show(

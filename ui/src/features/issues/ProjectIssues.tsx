@@ -16,12 +16,13 @@ import { issueKey, reportIssueError } from "./issue-format"
 import { useWorkspacePeople } from "./issue-people"
 import { type IssueChange, type IssueData, useProjectIssues } from "./issues-data"
 import { projectLabels, useWorkspaceLabels } from "./labels-data"
+import { useProjectPullRequests } from "./pull-requests-data"
 import { useIssueRemoval } from "./use-issue-removal"
 import { useReleaseChange } from "./use-release-change"
 import { filterIssues, ISSUE_TAB_EMPTY_TITLES, type IssueViewSearch } from "./view-search"
 
 const IssueBoard = lazyPart(() => import("./IssueBoard"), "IssueBoard")
-const RELEASE_LIST_VIEW: IssueViewSearch = { hide: ["release"] }
+const RELEASE_LIST_VIEW: IssueViewSearch = { hide: ["release", "pull_request"] }
 
 export type ProjectIssuesProps = {
     workspace: string
@@ -68,6 +69,7 @@ export function ProjectIssues({
     const { apps, isLoading: isLoadingApps } = useProjectApps(workspace, project.project_id)
     const { people, assignable, agents, isLoading: isLoadingPeople } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
+    const pullRequests = useProjectPullRequests(workspace, project.project_id)
     const offeredLabels = useMemo(() => projectLabels(labels, project.project_id), [labels, project.project_id])
     const [peekedId, setPeekedId] = useState<string>()
     const isLoadingGroups =
@@ -133,6 +135,7 @@ export function ProjectIssues({
                         epics={epics}
                         releases={releases}
                         apps={apps}
+                        pullRequests={pullRequests}
                         search={search}
                         isLoading={isLoading || isLoadingGroups}
                         error={error?.message}
@@ -159,6 +162,7 @@ export function ProjectIssues({
                     epics={epics}
                     releases={releases}
                     apps={apps}
+                    pullRequests={pullRequests}
                     search={releaseId ? RELEASE_LIST_VIEW : search}
                     isLoading={isLoading || isLoadingGroups || (search?.groupBy === "assignee" && isLoadingPeople)}
                     error={error?.message}

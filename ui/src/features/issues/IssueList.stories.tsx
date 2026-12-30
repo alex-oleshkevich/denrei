@@ -7,6 +7,7 @@ import {
     sampleIssuesFor,
     sampleLabels,
     sampleMembers,
+    sampleProjectPullRequests,
     sampleReleasedIssues,
     sampleReleaseViews,
     sampleStatuses,
@@ -14,6 +15,7 @@ import {
 import preview from "../../../.storybook/preview"
 import { IssueList, IssueListError, IssueListLoading } from "./IssueList"
 import type { IssueData } from "./issues-data"
+import { pullRequestLink } from "./pull-requests-data"
 
 const people = sampleMembers.map((member) => ({
     id: member.user_id,
@@ -80,6 +82,17 @@ export const Delegated = meta.story({
         people: [...people, buildAgent],
         agents: [buildAgent],
         issues: sampleIssues.map((issue, index) => ({ ...issue, delegate_id: index % 2 ? null : buildAgent.id })),
+    },
+})
+
+const pullRequests = new Map(sampleProjectPullRequests.map((item) => [item.issue_id, pullRequestLink(item)]))
+
+export const WithPullRequests = meta.story({
+    args: {
+        pullRequests,
+        people: [...people, buildAgent],
+        agents: [buildAgent],
+        issues: labelled.map((issue, index) => ({ ...issue, delegate_id: index % 3 ? null : buildAgent.id })),
     },
 })
 
