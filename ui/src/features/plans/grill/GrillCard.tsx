@@ -83,8 +83,10 @@ function QuestionForm({ question, hasAnswers, onAnswer, onBack, onNext, onEnd }:
     const { options, recommended } = question
     const saved = question.answer ?? ""
     const savedChoice = options.findIndex(({ label }) => label === saved)
-    const [choice, setChoice] = useState(savedChoice)
-    const [text, setText] = useState(savedChoice === NOT_CHOSEN ? saved : "")
+    // Until the person picks something, the card shows the saved answer, also one that a colleague just gave.
+    const [picked, setPicked] = useState<{ choice: number; text: string }>()
+    const { choice, text } = picked ?? { choice: savedChoice, text: savedChoice === NOT_CHOSEN ? saved : "" }
+    const setChoice = (index: number) => setPicked({ choice: index, text })
     const [isSaving, setSaving] = useState(false)
     const form = useRef<HTMLFormElement>(null)
     const answer = options[choice]?.label ?? text.trim()
@@ -128,8 +130,8 @@ function QuestionForm({ question, hasAnswers, onAnswer, onBack, onNext, onEnd }:
         // The text field takes digits as text, and a button takes Enter itself.
         if (!(target instanceof HTMLElement) || target.matches("input, button")) return
         if (event.metaKey || event.ctrlKey || event.altKey) return
-        const picked = Number(key) - 1
-        if (options[picked]) setChoice(picked)
+        const index = Number(key) - 1
+        if (options[index]) setChoice(index)
         else if (key === "Enter") goOn()
         else return
         event.preventDefault()
@@ -172,10 +174,7 @@ function QuestionForm({ question, hasAnswers, onAnswer, onBack, onNext, onEnd }:
                     placeholder="Or write your own answer"
                     maxLength={ANSWER_MAX_LENGTH}
                     value={text}
-                    onChange={(event) => {
-                        setText(event.target.value)
-                        setChoice(NOT_CHOSEN)
-                    }}
+                    onChange={(event) => setPicked({ choice: NOT_CHOSEN, text: event.target.value })}
                 />
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">

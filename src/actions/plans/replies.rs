@@ -464,11 +464,15 @@ async fn take_back_title(
 
 /// What a newer reply found is no longer what this one left.
 async fn rebase_newer(undone: &PlanChange) -> laravel::Result<()> {
-    let newer = PlanChange::query()
+    let newer_ids = PlanChange::query()
         .filter(undoable(undone.plan_id) & PlanChange::created_at.gt(undone.created_at))
-        .get()
+        .pluck(PlanChange::id)
         .await?;
-    for mut row in newer {
+    // One at a time: each can hold `MAX_CHANGES_BYTES`.
+    for change_id in newer_ids {
+        let Some(mut row) = PlanChange::first_where(PlanChange::id.eq(change_id)).await? else {
+            continue;
+        };
         let mut changes = row.changes.0.clone();
         for (key, (before, after)) in &undone.changes.0.rows {
             if let Some((start, end)) = changes.rows.get_mut(key) {
