@@ -346,7 +346,7 @@ fn place_beside(
     }
 }
 
-/// One block below everything.
+/// One block below everything, and never above 0, where the browser shows the issue columns.
 fn place_below(
     units: &[Unit],
     links: &[(Uuid, Uuid)],
@@ -369,7 +369,7 @@ fn place_below(
         .values()
         .map(|rect| rect.y + rect.h)
         .reduce(f64::max)
-        .map_or(0.0, |bottom| snap(bottom + BLOCK_GAP));
+        .map_or(0.0, |bottom| snap(bottom + BLOCK_GAP).max(0.0));
     for (unit, (x, y)) in units.iter().zip(arrange(&sizes, &between)) {
         let at = Rect {
             x: left + x,

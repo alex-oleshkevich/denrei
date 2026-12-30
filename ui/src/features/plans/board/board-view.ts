@@ -3,7 +3,7 @@ import type { RefObject } from "react"
 import type { Point, TextSize } from "./board-data"
 import type { BoardUi } from "./board-ui"
 import { type ArrowEdge, type BoardNode, boxOfNode, itemIdOf, mergeNodes, roomOfNode } from "./flow-nodes"
-import { type Box, boundsOf, centerOf, snap, TEXT_SCALE } from "./geometry"
+import { type Box, boundsOf, centerOf, inReadingOrder, snap, TEXT_SCALE } from "./geometry"
 
 export const MIN_ZOOM = 0.02
 const VIEW_MS = 150
@@ -149,10 +149,16 @@ export function createBoardView(
             const boxes = nodes.map(roomOfNode)
             if (left && isAnySeen(boxes, left)) return void rf.setViewport(left)
             const whole = viewOf(nodes)
-            const { x, y } = boundsOf(boxes)
+            if (whole.zoom >= READABLE_ZOOM) return void rf.setViewport(whole)
             const edge = isNarrow() ? NARROW_PADDING : FIT_PADDING.left
-            const start = { x: edge - x * START_ZOOM, y: edge / 2 - y * START_ZOOM, zoom: START_ZOOM }
-            void rf.setViewport(whole.zoom < READABLE_ZOOM ? start : whole)
+            const startAt = ({ x, y }: Point) => ({
+                x: edge - x * START_ZOOM,
+                y: edge / 2 - y * START_ZOOM,
+                zoom: START_ZOOM,
+            })
+            const corner = startAt(boundsOf(boxes))
+            const [first = EMPTY_VIEW] = inReadingOrder(boxes, (box) => box)
+            void rf.setViewport(isAnySeen(boxes, corner) ? corner : startAt(first))
         },
         rememberViewport: () => viewports.set(keyOf(), beforeTwin ?? rf.getViewport()),
     }

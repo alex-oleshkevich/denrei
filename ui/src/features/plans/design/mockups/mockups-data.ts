@@ -6,6 +6,7 @@ import { useAuthAdapter } from "@/auth/adapter"
 import { type CurrentUser, meQueryKey } from "@/auth/queries"
 import { type ApiMethod, api, apiErrorMessage } from "@/lib/api"
 import { markOwnSync } from "@/lib/live"
+import { whenOnline } from "@/lib/live/save-queue"
 import { workspaceQueryKey } from "@/lib/live/sync"
 import { planPath } from "../../plans-data"
 import type { Device, Mockup, MockupComment, PartEdit, PartPlace } from "../design-types"
@@ -252,6 +253,7 @@ export function useMockupActions(slug: string) {
                 shown: { to: readonly PartEdit[]; from: readonly PartEdit[] },
             ) => {
                 const sent = Promise.all([to, from].map(({ mockup_id }) => mockupRequests.settled(queueKey(mockup_id))))
+                    .then(whenOnline)
                     .then(() =>
                         send<Moved>("POST", `${mockupPath(slug, to.mockup_id)}/edits`, { edits: to.edits, from }),
                     )
