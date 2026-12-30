@@ -1,0 +1,32 @@
+name: Report the runner release to Denrei
+
+on:
+  workflow_call:
+    inputs:
+      plan:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record the runner version
+        env:
+          DENREI_API_KEY: ${{ secrets.DENREI_API_KEY }}
+          DENREI_WORKSPACE: ${{ vars.DENREI_WORKSPACE }}
+          VERSION: ${{ fromJson(inputs.plan).releases[0].app_version }}
+          APP_URL: https://denrei.dev/api/workspaces/${{ vars.DENREI_WORKSPACE }}/projects/01a25bd9-234d-771e-b11e-57d5455055b2/apps/01a2b2aa-c132-7ab6-8413-c8d90561646f
+        run: |
+          if [ -z "$DENREI_API_KEY" ] || [ -z "$DENREI_WORKSPACE" ]; then
+            echo "DENREI_API_KEY or DENREI_WORKSPACE is not set; not reporting."
+            exit 0
+          fi
+          jq -n --arg version "$VERSION" '{version: $version}' |
+            curl --fail-with-body --silent --show-error \
+              --header "Authorization: Bearer $DENREI_API_KEY" \
+              --header 'Content-Type: application/json' --data @- \
+              "$APP_URL/versions"

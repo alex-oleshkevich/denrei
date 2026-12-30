@@ -1,6 +1,6 @@
 ---
 name: live-testing
-description: How to live test a Denrei feature on https://dev.denrei.dev, never as a smoke check. Happy and realistic error paths, a vision review of screenshots at 375 and 1280 px in light and dark, layout, readability, accessibility, navigation, power-user keyboard flows, speed budgets, security boundaries, then bugs filed and fixed. Use for every live test, live check, QA pass, UI or UX review on dev, tester brief, or "test it on dev".
+description: How to live test a Denrei feature on https://dev.denrei.dev, never as a smoke check. Happy and realistic error paths, a vision review of screenshots at 375 and 1280 px in light and dark, layout, readability, accessibility, navigation, power-user keyboard flows, speed budgets, security boundaries, then bugs fixed. Use for every live test, live check, QA pass, UI or UX review on dev, tester brief, or "test it on dev".
 ---
 
 # Live testing
@@ -24,7 +24,7 @@ about layout, flow or speed. A step that did not run is never a pass.
 
 ## Before the run
 
-1. The change is deployed: `just deploy-dev`, then `https://dev.denrei.dev/up` answers 200.
+1. The change is deployed: merged into `dev` and pushed, then `just deploy-dev`, then `https://dev.denrei.dev/up` answers 200.
 2. Read the issue (`issue_get`), its acceptance criteria and the pinned decisions
    (`memory_list {pinned_only: true}`).
 3. Write the script: every happy path, every error path below that applies, the boundary
@@ -104,12 +104,9 @@ Watch `just dev-logs` during the run: any error or panic is a bug.
 
 ## Findings
 
-- Confirm each finding before filing: steps, expected, actual, screenshot path, how often.
-- Search DEN for a duplicate first. File new bugs with `issue_create` in DEN: type bug, labels
-  `live-test` plus the area, related to the test issue, a severity. Links go in fields, never in
-  the body.
-- A finding in the feature under test gets fixed in the same task, then the failed steps run
-  again. Only findings outside the task become issues.
+- Confirm each finding before fixing it: steps, expected, actual, screenshot path, how often.
+- Fix every bug in this issue, then run the failed steps again. The hand-off only mentions
+  observations that are not bugs.
 - Set each acceptance criterion of the tested issue to passed or failed with `criteria_update`,
   from what the run showed.
 
@@ -121,7 +118,7 @@ delete your temp files. Report what could not be deleted.
 ## Report
 
 - A table per area (happy, error, boundary, UI, keyboard, speed): step, PASS or FAIL, evidence.
-- Bugs filed (key, one line, severity) and bugs fixed (what changed, retest result).
+- Bugs fixed (what changed, retest result).
 - Not run, with the reason. Never count it as passed.
 - Screenshot paths for every screen and theme.
 
