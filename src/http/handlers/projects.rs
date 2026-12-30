@@ -130,8 +130,9 @@ pub async fn update(
         .ok_or_else(|| laravel::abort(404))?;
     let (change, request) = input.into_parts();
     // An agent holding a key must not switch on its own unattended runs, or switch off its criteria gate.
-    let changes_agent_limits =
-        change.wake_on_ci_errors.present().is_some() || change.require_passed_criteria.present().is_some();
+    let changes_agent_limits = change.wake_on_ci_errors.present().is_some()
+        || change.wake_on_reviews.present().is_some()
+        || change.require_passed_criteria.present().is_some();
     if changes_agent_limits && request.extension::<Principal>().is_some() {
         return Err(laravel::abort(403));
     }
