@@ -22,6 +22,7 @@ const REFERENCE_PATH = `${PLAN_PATH}/references/:reference_id`
 const CREATED = 201
 const NO_CONTENT = 204
 const NOT_FOUND = 404
+const CONFLICT = 409
 const UNPROCESSABLE = 422
 const SERVER_ERROR = 500
 const FILE_LIMIT_MB = 25
@@ -92,7 +93,13 @@ export function mockPlanFacts({
         ),
         http.put(`${PLAN_PATH}/scratchpad`, async ({ params, request }) => {
             if (failsToSave) return failure()
-            const { text } = (await request.json()) as { text: string }
+            const { text, base = "" } = (await request.json()) as { text: string; base?: string }
+            const current = scratchpads.get(String(params.plan_id)) ?? ""
+            if (current !== text && current !== base)
+                return HttpResponse.json(
+                    { message: "Someone else changed these notes. Copy your text, then reload the page." },
+                    { status: CONFLICT },
+                )
             scratchpads.set(String(params.plan_id), text)
             return new HttpResponse(null, { status: NO_CONTENT })
         }),

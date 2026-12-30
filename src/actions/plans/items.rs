@@ -142,7 +142,7 @@ fn edited_criteria(criteria: &[String], edit: &CriterionEdit) -> laravel::Result
         return Ok(criteria);
     };
     let Some(at) = criteria.iter().position(|text| text.trim() == was.trim()) else {
-        invalid!(criteria => "Someone changed or removed this criterion. Your text is still in the field.");
+        invalid!(criteria => "Someone changed or removed this criterion. Nothing was overwritten.");
     };
     match &edit.text {
         Some(text) => criteria[at] = text.clone(),
