@@ -249,6 +249,7 @@ export type CommandEnv = {
     toggleTheme(): void
     installApp?(): void
     signOut?(): void
+    emailOnAgentStop?: { isOn: boolean; toggle(): void }
 }
 
 export type CommandRunContext = CommandEnv & CommandContext
@@ -604,6 +605,24 @@ export const commands: readonly Command[] = [
         hotkey: "Mod+Shift+L",
         scope: "global",
         run: ({ toggleTheme }) => toggleTheme(),
+    },
+    {
+        id: "turn-on-agent-stop-email",
+        title: "Turn on agent stop emails",
+        section: "General",
+        keywords: ["notifications", "mail", "profile"],
+        scope: "global",
+        when: ({ emailOnAgentStop }) => emailOnAgentStop?.isOn === false,
+        run: ({ emailOnAgentStop }) => emailOnAgentStop.toggle(),
+    },
+    {
+        id: "turn-off-agent-stop-email",
+        title: "Turn off agent stop emails",
+        section: "General",
+        keywords: ["notifications", "mail", "profile"],
+        scope: "global",
+        when: ({ emailOnAgentStop }) => emailOnAgentStop?.isOn === true,
+        run: ({ emailOnAgentStop }) => emailOnAgentStop.toggle(),
     },
     {
         id: "show-shortcuts",
