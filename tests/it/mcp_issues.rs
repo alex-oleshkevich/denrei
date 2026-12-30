@@ -443,3 +443,90 @@ async fn another_workspaces_issue_cannot_be_trashed(app: Application) {
     }
     assert_eq!(keys(&tool(&app, &token, "issue_list", json!({})).await), ["DEN-1"]);
 }
+
+async fn a_key_limited_to_text_in_den(app: &Application) -> (String, Value) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let den = a_project(app, "acme", &owner, "DEN").await;
+    a_project(app, "acme", &owner, "WEB").await;
+    let token = an_api_key(app, &owner, "write").await;
+    issue(
+        app,
+        &token,
+        json!({ "title": "One", "description": "The refund fails" }),
+    )
+    .await;
+    for title in ["Two", "Three"] {
+        issue(app, &token, json!({ "title": title })).await;
+    }
+    issue(app, &token, json!({ "title": "Four", "description": "Refund trashed" })).await;
+    tool(app, &token, "issue_delete", json!({ "key": "DEN-4" })).await;
+    let comment = tool(
+        app,
+        &token,
+        "comment_create",
+        json!({ "key": "DEN-2", "body": "Ask about the refund" }),
+    )
+    .await;
+    let trashed = tool(
+        app,
+        &token,
+        "comment_create",
+        json!({ "key": "DEN-3", "body": "Refund" }),
+    )
+    .await;
+    let trashed_id = &trashed["structuredContent"]["comment"]["comment_id"];
+    tool(app, &token, "comment_delete", json!({ "comment_id": trashed_id })).await;
+    tool(
+        app,
+        &token,
+        "issue_create",
+        json!({ "project": "WEB", "type": "task", "title": "Outside", "description": "Refund" }),
+    )
+    .await;
+    let outsider = a_user("outsider@example.com").await;
+    a_workspace(&outsider, "globex").await;
+    let other = a_project(app, "globex", &outsider, "OTH").await;
+    app.post(crate::common::http::issues_url("globex", &other))
+        .json(json!({ "title": "Refund foreign", "type": "task" }))
+        .acting_as(&outsider)
+        .await
+        .assert_created();
+    let limited = app
+        .post("/api/workspaces/acme/connections")
+        .json(json!({ "name": "DEN only", "scope": "write", "project_ids": [den["project_id"]] }))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    let token = limited["token"].as_str().expect("a token").to_owned();
+
+    (token, comment["structuredContent"]["comment"]["comment_id"].clone())
+}
+
+// GIVEN DEN-1 with "refund" in its description, DEN-2 in a comment, DEN-3 in a trashed comment, DEN-4 trashed,
+// a WEB issue and another workspace's issue with "refund", and a key limited to DEN
+// WHEN I call issue_list {query: "refund"} with that key, then with trashed "only"
+// THEN I get DEN-2 with its comment id and DEN-1 with a description snippet, and nothing else
+// AND trashed "only" gives DEN-4
+#[laravel::test]
+async fn issue_list_searches_text_inside_the_keys_projects(app: Application) {
+    let (limited, comment_id) = a_key_limited_to_text_in_den(&app).await;
+    let limited = limited.as_str();
+
+    let found = tool(&app, limited, "issue_list", json!({ "query": "refund" })).await;
+    let in_trash = tool(
+        &app,
+        limited,
+        "issue_list",
+        json!({ "query": "refund", "trashed": "only" }),
+    )
+    .await;
+
+    assert_eq!(keys(&found), ["DEN-2", "DEN-1"]);
+    let issues = &found["structuredContent"]["issues"];
+    assert_eq!(issues[0]["text_match"]["comment_id"], comment_id);
+    assert!(issues[1]["text_match"]["comment_id"].is_null());
+    assert_eq!(issues[1]["text_match"]["snippet"], "The refund fails");
+    assert_eq!(keys(&in_trash), ["DEN-4"]);
+}

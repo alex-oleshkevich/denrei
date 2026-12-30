@@ -959,7 +959,7 @@ async fn delete_expired_pages(is_expired: fn() -> Condition) -> laravel::Result<
     Ok(())
 }
 
-fn search_tsquery(query: &str) -> Option<String> {
+pub(crate) fn search_tsquery(query: &str) -> Option<String> {
     let terms: Vec<String> = query
         .chars()
         .take(SEARCH_QUERY_CHARS)
