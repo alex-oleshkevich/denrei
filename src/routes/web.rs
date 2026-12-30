@@ -115,6 +115,13 @@ fn label_routes(route: &mut Router) {
     route.post("/workspaces/{slug}/labels/{label_id}/merge", label_merges::store);
 }
 
+fn account_routes(route: &mut Router) {
+    route.get("/me", me::show);
+    route.patch("/me", me::update);
+    route.delete("/me", me::destroy);
+    route.get("/me/deletion", me::deletion);
+}
+
 fn repository_routes(route: &mut Router) {
     let repositories_path = "/workspaces/{slug}/projects/{project_id}/repositories";
     route.get(
@@ -478,8 +485,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                 .middleware(authenticate_token)
                 .middleware(Authenticate::via::<AppGuard>())
                 .group(|route| {
-                    route.get("/me", me::show);
-                    route.patch("/me", me::update);
+                    account_routes(route);
                     route.post("/workspaces", workspaces::store);
                     workspace_routes(route);
                     session_routes(route);

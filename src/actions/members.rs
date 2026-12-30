@@ -11,9 +11,15 @@ use laravel::url;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
 
+use crate::actions::connections::{revoke, revoke_granted_runners};
+use crate::actions::mcp_oauth::release_member_servers;
+use crate::actions::oauth::RUNNER_CLIENT_ID;
+use crate::actions::runners::delete_agent_runners;
+use crate::actions::secrets::revoke_agent;
 use crate::http::handlers::workspaces::{WorkspaceView, active_membership};
 use crate::mail::InvitationEmail;
-use crate::models::{MemberPolicy, User, UserKind, Workspace, WorkspaceInvitation, WorkspaceMember};
+use crate::models::{Connection, MemberPolicy, User, UserKind, Workspace, WorkspaceInvitation, WorkspaceMember};
+use crate::runner::RunnerKey;
 use crate::sync::{Action, Change, record_change};
 
 const INVITATIONS_PER_HOUR: u32 = 50;
@@ -125,6 +131,40 @@ pub async fn lock_workspace(workspace_id: Uuid) -> laravel::Result<Workspace> {
         .first()
         .await?
         .ok_or_else(|| laravel::abort(404))
+}
+
+/// Close the returned runners after the commit. The caller records the member's own change.
+pub async fn disable_member(
+    tx: &mut Transaction<'_>,
+    workspace_id: Uuid,
+    user_id: Uuid,
+    is_agent: bool,
+) -> laravel::Result<(Vec<Change>, Vec<RunnerKey>)> {
+    // The key is user_id alone, and a user is in many workspaces, so every write names the workspace.
+    let target_row = WorkspaceMember::query()
+        .filter(WorkspaceMember::workspace_id.eq(workspace_id) & WorkspaceMember::user_id.eq(user_id));
+    update!(target_row {
+        removed_at: laravel::now()
+    })
+    .await?;
+
+    let mut changes = Vec::new();
+    let mut closed_runners = Vec::new();
+    if is_agent {
+        changes.extend(delete_agent_runners(tx, workspace_id, user_id).await?);
+        changes.extend(revoke_agent(tx, workspace_id, user_id).await?);
+        revoke(
+            Connection::workspace_id.eq(workspace_id)
+                & Connection::user_id.eq(user_id)
+                & Connection::client_id.eq(RUNNER_CLIENT_ID),
+        )
+        .await?;
+        closed_runners.push(RunnerKey { workspace_id, user_id });
+    }
+    closed_runners.extend(revoke_granted_runners(workspace_id, user_id).await?);
+    changes.extend(release_member_servers(workspace_id, user_id).await?);
+
+    Ok((changes, closed_runners))
 }
 
 pub async fn take_invitation_quota(user_id: Uuid, count: usize) -> laravel::Result<()> {

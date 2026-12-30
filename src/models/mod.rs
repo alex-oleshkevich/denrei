@@ -65,7 +65,7 @@ pub use repository::Repository;
 pub use runner::Runner;
 pub use session_entry::{SessionEntry, SessionEntryKind, SteerState};
 pub use status::{Status, StatusCategory};
-pub use user::{User, UserFactory, UserKind};
+pub use user::{ERASED_EMAIL_DOMAIN, User, UserFactory, UserKind};
 pub use webhook::Webhook;
 pub use webhook_delivery::{WebhookDelivery, WebhookDeliveryState};
 pub use workspace::Workspace;
