@@ -5,11 +5,11 @@ use app::jobs::sync_pull_request::{SyncPullRequest, rollup_checks};
 use app::models::PullRequestChecks::{Failing, Passing, Running};
 use app::models::{
     Activity, AgentSession, CodeHost, CodeHostKind, CodeHostState, Repository, SessionEntry, SessionEntryKind,
-    SessionStatus, Status, StatusCategory, User,
+    SessionStatus, Status, StatusCategory, User, Webhook, WebhookDelivery,
 };
 use app::runner::{RunnerKey, RunnerRegistry};
 use hmac::{Hmac, KeyInit, Mac};
-use laravel::db;
+use laravel::db::{self, Json};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::str::Uuid;
@@ -625,6 +625,16 @@ async fn a_pull_with_failed_ci(
     head_branch: &str,
     annotation: &str,
 ) -> FailedCi {
+    a_pull_with_ci(app, head_repository_id, head_branch, annotation, "failure").await
+}
+
+async fn a_pull_with_ci(
+    app: &Application,
+    head_repository_id: i64,
+    head_branch: &str,
+    annotation: &str,
+    conclusion: &str,
+) -> FailedCi {
     let owner = a_user("owner@example.test").await;
     let workspace = a_workspace(&owner, "acme").await;
     let host = code_host(workspace.id).await;
@@ -680,7 +690,7 @@ async fn a_pull_with_failed_ci(
         .with(PR_URL, client::sequence().push(first).when_empty(same_repository))
         .with(
             &format!("{commit}/{CHECK_RUNS_QUERY}"),
-            json!({"total_count": 1, "check_runs": [{"id": 7, "status": "completed", "conclusion": "failure"}]}),
+            json!({"total_count": 1, "check_runs": [{"id": 7, "status": "completed", "conclusion": conclusion}]}),
         )
         .with(
             &format!("{commit}/status"),
@@ -697,6 +707,59 @@ async fn a_pull_with_failed_ci(
         newest_session_id,
         _github: github,
     }
+}
+
+async fn a_webhook_for_everything(workspace_id: Uuid) {
+    let owner = User::first_where(User::email.eq("owner@example.test"))
+        .await
+        .unwrap()
+        .unwrap();
+    create!(Webhook {
+        workspace_id,
+        name: "Previews",
+        url: "https://example.com",
+        secret: "whsec_test".to_owned(),
+        events: Json(vec!["*".to_owned()]),
+        created_by: owner.id,
+    })
+    .await
+    .unwrap();
+}
+
+async fn sent_checks() -> Vec<(String, Value)> {
+    WebhookDelivery::query()
+        .get()
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|delivery| delivery.event.starts_with("pull_request.ci_"))
+        .map(|delivery| {
+            let body = delivery.body.expect("a body");
+            (delivery.event, serde_json::from_str(&body).unwrap())
+        })
+        .collect()
+}
+
+// GIVEN a webhook for every event and a pull request from a fork whose checks passed
+// WHEN it syncs twice
+// THEN one message names the commit, the branch and the issue, and says that the code is from a fork
+#[laravel::test(app = configured_app)]
+async fn passed_checks_are_sent_once(app: Application) {
+    let ci = a_pull_with_ci(&app, 999, "fix", "", "success").await;
+    a_webhook_for_everything(ci.workspace_id).await;
+
+    ci.sync(&app).await;
+    ci.sync(&app).await;
+
+    let sent = sent_checks().await;
+    assert_eq!(sent.len(), 1);
+    let (event, body) = &sent[0];
+    assert_eq!(event, "pull_request.ci_passed");
+    assert_eq!(body["issue"]["key"], "DEN-1");
+    assert_eq!(body["change"]["url"], "https://github.com/acme/api/pull/1");
+    assert_eq!(body["change"]["sha"], HEAD_SHA);
+    assert_eq!(body["change"]["branch"], "fix");
+    assert_eq!(body["change"]["is_fork"], true);
 }
 
 async fn unsent_prompts() -> Vec<SessionEntry> {
@@ -719,7 +782,8 @@ async fn ci_activity() -> u64 {
 // AND that session holds a GitHub prompt that was never sent
 // WHEN the pull request syncs twice
 // THEN only the new prompt can run, and it names the branch to push
-// AND the older session gets none.
+// AND the older session gets none
+// AND a webhook gets one message.
 #[laravel::test(app = configured_app)]
 async fn a_ci_failure_prompts_the_newest_session_once(app: Application) {
     let ci = a_pull_with_failed_ci(&app, 201, "fix", "Process completed with exit code 1.").await;
@@ -739,6 +803,7 @@ async fn a_ci_failure_prompts_the_newest_session_once(app: Application) {
     .await
     .unwrap();
 
+    a_webhook_for_everything(ci.workspace_id).await;
     ci.sync(&app).await;
     let session = AgentSession::find_or_fail(ci.newest_session_id).await.unwrap();
     let key = RunnerKey {
@@ -770,6 +835,9 @@ async fn a_ci_failure_prompts_the_newest_session_once(app: Application) {
     }));
     assert_eq!(session.status, SessionStatus::Idle);
     assert_eq!(ci_activity().await, 1);
+    let sent = sent_checks().await;
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, "pull_request.ci_failed");
 }
 
 // GIVEN a session of Builder on DEN-1 and a newer one of "Scout" whose only prompt was never sent

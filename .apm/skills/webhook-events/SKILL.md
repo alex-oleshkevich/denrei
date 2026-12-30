@@ -5,7 +5,7 @@ description: Keep outgoing webhooks complete when the product changes. Use whene
 
 # Webhook events
 
-The activity log is the only source of outgoing webhooks. A change that writes no activity row reaches no webhook, and nothing fails to tell you. So the question for every new write is: **which activity row does it leave, and what is its event called?**
+The activity log is the source of outgoing webhooks. Only environments, deployments and pull request checks have no activity row: they call `queue_event` in `src/actions/webhook_deliveries.rs`. A change that does neither reaches no webhook, and nothing fails to tell you. So the question for every new write is: **which activity row does it leave, and what is its event called?**
 
 ## Decide first
 
@@ -14,6 +14,7 @@ The activity log is the only source of outgoing webhooks. A change that writes n
 | A new action or field on an issue, comment, attachment, epic, release or page | Write activity, name the event, offer it in settings (steps below) |
 | A new way to do an existing action (MCP tool, job, bulk edit) | Call the same function in `src/actions/`, so it writes the same row. Never update the table directly |
 | A new kind of item (as pages were) | Ask the user whether webhooks cover it. It needs a subject column on `activity`, which is a schema change to approve |
+| Environments, deployments and the checks of a pull request | Call `queue_event` with the item as its fields, before `record_change`. Send only when the state changed |
 | Layout only: order, width, favorites, reactions, read state | No activity and no event |
 | Sessions, memories, members, projects, uploaded files | Not covered by webhooks today. Do not add them without the user's decision |
 
@@ -28,7 +29,7 @@ The activity log is the only source of outgoing webhooks. A change that writes n
 
 ## Event names are a contract
 
-Other people's services match on them, and saved webhooks store them. Never rename or remove an event, or change the meaning of a payload field, without the user's approval. If one must go, the same change migrates the names saved in `webhooks.events`. Adding events and payload fields is safe. A new event is not ticked in webhooks that already exist.
+Other people's services match on them, and saved webhooks store them. Never rename or remove an event, or change the meaning of a payload field, without the user's approval. If one must go, the same change migrates the names saved in `webhooks.events`. Adding events and payload fields is safe. A new event reaches webhooks that already exist only if they subscribe to `*`.
 
 ## Check
 

@@ -2,14 +2,16 @@ use laravel::db;
 use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
-use serde_json::{Value, json};
+use serde::Deserialize;
+use serde_json::Value;
 
 use crate::actions::activity::record_activity;
 use crate::actions::members::lock_workspace;
 use crate::actions::pull_requests::{
-    active_installation, close_merged_issue, github_user_id, matching_issue_ids, pull_request_title,
+    PullRequestHead, active_installation, close_merged_issue, github_user_id, matching_issue_ids, pull_request_data,
+    pull_request_title,
 };
-use crate::http::github::repository_path;
+use crate::http::github::{GithubHead, repository_path};
 use crate::models::CodeHost;
 use crate::rules::strip_hidden_characters;
 use crate::sync::record_change;
@@ -28,6 +30,9 @@ pub struct RecordPullRequestActivity {
     number: i32,
     title: String,
     created_at: Timestamp,
+    /// Jobs that an older version queued have none.
+    #[serde(default)]
+    head: Option<PullRequestHead>,
 }
 
 impl RecordPullRequestActivity {
@@ -39,6 +44,11 @@ impl RecordPullRequestActivity {
                 "pull_request.opened",
                 pull["user"]["login"].as_str(),
                 &pull["created_at"],
+            ),
+            ("pull_request", "reopened") => (
+                "pull_request.reopened",
+                payload["sender"]["login"].as_str(),
+                &pull["updated_at"],
             ),
             ("pull_request", "closed") => match pull["merged"].as_bool()? {
                 true => (
@@ -78,6 +88,9 @@ impl RecordPullRequestActivity {
         if keys.is_empty() {
             return None;
         }
+        let head = GithubHead::deserialize(&pull["head"])
+            .ok()
+            .and_then(|head| PullRequestHead::new(&head, repository_id, pull["draft"].as_bool()?));
 
         Some(Self {
             workspace_id: host.workspace_id,
@@ -90,6 +103,7 @@ impl RecordPullRequestActivity {
             number,
             title,
             created_at,
+            head,
         })
     }
 
@@ -119,10 +133,8 @@ impl RecordPullRequestActivity {
                 return Ok(());
             }
             let actor_id = github_user_id().await?;
-            let data = json!({
-                "login": self.login, "path": self.path, "number": self.number,
-                "title": title, "event_key": self.event_key,
-            });
+            let place = (self.path.as_str(), self.number);
+            let data = pull_request_data(&self.login, place, &title, &self.event_key, self.head.as_ref());
 
             let mut changes = Vec::new();
             for issue_id in issue_ids {

@@ -19,7 +19,7 @@ import type { ReactNode } from "react"
 import type { ProjectData } from "@/features/projects"
 import { formatDate } from "@/lib/dates"
 import { SettingsLinkRow, type SettingsLinkRowProps, urlHost } from "../SettingsLinkRow"
-import { WEBHOOK_EVENT_GROUPS, type Webhook as WebhookData } from "./webhooks-data"
+import { ALL_EVENTS, WEBHOOK_EVENT_GROUPS, type Webhook as WebhookData } from "./webhooks-data"
 
 const STATUS = {
     on: { icon: CheckCircle2, label: "On", iconClassName: "text-hue-green-solid" },
@@ -36,12 +36,14 @@ const statusOf = (webhook: WebhookData) => {
     return webhook.failing_since ? STATUS.failing : STATUS.on
 }
 
-const eventsText = (events: readonly string[]) =>
-    WEBHOOK_EVENT_GROUPS.flatMap((eventGroup) =>
+const eventsText = (events: readonly string[]) => {
+    if (events.includes(ALL_EVENTS)) return "All events"
+    return WEBHOOK_EVENT_GROUPS.flatMap((eventGroup) =>
         eventGroup.events.every((event) => events.includes(event.name))
             ? [eventGroup.allLabel]
             : eventGroup.events.filter((event) => events.includes(event.name)).map((event) => event.label),
     ).join(", ")
+}
 
 const projectsText = (webhook: WebhookData, projects: readonly ProjectData[]) => {
     if (webhook.project_ids === null) return "All projects"

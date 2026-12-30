@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::actions::agent_sessions::{Wake, wake_agent, wake_session};
 use crate::actions::members::lock_workspace;
-use crate::actions::pull_requests::{active_installation, matching_issue_ids, pull_request_title};
+use crate::actions::pull_requests::{active_installation, is_from_fork, matching_issue_ids, pull_request_title};
 use crate::http::github::{self, GithubRateLimit, GithubReviewComment};
 use crate::jobs::sync_pull_request::fetch_pull_request;
 use crate::models::CodeHost;
@@ -92,9 +92,8 @@ impl WakeForReview {
         }
 
         let pull = fetch_pull_request(self.installation_id, &self.path, self.repository_id, self.number).await?;
-        let is_from_fork = pull.head.repo.as_ref().is_none_or(|repo| repo.id != pull.base.repo.id);
         // A draft pull request is "open" too.
-        if pull.state != "open" || is_from_fork {
+        if pull.state != "open" || is_from_fork(&pull.head, pull.base.repo.id) {
             return Ok(());
         }
         let (title, keys) = pull_request_title(&pull.title);

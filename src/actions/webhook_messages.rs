@@ -33,14 +33,51 @@ pub async fn message(webhook: &Webhook, delivery: &WebhookDelivery) -> laravel::
     });
     if let Some(activity_id) = delivery.activity_id {
         let activity = Activity::find_or_fail(activity_id).await?;
-        let actor = User::find_or_fail(activity.actor_id).await?;
         message["created_at"] = json!(activity.created_at);
-        message["actor"] = json!({ "id": actor.id, "name": actor.name, "kind": actor.kind });
+        message["actor"] = actor(activity.actor_id).await?;
         message["change"] = change(workspace.id, &activity.data).await?;
         add_item(&mut message, &workspace, &activity).await?;
     }
 
     Ok(message.to_string())
+}
+
+/// The body of an event that has no activity row. The caller adds the id.
+pub async fn direct_message(
+    workspace_id: Uuid,
+    project_id: Uuid,
+    actor_id: Uuid,
+    event: &str,
+    fields: Value,
+) -> laravel::Result<Value> {
+    let workspace = Workspace::find_or_fail(workspace_id).await?;
+    let mut message = fields;
+    message["event"] = json!(event);
+    message["created_at"] = json!(laravel::now().timestamp());
+    message["workspace"] = json!({ "id": workspace.id, "slug": workspace.slug });
+    message["actor"] = actor(actor_id).await?;
+    add_project(&mut message, project_id).await?;
+
+    Ok(message)
+}
+
+async fn actor(actor_id: Uuid) -> laravel::Result<Value> {
+    let actor = User::find_or_fail(actor_id).await?;
+
+    Ok(json!({ "id": actor.id, "name": actor.name, "kind": actor.kind }))
+}
+
+pub async fn issue_item(workspace_slug: &str, issue: &Issue) -> laravel::Result<Value> {
+    let mut item = json!(issue_summary(issue).await?);
+    item["issue_id"] = json!(issue.id);
+    item["description"] = json!(issue.description);
+    item["url"] = json!(format!(
+        "{}/{workspace_slug}/issue/{}",
+        app_url(),
+        item["key"].as_str().unwrap_or_default()
+    ));
+
+    Ok(item)
 }
 
 async fn add_item(message: &mut Value, workspace: &Workspace, activity: &Activity) -> laravel::Result<()> {
@@ -53,11 +90,7 @@ async fn add_item(message: &mut Value, workspace: &Workspace, activity: &Activit
     if let Some(issue_id) = activity.issue_id {
         let issue = Issue::find_or_fail(issue_id).await?;
         add_project(message, issue.project_id).await?;
-        let mut item = json!(issue_summary(&issue).await?);
-        item["issue_id"] = json!(issue.id);
-        item["description"] = json!(issue.description);
-        item["url"] = json!(format!("{base}/issue/{}", item["key"].as_str().unwrap_or_default()));
-        message["issue"] = item;
+        message["issue"] = issue_item(&workspace.slug, &issue).await?;
         if is_comment && let Some(comment_id) = comment_id {
             message["comment"] = json!(comment_view(Comment::find_or_fail(comment_id).await?).await?);
         }

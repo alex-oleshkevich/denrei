@@ -5,18 +5,23 @@ use laravel::db::{self, FromRow, Json, Transaction};
 use laravel::str::Uuid;
 use laravel::validation::Sometimes;
 use laravel::validation::regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use crate::actions::issues::{IssueChange, update_issue};
 use crate::actions::projects::ProjectScope;
+use crate::actions::webhook_deliveries::{has_webhook, queue_event};
+use crate::actions::webhook_messages::issue_item;
 use crate::actions::workspaces::in_live_workspace;
-use crate::models::{CodeHost, CodeHostState, User, UserKind};
+use crate::http::github::{GithubHead, GithubPullRequest, valid_head_sha};
+use crate::models::{CodeHost, CodeHostState, Issue, PullRequestChecks, User, UserKind, Workspace};
 use crate::rules::strip_hidden_characters;
 use crate::sync::{Action, Change, record_change};
 
 const PULL_REQUESTS_PER_ISSUE: i64 = 50;
 const TITLE_LIMIT: usize = 1000;
 const LINK_LIMIT: i64 = 10;
+const BRANCH_LIMIT: usize = 255;
 
 static TITLE_KEY: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b([A-Za-z][A-Za-z0-9]{1,4})-([0-9]+)\b")
@@ -36,6 +41,90 @@ pub(crate) fn pull_request_title(title: &str) -> (String, Vec<String>) {
         })
         .collect();
     (title, keys)
+}
+
+/// What a webhook receiver needs to run the code of a pull request, or to refuse it.
+#[derive(Deserialize, Serialize)]
+pub(crate) struct PullRequestHead {
+    sha: String,
+    branch: String,
+    is_draft: bool,
+    is_fork: bool,
+}
+
+impl PullRequestHead {
+    pub(crate) fn new(head: &GithubHead, base_repository_id: i64, is_draft: bool) -> Option<Self> {
+        valid_head_sha(&head.sha).then(|| Self {
+            sha: head.sha.clone(),
+            branch: strip_hidden_characters(&head.branch)
+                .chars()
+                .take(BRANCH_LIMIT)
+                .collect(),
+            is_draft,
+            is_fork: is_from_fork(head, base_repository_id),
+        })
+    }
+}
+
+/// GitHub sends no repository when the fork was deleted.
+pub(crate) fn is_from_fork(head: &GithubHead, base_repository_id: i64) -> bool {
+    head.repo.as_ref().is_none_or(|repo| repo.id != base_repository_id)
+}
+
+pub(crate) fn pull_request_data(
+    login: &str,
+    (path, number): (&str, i32),
+    title: &str,
+    event_key: &str,
+    head: Option<&PullRequestHead>,
+) -> Value {
+    let mut data = json!({
+        "login": login, "path": path, "number": number, "title": title, "event_key": event_key,
+        "url": format!("https://github.com/{path}/pull/{number}"),
+    });
+    if let Some(head) = head {
+        data["sha"] = json!(head.sha);
+        data["branch"] = json!(head.branch);
+        data["is_draft"] = json!(head.is_draft);
+        data["is_fork"] = json!(head.is_fork);
+    }
+
+    data
+}
+
+pub(crate) fn ci_event_key(pull: &GithubPullRequest) -> String {
+    format!("ci:{}:{}", pull.base.repo.id, pull.head.sha)
+}
+
+pub(crate) async fn queue_checks_event(
+    workspace_id: Uuid,
+    issue_ids: &[Uuid],
+    pull: &GithubPullRequest,
+    title: &str,
+    checks: Option<PullRequestChecks>,
+) -> laravel::Result<()> {
+    let event = match checks {
+        Some(PullRequestChecks::Passing) => "pull_request.ci_passed",
+        Some(PullRequestChecks::Failing) => "pull_request.ci_failed",
+        Some(PullRequestChecks::Running) | None => return Ok(()),
+    };
+    if !has_webhook(workspace_id).await? {
+        return Ok(());
+    }
+
+    let head = PullRequestHead::new(&pull.head, pull.base.repo.id, pull.draft);
+    let place = (pull.base.repo.full_name.as_str(), pull.number);
+    let change = pull_request_data("GitHub", place, title, &ci_event_key(pull), head.as_ref());
+    let workspace = Workspace::find_or_fail(workspace_id).await?;
+    let actor_id = github_user_id().await?;
+
+    for issue_id in issue_ids {
+        let issue = Issue::find_or_fail(*issue_id).await?;
+        let fields = json!({ "change": change, "issue": issue_item(&workspace.slug, &issue).await? });
+        queue_event(workspace_id, issue.project_id, actor_id, event, fields).await?;
+    }
+
+    Ok(())
 }
 
 pub(crate) async fn github_user_id() -> laravel::Result<Uuid> {
