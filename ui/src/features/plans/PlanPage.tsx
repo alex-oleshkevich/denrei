@@ -16,7 +16,8 @@ import type { SessionConversationHandle } from "@/features/sessions"
 import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { DocumentTitle } from "@/lib/document-title"
-import { CreatePlanDialog } from "./CreatePlanDialog"
+import { CreatePlanDialog, type CreatePlanDialogProps } from "./CreatePlanDialog"
+import { usePlanFacts } from "./facts/facts-data"
 import { type OutlineField, OutlinePane } from "./OutlinePane"
 import { PlanChat } from "./PlanChat"
 import { PlanDock } from "./PlanDock"
@@ -262,17 +263,26 @@ function PlanScreen({ workspace, plan, tab, onTabChange, page, onPageChange, isZ
             {isMobile && !isZen && (
                 <PlanDock blocker={createBlocker} onOpenChat={toggleChat} onCreate={() => setCreating(true)} />
             )}
-            <CreatePlanDialog
-                open={isCreating}
-                onOpenChange={setCreating}
-                workspace={workspace}
-                plan={plan}
-                projects={projects}
-                onCreate={(input) => actions.createIssues(plan_id, input)}
-                onUndo={() => void actions.undoCreate(plan_id)}
-            />
+            {isCreating && (
+                <CreateDialog
+                    onOpenChange={setCreating}
+                    workspace={workspace}
+                    plan={plan}
+                    projects={projects}
+                    onMoveToNow={(itemId) => void actions.changeItem(plan_id, itemId, { is_later: false })}
+                    onCreate={(input) => actions.createIssues(plan_id, input)}
+                    onUndo={(batch) => void actions.undoCreate(plan_id, batch)}
+                />
+            )}
         </>
     )
+}
+
+/** The dialog with the facts, which load only while it is open. */
+function CreateDialog(props: Omit<CreatePlanDialogProps, "open" | "facts">) {
+    const { facts } = usePlanFacts(props.workspace, props.plan.plan_id)
+
+    return <CreatePlanDialog {...props} open facts={facts ?? []} />
 }
 
 type CreateButtonProps = { blocker: string | undefined; onClick: () => void }

@@ -23,6 +23,9 @@ export type PlanFact = {
     text: string
     is_pinned: boolean
     source: FactSource | null
+    /** For a question: the draft issues that wait for its answer. */
+    issue_item_ids?: string[]
+    is_saved_as_memory: boolean
     created_at: string
 }
 
@@ -42,7 +45,7 @@ export const groupFacts = (facts: readonly PlanFact[]) =>
 
 export const withFact = (facts: readonly PlanFact[], fact: NewFact): PlanFact[] => [
     ...facts,
-    { ...fact, is_pinned: false, source: null, created_at: new Date().toISOString() },
+    { ...fact, is_pinned: false, source: null, is_saved_as_memory: false, created_at: new Date().toISOString() },
 ]
 
 export const changeFact = (facts: readonly PlanFact[], plan_item_id: string, change: FactChange) =>
