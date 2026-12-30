@@ -408,7 +408,6 @@ async fn a_non_member_cannot_open_the_page_socket(app: Application) {
     assert_eq!(closed_with(&mut socket).await.map(|(code, _)| code), Some(FORBIDDEN));
 }
 
-// Disabling a member closes their page socket.
 // GIVEN a member with an open page socket
 // WHEN an owner disables them
 // THEN the socket closes with 4403

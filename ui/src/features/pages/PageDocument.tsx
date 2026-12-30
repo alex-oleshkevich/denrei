@@ -51,7 +51,6 @@ export const PageDocument = memo(function PageDocument({
     const isMobile = useIsMobile()
     const titleField = useRef<HTMLTextAreaElement>(null)
     const bodyRef = useRef<HTMLDivElement>(null)
-    const isWritable = page.deleted_at === null && collaboration !== undefined && editable
     const saveTimer = useRef<number>(undefined)
     const latestOnChange = useRef(onChange)
     latestOnChange.current = onChange
