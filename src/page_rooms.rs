@@ -386,8 +386,21 @@ impl Room {
             }
         }
         if saved.is_trashed {
-            self.close(Ending::Trashed);
+            self.close_to_edits(Ending::Trashed).await?;
         }
+
+        Ok(())
+    }
+
+    /// Edits accepted before the close stay dirty until they are saved. Later ones are dropped, unconfirmed.
+    async fn close_to_edits(self: &Arc<Self>, ending: Ending) -> laravel::Result<()> {
+        let room = self.clone();
+        task::spawn_blocking(move || {
+            // An edit takes the document first, so none can slip in during the close.
+            let _document = room.doc.transact_mut();
+            room.close(ending);
+        })
+        .await?;
 
         Ok(())
     }
@@ -408,9 +421,6 @@ impl Room {
                     () = sleep(SAVE_AFTER_QUIET) => break,
                     () = sleep_until(deadline) => break,
                 }
-            }
-            if self.state().is_closed {
-                return;
             }
             if self.save().await.is_err() {
                 self.changed.notify_one();
@@ -494,8 +504,8 @@ impl Rooms {
         let mut rooms = lock(&self.0.rooms);
         {
             let state = room.state();
-            let is_busy = state.sockets > 0 || state.is_dirty || room.saving.try_lock().is_err();
-            if !state.is_closed && is_busy {
+            let is_unsaved = state.is_dirty || room.saving.try_lock().is_err();
+            if is_unsaved || (state.sockets > 0 && !state.is_closed) {
                 return false;
             }
         }
@@ -522,8 +532,8 @@ impl Rooms {
                     room.merge(stored.state, stored.revision).await?;
                 }
                 if is_trashed {
+                    room.close_to_edits(Ending::Trashed).await?;
                     room.save().await?;
-                    room.close(Ending::Trashed);
                 }
             }
             _ => room.close(Ending::Replaced),
@@ -556,13 +566,8 @@ impl Rooms {
     /// Errors when text could not be saved. A tab that is still open holds its text and sends it again.
     pub async fn close_all(&self) -> laravel::Result<()> {
         let mut unsaved = self.open_rooms();
-        for room in unsaved.clone() {
-            task::spawn_blocking(move || {
-                // An edit takes the document first, so none can slip in between the close and the last save.
-                let _document = room.doc.transact_mut();
-                room.close(Ending::Restarting);
-            })
-            .await?;
+        for room in &unsaved {
+            room.close_to_edits(Ending::Restarting).await?;
         }
 
         for attempt in 1..=LAST_SAVE_ATTEMPTS {

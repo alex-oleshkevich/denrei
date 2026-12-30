@@ -487,11 +487,27 @@ pub async fn save_page_document(room: &Arc<Room>, editor_ids: &[Uuid]) -> larave
 
 pub async fn delete_stale_page_documents() -> laravel::Result<()> {
     let cutoff = laravel::now().minus(DOCUMENT_RETENTION_DAYS.days()).timestamp();
-    // A state this long may hold text over the body's limit, which only the document then has.
-    let body_limit = MAX_BODY_CHARS as i64;
-    db::query!("DELETE FROM page_documents WHERE updated_at < {cutoff} AND octet_length(state) <= {body_limit}")
-        .statement()
-        .await?;
+    let mut last_id = Uuid::nil();
+
+    while let Some(stored) = db::query!(
+        "SELECT id, state, revision FROM page_documents \
+         WHERE updated_at < {cutoff} AND id > {last_id} ORDER BY id LIMIT 1"
+    )
+    .select_one_as::<StoredDocument>()
+    .await?
+    {
+        last_id = stored.id;
+        // Only the document has the text over the body's limit.
+        let is_over_limit = task::spawn_blocking(move || {
+            yrs_document(&stored.state).map(|(doc, fragment)| is_over_limit(&doc, &fragment))
+        })
+        .await??;
+        if !is_over_limit {
+            db::query!("DELETE FROM page_documents WHERE id = {last_id} AND updated_at < {cutoff}")
+                .statement()
+                .await?;
+        }
+    }
 
     Ok(())
 }
