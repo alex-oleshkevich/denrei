@@ -1,7 +1,7 @@
 import { Button } from "@denrei/kit/components/ui/button"
 import { fn } from "storybook/test"
 import { PanelFrame } from "@/test/screen-story"
-import { sampleAgentChoices, sampleSessionDetails } from "@/test/session-samples"
+import { sampleSessionDetails } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
 import { SessionConversation } from "./SessionConversation"
 import type { SessionDetail } from "./sessions-data"
@@ -15,7 +15,6 @@ const meta = preview.meta({
     args: {
         workspace: "acme",
         session: running,
-        agents: sampleAgentChoices,
         actions: {
             onSend: answered,
             onSteer: answered,
@@ -23,7 +22,6 @@ const meta = preview.meta({
             onRemoveMessage: answered,
             onAnswer: answered,
             onRelease: answered,
-            onSetOptions: answered,
         },
         newSession: { label: "New session", render: <button type="button" /> },
     },
