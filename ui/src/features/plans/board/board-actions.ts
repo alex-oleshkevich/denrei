@@ -221,6 +221,7 @@ export function createBoardActions(board: Board, screens: BoardScreens) {
             // An arrow that now ties two issues becomes the blocker. One to anything else stays an arrow.
             const all = [...plan().issues.map((issue) => ({ ...issue, blocked_by: [...issue.blocked_by] })), ...issues]
             const blockedIds = new Set<string>()
+            let hasLeftOut = false
             const kept: BoardItem[] = []
             for (const arrow of items().filter(({ kind }) => kind === "arrow")) {
                 const from = issueIds.get(arrow.from_id ?? "")
@@ -230,12 +231,16 @@ export function createBoardActions(board: Board, screens: BoardScreens) {
                 const blocker = all.find(({ plan_item_id }) => plan_item_id === from_id)
                 const blocked = all.find(({ plan_item_id }) => plan_item_id === to_id)
                 if (!blocker || !blocked) kept.push({ ...arrow, from_id, to_id })
+                else if (!isDraft(blocked)) hasLeftOut = true
                 else if (!waitingFor(all, blocked.plan_item_id).has(blocker.plan_item_id)) {
                     if (!blocked.blocked_by.includes(blocker.plan_item_id))
                         blocked.blocked_by.push(blocker.plan_item_id)
                     blockedIds.add(blocked.plan_item_id)
                 }
             }
+
+            if (hasLeftOut)
+                toast.add({ title: "An arrow led to a created issue. Set what blocks that one on the issue." })
 
             const newIds = idsOf(issues)
             const steps = all.flatMap(({ plan_item_id, description, blocked_by }): PlanStep[] => {

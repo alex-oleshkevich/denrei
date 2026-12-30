@@ -227,8 +227,8 @@ export function buildEdges({ plan: { issues }, items, showsBlockers, twinId }: S
         blocked_by.flatMap((id): ArrowEdge[] => {
             const from = issueOf.get(id)
             if (!from) return []
-            // Between two created issues it is their real relation, which changes on the issues.
-            const canEdit = !issue || !from.issue
+            // What blocks a created issue changes on the issue.
+            const canEdit = issue === null
             return [
                 {
                     id: blockerArrowId(id, to),

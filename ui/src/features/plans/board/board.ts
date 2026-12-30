@@ -226,8 +226,8 @@ export function createBoard(parts: BoardParts) {
         const blocker = issueOf(from)
         if (!issue || !blocker) return undefined
         if (issue.blocked_by.includes(from)) return []
-        if (!isDraft(issue) && !isDraft(blocker)) {
-            toast.add({ title: "Both issues are already created. Change what blocks them on the issue." })
+        if (!isDraft(issue)) {
+            toast.add({ title: "This issue is already created. Change what blocks it on the issue." })
             return undefined
         }
         if (waitingFor(plan().issues, to).has(from)) {

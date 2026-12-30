@@ -3,8 +3,8 @@ import type { NewPlanItem, PlanActions, PlanIssue, PlanItemChange, PlanView } fr
 import { makeStep, type PlanStep } from "./board-history"
 
 type IssueText = Pick<PlanIssue, "title" | "description" | "criteria">
-type IssueFields = Omit<PlanItemChange, "blocked_by" | "position" | "epic_id">
-type FieldName = keyof IssueFields
+type FieldName = keyof IssueText | "is_later" | "epic_item_id"
+type IssueFields = Partial<Pick<PlanIssue, FieldName>>
 type Turn = { from: IssueFields; to: IssueFields; add: readonly string[]; drop: readonly string[] }
 
 const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -46,21 +46,16 @@ export function createPlanSteps(planId: string, planActions: PlanActions, plan: 
     /** What is still to change. It leaves the fields and the blockers that someone else changed since. */
     const changeNow = (id: string, { from, to, add, drop }: Turn): PlanItemChange => {
         const issue = issueOf(id)
-        if (!issue) return {}
-        // A created issue is changed on its own page.
-        const names = (Object.keys(to) as FieldName[]).filter((name) => !issue.issue && isSame(issue[name], from[name]))
+        // A created issue is changed on its own page, and the server refuses it here.
+        if (!issue || issue.issue) return {}
+        const names = (Object.keys(to) as FieldName[]).filter((name) => isSame(issue[name], from[name]))
         const change: PlanItemChange = Object.fromEntries(names.map((name) => [name, to[name]]))
 
-        const canChange = (other_id: string) => !issue.issue || !issueOf(other_id)?.issue
         const waiting = waitingFor(plan().issues, id)
         const added = add.filter(
-            (other_id) =>
-                issueOf(other_id) &&
-                canChange(other_id) &&
-                !waiting.has(other_id) &&
-                !issue.blocked_by.includes(other_id),
+            (other_id) => issueOf(other_id) && !waiting.has(other_id) && !issue.blocked_by.includes(other_id),
         )
-        const left = issue.blocked_by.filter((other_id) => !drop.includes(other_id) || !canChange(other_id))
+        const left = issue.blocked_by.filter((other_id) => !drop.includes(other_id))
         const isChanged = added.length > 0 || left.length < issue.blocked_by.length
         return isChanged ? { ...change, blocked_by: [...left, ...added] } : change
     }
