@@ -60,6 +60,7 @@ export type CommandScope =
     | "planChat"
     | "planReply"
     | "planItem"
+    | "planCriterion"
     | "planBoard"
     | "planPlay"
     | "planDesign"
@@ -252,6 +253,8 @@ export type CommandContext = {
     mockupsPage?: MockupsPageContext
     planFact?: PlanFactContext
     planReferences?: PlanReferencesContext
+    /** The criterion of a draft issue that has focus. */
+    planCriterion?: { remove(): void }
     planItem?: {
         isFirst: boolean
         isLast: boolean

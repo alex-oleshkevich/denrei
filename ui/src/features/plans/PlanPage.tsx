@@ -111,7 +111,7 @@ function PlanScreen({ workspace, plan, tab, onTabChange, page, onPageChange, isZ
     const edits = useMemo(
         () => ({
             onAdd: (item: NewPlanItem) => void actions.addItem(plan_id, item),
-            onChange: (itemId: string, change: PlanItemChange) => void actions.changeItem(plan_id, itemId, change),
+            onChange: (itemId: string, change: PlanItemChange) => actions.changeItem(plan_id, itemId, change),
             onRemove: async (itemId: string, itemTitle: string) => {
                 if (!(await actions.removeItem(plan_id, itemId))) return
                 toast.add({

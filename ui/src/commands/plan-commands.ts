@@ -227,6 +227,15 @@ export const planCommands: readonly Command[] = [
         run: ({ planItem }) => planItem.dropEpic?.(),
     },
     {
+        id: "plan-criterion-delete",
+        title: "Remove criterion",
+        section: "Plan",
+        keywords: ["delete", "acceptance", "criteria"],
+        destructive: true,
+        scope: "planCriterion",
+        run: ({ planCriterion }) => planCriterion.remove(),
+    },
+    {
         id: "plan-item-delete",
         title: "Delete",
         section: "Plan",

@@ -5,11 +5,13 @@ import { PickerList, type PickerOption, PickerPopover } from "@denrei/kit/compon
 import { Chip, PillList } from "@denrei/kit/components/app/pills"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Circle, ListOrdered, X } from "lucide-react"
-import { type ReactNode, useMemo, useState } from "react"
+import { type FocusEvent, type ReactNode, useMemo, useState } from "react"
+import { commandActions, commandIdsOf, OVERLAY_SELECTOR, usePageCommandContext } from "@/commands"
 import { waitingFor } from "./plan-order"
-import type { PlanIssue, PlanItemChange, PlanView } from "./plans-data"
+import type { CriterionEdit, PlanIssue, PlanItemChange, PlanView } from "./plans-data"
 
 const CRITERION_MAX_LENGTH = 500
+const CRITERION_COMMAND_IDS = commandIdsOf("planCriterion")
 
 type SectionProps = { title: string; children: ReactNode }
 
@@ -22,41 +24,94 @@ function Section({ title, children }: SectionProps) {
     )
 }
 
-type CriteriaProps = { criteria: readonly string[]; onChange: (criteria: string[]) => void }
+/** A field with text that is not saved yet. `text` is what the person saw when they started to type. */
+type Held = { text: string; at: number; isSaving: boolean }
+
+type CriteriaProps = { criteria: readonly string[]; onChange: (criterion: CriterionEdit) => unknown }
 
 function Criteria({ criteria, onChange }: CriteriaProps) {
+    const [held, setHeld] = useState<readonly Held[]>([])
+    const [focused, setFocused] = useState<string>()
+
+    const hold = (text: string, at: number) =>
+        setHeld((current) =>
+            current.some((other) => other.text === text) ? current : [...current, { text, at, isSaving: false }],
+        )
+    const release = (text: string) => setHeld((current) => current.filter((other) => other.text !== text))
+    const setSaving = (text: string, isSaving: boolean) =>
+        setHeld((current) => current.map((other) => (other.text === text ? { ...other, isSaving } : other)))
+
+    const save = async (was: string, text: string) => {
+        setSaving(was, true)
+        if ((await onChange({ was, text })) === false) setSaving(was, false)
+        else release(was)
+    }
+    const remove = (was: string) => {
+        setFocused(undefined)
+        release(was)
+        void onChange({ was })
+    }
+    const removeActions = (text: string) =>
+        commandActions(CRITERION_COMMAND_IDS, { planCriterion: { remove: () => remove(text) } })
+
+    usePageCommandContext(focused === undefined ? {} : { planCriterion: { remove: () => remove(focused) } })
+
+    const leave = ({ relatedTarget }: FocusEvent) => {
+        // ⌘K keeps the criterion that opened it.
+        if (!relatedTarget?.closest(OVERLAY_SELECTOR)) setFocused(undefined)
+    }
+
+    // A criterion that somebody else changed while the person types stays, with their text in its field.
+    const rows = [...criteria]
+    for (const { text, at, isSaving } of held) if (!isSaving && !rows.includes(text)) rows.splice(at, 0, text)
+    const seen = new Map<string, number>()
+
     return (
         <>
-            {criteria.map((text, index) => (
-                <div
-                    // biome-ignore lint/suspicious/noArrayIndexKey: two criteria may have the same text
-                    key={index}
-                    className="group/criterion flex items-start gap-2 text-ui"
-                >
-                    <Circle aria-hidden className="mt-2 size-3.5 shrink-0 text-fg-quaternary max-md:mt-3.5" />
-                    <EditableText
-                        aria-label="Criterion"
-                        value={text}
-                        maxLength={CRITERION_MAX_LENGTH}
-                        onSave={(next) => onChange(criteria.map((other, at) => (at === index ? next : other)))}
-                        className="-mx-1.5 px-1.5 py-1 max-md:py-2.5"
-                    />
-                    <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Remove criterion ${text}`}
-                        title="Remove"
-                        onClick={() => onChange(criteria.filter((_, at) => at !== index))}
-                        className="ml-auto text-fg-tertiary pointer-fine:opacity-0 focus-visible:opacity-100 group-focus-within/criterion:opacity-100 group-hover/criterion:opacity-100"
-                    >
-                        <X />
-                    </Button>
-                </div>
-            ))}
+            {rows.map((text, index) => {
+                const count = seen.get(text) ?? 0
+                seen.set(text, count + 1)
+                return (
+                    <div key={`${count}:${text}`} className="group/criterion flex items-start gap-2 text-ui">
+                        <Circle aria-hidden className="mt-2 size-3.5 shrink-0 text-fg-quaternary max-md:mt-3.5" />
+                        <EditableText
+                            aria-label="Criterion"
+                            value={text}
+                            maxLength={CRITERION_MAX_LENGTH}
+                            onFocus={() => setFocused(text)}
+                            onInput={() => hold(text, index)}
+                            onSave={(next) => void save(text, next)}
+                            onBlur={(event) => {
+                                if (event.target.value === text) release(text)
+                                leave(event)
+                            }}
+                            className="-mx-1.5 px-1.5 py-1 max-md:py-2.5"
+                        />
+                        {removeActions(text).map(
+                            (action) =>
+                                "onSelect" in action && (
+                                    <Button
+                                        key={action.id}
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        aria-label={`Remove criterion ${text}`}
+                                        title="Remove"
+                                        onFocus={() => setFocused(text)}
+                                        onBlur={leave}
+                                        onClick={action.onSelect}
+                                        className="ml-auto text-fg-tertiary pointer-fine:opacity-0 focus-visible:opacity-100 group-focus-within/criterion:opacity-100 group-hover/criterion:opacity-100"
+                                    >
+                                        <X />
+                                    </Button>
+                                ),
+                        )}
+                    </div>
+                )
+            })}
             <AddField
                 label="Add a criterion"
                 maxLength={CRITERION_MAX_LENGTH}
-                onAdd={(text) => onChange([...criteria, text])}
+                onAdd={(text) => void onChange({ text })}
                 className="-mx-1.5 px-1.5"
             />
         </>
@@ -111,7 +166,7 @@ function Blockers({ issue, plan, onChange }: BlockersProps) {
 export type PlanIssueDetailsProps = {
     issue: PlanIssue
     plan: PlanView
-    onChange: (change: PlanItemChange) => void
+    onChange: (change: PlanItemChange) => unknown
 }
 
 export function PlanIssueDetails({ issue, plan, onChange }: PlanIssueDetailsProps) {
@@ -125,7 +180,7 @@ export function PlanIssueDetails({ issue, plan, onChange }: PlanIssueDetailsProp
                 placeholder="Add description…"
             />
             <Section title="Acceptance criteria">
-                <Criteria criteria={issue.criteria} onChange={(criteria) => onChange({ criteria })} />
+                <Criteria criteria={issue.criteria} onChange={(criterion) => onChange({ criterion })} />
             </Section>
             <Section title="Do this after">
                 <Blockers issue={issue} plan={plan} onChange={(blocked_by) => onChange({ blocked_by })} />

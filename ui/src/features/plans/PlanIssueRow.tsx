@@ -21,7 +21,7 @@ export type PlanIssueRowProps = {
     openIn?: PlanView
     dropEdge?: "before" | "after"
     onToggle: (plan_item_id: string) => void
-    onChange: (plan_item_id: string, change: PlanItemChange) => void
+    onChange: (plan_item_id: string, change: PlanItemChange) => unknown
     getCommands: GetItemCommands
 }
 
