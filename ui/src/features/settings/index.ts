@@ -1,5 +1,5 @@
 export { AgentsSection } from "./agents/AgentsSection"
-export { useAgents, workspaceAgents } from "./agents/agents-data"
+export { useAgents } from "./agents/agents-data"
 export { ConnectionsSection } from "./connections/ConnectionsSection"
 export { useConnections } from "./connections/connections-data"
 export { GithubSection } from "./integrations/GithubSection"

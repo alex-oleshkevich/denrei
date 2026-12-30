@@ -5,7 +5,7 @@ import { type ReactNode, useState } from "react"
 import { apiErrorMessage } from "@/lib/api"
 import { type AgentsState, agentSetupHint } from "./agent-setup-hint"
 import { PromptAttachments } from "./PromptAttachments"
-import { AgentChip, ChoiceChip } from "./SessionChips"
+import { AgentChip } from "./SessionChips"
 import type { AgentChoice, NewSessionInput } from "./sessions-data"
 import { ATTACHMENT_ACCEPT, useAttachments } from "./use-attachments"
 
@@ -31,37 +31,25 @@ export function NewSessionComposer({
     projectChip,
 }: NewSessionComposerProps) {
     const [agentId, setAgentId] = useState<string | null>(null)
-    const [selectedModel, setModel] = useState<string | null>(null)
-    const [selectedEffort, setEffort] = useState<string | null>(null)
     const files = useAttachments(workspace)
     const isMobile = useIsMobile()
 
     const agent =
         agents.find((candidate) => candidate.user_id === agentId) ??
+        agents.find((candidate) => candidate.is_assistant) ??
         agents.find((candidate) => candidate.runner !== null) ??
         agents[0]
-    const runner = agent?.runner ?? undefined
-    const isOffline = runner !== undefined && !runner.is_online
-    const model = runner?.models.some(({ id }) => id === selectedModel) ? selectedModel : null
-    const effort = runner?.efforts.some(({ id }) => id === selectedEffort) ? selectedEffort : null
-    const offlineReason = isOffline ? `${runner.name} is offline.` : undefined
-
-    const pickAgent = (next: string) => {
-        setAgentId(next)
-        setModel(null)
-        setEffort(null)
-    }
+    const hasUnsupportedFiles = agent?.is_assistant && files.attachments.length > 0
+    const canStart = Boolean(agent?.is_assistant || agent?.runner) && !hasUnsupportedFiles
 
     const start = async (text: string) => {
-        if (!agent || !runner) return
+        if (!agent || !canStart) return
         try {
             await onStart({
                 text,
                 file_ids: files.fileIds,
                 project_id: projectId,
                 agent_id: agent.user_id,
-                model,
-                effort,
             })
         } catch (error) {
             toast.add({ title: apiErrorMessage(error, "text"), type: "error" })
@@ -75,40 +63,26 @@ export function NewSessionComposer({
             aria-label="Describe a task"
             placeholder={isMobile ? "Describe a task…" : `Describe a task for ${agent?.name ?? "an agent"}…`}
             disabled={!agent}
-            canSubmit={runner !== undefined && !files.isUploading && !files.hasProblem}
+            canSubmit={canStart && !files.isUploading && !files.hasProblem}
             onSubmit={start}
             attachments={
                 files.attachments.length > 0 && (
                     <PromptAttachments attachments={files.attachments} onRemove={files.remove} />
                 )
             }
-            onAddFiles={files.add}
+            onAddFiles={agent?.is_assistant ? undefined : files.add}
             accept={ATTACHMENT_ACCEPT}
-            hint={agentSetupHint(agentsState, onRetryAgents, agent)}
+            hint={
+                hasUnsupportedFiles
+                    ? "Remove attachments to use an Assistant."
+                    : agentSetupHint(agentsState, onRetryAgents, agent)
+            }
             autoFocus={autoFocus}
             chips={
                 agent && (
                     <>
-                        <AgentChip agents={agents} value={agent.user_id} onChange={pickAgent} />
+                        <AgentChip agents={agents} value={agent.user_id} onChange={setAgentId} />
                         {projectChip}
-                        <ChoiceChip
-                            title="Model"
-                            defaultLabel="Default model"
-                            choices={runner?.models ?? []}
-                            value={model}
-                            disabled={isOffline || !runner}
-                            disabledReason={offlineReason}
-                            onChange={setModel}
-                        />
-                        <ChoiceChip
-                            title="Effort"
-                            defaultLabel="Default effort"
-                            choices={runner?.efforts ?? []}
-                            value={effort}
-                            disabled={isOffline || !runner}
-                            disabledReason={offlineReason}
-                            onChange={setEffort}
-                        />
                     </>
                 )
             }

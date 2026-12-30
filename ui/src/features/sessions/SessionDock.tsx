@@ -4,21 +4,11 @@ import { toast } from "@denrei/kit/components/ui/toast"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { Plus } from "lucide-react"
 import { type ReactElement, type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react"
-import { commandActions, commands, type SessionPickerKind, usePageCommandContext, useRunCommand } from "@/commands"
+import { commandActions, commands, usePageCommandContext, useRunCommand } from "@/commands"
 import type { SendMode } from "@/commands/registry"
 import { ApiError } from "@/lib/api"
 import { PromptAttachments } from "./PromptAttachments"
-import { ChoiceChip } from "./SessionChips"
-import {
-    agentNameOf,
-    isRunnerOffline,
-    isRunnerOnline,
-    type PromptEntry,
-    type RunnerChoice,
-    type SendInput,
-    type SessionDetail,
-    type SessionOptions,
-} from "./sessions-data"
+import { agentNameOf, isRunnerOnline, type PromptEntry, type SendInput, type SessionDetail } from "./sessions-data"
 import { ATTACHMENT_ACCEPT, useAttachments } from "./use-attachments"
 
 const SEND_MODE_KEY = "session-send-mode"
@@ -59,12 +49,10 @@ export type SessionDockProps = {
     session: SessionDetail
     workspace: string
     newSession: { label: string; render: ReactElement }
-    runnerChoice: RunnerChoice | undefined
     editing: PromptEntry | undefined
     onSend: (input: SendInput) => Promise<void>
     onUpdate: (entry_id: string, input: SendInput) => Promise<void>
     onEditEnd: () => void
-    onSetOptions: (options: SessionOptions) => void
     ref?: Ref<SessionDockHandle>
 }
 
@@ -72,12 +60,10 @@ export function SessionDock({
     session,
     workspace,
     newSession,
-    runnerChoice,
     editing,
     onSend,
     onUpdate,
     onEditEnd,
-    onSetOptions,
     ref,
 }: SessionDockProps) {
     const isMobile = useIsMobile()
@@ -87,12 +73,7 @@ export function SessionDock({
     const draftText = useRef<string>(undefined)
     const modeOnce = useRef<SendMode>(undefined)
     const [mode, remember] = useSendMode()
-    const [openPicker, setOpenPicker] = useState<SessionPickerKind | null>(null)
-    const canSetOptions = session.status !== "closed" && isRunnerOnline(session.runner)
     const canChooseMode = session.status === "running" && isRunnerOnline(session.runner) && !editing
-    const offlineReason = isRunnerOffline(session.runner)
-        ? `${session.runner?.name ?? "The runner"} is offline.`
-        : undefined
     const hasLostEditedMessage =
         editing !== undefined &&
         !session.entries.some(({ entry_id, sent_at }) => entry_id === editing.entry_id && sent_at === null)
@@ -117,11 +98,10 @@ export function SessionDock({
         modeOnce.current = undefined
     }
 
-    const sessionOptions = canSetOptions ? { openPicker: setOpenPicker } : undefined
     const sessionSend = canChooseMode ? { mode, send: sendOnce } : undefined
     const cancelEdit = () => finishEdit()
     const sessionEdit = editing ? { cancel: cancelEdit } : undefined
-    usePageCommandContext({ sessionOptions, sessionSend, sessionEdit })
+    usePageCommandContext({ sessionSend, sessionEdit })
 
     const startEdit = useEffectEvent((message: PromptEntry) => {
         if (!composer.current) return
@@ -156,8 +136,6 @@ export function SessionDock({
             </div>
         )
     }
-
-    const { model, effort } = session
 
     const sendModeTitle = canChooseMode ? sendTitle(mode) : undefined
 
@@ -207,35 +185,9 @@ export function SessionDock({
                     <PromptAttachments workspace={workspace} attachments={files.attachments} onRemove={files.remove} />
                 )
             }
-            onAddFiles={files.add}
+            onAddFiles={session.is_assistant ? undefined : files.add}
             accept={ATTACHMENT_ACCEPT}
             commands={session.commands}
-            chips={
-                <>
-                    <ChoiceChip
-                        title="Model"
-                        defaultLabel="Default model"
-                        choices={runnerChoice?.models ?? []}
-                        value={model}
-                        disabled={!canSetOptions}
-                        disabledReason={offlineReason}
-                        open={openPicker === "model"}
-                        onOpenChange={(isOpen) => setOpenPicker(isOpen ? "model" : null)}
-                        onChange={(next) => onSetOptions({ model: next, effort })}
-                    />
-                    <ChoiceChip
-                        title="Effort"
-                        defaultLabel="Default effort"
-                        choices={runnerChoice?.efforts ?? []}
-                        value={effort}
-                        disabled={!canSetOptions}
-                        disabledReason={offlineReason}
-                        open={openPicker === "effort"}
-                        onOpenChange={(isOpen) => setOpenPicker(isOpen ? "effort" : null)}
-                        onChange={(next) => onSetOptions({ model, effort: next })}
-                    />
-                </>
-            }
         />
     )
 }

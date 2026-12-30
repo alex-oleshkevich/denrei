@@ -30,6 +30,7 @@ mod epics_api;
 mod files;
 mod github_connections;
 mod github_webhooks;
+mod inference;
 mod invitations;
 mod issue_agents;
 mod issue_releases;

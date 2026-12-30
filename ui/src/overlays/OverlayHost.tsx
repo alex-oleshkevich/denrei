@@ -30,7 +30,6 @@ const SUBJECT_SCOPES: readonly CommandScope[] = [
     "issue",
     "loop",
     "session",
-    "sessionOptions",
     "mcpServer",
     "app",
 ]

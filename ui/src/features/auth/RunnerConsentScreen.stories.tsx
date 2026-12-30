@@ -18,14 +18,12 @@ const search = {
 const builder = {
     user_id: "a-builder",
     name: "Builder",
-    email: "builder@agents.invalid",
-    kind: "agent",
-    role: "member",
-    status: "active",
-    joined_at: "2026-12-01T09:00:00Z",
+    is_assistant: false,
+    runner: null,
 }
 
-const membersReply = (resolver: Parameters<typeof http.get>[1]) => http.get("/api/workspaces/acme/members", resolver)
+const choicesReply = (resolver: Parameters<typeof http.get>[1]) =>
+    http.get("/api/workspaces/acme/agent-choices", resolver)
 
 const meta = preview.meta({
     component: RunnerConsentScreen,
@@ -47,7 +45,12 @@ const meta = preview.meta({
             http.get("/api/oauth/clients/denrei-runner", () =>
                 HttpResponse.json({ name: "Denrei Runner", runner: true }),
             ),
-            membersReply(() => HttpResponse.json({ members: [builder], invitations: [] })),
+            choicesReply(() =>
+                HttpResponse.json([
+                    builder,
+                    { ...builder, user_id: "assistant", name: "Assistant", is_assistant: true },
+                ]),
+            ),
         )
     },
 })
@@ -56,6 +59,6 @@ export const Loaded = meta.story({})
 
 export const AgentsFailed = meta.story({
     beforeEach({ msw }) {
-        msw.use(membersReply(() => HttpResponse.json({ message: "Server error" }, { status: 500 })))
+        msw.use(choicesReply(() => HttpResponse.json({ message: "Server error" }, { status: 500 })))
     },
 })

@@ -13,7 +13,7 @@ import { SessionAside, SessionAsideSummary } from "./SessionAside"
 import { CHAT_SCROLLBAR_VAR, SessionChat, type SessionChatHandle } from "./SessionChat"
 import { SessionDock, type SessionDockHandle } from "./SessionDock"
 import { SessionHeader, sessionsCrumb } from "./SessionHeader"
-import { isQueueHeld, type PromptEntry, useAgentChoices, useSession, waitingMessages } from "./sessions-data"
+import { isQueueHeld, type PromptEntry, useSession, waitingMessages } from "./sessions-data"
 import { WaitingMessagesConnected } from "./WaitingMessagesConnected"
 
 type PageLink = { label: string; render: ReactElement }
@@ -52,9 +52,7 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
         onAnswer,
         onStop,
         onRelease,
-        onSetOptions,
     } = useSession(workspace, sessionId)
-    const { agents } = useAgentChoices(workspace, sessionId)
     const [editing, setEditing] = useState<PromptEntry>()
     const [editedSessionId, setEditedSessionId] = useState(sessionId)
     const chatHandle = useRef<SessionChatHandle>(null)
@@ -68,10 +66,6 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
     useDocumentTitle([session?.title, area.crumb.label])
 
     if (session) {
-        const agentRunner = agents.find((agent) => agent.user_id === session.agent?.user_id)?.runner
-        const runnerChoice =
-            session.runner && agentRunner?.runner_id === session.runner.runner_id ? agentRunner : undefined
-
         const chat = (
             <>
                 <SessionChat
@@ -104,14 +98,12 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
                                 session={session}
                                 workspace={workspace}
                                 newSession={area.newSession}
-                                runnerChoice={runnerChoice}
                                 editing={editing}
                                 onSend={(input) =>
                                     onSend(input).then(() => chatHandle.current?.scrollToEnd(), rethrowWithToast)
                                 }
                                 onUpdate={(entry_id, input) => onChangeMessage(entry_id, input).catch(rethrowWithToast)}
                                 onEditEnd={() => setEditing(undefined)}
-                                onSetOptions={(options) => void onSetOptions(options).catch(notifyFailure)}
                             />
                         </div>
                     </div>

@@ -18,6 +18,6 @@ export function agentSetupHint(
             </>
         )
     if (!agent) return "No agents yet. Add one in Settings → Agents."
-    if (!agent.runner) return `${agent.name} has no runner. Start one with denrei-runner run.`
+    if (!agent.is_assistant && !agent.runner) return `${agent.name} has no runner. Start one with denrei-runner run.`
     return undefined
 }

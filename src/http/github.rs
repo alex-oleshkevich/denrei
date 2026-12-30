@@ -9,6 +9,7 @@ use laravel::time::{Timestamp, ToSpan};
 use rustls::pki_types::{PrivateKeyDer, pem::PemObject};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use crate::actions::oauth::app_url;
 use crate::config::github::Github;
@@ -429,6 +430,33 @@ pub(crate) async fn review_comments(
     comments.reverse();
 
     Ok((comments, may_have_more))
+}
+
+pub(crate) async fn repository_object(
+    installation_id: u64,
+    repository_id: i64,
+    repository: &str,
+    path: &str,
+) -> laravel::Result<Value> {
+    let (owner, name) = repository_path(repository).ok_or_else(github_error)?;
+    let request = APP_CLIENT.post("https://api.github.com/graphql").json(json!({
+        "query": "query($owner:String!, $name:String!, $expression:String!) {
+            repository(owner:$owner, name:$name) {
+                databaseId
+                object(expression:$expression) {
+                    ... on Tree { entries { name type } }
+                    ... on Blob { text isTruncated }
+                }
+            }
+        }",
+        "variables": {"owner": owner, "name": name, "expression": format!("HEAD:{path}")}
+    }));
+    let mut result: Value = read_with_installation_token(installation_id, request).await?;
+    // A GitHub path can be reassigned to another repository.
+    if !result["errors"].is_null() || result["data"]["repository"]["databaseId"] != repository_id {
+        return Err(github_error());
+    }
+    Ok(result["data"]["repository"]["object"].take())
 }
 
 async fn read_with_installation_token<T: DeserializeOwned>(
