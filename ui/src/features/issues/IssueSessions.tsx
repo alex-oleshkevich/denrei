@@ -34,8 +34,9 @@ export function IssueSessions({ workspace, sessions, delegateId, onRunAgain, ...
     )
 }
 
-function describe({ status, runner, question, is_waiting, can_run_again }: IssueSessionData) {
-    const isOffline = isRunnerOffline(runner)
+function describe(session: IssueSessionData) {
+    const { status, runner, question, is_waiting, can_run_again } = session
+    const isOffline = isRunnerOffline(session)
     const state = statusLabelOf(status, isOffline)
     const failure = runner ? `Did not start on ${runner.name}` : "Did not start"
     if (status === "closed") return { state, detail: can_run_again ? failure : undefined }
@@ -52,7 +53,7 @@ type IssueSessionRowProps = Pick<IssueSessionsProps, "workspace" | "onRunAgain">
 }
 
 function IssueSessionRow({ workspace, session, isNamed, onRunAgain }: IssueSessionRowProps) {
-    const { session_id, status, runner, agent, since, can_run_again } = session
+    const { session_id, status, agent, since, can_run_again } = session
     const { state, detail } = describe(session)
     const row = useRef<HTMLDivElement>(null)
     const runAgain = () => {
@@ -66,7 +67,7 @@ function IssueSessionRow({ workspace, session, isNamed, onRunAgain }: IssueSessi
             className="relative flex min-w-0 gap-2.5 rounded-lg px-2 py-1.5 text-ui transition-colors duration-150 hover:bg-band hover:duration-0 max-md:min-h-touch"
         >
             <span aria-hidden className="grid h-lh w-4 shrink-0 place-items-center">
-                <SessionStatusIcon status={status} isRunnerOffline={isRunnerOffline(runner)} />
+                <SessionStatusIcon status={status} isRunnerOffline={isRunnerOffline(session)} />
             </span>
             <div className="flex min-w-0 flex-1 flex-col">
                 <span className="flex min-w-0 items-center gap-2">

@@ -133,7 +133,6 @@ function RunningChat({ workspace, planId, tab, selection, onSelect, sessionId, o
     useImperativeHandle(ref, () => conversation.current as SessionConversationHandle)
     const sessionState = useSession(workspace, sessionId)
     const { session, isLoading, notFound, error, retry, onStop, onRelease } = sessionState
-    const { agents } = useAgentChoices(workspace, sessionId)
     const hasEnded = notFound || session?.status === "closed"
     const { undoReply } = usePlanActions(workspace)
     const replies = usePlanReplies(workspace, planId)
@@ -158,7 +157,6 @@ function RunningChat({ workspace, planId, tab, selection, onSelect, sessionId, o
                 ref={conversation}
                 workspace={workspace}
                 session={session}
-                agents={agents}
                 turnEnds={turnEnds}
                 actions={{
                     ...sessionState,

@@ -156,6 +156,14 @@ function stopReasonText(stopReason: StopReason, agentName: string): string {
 }
 
 function errorText({ entry, agentName }: ErrorRowProps): string {
+    if (entry.provider_error === "access") return "The provider denied access. Check the API key and model permissions."
+    if (entry.provider_error === "configuration")
+        return "The provider rejected the request. Check the model, effort and provider URL."
+    if (entry.provider_error === "rate_limit") return "The provider rate limit was reached. Try again later."
+    if (entry.provider_error === "timeout")
+        return "The provider timed out. Check for completed actions before retrying."
+    if (entry.provider_error === "interrupted")
+        return "The worker stopped. Check for completed actions before retrying."
     if (entry.reason === "context_full") return "The context window is full. Send /compact or start a new session."
     if (entry.reason === "usage_limit")
         return entry.resets_at
@@ -195,6 +203,7 @@ export type EntryViewProps = {
     entry: SessionEntry
     agentName: string
     runner: RunnerRef | null
+    is_assistant?: boolean
     workspace: string
     open: boolean
     onOpenChange: (entryId: string, open: boolean) => void
@@ -205,6 +214,7 @@ export const EntryView = memo(function EntryView({
     entry,
     agentName,
     runner,
+    is_assistant,
     workspace,
     open,
     onOpenChange,
@@ -228,7 +238,7 @@ export const EntryView = memo(function EntryView({
                 <ToolRow
                     nested
                     tool={entry.tool}
-                    isRunnerOffline={isRunnerOffline(runner)}
+                    isRunnerOffline={isRunnerOffline({ runner, is_assistant })}
                     open={open}
                     onOpenChange={setOpen}
                 />

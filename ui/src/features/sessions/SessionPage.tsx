@@ -9,7 +9,7 @@ import { useDocumentTitle } from "@/lib/document-title"
 import { SessionAside, SessionAsideSummary } from "./SessionAside"
 import { SessionConversation } from "./SessionConversation"
 import { SessionHeader, sessionsCrumb } from "./SessionHeader"
-import { canReleaseQueue, useAgentChoices, useSession } from "./sessions-data"
+import { canReleaseQueue, useSession } from "./sessions-data"
 
 type PageLink = { label: string; render: ReactElement }
 
@@ -27,7 +27,6 @@ const sessionsArea = (workspace: string): SessionArea => ({
 export function SessionPage({ workspace, sessionId, area = sessionsArea(workspace) }: SessionPageProps) {
     const sessionState = useSession(workspace, sessionId)
     const { session, isLoading, notFound, error, retry, onStop, onRelease } = sessionState
-    const { agents } = useAgentChoices(workspace, sessionId)
     const [now] = useState(Date.now)
 
     useDocumentTitle([session?.title, area.crumb.label])
@@ -37,7 +36,6 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
             <SessionConversation
                 workspace={workspace}
                 session={session}
-                agents={agents}
                 actions={sessionState}
                 newSession={area.newSession}
             />

@@ -4,7 +4,7 @@ import { type ReactElement, type ReactNode, type Ref, useImperativeHandle, useRe
 import { apiErrorMessage } from "@/lib/api"
 import { CHAT_SCROLLBAR_VAR, SessionChat, type SessionChatHandle, type SessionChatProps } from "./SessionChat"
 import { SessionDock, type SessionDockHandle } from "./SessionDock"
-import type { AgentChoice, PromptEntry, SessionDetail, useSession } from "./sessions-data"
+import type { PromptEntry, SessionDetail, useSession } from "./sessions-data"
 import { WaitingMessagesConnected } from "./WaitingMessagesConnected"
 
 function notifyFailure() {
@@ -21,10 +21,9 @@ export type SessionConversationHandle = SessionDockHandle & SessionChatHandle
 export type SessionConversationProps = {
     workspace: string
     session: SessionDetail
-    agents: readonly AgentChoice[]
     actions: Pick<
         ReturnType<typeof useSession>,
-        "onSend" | "onSteer" | "onChangeMessage" | "onRemoveMessage" | "onAnswer" | "onRelease" | "onSetOptions"
+        "onSend" | "onSteer" | "onChangeMessage" | "onRemoveMessage" | "onAnswer" | "onRelease"
     >
     newSession: { label: string; render: ReactElement }
     /** Sits between the waiting messages and the message box. */
@@ -37,7 +36,6 @@ export type SessionConversationProps = {
 export function SessionConversation({
     workspace,
     session,
-    agents,
     actions,
     newSession,
     beforeDock,
@@ -58,9 +56,6 @@ export function SessionConversation({
         setEditedSessionId(session.session_id)
         setEditing(undefined)
     }
-
-    const agentRunner = agents.find((agent) => agent.user_id === session.agent?.user_id)?.runner
-    const runnerChoice = session.runner && agentRunner?.runner_id === session.runner.runner_id ? agentRunner : undefined
 
     return (
         <>
@@ -96,7 +91,6 @@ export function SessionConversation({
                             session={session}
                             workspace={workspace}
                             newSession={newSession}
-                            runnerChoice={runnerChoice}
                             editing={editing}
                             onSend={(input) =>
                                 actions.onSend(input).then(() => chat.current?.scrollToEnd(), rethrowWithToast)
@@ -105,7 +99,6 @@ export function SessionConversation({
                                 actions.onChangeMessage(entry_id, input).catch(rethrowWithToast)
                             }
                             onEditEnd={() => setEditing(undefined)}
-                            onSetOptions={(options) => void actions.onSetOptions(options).catch(notifyFailure)}
                         />
                     </div>
                 </div>

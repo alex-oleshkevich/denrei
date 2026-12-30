@@ -1,4 +1,5 @@
 mod apps;
+pub(crate) mod assistant;
 mod comments;
 mod criteria;
 mod environments;
@@ -60,8 +61,8 @@ const READ_ONLY_MESSAGE: &str = "This key is read-only.";
 
 static SERVICE: OnceLock<StreamableHttpService<Denrei, NeverSessionManager>> = OnceLock::new();
 
-pub async fn serve(request: Request) -> Response {
-    let service = SERVICE.get_or_init(|| {
+fn service() -> &'static StreamableHttpService<Denrei, NeverSessionManager> {
+    SERVICE.get_or_init(|| {
         let app_url = app_url();
         let config = StreamableHttpServerConfig::default()
             .with_legacy_session_mode(false)
@@ -70,9 +71,11 @@ pub async fn serve(request: Request) -> Response {
             .with_allowed_origins([app_url.as_str()]);
 
         StreamableHttpService::new(Denrei::new, Arc::new(NeverSessionManager::default()), config)
-    });
+    })
+}
 
-    Response::from_http(service.handle(request.into_http()).await.map(Body::new))
+pub async fn serve(request: Request) -> Response {
+    Response::from_http(service().handle(request.into_http()).await.map(Body::new))
 }
 
 struct ToolError(String);
@@ -146,6 +149,10 @@ fn not_found() -> ToolError {
     invalid("Not found.")
 }
 
+fn assistant(context: &RequestContext<RoleServer>) -> Option<&Caller> {
+    context.extensions.get::<Parts>()?.extensions.get::<Caller>()
+}
+
 fn principal(context: &RequestContext<RoleServer>) -> Result<Principal, ErrorData> {
     context
         .extensions
@@ -155,6 +162,7 @@ fn principal(context: &RequestContext<RoleServer>) -> Result<Principal, ErrorDat
         .ok_or_else(|| ErrorData::internal_error("missing principal", None))
 }
 
+#[derive(Clone)]
 struct Caller {
     user_id: Uuid,
     user_kind: UserKind,
@@ -188,6 +196,9 @@ impl Caller {
 
 impl<C: AsRequestContext> FromContextPart<C> for Caller {
     fn from_context_part(context: &mut C) -> Result<Self, ErrorData> {
+        if let Some(caller) = assistant(context.as_request_context()) {
+            return Ok(caller.clone());
+        }
         let principal = principal(context.as_request_context())?;
 
         Ok(Self {
@@ -425,7 +436,7 @@ impl ServerHandler for Denrei {
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
         if let Some(tool) = self.tool_router.get(&request.name) {
-            if !is_read_only(tool) && !principal(&context)?.can_write() {
+            if !is_read_only(tool) && assistant(&context).is_none() && !principal(&context)?.can_write() {
                 return Ok(CallToolResult::error(vec![ContentBlock::text(READ_ONLY_MESSAGE)]).into());
             }
             if let Some(message) = unknown_arguments(tool, request.arguments.as_ref()) {

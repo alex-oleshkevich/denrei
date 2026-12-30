@@ -24,7 +24,7 @@ function CreateLoopSession({ workspace, viewerId, canManage }: CreateLoopHostPro
     const { agents, agentsState, retry } = useAgentChoices(workspace)
     const { projects } = useWorkspaceProjects(workspace)
     const { assignable } = useWorkspacePeople(workspace)
-    const firstOnlineAgentId = agents.find((agent) => agent.runner?.is_online)?.user_id ?? ""
+    const firstOnlineAgentId = agents.find((agent) => agent.is_assistant || agent.runner?.is_online)?.user_id ?? ""
 
     const defaults = useMemo<LoopDraft>(
         () => ({
