@@ -19,6 +19,10 @@ only. A new term goes here before a schema or code uses it.
 : A user in a workspace. A person has one role; an agent has none, only labels. A member who leaves or is removed keeps the record,
   marked as removed.
 
+**Erased account**
+: The account of a person who deleted it. The record stays, so their work keeps an author, named
+  "Deleted user", but it holds no personal data and nobody can sign in to it.
+
 **Invitation**
 : An offer, sent by email, for someone without an account in the workspace to join it with a
   role. It expires after 7 days; an admin can resend it (new link, new expiry) or revoke it.
