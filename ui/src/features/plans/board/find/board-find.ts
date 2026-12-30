@@ -1,6 +1,6 @@
 import type { Board } from "../board"
 import type { BoardScreens } from "../board-screens"
-import { type Box, boundsOf, CARD_SIZE, centerOf, FRAME_HEAD, SCREEN_HEAD } from "../geometry"
+import { type Box, boundsOf, boxBetween, CARD_SIZE, centerOf, FRAME_HEAD, SCREEN_HEAD } from "../geometry"
 import { findHits, type Hit } from "./find-hits"
 
 const NOWHERE: Box = { x: 0, y: 0, w: 0, h: 0 }
@@ -15,8 +15,9 @@ export function createBoardFind(board: Board, screens: BoardScreens) {
     /** An arrow is where its text is, in the middle. */
     const boxOf = (id: string): Box => {
         const item = board.itemOf(id)
-        const bounds = boundsOf(screens.boxesOf(id))
-        return item?.kind === "arrow" ? { ...centerOf(bounds), w: 0, h: 0 } : bounds
+        if (item?.kind !== "arrow") return boundsOf(screens.boxesOf(id))
+        const { from, to } = board.lineOf(item)
+        return { ...centerOf(boxBetween(from, to)), w: 0, h: 0 }
     }
     const hitsOf = (query: string, whereIs: (id: string) => Box) =>
         findHits(query, {

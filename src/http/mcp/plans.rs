@@ -88,7 +88,7 @@ impl Denrei {
             .await?
             .into_iter()
             .map(BoardItemView::outline)
-            .collect();
+            .collect::<laravel::Result<_>>()?;
 
         reply(json!({
             "facts": facts_view(&plan, &caller.projects).await?,

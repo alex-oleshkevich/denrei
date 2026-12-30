@@ -294,6 +294,94 @@ async fn a_removed_page_takes_its_items_and_undo_brings_them_back(app: Applicati
     assert_eq!(read(&app, &plan, "board").await.as_array().expect("items").len(), 6);
 }
 
+async fn save_board(app: &Application, plan: &Plan, change: Value) -> Value {
+    app.patch(format!("{}/board", plan.url))
+        .json(change)
+        .acting_as(&plan.owner)
+        .await
+        .assert_ok()
+        .json()
+}
+
+// GIVEN a sticky that one person moved, and that another person then wrote on
+// WHEN the first person moves it again and then takes the last move back
+// THEN the words of the other person stay each time
+// AND once it is deleted, neither a move nor Undo brings it back
+#[laravel::test]
+async fn a_move_and_its_undo_keep_what_others_changed(app: Application) {
+    let plan = a_plan(&app).await;
+    let sticky = uuid();
+    let at = |x: f64, text: &str| item(sticky, "sticky", json!({ "x": x, "body": { "text": text } }));
+    let (start, moved) = (at(0.0, "Old"), at(160.0, "Old"));
+    change_board(&app, &plan, vec![at(0.0, "New")], vec![])
+        .await
+        .assert_ok();
+    let back = json!({ "upsert": [start], "remove": [], "was": [moved], "is_undo": true });
+
+    let change = json!({ "upsert": [moved], "remove": [], "was": [start] });
+    save_board(&app, &plan, change.clone()).await;
+    let after_move = read(&app, &plan, "board").await;
+    let undone = save_board(&app, &plan, back.clone()).await;
+
+    assert_eq!(
+        (&after_move[0]["x"], &after_move[0]["body"]["text"]),
+        (&json!(160.0), &json!("New"))
+    );
+    assert_eq!(undone["kept"], json!([]));
+    let board = read(&app, &plan, "board").await;
+    assert_eq!(
+        (&board[0]["x"], &board[0]["body"]["text"]),
+        (&json!(0.0), &json!("New"))
+    );
+
+    let rewritten = json!({ "upsert": [at(0.0, "Mine")], "remove": [], "was": [at(0.0, "Gone")], "is_undo": true });
+    assert_eq!(save_board(&app, &plan, rewritten).await["kept"], json!([sticky]));
+    assert_eq!(read(&app, &plan, "board").await, board);
+
+    change_board(&app, &plan, vec![], vec![json!(sticky)]).await.assert_ok();
+    for late in [change, back] {
+        assert_eq!(save_board(&app, &plan, late).await["kept"], json!([sticky]));
+    }
+    assert_eq!(read(&app, &plan, "board").await, json!([]));
+}
+
+// GIVEN a page that one person added, and a note that another person put on it since
+// WHEN the first person takes the page back, and then removes it for good
+// THEN Undo keeps the page with the note
+// AND the removal answers with the note, and with a screen that comes back to its place
+#[laravel::test]
+async fn undo_of_a_page_keeps_what_others_put_on_it(app: Application) {
+    let plan = a_plan(&app).await;
+    let mockup = a_screen(&plan).await;
+    let [page, note, screen] = std::array::from_fn(|_| uuid());
+    let added = item(page, "page", json!({ "sort_order": 0.0 }));
+    let late = vec![
+        item(note, "sticky", json!({ "page_id": page, "body": { "text": "Theirs" } })),
+        item(
+            screen,
+            "screen",
+            json!({ "page_id": page, "mockup_id": mockup, "x": 320.0 }),
+        ),
+    ];
+    let upsert = [vec![added.clone()], late].concat();
+    change_board(&app, &plan, upsert, vec![]).await.assert_ok();
+    let before = read(&app, &plan, "board").await;
+
+    let undo = json!({ "upsert": [], "remove": [page], "was": [added], "is_undo": true });
+    assert_eq!(save_board(&app, &plan, undo).await["kept"], json!([page]));
+    assert_eq!(read(&app, &plan, "board").await, before);
+
+    let removed = save_board(&app, &plan, json!({ "upsert": [], "remove": [page] })).await["removed"].clone();
+    assert_eq!(read(&app, &plan, "board").await, json!([]));
+    let restore = json!({ "upsert": removed, "remove": [], "is_undo": true });
+    save_board(&app, &plan, restore).await;
+
+    let board = read(&app, &plan, "board").await;
+    for id in [page, note, screen] {
+        assert_eq!(found(&board, id), found(&before, id));
+    }
+}
+
 // GIVEN facts of a plan
 // WHEN one is edited, pinned, moved, deleted and restored
 // THEN each reply lists the facts as they are now

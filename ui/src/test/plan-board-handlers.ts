@@ -1,5 +1,6 @@
 import { HttpResponse, http, type RequestHandler } from "msw"
-import { applyChange, type BoardChange, type BoardItem } from "@/features/plans/board/board-data"
+import type { BoardItem, BoardSave } from "@/features/plans/board/board-data"
+import { applySave } from "@/features/plans/board/board-merge"
 import { SAMPLE_IMAGE_ID, sampleBoard } from "@/features/plans/board/board-sample"
 import { samplePlan } from "@/features/plans/plans-sample"
 import { sampleIssues } from "./sample-data"
@@ -22,7 +23,7 @@ export type MockPlanBoardOptions = {
     boards?: Record<string, readonly BoardItem[]>
     /** Every change of the board answers with a server error. */
     failsToSave?: boolean
-    record?: (change: BoardChange) => void
+    record?: (change: BoardSave) => void
 }
 
 /** Boards that live in memory, so what a person draws stays while the story is open. */
@@ -34,13 +35,14 @@ export function mockPlanBoard({ boards: initial, failsToSave, record }: MockPlan
     return [
         http.get(BOARD_PATH, ({ params }) => HttpResponse.json(boards.get(String(params.plan_id)) ?? [])),
         http.patch(BOARD_PATH, async ({ params, request }) => {
-            const change = (await request.json()) as BoardChange
+            const change = (await request.json()) as BoardSave
             record?.(change)
             if (failsToSave)
                 return HttpResponse.json({ message: "Could not save the board. Try again." }, { status: SERVER_ERROR })
             const plan_id = String(params.plan_id)
-            boards.set(plan_id, applyChange(boards.get(plan_id) ?? [], change))
-            return HttpResponse.json({ sync_id: 0 })
+            const { items, kept, removed } = applySave(boards.get(plan_id) ?? [], change)
+            boards.set(plan_id, items)
+            return HttpResponse.json({ sync_id: 0, kept, removed })
         }),
         http.get("/api/workspaces/:slug/files/:file_id", ({ params: { file_id } }) => {
             if (file_id === "file-gone") return HttpResponse.json({ message: "Not found" }, { status: NOT_FOUND })

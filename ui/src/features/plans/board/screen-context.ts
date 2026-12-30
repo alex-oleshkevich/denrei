@@ -24,6 +24,7 @@ import { applyCommentsText } from "../design/mockups/comment-places"
 import { ownComponentOf } from "../design/own-components"
 import type { PlanSelection } from "../plan-pane"
 import type { FullBoard } from "./board-context"
+import { isPlaceTool } from "./board-edits"
 import { labelOf, nameOfScreen } from "./flow-nodes"
 
 const askedName = ({ key, name }: Mockup) => (key ? `${key} “${name}”` : `the component “${name}”`)
@@ -116,7 +117,7 @@ export function screenContext(board: FullBoard): Pick<CommandContext, "planDesig
     const { ui, editor, screens, latest } = board
     if (!board.items().some(({ mockup_id }) => screens.mockupOf(mockup_id))) return {}
 
-    const { keyZone, twinId, theme, isPanelOpen, selectedIds } = ui.get()
+    const { tool, keyZone, twinId, theme, isPanelOpen, selectedIds } = ui.get()
     const { mockup, parts, part_id, part } = selectionOf(board)
     const components = componentsOf(board)
     const spot = parts && spotAfterSelection(parts, part_id)
@@ -128,7 +129,8 @@ export function screenContext(board: FullBoard): Pick<CommandContext, "planDesig
 
     return {
         planDesign: {
-            keys: keyZone,
+            // The keys belong to the tool that a person just picked.
+            keys: isPlaceTool(tool) ? "page" : keyZone,
             part: partContext(board),
             selectFirstPart:
                 mockup && firstPart

@@ -18,6 +18,8 @@ const EMPTY_VIEW = { x: 0, y: 0, zoom: 1 }
 const REVEAL_EDGE_PX = 64
 /** The panel and the space beside it. */
 const PANEL_ROOM = 268
+/** On a narrow board the panel covers this much of the height, as in `BoardPanels`. */
+const NARROW_PANEL_SHARE = 0.46
 
 // Outside the pane, so a person comes back from another tab to the same place.
 const viewports = new Map<string, Viewport>()
@@ -42,7 +44,8 @@ export function createBoardView(
     /** What a person sees of the board, beside the open panel. */
     const roomInView = () => {
         const { clientWidth: w = 0, clientHeight: h = 0 } = root.current ?? {}
-        return { w: w - (ui.get().isPanelOpen && !isNarrow() ? PANEL_ROOM : 0), h }
+        if (!ui.get().isPanelOpen) return { w, h }
+        return isNarrow() ? { w, h: h * (1 - NARROW_PANEL_SHARE) } : { w: w - PANEL_ROOM, h }
     }
     const viewOf = (nodes: readonly BoardNode[]): Viewport => {
         const { x, y, w, h } = boundsOf(nodes.map(roomOfNode))

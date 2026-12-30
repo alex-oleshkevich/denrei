@@ -29,10 +29,12 @@ export type BoardUiState = {
     isSelectingMore: boolean
     isDragging: boolean
     editingId?: string
-    guides: readonly Guide[]
-    dropFrameId?: string
-    /** The arrow that is being drawn, and the item it would be tied to. */
-    link?: { from: Point; to: Point; overId?: string }
+    /** A change is on its way to the server. */
+    isSaving: boolean
+    /** The arrow keys moved something that is not saved yet. */
+    isNudged: boolean
+    /** The text that is being edited is not the one it was. */
+    isTextChanged: boolean
     panel?: BoardPanel
     /** The picker for a real issue, epic or release is open, for a card at this place. */
     cardPicker?: { at?: Point }
@@ -73,7 +75,9 @@ const initialState: BoardUiState = {
     selectedIds: [],
     isSelectingMore: false,
     isDragging: false,
-    guides: [],
+    isSaving: false,
+    isNudged: false,
+    isTextChanged: false,
     keyZone: "page",
     canUndo: false,
     canRedo: false,
@@ -84,6 +88,16 @@ const initialState: BoardUiState = {
     isPanelOpen: false,
     screenPanel: "components",
 }
+
+/** What a drag shows. It changes with every step, so it has its own store and nothing else hears of it. */
+export type BoardMarks = {
+    guides: readonly Guide[]
+    dropFrameId?: string
+    /** The arrow that is being drawn, and the item it would be tied to. */
+    link?: { from: Point; to: Point; overId?: string }
+}
+
+export const NO_MARKS: BoardMarks = { guides: [], dropFrameId: undefined, link: undefined }
 
 export type BoardUi = Store<BoardUiState>
 export const createBoardUi = (pageId?: string): BoardUi => createStore({ ...initialState, pageId })
@@ -101,4 +115,9 @@ export function useBoard(): FullBoard {
 export function useBoardUi<Value>(select: (state: BoardUiState) => Value): Value {
     const { ui } = useBoard()
     return useSyncExternalStore(ui.subscribe, () => select(ui.get()))
+}
+
+export function useBoardMarks<Value>(select: (marks: BoardMarks) => Value): Value {
+    const { marks } = useBoard()
+    return useSyncExternalStore(marks.subscribe, () => select(marks.get()))
 }

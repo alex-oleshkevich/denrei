@@ -440,6 +440,7 @@ pub async fn draw(
                 BoardChange {
                     upsert,
                     remove: remove.clone(),
+                    ..BoardChange::default()
                 },
                 scope,
             )
@@ -519,7 +520,7 @@ pub async fn place_screen(
         plan_id,
         BoardChange {
             upsert: vec![item],
-            remove: Vec::new(),
+            ..BoardChange::default()
         },
         scope,
     )

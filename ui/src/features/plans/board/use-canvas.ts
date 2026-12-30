@@ -7,12 +7,14 @@ import {
     useReactFlowStoreApi,
     type Viewport,
 } from "@xyflow/react"
-import { type FocusEvent, useCallback, useEffect, useMemo, useRef } from "react"
+import { type FocusEvent, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { KeyZone } from "@/commands/plan-board-commands"
+import { useUnsavedGuard } from "@/lib/use-unsaved-guard"
 import { useEditorState } from "../design/editor/editor-state"
 import type { PlanSelection } from "../plan-pane"
+import type { Point } from "./board-data"
 import { otherEndOf } from "./board-edits"
-import { useBoard, useBoardUi } from "./board-ui"
+import { NO_MARKS, useBoard, useBoardUi } from "./board-ui"
 import {
     type ArrowEdge,
     type BoardNode,
@@ -24,8 +26,9 @@ import {
     mergeNodes,
     type ShownBoard,
 } from "./flow-nodes"
-import { alignBox, boundsOf, centerOf } from "./geometry"
+import { alignBox, type Box, type BoxLines, boundsOf, centerOf, isInside, linesOf } from "./geometry"
 import { type IssuePlaces, issuePlaces } from "./layout"
+import { ONLY_PAGE } from "./pages/page-items"
 import { chatSelection } from "./screen-context"
 
 const GUIDE_REACH_PX = 6
@@ -40,9 +43,16 @@ export function useShownItems({ plan, items, mockups, showsBlockers }: Omit<Show
     const { page_id } = board.page()
     const isFirstPage = page_id === board.pages()[0].page_id
     const twinId = useBoardUi((ui) => ui.twinId)
-    const heights = useNodesStore(({ nodes }) =>
-        nodes.flatMap(({ type, measured }) => (type === "screen" ? [measured?.height] : [])).join(),
-    )
+    const [heightsOf] = useState(() => {
+        let last = ""
+        return (nodes: readonly { type?: string; measured?: { height?: number } }[]) => {
+            // The store changes with every step of a drag, and a drag makes no screen taller.
+            if (!board.ui.get().isDragging)
+                last = nodes.flatMap(({ type, measured }) => (type === "screen" ? [measured?.height] : [])).join()
+            return last
+        }
+    })
+    const heights = useNodesStore(({ nodes }) => heightsOf(nodes))
     // biome-ignore lint/correctness/useExhaustiveDependencies: a screen that gets taller moves the issues under it
     const places = useMemo(
         () =>
@@ -64,21 +74,23 @@ export function useShownItems({ plan, items, mockups, showsBlockers }: Omit<Show
         const issues = plan.issues.filter(({ plan_item_id }) => onPage.has(plan_item_id))
         const shown = { plan: { ...plan, issues }, items, mockups, showsBlockers, twinId }
         const nodes = buildNodes(shown, places)
-        rf.setNodes((old) => mergeNodes(nodes, old, select))
+        rf.setNodes((old) => mergeNodes(nodes, old, select, board.moving))
         rf.setEdges((old) => mergeEdges(buildEdges(shown), old, select))
         board.fitDrawn(nodes)
 
         const { x, y, zoom } = rf.getViewport()
         const left = untouchedView.current
-        const isNewPage = shownPage.current !== page_id
+        // The only page has no row, and gets one with the second page.
+        const isNamedNow = shownPage.current === ONLY_PAGE && isFirstPage
+        const isNewPage = shownPage.current !== page_id && !isNamedNow
         // A page that opened empty shows all that an agent draws, until the person draws or moves the view.
         const isWatching = !isNewPage && !select && left?.x === x && left.y === y && left.zoom === zoom
         untouchedView.current = undefined
-        if (!isNewPage && !isWatching) return
         shownPage.current = page_id
+        if (!isNewPage && !isWatching) return
         board.showStart(nodes)
         if (isWatching || nodes.length === 0) untouchedView.current = rf.getViewport()
-    }, [board, rf, plan, items, mockups, places, showsBlockers, twinId, page_id])
+    }, [board, rf, plan, items, mockups, places, showsBlockers, twinId, page_id, isFirstPage])
 
     useEffect(
         () => () => {
@@ -91,46 +103,104 @@ export function useShownItems({ plan, items, mockups, showsBlockers }: Omit<Show
     return twinId ? [] : places.columns
 }
 
+/** What stays the same while one drag goes on, so each step only looks at what moves. */
+type DragScene = {
+    /** What a person drags, without the loose ends of arrows. */
+    cards: readonly { id: string; box: Box }[]
+    /** What is in the dragged frames, with its place at the start. */
+    members: readonly { id: string; at: Point; frame: { id: string; at: Point } }[]
+    /** The edges and centers of all that stays. */
+    lines: readonly BoxLines[]
+    /** Where the cards can be dropped, the topmost first. */
+    frames: readonly { id: string; box: Box }[]
+}
+
+function dragScene(nodes: readonly BoardNode[], draggedIds: ReadonlySet<string>): DragScene {
+    const known = new Map(nodes.map((node) => [node.id, node]))
+    const dragged = nodes.filter(({ id, type }) => draggedIds.has(id) && type !== "end")
+    const members = nodes.flatMap((node) => {
+        const frame = node.type === "issue" ? undefined : known.get(node.data.item.frame_id ?? "")
+        if (!frame || draggedIds.has(node.id) || !draggedIds.has(frame.id)) return []
+        return [{ id: node.id, at: node.position, frame: { id: frame.id, at: frame.position } }]
+    })
+    const moving = new Set([...draggedIds, ...members.map(({ id }) => id)])
+    const others = nodes.filter(({ id, type }) => type !== "end" && !moving.has(id))
+    const isFrame = (node: BoardNode) => node.type === "item" && node.data.item.kind === "frame"
+    // A frame does not go into another, and an issue belongs to its epic.
+    const canDrop = !dragged.some(isFrame) && dragged.some(({ type }) => type !== "issue")
+    return {
+        cards: dragged.map((node) => ({ id: node.id, box: boxOfNode(node) })),
+        members,
+        lines: others.map((node) => linesOf(boxOfNode(node))),
+        frames: canDrop
+            ? others
+                  .filter(isFrame)
+                  .sort((a, b) => (b.zIndex ?? 0) - (a.zIndex ?? 0))
+                  .map((node) => ({ id: node.id, box: boxOfNode(node) }))
+            : [],
+    }
+}
+
 /** Lines up what is dragged, and takes the contents of a frame along. */
 export function useDragging() {
     const board = useBoard()
-    const { rf, ui } = board
 
-    const arrange = useCallback(
-        (changes: NodeChange<BoardNode>[]): NodeChange<BoardNode>[] => {
-            const to = new Map(
-                changes.flatMap((change) =>
-                    change.type === "position" && change.position ? [[change.id, change.position]] : [],
-                ),
+    const [arrange] = useState(() => {
+        const { rf, ui, marks, moving } = board
+        let scene: DragScene | undefined
+
+        const stop = () => {
+            if (scene) return
+            ui.set({ isDragging: false })
+            board.saveMoves()
+        }
+
+        /** An end of an arrow goes to what is under it. */
+        const showLink = (id: string, position: Point, isDragging: boolean) => {
+            const end = rf.getNode(id)
+            if (end?.type !== "end") return
+            const at = centerOf({ ...boxOfNode(end), ...position })
+            const overId = board.endAt(at, otherEndOf(end.data.item, end.data.end))
+            marks.set({ link: isDragging ? { from: at, to: at, overId } : undefined })
+        }
+
+        return (changes: NodeChange<BoardNode>[]): NodeChange<BoardNode>[] => {
+            const moves = changes.flatMap((change) =>
+                change.type === "position" && change.position && change.dragging !== undefined
+                    ? [{ id: change.id, position: change.position, isDragging: change.dragging }]
+                    : [],
             )
-            const isDragging = changes.some((change) => change.type === "position" && change.dragging)
-            const nodes = rf.getNodes()
-            const dragged = nodes.filter(({ id }) => to.has(id))
-            const cards = dragged.filter(({ type }) => type !== "end")
+            const [first] = moves
+            // A handle that resizes an item moves it too, but that is no drag.
+            if (!first) return changes
 
+            const { isDragging } = first
+            if (!scene) {
+                scene = dragScene(rf.getNodes(), new Set(moves.map(({ id }) => id)))
+                ui.set({ isDragging: true })
+            }
+            const { cards, members, lines, frames } = scene
+            for (const { id } of [...moves, ...members]) moving.add(id)
+            if (!isDragging) {
+                scene = undefined
+                // After these changes. A drag that is cancelled ends here too, and no other callback hears of it.
+                queueMicrotask(stop)
+            }
             if (cards.length === 0) {
-                const [end] = dragged
-                const at = end && centerOf({ ...boxOfNode(end), ...to.get(end.id) })
-                const other_id = end?.type === "end" ? otherEndOf(end.data.item, end.data.end) : undefined
-                ui.set({ link: at && isDragging ? { from: at, to: at, overId: board.endAt(at, other_id) } : undefined })
+                showLink(first.id, first.position, isDragging)
                 return changes
             }
 
-            const inDraggedFrame = (node: BoardNode) =>
-                node.type !== "issue" && node.data.item.frame_id !== null && to.has(node.data.item.frame_id)
-            const members = nodes.filter((node) => !to.has(node.id) && inDraggedFrame(node))
-            const moving = new Set([...dragged, ...members])
-            const others = nodes.filter((node) => node.type !== "end" && !moving.has(node))
-            const area = boundsOf(cards.map((node) => ({ ...boxOfNode(node), ...to.get(node.id) })))
-            const { at, guides: near } = alignBox(area, others.map(boxOfNode), GUIDE_REACH_PX / rf.getZoom())
+            const to = new Map(moves.map(({ id, position }) => [id, position]))
+            const area = boundsOf(cards.map(({ id, box }) => ({ ...box, ...to.get(id) })))
+            const { at, guides } = alignBox(area, lines, GUIDE_REACH_PX / rf.getZoom())
             const shift = { x: at.x - area.x, y: at.y - area.y }
-            // A frame does not go into another, and an issue belongs to its epic.
-            const canDrop = isDragging && !cards.some(board.isFrame) && cards.some(({ type }) => type !== "issue")
-            const dropFrameId = canDrop ? board.frameAt(centerOf({ ...area, ...at }))?.plan_item_id : undefined
-            const guides = isDragging ? near : []
-            const shown = ui.get()
-            if (shown.dropFrameId !== dropFrameId || JSON.stringify(shown.guides) !== JSON.stringify(guides))
-                ui.set({ guides, dropFrameId })
+            const center = centerOf({ ...area, ...at })
+            const dropFrameId = frames.find(({ box }) => isInside(center, box))?.id
+            const shown = marks.get()
+            if (!isDragging) marks.set(NO_MARKS)
+            else if (guides.length + shown.guides.length > 0 || dropFrameId !== shown.dropFrameId)
+                marks.set({ guides, dropFrameId })
 
             return [
                 ...changes.map((change) =>
@@ -141,35 +211,40 @@ export function useDragging() {
                           }
                         : change,
                 ),
-                ...members.map((node): NodeChange<BoardNode> => {
-                    const frameId = node.type === "issue" ? "" : (node.data.item.frame_id ?? "")
-                    const from = rf.getNode(frameId)?.position ?? node.position
-                    const goal = to.get(frameId) ?? from
+                ...members.map(({ id, at: start, frame }): NodeChange<BoardNode> => {
+                    const goal = to.get(frame.id) ?? frame.at
                     const position = {
-                        x: node.position.x + goal.x + shift.x - from.x,
-                        y: node.position.y + goal.y + shift.y - from.y,
+                        x: start.x + goal.x + shift.x - frame.at.x,
+                        y: start.y + goal.y + shift.y - frame.at.y,
                     }
-                    return { id: node.id, type: "position", position, dragging: isDragging }
+                    return { id, type: "position", position, dragging: isDragging }
                 }),
             ]
-        },
-        [board, rf, ui],
-    )
+        }
+    })
     useNodesChangeMiddleware(arrange)
+}
 
-    return useMemo(() => {
-        const start = () => ui.set({ isDragging: true })
-        const stop = () => {
-            ui.set({ isDragging: false, guides: [], dropFrameId: undefined, link: undefined })
-            board.saveMoves()
+/** Saves what is still open when a person leaves the page, and warns while something is not saved. */
+export function UnsavedWork() {
+    const board = useBoard()
+    useUnsavedGuard(useBoardUi((ui) => ui.isSaving || ui.isNudged || ui.isTextChanged))
+
+    useEffect(() => {
+        const flush = () => {
+            const field = document.activeElement
+            if (field instanceof HTMLTextAreaElement && board.root.current?.contains(field)) field.blur()
+            board.saveNudge()
         }
-        return {
-            onNodeDragStart: start,
-            onSelectionDragStart: start,
-            onNodeDragStop: stop,
-            onSelectionDragStop: stop,
+        const onHide = () => document.visibilityState === "hidden" && flush()
+        document.addEventListener("visibilitychange", onHide)
+        window.addEventListener("pagehide", flush)
+        return () => {
+            document.removeEventListener("visibilitychange", onHide)
+            window.removeEventListener("pagehide", flush)
         }
-    }, [board, ui])
+    }, [board])
+    return null
 }
 
 export type SelectionReportProps = { onSelect: (selection: readonly PlanSelection[]) => void }

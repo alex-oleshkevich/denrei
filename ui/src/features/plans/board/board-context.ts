@@ -5,7 +5,7 @@ import type { MockupActions } from "../design/mockups/mockups-data"
 import type { Board } from "./board"
 import type { BoardActions } from "./board-actions"
 import type { BoardItem, BoardItemKind } from "./board-data"
-import { isDraft, isItemTool, sizeOfTool } from "./board-edits"
+import { heldFrames, isDraft, isItemTool, isPlaceTool, sizeOfTool } from "./board-edits"
 import type { BoardImages } from "./board-images"
 import type { BoardScreens } from "./board-screens"
 import type { BoardPanel } from "./board-ui"
@@ -51,6 +51,9 @@ function selectionContext(board: FullBoard): BoardSelectionContext | undefined {
     const [issue] = ids.length === 1 ? issues : []
     const freeItem = item && !item.body.is_locked ? item : undefined
     const drafts = issues.filter(isDraft)
+    // Moving a frame would move what is locked in it.
+    const held = heldFrames(board.items())
+    const movable = free.filter(({ plan_item_id }) => !held.has(plan_item_id))
     const boxes = free.filter(({ kind }) => kind !== "arrow")
     const isComponent = ({ mockup_id }: BoardItem) => screens.mockupOf(mockup_id)?.kind === "component"
     // An open component has its own Duplicate, Close and Delete.
@@ -108,7 +111,7 @@ function selectionContext(board: FullBoard): BoardSelectionContext | undefined {
             isLater: drafts.every(({ is_later }) => is_later),
             setLater: actions.setLater,
         }),
-        ...((issues.length > 0 || free.some(({ from_id, to_id }) => !from_id && !to_id)) && {
+        ...((issues.length > 0 || movable.some(({ from_id, to_id }) => !from_id && !to_id)) && {
             moveToPage: () => ui.set({ pagePicker: "move" }),
         }),
         ...(items.length > 0 && {
@@ -117,11 +120,11 @@ function selectionContext(board: FullBoard): BoardSelectionContext | undefined {
             reorder: actions.reorder,
         }),
         ...(canCopy && { copy: actions.copy, duplicate: () => void actions.duplicate() }),
-        ...(canCopy && free.length > 0 && free.every(({ kind }) => kind !== "screen") && { cut: actions.cut }),
+        ...(actions.canCut() && { cut: actions.cut }),
         ...(boxes.some(({ kind }) => kind !== "screen") && { resize: actions.resizeBy }),
         ...(boxes.some(({ kind }) => kind !== "frame") && { frame: actions.frame }),
         ...(free.length + drafts.length + blockers.length > 0 && !isOnlyComponent && { remove: actions.remove }),
-        ...(free.length + issues.length > 0 && { nudge: board.nudge }),
+        ...(movable.length + issues.length > 0 && { nudge: board.nudge }),
     }
 }
 
@@ -133,7 +136,7 @@ export function boardContext(
     const { ui, actions, images, editor, screens, find, boardPages } = board
     const { tool, keyZone, canUndo, canRedo, isSelectingMore, menuPoint, selectedIds } = ui.get()
     const selection = selectionContext(board)
-    const isPlacing = tool === "issue" || isItemTool(tool)
+    const isPlacing = isPlaceTool(tool)
 
     const placeAt = (picked: typeof tool, at = board.viewCenter()) => {
         const size = isItemTool(picked) ? sizeOfTool(picked, readableSize(board.rf.getZoom())) : CARD_SIZE
@@ -154,7 +157,7 @@ export function boardContext(
         pickTool: (picked) => {
             // There is no room to draw beside a screen that is shown alone.
             if (picked !== "select" && picked !== "hand") board.endTwin()
-            if (menuPoint && (picked === "issue" || isItemTool(picked))) return placeAt(picked, menuPoint)
+            if (menuPoint && isPlaceTool(picked)) return placeAt(picked, menuPoint)
             ui.set({ tool: picked })
             board.focus()
         },
@@ -185,7 +188,8 @@ export function boardContext(
         zoomReset: board.zoomReset,
         fit: () => board.fit(),
         ...(selectedIds.length > 0 && { zoomToSelection: screens.zoomToSelection }),
-        ...(selection && { selection }),
+        // Enter puts down what the person just picked, and does not open what is still selected.
+        ...(selection && { selection: isPlacing ? { ...selection, edit: undefined, view: undefined } : selection }),
     }
     return { planBoard, ...screenContext(board) }
 }
