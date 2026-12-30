@@ -5,6 +5,7 @@ import { useLiveFetch } from "@/lib/live"
 import { workspaceQueryKey } from "@/lib/live/sync"
 import { planPath } from "../../plans-data"
 import type { Mockup } from "../design-types"
+import type { IssueMockup } from "./IssueMockups"
 import {
     isMissing,
     MOCKUPS_MODEL,
@@ -94,6 +95,17 @@ export function useMockupVersion(slug: string, mockupId: string, number: number 
     )
 
     return { version: query.data, ...stateOf(query, "this version") }
+}
+
+export function useIssueMockups(slug: string, issueKey: string, issueId: string) {
+    const { getToken } = useAuthAdapter()
+    const path = `/api/workspaces/${encodeURIComponent(slug)}/issues/${encodeURIComponent(issueKey)}/mockups`
+    // Create links them, and their names and approvals change on their own.
+    const query = useLiveFetch(slug, ["issue_mockups", MOCKUPS_MODEL, "issues"], issueId, () =>
+        api<IssueMockup[]>("GET", path, undefined, getToken),
+    )
+
+    return { mockups: query.data, ...stateOf(query, "the mockups") }
 }
 
 type AskedPreview = {
