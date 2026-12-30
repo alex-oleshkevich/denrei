@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use super::merge::{is_same_content, without_reply};
 use super::{Rows, UndoneReply};
-use crate::actions::mockups::store_parts;
+use crate::actions::mockups::{is_used, store_parts};
 use crate::models::{Mockup, Parts, PlanChanges};
 
 fn is_rooted(parts: &Parts, part_id: &str) -> bool {
@@ -64,20 +64,6 @@ fn mended(mut parts: Parts, now: &Parts, is_kept: &mut bool) -> Parts {
             }
         }
     }
-}
-
-async fn is_used(workspace_id: Uuid, component_id: Uuid) -> laravel::Result<bool> {
-    let kind = format!("own:{component_id}");
-
-    Ok(db::query!(
-        "SELECT EXISTS ( \
-             SELECT 1 FROM mockups m CROSS JOIN jsonb_each(m.parts) part \
-             WHERE m.workspace_id = {workspace_id} AND m.deleted_at IS NULL AND m.id <> {component_id} \
-               AND part.value->>'type' = {kind})"
-    )
-    .scalar::<bool>()
-    .await?
-    .unwrap_or_default())
 }
 
 /// Takes back what the reply did to the content of one screen or component.

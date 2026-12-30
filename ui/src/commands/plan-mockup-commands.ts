@@ -10,7 +10,7 @@ export type MockupZoom = (typeof MOCKUP_ZOOMS)[number]
 export type MockupContext = {
     mockup_id: string
     name: string
-    /** An own component has no key, page, comments, variants or approval. */
+    /** An own component has no key, page, comments or approval. */
     key: string | null
     device: Device
     isApproved: boolean

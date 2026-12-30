@@ -535,3 +535,115 @@ async fn a_screen_has_a_depth_limit(app: Application) {
     let refused: Value = reply.assert_unprocessable().json();
     assert_eq!(refused["errors"]["edits"][0], "Parts can be at most 64 levels deep.");
 }
+
+// Undo takes out what it added, and leaves what was put into it since.
+// GIVEN a stack moved from "A" into a new stack "w" on "B", and a text "q" that was then added to "w"
+// WHEN the move is undone, which removes "w" only if it is empty
+// THEN the stack is back on "A", and the reply says that something was kept
+// AND "B" still has "w" and "q"
+// AND with "q" gone, the same removal takes "w" out
+#[laravel::test]
+async fn undo_keeps_what_others_added(app: Application) {
+    let owner = an_owner().await;
+    let a = a_mockup(&app, &owner, "A", "screen", json!({ "s": part("Stack", None) })).await;
+    let b = a_mockup(&app, &owner, "B", "screen", json!({})).await;
+    let remove_wrap = json!({ "op": "remove", "part_id": "w", "if_empty": true });
+    let root = json!({ "parent": null, "slot": "children", "order": 0 });
+    let in_wrap = json!({ "parent": "w", "slot": "children", "order": 0 });
+    let moved = json!({
+        "edits": [{ "op": "add", "part_id": "w", "part": part("Stack", None) }],
+        "from": { "mockup_id": id_of(&a), "part_id": "s", "place": in_wrap },
+    });
+    post(&app, &owner, format!("{b}/edits"), moved).await;
+    let added = json!({ "edits": [{ "op": "add", "part_id": "q", "part": part("Text", Some("w")) }] });
+    post(&app, &owner, format!("{b}/edits"), added).await;
+
+    let undo = json!({
+        "edits": [],
+        "from": { "mockup_id": id_of(&b), "part_id": "s", "place": root, "edits": [remove_wrap] },
+    });
+    let undone = post(&app, &owner, format!("{a}/edits"), undo).await;
+
+    assert_eq!(undone["is_kept"], true);
+    assert_eq!(undone["content"]["parts"]["s"]["type"], "Stack");
+    assert_eq!(undone["from"]["content"]["parts"]["w"]["type"], "Stack");
+    assert_eq!(undone["from"]["content"]["parts"]["q"]["type"], "Text");
+
+    let emptied = json!({ "edits": [{ "op": "remove", "part_id": "q" }, remove_wrap] });
+    let emptied = post(&app, &owner, format!("{b}/edits"), emptied).await;
+
+    assert_eq!(emptied["is_kept"], false);
+    assert_eq!(emptied["content"]["parts"], json!({}));
+}
+
+// A chosen variant keeps its approval and what names it, and Undo gives them back.
+// GIVEN an approved variant MCK-2 that a draft and a created issue name in a criterion
+// WHEN I use the variant
+// THEN MCK-1 is approved, and the draft and the issue name MCK-1
+// AND after Undo MCK-1 is not approved, and both name MCK-2 again
+#[laravel::test]
+async fn a_chosen_variant_keeps_its_approval_and_links(app: Application) {
+    let owner = an_owner().await;
+    let web = a_project(&app, "acme", &owner, "WEB").await;
+    let in_web = json!({ "project_id": web["project_id"] });
+    let plan = post(&app, &owner, PLANS.to_owned(), in_web).await;
+    let plan_url = format!("{PLANS}/{}", plan["plan_id"].as_str().expect("an id"));
+    let (epic, draft_id) = (laravel::str::uuid(), laravel::str::uuid());
+    let items = [
+        json!({ "kind": "epic", "plan_item_id": epic, "title": "Retry", "epic_item_id": null }),
+        json!({ "kind": "issue", "plan_item_id": draft_id, "title": "A", "epic_item_id": epic }),
+    ];
+    for body in items {
+        post(&app, &owner, format!("{plan_url}/items"), body).await;
+    }
+    let screen = a_screen_in(&app, &owner, &format!("{plan_url}/mockups"), "Home", &web, json!({})).await;
+    let screen_url = format!("{MOCKUPS}/{}", screen["mockup_id"].as_str().expect("an id"));
+    let variant = post(&app, &owner, format!("{screen_url}/variants"), json!({})).await;
+    let variant_id = uuid_of(&variant["mockup_id"]);
+    let variant_url = format!("{MOCKUPS}/{variant_id}");
+    let edits = json!({ "edits": [{ "op": "add", "part_id": "t", "part": part("Text", None) }] });
+    post(&app, &owner, format!("{variant_url}/edits"), edits).await;
+    let approval = json!({ "draft_ids": [draft_id] });
+    post(&app, &owner, format!("{variant_url}/approve"), approval).await;
+    let issue = an_issue(&app, "acme", &web, &owner, "Retry button").await;
+    let issue_id = uuid_of(&issue["issue_id"]);
+    let workspace = Workspace::first_where(Workspace::slug.eq("acme"))
+        .await
+        .expect("a query")
+        .expect("a workspace");
+    db::transaction(async |tx| link_issue_mockups(tx, workspace.id, issue_id, &[variant_id]).await)
+        .await
+        .expect("a link");
+    let criteria_url = format!(
+        "/api/workspaces/acme/projects/{}/issues/{issue_id}/criteria",
+        web["project_id"].as_str().expect("an id")
+    );
+    let criterion = json!({ "text": "Matches mockup MCK-2" });
+    post(&app, &owner, criteria_url.clone(), criterion).await;
+    let linked_url = "/api/workspaces/acme/issues/WEB-1/mockups".to_owned();
+
+    let used = post(&app, &owner, format!("{variant_url}/use"), json!({})).await;
+
+    assert_eq!(used["is_changed_since_approval"], false);
+    assert!(used["approved_version"].is_number());
+    let draft = PlanItem::find(draft_id).await.expect("a query").expect("a draft");
+    assert_eq!(draft.body.0.criteria, ["Matches mockup MCK-1"]);
+    assert!(draft.body.0.mockup_ids.contains(&uuid_of(&screen["mockup_id"])));
+    let linked = read(&app, &owner, linked_url.clone()).await;
+    assert_eq!(linked.as_array().expect("a list").len(), 1);
+    assert_eq!(linked[0]["key"], "MCK-1");
+    let criteria = read(&app, &owner, criteria_url.clone()).await;
+    assert_eq!(criteria["criteria"][0]["text"], "Matches mockup MCK-1");
+
+    let undone = post(&app, &owner, format!("{variant_url}/use/undo"), json!({})).await;
+
+    assert_eq!(undone["approved_version"], Value::Null);
+    let draft = PlanItem::find(draft_id).await.expect("a query").expect("a draft");
+    assert_eq!(draft.body.0.criteria, ["Matches mockup MCK-2"]);
+    assert_eq!(draft.body.0.mockup_ids, [variant_id]);
+    let linked = read(&app, &owner, linked_url).await;
+    assert_eq!(linked.as_array().expect("a list").len(), 1);
+    assert_eq!(linked[0]["key"], "MCK-2");
+    let criteria = read(&app, &owner, criteria_url).await;
+    assert_eq!(criteria["criteria"][0]["text"], "Matches mockup MCK-2");
+}

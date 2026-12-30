@@ -504,6 +504,7 @@ fn mockup_routes(route: &mut Router) {
     route.post("/workspaces/{slug}/mockups/{mockup_ref}/duplicate", mockups::duplicate);
     route.post("/workspaces/{slug}/mockups/{mockup_ref}/variants", mockups::variant);
     route.post("/workspaces/{slug}/mockups/{mockup_ref}/use", mockups::use_this);
+    route.post("/workspaces/{slug}/mockups/{mockup_ref}/use/undo", mockups::undo_use);
     route.get("/workspaces/{slug}/mockups/{mockup_ref}/versions", mockups::versions);
     route.post(
         "/workspaces/{slug}/mockups/{mockup_ref}/versions",
