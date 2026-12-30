@@ -11,6 +11,7 @@ use laravel::validation::{Validate, invalid};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::actions::files::usable_files;
 use crate::actions::members::lock_workspace;
 use crate::actions::plans::board::merge::settle;
 use crate::actions::plans::{find_plan, linked_issues, save_content};
@@ -490,8 +491,10 @@ fn ensure_screens(screens: &HashSet<Uuid>, rows: &[PlanItem], items: &[BoardItem
 /// An image that the sweep marked while Undo held it comes back.
 async fn claim_images(
     workspace_id: Uuid,
+    user_id: Uuid,
     rows: &HashMap<Uuid, &PlanItem>,
     items: &[BoardItemInput],
+    scope: &ProjectScope,
 ) -> laravel::Result<()> {
     if items
         .iter()
@@ -511,14 +514,14 @@ async fn claim_images(
         return Ok(());
     }
 
-    let images = File::workspace_id.eq(workspace_id)
-        & File::id.is_in(added.iter().copied().collect::<Vec<_>>())
-        & File::mime.like("image/%");
-    if File::query().filter(images.clone()).count().await? != added.len() as u64 {
+    let file_ids: Vec<Uuid> = added.into_iter().collect();
+    let mut images = usable_files(workspace_id, user_id, &file_ids, scope).await?;
+    images.retain(|file| file.mime.starts_with("image/"));
+    if images.len() != file_ids.len() {
         invalid!(upsert => "Choose an image you uploaded.");
     }
     File::query()
-        .filter(images)
+        .filter(File::id.is_in(file_ids))
         .update()
         .deleted_at(None::<Timestamp>)
         .await?;
@@ -779,6 +782,7 @@ async fn remove_items(tx: &mut db::Transaction<'_>, plan: &Plan, gone: &[&PlanIt
 /// Applies the whole change or nothing of it. What others changed since `was` stays.
 pub async fn change_board(
     workspace_id: Uuid,
+    user_id: Uuid,
     plan_id: Uuid,
     change: BoardChange,
     scope: &ProjectScope,
@@ -806,7 +810,7 @@ pub async fn change_board(
         let by_id: HashMap<Uuid, &PlanItem> = rows.iter().map(|row| (row.id, row)).collect();
         ensure_links(&rows, &settled.upsert, &settled.gone)?;
         ensure_screens(&screens, &rows, &settled.upsert)?;
-        claim_images(workspace_id, &by_id, &settled.upsert).await?;
+        claim_images(workspace_id, user_id, &by_id, &settled.upsert, scope).await?;
         card_of(workspace_id, &by_id, &mut settled.upsert, scope).await?;
 
         let gone: Vec<&PlanItem> = rows.iter().filter(|row| settled.gone.contains(&row.id)).collect();

@@ -9,12 +9,13 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::actions::activity::record_activity;
+use crate::actions::files::usable_files;
 use crate::actions::issues::find_live_issue_in_project;
 use crate::actions::members::lock_workspace;
 use crate::actions::plans::{find_plan, save_content};
 use crate::actions::projects::ProjectScope;
 use crate::http::handlers::files::download_url;
-use crate::models::{File, Issue, Plan, Reference, ReferenceKind};
+use crate::models::{Issue, Plan, Reference, ReferenceKind};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
@@ -520,17 +521,15 @@ async fn file_reference(
         return Ok(reference);
     }
 
-    let mut file = File::first_where(
-        File::workspace_id.eq(workspace_id)
-            & File::id.eq(file_id)
-            & File::uploader_id.eq(user_id)
-            & File::issue_id.is_null()
-            & File::comment_id.is_null()
-            & File::page_id.is_null()
-            & File::session_entry_id.is_null(),
-    )
-    .await?
-    .ok_or_else(unusable)?;
+    let mut file = usable_files(workspace_id, user_id, &[file_id], scope)
+        .await?
+        .pop()
+        .filter(|file| {
+            let owners = [file.issue_id, file.comment_id, file.page_id, file.session_entry_id];
+
+            file.uploader_id == user_id && owners.iter().all(Option::is_none)
+        })
+        .ok_or_else(unusable)?;
     if file.deleted_at.is_some() {
         let deleted_at: Option<Timestamp> = None;
         update!(file { deleted_at }).await?;

@@ -26,5 +26,7 @@ pub async fn update(
 ) -> laravel::Result<Json<BoardSaved>> {
     let workspace_id = workspace_id(&params.slug, user.id).await?;
 
-    Ok(Json(change_board(workspace_id, params.plan_id, change, &scope).await?))
+    Ok(Json(
+        change_board(workspace_id, user.id, params.plan_id, change, &scope).await?,
+    ))
 }

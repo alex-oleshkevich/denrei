@@ -359,6 +359,7 @@ impl<'a> Drawing<'a> {
 /// Adds, changes and removes what an agent draws on one page, all or nothing.
 pub async fn draw(
     workspace_id: Uuid,
+    user_id: Uuid,
     plan_id: Uuid,
     page_id: Option<Uuid>,
     entries: Vec<DrawItem>,
@@ -395,6 +396,7 @@ pub async fn draw(
         if !upsert.is_empty() || !remove.is_empty() {
             change_board(
                 workspace_id,
+                user_id,
                 plan_id,
                 BoardChange {
                     upsert,
@@ -424,6 +426,7 @@ pub async fn draw(
 /// Gives a new screen of a plan its place on the first page, to the right of the last screen.
 pub async fn place_screen(
     workspace_id: Uuid,
+    user_id: Uuid,
     plan_id: Uuid,
     mockup_id: Uuid,
     device: Device,
@@ -476,6 +479,7 @@ pub async fn place_screen(
     };
     change_board(
         workspace_id,
+        user_id,
         plan_id,
         BoardChange {
             upsert: vec![item],

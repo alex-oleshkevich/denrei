@@ -490,6 +490,46 @@ async fn files_of_a_plan_are_kept_until_it_is_purged(app: Application) {
     }
 }
 
+// GIVEN an image on a board of project WEB, one on a board of PAY, and a key limited to PAY
+// WHEN the key puts each on the board of PAY, and adds the first as a reference
+// THEN it gets only the image that this board already shows
+#[laravel::test]
+async fn a_limited_key_takes_no_image_of_another_project(app: Application) {
+    let _disk = fake_default_disk();
+    let plan = a_plan(&app).await;
+    let web = a_project(&app, "acme", &plan.owner, "WEB").await;
+    let other = another_plan(&app, plan.owner.clone(), web).await;
+    let key: Value = app
+        .post("/api/workspaces/acme/connections")
+        .json(json!({ "name": "CI", "scope": "write", "project_ids": [plan.project["project_id"]] }))
+        .acting_as(&plan.owner)
+        .await
+        .assert_created()
+        .json();
+    let bearer = format!("Bearer {}", key["token"].as_str().expect("a token"));
+    let hidden = an_uploaded_file(&app, &plan.owner, "web.png", "image/png", 10).await;
+    let shown = an_uploaded_file(&app, &plan.owner, "pay.png", "image/png", 10).await;
+    let image = |file: &Value| item(uuid(), "image", json!({ "file_id": file["file_id"] }));
+    change_board(&app, &other, vec![image(&hidden)], vec![])
+        .await
+        .assert_ok();
+    change_board(&app, &plan, vec![image(&shown)], vec![]).await.assert_ok();
+    let put = async |file: &Value| {
+        app.patch(format!("{}/board", plan.url))
+            .json(json!({ "upsert": [image(file)], "remove": [] }))
+            .header("Authorization", &bearer)
+            .await
+    };
+
+    put(&hidden).await.assert_unprocessable();
+    app.post(format!("{}/references", plan.url))
+        .json(json!({ "file_id": hidden["file_id"] }))
+        .header("Authorization", &bearer)
+        .await
+        .assert_unprocessable();
+    put(&shown).await.assert_ok();
+}
+
 // GIVEN a plan of one workspace
 // WHEN a person outside it calls the routes of its tabs
 // THEN each answers Not found
