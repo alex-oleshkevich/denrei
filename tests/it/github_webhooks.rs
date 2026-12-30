@@ -1,11 +1,13 @@
 use std::net::Ipv4Addr;
 
+use app::actions::runner_sessions::dispatch;
 use app::jobs::sync_pull_request::{SyncPullRequest, rollup_checks};
 use app::models::PullRequestChecks::{Failing, Passing, Running};
 use app::models::{
     Activity, AgentSession, CodeHost, CodeHostKind, CodeHostState, Repository, SessionEntry, SessionEntryKind,
     SessionStatus, Status, StatusCategory, User,
 };
+use app::runner::{RunnerKey, RunnerRegistry};
 use hmac::{Hmac, KeyInit, Mac};
 use laravel::db;
 use laravel::http::client;
@@ -716,7 +718,7 @@ async fn ci_activity() -> u64 {
 // GIVEN a closed newest session on DEN-1 and a pull request with a failed check run
 // AND that session holds a GitHub prompt that was never sent
 // WHEN the pull request syncs twice
-// THEN that session reopens and gets one new prompt, which names the branch to push
+// THEN only the new prompt can run, and it names the branch to push
 // AND the older session gets none.
 #[laravel::test(app = configured_app)]
 async fn a_ci_failure_prompts_the_newest_session_once(app: Application) {
@@ -731,27 +733,41 @@ async fn a_ci_failure_prompts_the_newest_session_once(app: Application) {
         session_id: ci.newest_session_id,
         kind: SessionEntryKind::Prompt,
         author_id: github.id,
-        body: json!({ "text": "Left unsent at the close" }),
+        body: json!({ "text": "Left unsent at the close", "attachments": [] }),
         queue_position: 1,
     })
     .await
     .unwrap();
 
     ci.sync(&app).await;
-    // A sent prompt no longer holds back a second one, so only the commit key can.
-    db::query!("UPDATE session_entries SET sent_at = now()")
+    let session = AgentSession::find_or_fail(ci.newest_session_id).await.unwrap();
+    let key = RunnerKey {
+        workspace_id: ci.workspace_id,
+        user_id: session.agent_id,
+    };
+    let registry = laravel::resolve::<RunnerRegistry>().await.unwrap();
+    let (sender, _closed) = tokio::sync::mpsc::channel(1);
+    let generation = registry.register(key.clone(), sender);
+    let sent = dispatch(&key, generation, 1).await.unwrap();
+    assert_eq!(sent.prompts.len(), 1);
+    assert!(sent.prompts[0].text.contains("acme/api#1"));
+    db::query!("UPDATE session_entries SET sent_at = now() WHERE dispatched_at IS NOT NULL")
         .statement()
         .await
         .unwrap();
+    assert!(dispatch(&key, generation, 1).await.unwrap().prompts.is_empty());
     ci.sync(&app).await;
 
-    let prompts = SessionEntry::query().get().await.unwrap();
+    let prompts = SessionEntry::query()
+        .filter(SessionEntry::kind.eq(SessionEntryKind::Prompt))
+        .get()
+        .await
+        .unwrap();
     assert_eq!(prompts.len(), 3);
     assert!(prompts.iter().all(|prompt| prompt.session_id == ci.newest_session_id));
     assert!(prompts.iter().any(|prompt| {
         prompt.body["pull_request"] == json!({ "host_repository_id": 201, "number": 1, "branch": "fix" })
     }));
-    let session = AgentSession::find_or_fail(ci.newest_session_id).await.unwrap();
     assert_eq!(session.status, SessionStatus::Idle);
     assert_eq!(ci_activity().await, 1);
 }

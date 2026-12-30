@@ -109,7 +109,7 @@ async fn deployment_rows(
                     SELECT jsonb_agg(jsonb_build_object(
                                'issue_id', i.id, 'issue_key', p.key || '-' || i.number, 'title', i.title)
                            ORDER BY i.number)
-                    FROM environment_issues x
+                    FROM deployment_issues x
                     JOIN issues i ON i.id = x.issue_id AND i.deleted_at IS NULL
                     JOIN projects p ON p.id = i.project_id
                     WHERE x.deployment_id = d.id), '[]'::jsonb))
@@ -402,13 +402,17 @@ async fn apply_report(
     let keys = db::Json(report.issues.clone().unwrap_or_default());
     let project_id = environment.project_id;
     db::query!(
-        "INSERT INTO environment_issues (environment_id, issue_id, deployment_id)
-         SELECT {environment_id}, i.id, {deployment_id}
-         FROM issues i
-         JOIN projects p ON p.id = i.project_id
-         WHERE i.workspace_id = {workspace_id} AND i.project_id = {project_id} AND i.deleted_at IS NULL
-           AND p.key || '-' || i.number IN (SELECT upper(value) FROM jsonb_array_elements_text({keys}))
-         ON CONFLICT DO NOTHING"
+        "WITH brought AS (
+             INSERT INTO environment_issues (environment_id, issue_id, deployment_id)
+             SELECT {environment_id}, i.id, {deployment_id}
+             FROM issues i
+             JOIN projects p ON p.id = i.project_id
+             WHERE i.workspace_id = {workspace_id} AND i.project_id = {project_id} AND i.deleted_at IS NULL
+               AND p.key || '-' || i.number IN (SELECT upper(value) FROM jsonb_array_elements_text({keys}))
+             ON CONFLICT DO NOTHING
+             RETURNING deployment_id, issue_id
+         )
+         INSERT INTO deployment_issues (deployment_id, issue_id) SELECT deployment_id, issue_id FROM brought"
     )
     .statement()
     .await?;

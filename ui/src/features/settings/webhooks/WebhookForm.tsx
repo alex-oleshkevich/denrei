@@ -72,7 +72,7 @@ export function WebhookForm({ webhook, projects, isSubmitting = false, error, on
             <WebhookEventsField value={events} onChange={setEvents} error={errors.fields.events} />
             {errors.form && <FieldError className="mt-6 px-4 max-md:px-0">{errors.form}</FieldError>}
             <footer className="sticky bottom-0 mt-6 flex justify-end gap-2 border-line-secondary border-t bg-settings-panel py-4 max-md:mx-[calc(var(--settings-gutter,0px)*-1)] max-md:px-(--settings-gutter)">
-                <Button variant="ghost" type="button" onClick={onCancel}>
+                <Button variant="ghost" type="button" disabled={isSubmitting} onClick={onCancel}>
                     Cancel
                 </Button>
                 <Button type="submit" disabled={!canSubmit}>
