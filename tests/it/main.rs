@@ -27,6 +27,7 @@ mod files;
 mod github_connections;
 mod github_webhooks;
 mod invitations;
+mod issue_agents;
 mod issue_releases;
 mod issues;
 mod labels;

@@ -1355,7 +1355,7 @@ async fn member_refs(ids: HashSet<Uuid>) -> laravel::Result<HashMap<Uuid, Member
         .collect())
 }
 
-async fn summaries(workspace_id: Uuid, sessions: Vec<AgentSession>) -> laravel::Result<Vec<SessionSummary>> {
+pub(crate) async fn summaries(workspace_id: Uuid, sessions: Vec<AgentSession>) -> laravel::Result<Vec<SessionSummary>> {
     let people = member_refs(
         sessions
             .iter()

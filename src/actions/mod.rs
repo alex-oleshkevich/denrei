@@ -11,6 +11,7 @@ pub mod environments;
 pub mod epic_comments;
 pub mod epics;
 pub mod files;
+pub mod issue_agents;
 pub mod issues;
 pub mod labels;
 pub mod links;

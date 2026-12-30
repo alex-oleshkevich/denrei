@@ -516,7 +516,7 @@ async fn attachments_link_to_their_prompt_entry(app: Application) {
         .assert_invalid(&["file_ids"]);
 }
 
-async fn delegated_session(app: &Application, ada: &User) -> Value {
+pub(crate) async fn delegated_session(app: &Application, ada: &User) -> Value {
     let sessions = app.get(sessions_url("acme")).acting_as(ada).await.assert_ok().json();
     assert_eq!(sessions.as_array().expect("a list").len(), 1);
 
@@ -822,7 +822,7 @@ fn message_url(session: &Value, entry_id: &str) -> String {
     format!("{}/messages/{entry_id}", session_target(session))
 }
 
-async fn set_session_status(session: &Value, status: &str) {
+pub(crate) async fn set_session_status(session: &Value, status: &str) {
     let session_id: Uuid = session["session_id"].as_str().expect("an id").parse().expect("a uuid");
     db::query!("UPDATE agent_sessions SET status = {status} WHERE id = {session_id}")
         .statement()
@@ -889,7 +889,7 @@ async fn send_message(app: &Application, user: &User, session: &Value, body: Val
         .await
 }
 
-async fn queue(app: &Application, user: &User, session: &Value, text: &str) -> Value {
+pub(crate) async fn queue(app: &Application, user: &User, session: &Value, text: &str) -> Value {
     send_message(app, user, session, json!({ "text": text, "file_ids": [] }))
         .await
         .assert_status(202)
