@@ -44,6 +44,7 @@ export type PickerOption = {
     shortcut?: string
     meta?: ReactNode
     hideOnSearch?: boolean
+    disabled?: boolean
 }
 
 export function usePickerOpen(open: boolean | undefined, onOpenChange: ((open: boolean) => void) | undefined) {
@@ -335,8 +336,13 @@ const PickerItem = memo(function PickerItem({ option, selected, onSelect }: Pick
             value={option.value}
             keywords={option.keywords ? [option.label, ...option.keywords] : [option.label]}
             onSelect={onSelect}
+            disabled={option.disabled}
             data-checked={selected}
-            className={cn(pickerItem, option.description && "h-auto min-h-item py-1.5")}
+            className={cn(
+                pickerItem,
+                "data-[disabled=true]:opacity-50",
+                option.description && "h-auto min-h-item py-1.5",
+            )}
         >
             {option.icon && <span className="grid size-4 shrink-0 place-items-center">{option.icon}</span>}
             {option.description ? (
