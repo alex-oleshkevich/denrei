@@ -13,12 +13,13 @@ use crate::actions::oauth::RUNNER_CLIENT_ID;
 use crate::actions::recurrence::parse_timezone;
 use crate::actions::trash::TRASH_RETENTION_DAYS;
 use crate::http::principal::active_member;
-use crate::models::{Connection, File, MemberPolicy, User, Workspace, WorkspaceMember};
+use crate::models::{Connection, File, MemberPolicy, User, UserKind, Workspace, WorkspaceMember};
 use crate::runner::RunnerKey;
 use crate::sync::{Action, Change, record_change};
 
 const SLUG_UNIQUE_INDEX: &str = "workspaces_slug_unique";
 const CLOSE_DAY_CHOICES: [i16; 5] = [1, 3, 7, 14, 30];
+const SWEEP_BATCH: u64 = 500;
 
 pub async fn create_with_owner(
     owner_id: Uuid,
@@ -170,18 +171,26 @@ pub async fn restore_workspace(slug: &str, user: &User) -> laravel::Result<()> {
 }
 
 pub async fn purge_deleted_workspaces() -> laravel::Result<()> {
-    let expired = Workspace::query()
-        .filter(Workspace::deleted_at.lt(restorable_since()))
-        .pluck(Workspace::id)
-        .await?;
+    let cutoff = restorable_since();
+    let mut last_id = Uuid::nil();
+    loop {
+        let expired = Workspace::query()
+            .filter(Workspace::deleted_at.lt(cutoff) & Workspace::id.gt(last_id))
+            .order_by(Workspace::id.asc())
+            .limit(SWEEP_BATCH)
+            .pluck(Workspace::id)
+            .await?;
+        let Some(&last) = expired.last() else {
+            return Ok(());
+        };
+        last_id = last;
 
-    for workspace_id in expired {
-        if let Err(error) = purge_workspace(workspace_id).await {
-            error!(workspace_id = %workspace_id, error = %format_args!("{error:#}"), "workspace purge failed");
+        for workspace_id in expired {
+            if let Err(error) = purge_workspace(workspace_id).await {
+                error!(workspace_id = %workspace_id, error = %format_args!("{error:#}"), "workspace purge failed");
+            }
         }
     }
-
-    Ok(())
 }
 
 // A file row is the only record of its stored object, so the workspace stays until every file is gone.
@@ -211,6 +220,17 @@ async fn purge_workspace(workspace_id: Uuid) -> laravel::Result<()> {
             return Ok(());
         }
 
+        let memberships = db::table("workspace_members").filter(col("workspace_members.user_id").eq(col("users.id")));
+        let agent_ids = User::query()
+            .filter(
+                User::kind.eq(UserKind::Agent)
+                    & db::exists(memberships.clone().filter(col("workspace_id").eq(workspace_id))),
+            )
+            .order_by(User::id.asc())
+            .lock_for_update()
+            .pluck(User::id)
+            .await?;
+
         // The secret access log has no foreign key, so no cascade reaches it.
         db::table("secret_access")
             .filter(col("workspace_id").eq(workspace_id))
@@ -218,6 +238,10 @@ async fn purge_workspace(workspace_id: Uuid) -> laravel::Result<()> {
             .await?;
         Workspace::query()
             .filter(Workspace::id.eq(workspace_id))
+            .delete()
+            .await?;
+        User::query()
+            .filter(User::id.is_in(agent_ids) & !db::exists(memberships))
             .delete()
             .await?;
 
