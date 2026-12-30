@@ -265,7 +265,7 @@ export const planCommands: readonly Command[] = [
         scope: "planItem",
         startsGroup: true,
         when: ({ planItem }) => planItem?.isFirst === false,
-        run: ({ planItem }) => planItem.move(-1),
+        run: ({ planItem }) => planItem.move?.(-1),
     },
     {
         id: "plan-item-move-down",
@@ -274,7 +274,7 @@ export const planCommands: readonly Command[] = [
         hotkey: "Alt+ArrowDown",
         scope: "planItem",
         when: ({ planItem }) => planItem?.isLast === false,
-        run: ({ planItem }) => planItem.move(1),
+        run: ({ planItem }) => planItem.move?.(1),
     },
     {
         id: "plan-item-move-to-epic",
@@ -357,6 +357,7 @@ export const planCommands: readonly Command[] = [
         startsGroup: true,
         scope: "planItem",
         movesFocus: true,
-        run: ({ planItem }) => planItem.remove(),
+        when: ({ planItem }) => planItem?.remove !== undefined,
+        run: ({ planItem }) => planItem.remove?.(),
     },
 ]

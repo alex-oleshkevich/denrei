@@ -7,7 +7,7 @@ import { Button } from "@denrei/kit/components/ui/button"
 import { Circle, ListOrdered, X } from "lucide-react"
 import { type FocusEvent, type ReactNode, useMemo, useState } from "react"
 import { commandActions, commandIdsOf, OVERLAY_SELECTOR, usePageCommandContext } from "@/commands"
-import { waitingFor } from "./plan-order"
+import { isRealLink, waitingFor } from "./plan-order"
 import type { CriterionEdit, PlanIssue, PlanItemChange, PlanView } from "./plans-data"
 
 const CRITERION_MAX_LENGTH = 500
@@ -128,10 +128,15 @@ function Blockers({ issue, plan, onChange }: BlockersProps) {
         const waiting = waitingFor(plan.issues, issue.plan_item_id)
         return plan.epics.flatMap((epic) =>
             plan.issues
-                .filter((other) => other.epic_item_id === epic.plan_item_id && !waiting.has(other.plan_item_id))
+                .filter(
+                    (other) =>
+                        other.epic_item_id === epic.plan_item_id &&
+                        !waiting.has(other.plan_item_id) &&
+                        !isRealLink(other, issue),
+                )
                 .map((other) => ({ value: other.plan_item_id, label: other.title, group: epic.title })),
         )
-    }, [plan, issue.plan_item_id])
+    }, [plan, issue])
 
     return (
         <div className="flex flex-wrap items-center gap-1.5">
@@ -169,19 +174,24 @@ export type PlanIssueDetailsProps = {
     onChange: (change: PlanItemChange) => unknown
 }
 
+/** Of a created issue only the drafts it waits for: the rest changes on the issue. */
 export function PlanIssueDetails({ issue, plan, onChange }: PlanIssueDetailsProps) {
     return (
         <div className="flex flex-col gap-4 pt-1 pr-2 pb-4 pl-9">
-            <DocumentEditor
-                value={issue.description}
-                onCommit={(description) => description !== issue.description && onChange({ description })}
-                handles={false}
-                aria-label="Description"
-                placeholder="Add description…"
-            />
-            <Section title="Acceptance criteria">
-                <Criteria criteria={issue.criteria} onChange={(criterion) => onChange({ criterion })} />
-            </Section>
+            {!issue.issue && (
+                <>
+                    <DocumentEditor
+                        value={issue.description}
+                        onCommit={(description) => description !== issue.description && onChange({ description })}
+                        handles={false}
+                        aria-label="Description"
+                        placeholder="Add description…"
+                    />
+                    <Section title="Acceptance criteria">
+                        <Criteria criteria={issue.criteria} onChange={(criterion) => onChange({ criterion })} />
+                    </Section>
+                </>
+            )}
             <Section title="Do this after">
                 <Blockers issue={issue} plan={plan} onChange={(blocked_by) => onChange({ blocked_by })} />
             </Section>

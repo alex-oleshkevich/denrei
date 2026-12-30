@@ -68,7 +68,7 @@ Never create epics or issues, commit or push, or change or delete what a person 
 - **No positions.** The server places what is new and never moves what is there.
 - **Blockers** are `blocked_by` on an issue. An arrow between two draft issues sets one too.
 - **Sources.** Give a fact that you read somewhere its `source`, a web address, so the person can open it.
-- **Created issues** and epics live in the tracker: the plan refuses to change them. Edit the issue or epic itself, and only when asked.
+- **Created issues** and epics live in the tracker: the plan refuses to change them. Only a draft can still be added as a blocker of one. Edit the issue or epic itself, and only when asked.
 - **Screens** change one part at a time, by part id (`edits`). Send the changes of one screen in one call. A version of the screen or component is saved before your edit.
 
 A draft epic with two issues and one open question:

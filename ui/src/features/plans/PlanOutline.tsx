@@ -47,6 +47,8 @@ const isCreatedInto = ({ epics, issues }: PlanView, plan_item_id: string) =>
     epics.some((epic) => epic.plan_item_id === plan_item_id && epic.epic !== null) &&
     issues.some(({ epic_item_id, issue }) => epic_item_id === plan_item_id && issue !== null)
 
+const hasDrafts = ({ issues }: PlanView) => issues.some(({ issue }) => issue === null)
+
 type DropZoneProps = {
     epic_item_id: string
     kind: "top" | "bottom"
@@ -137,7 +139,8 @@ export function PlanOutline({ workspace, plan, onAdd, onChange, onRemove, ref }:
             const issue = plan.issues.find((item) => item.plan_item_id === plan_item_id)
             const epic = plan.epics.find((item) => item.plan_item_id === plan_item_id)
             const item = issue ?? epic
-            if (!item || issue?.issue || isCreatedInto(plan, plan_item_id)) return undefined
+            if (!item || isCreatedInto(plan, plan_item_id)) return undefined
+            if (issue?.issue) return hasDrafts(plan) ? { toggle: () => toggle(plan_item_id) } : undefined
 
             const siblings = issue ? issuesIn(plan, issue.epic_item_id, issue.is_later) : plan.epics
             const index = siblings.findIndex((sibling) => sibling.plan_item_id === plan_item_id)
@@ -214,6 +217,7 @@ export function PlanOutline({ workspace, plan, onAdd, onChange, onRemove, ref }:
 
     const titleOf = (id: string) => plan.issues.find(({ plan_item_id }) => plan_item_id === id)?.title
 
+    const canWait = hasDrafts(plan)
     const issueRow = (issue: PlanIssue, index: number) => (
         <PlanIssueRow
             key={issue.plan_item_id}
@@ -221,6 +225,7 @@ export function PlanOutline({ workspace, plan, onAdd, onChange, onRemove, ref }:
             issue={issue}
             order={index + 1}
             after={issue.blocked_by.map(titleOf).filter(Boolean).join(", ")}
+            canWait={canWait}
             openIn={openIds.has(issue.plan_item_id) ? plan : undefined}
             dropEdge={drop?.kind === "issue" && drop.plan_item_id === issue.plan_item_id ? drop.edge : undefined}
             onToggle={toggle}

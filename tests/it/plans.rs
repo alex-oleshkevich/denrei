@@ -155,6 +155,7 @@ async fn undo(app: &Application, plan: &Plan, batch: &Value) -> Value {
 // WHEN I press Create twice, then Undo, then Create
 // THEN there is one epic and two issues, with the blocker and the criterion
 // AND after Undo there are none
+// AND a draft "Sign in" added after that can block the created "Export", with the relation at the next Create
 #[laravel::test]
 async fn create_is_made_once_and_undone_whole(app: Application) {
     let plan = a_plan(&app).await;
@@ -184,9 +185,16 @@ async fn create_is_made_once_and_undone_whole(app: Application) {
     assert_eq!(undone["epics"][0]["epic"], Value::Null);
     assert_real(&app, &plan, 0, 0).await;
 
-    send(&app, &plan, "/create", body).await;
+    send(&app, &plan, "/create", body.clone()).await;
 
     assert_real(&app, &plan, 1, 2).await;
+
+    let sign_in = add(&app, &plan, "issue", "Sign in", Some(epic)).await;
+    change(&app, &plan, export, json!({ "blocked_by": [sign_in] })).await;
+    let last = send(&app, &plan, "/create", body).await;
+
+    // Both are created now, so only their real relation can say this.
+    assert_eq!(last["issues"][0]["blocked_by"], json!([sign_in]));
 }
 
 // An epic that a person picked is not changed by Create and survives Undo.

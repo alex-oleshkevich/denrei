@@ -2,6 +2,7 @@ import { type Hue, hueFor } from "@denrei/kit/components/app/initial-mark"
 import { type Edge, MarkerType, type Node } from "@xyflow/react"
 import { type BoardTool, boardToolTitles } from "@/commands/plan-board-commands"
 import { DEVICE_SIZE, type Mockup } from "../design/design-types"
+import { isRealLink } from "../plan-order"
 import type { PlanEpic, PlanIssue, PlanView } from "../plans-data"
 import type { BoardItem, Point } from "./board-data"
 import { blockerArrowId, heldFrames } from "./board-edits"
@@ -227,8 +228,7 @@ export function buildEdges({ plan: { issues }, items, showsBlockers, twinId }: S
         blocked_by.flatMap((id): ArrowEdge[] => {
             const from = issueOf.get(id)
             if (!from) return []
-            // What blocks a created issue changes on the issue.
-            const canEdit = issue === null
+            const canEdit = !isRealLink(from, { issue })
             return [
                 {
                     id: blockerArrowId(id, to),

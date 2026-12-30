@@ -7,7 +7,7 @@ import { createStore } from "../create-store"
 import type { Mockup } from "../design/design-types"
 import type { DesignEditorStore } from "../design/editor/editor-state"
 import type { MockupCommands } from "../design/mockups/use-mockup-commands"
-import { waitingFor } from "../plan-order"
+import { isRealLink, waitingFor } from "../plan-order"
 import type { PlanActions, PlanView } from "../plans-data"
 import type { BoardView } from "./board-context"
 import {
@@ -226,8 +226,8 @@ export function createBoard(parts: BoardParts) {
         const blocker = issueOf(from)
         if (!issue || !blocker) return undefined
         if (issue.blocked_by.includes(from)) return []
-        if (!isDraft(issue)) {
-            toast.add({ title: "This issue is already created. Change what blocks it on the issue." })
+        if (isRealLink(blocker, issue)) {
+            toast.add({ title: "Both issues are already created. Change what blocks them on the issue." })
             return undefined
         }
         if (waitingFor(plan().issues, to).has(from)) {

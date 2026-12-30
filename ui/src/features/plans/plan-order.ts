@@ -52,6 +52,10 @@ export function removeItem(plan: PlanView, plan_item_id: string): PlanView {
     }
 }
 
+/** Between two created issues their relation counts, which changes on the issues. */
+export const isRealLink = (from: Pick<PlanIssue, "issue">, to: Pick<PlanIssue, "issue">) =>
+    from.issue !== null && to.issue !== null
+
 /** The issue itself and every issue that waits for it, directly or through others. */
 export function waitingFor(issues: readonly PlanIssue[], plan_item_id: string): ReadonlySet<string> {
     const waiting = new Set([plan_item_id])

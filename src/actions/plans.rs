@@ -222,10 +222,7 @@ async fn linked_issues(workspace_id: Uuid, ids: Vec<Uuid>) -> laravel::Result<Ha
 }
 
 /// The blockers of each draft. Once both ends are issues, their relation says it and the arrow no longer counts.
-async fn blockers_of(
-    live: &[&PlanItem],
-    issues: &HashMap<Uuid, LinkedIssue>,
-) -> laravel::Result<HashMap<Uuid, Vec<Uuid>>> {
+async fn blockers_of(live: &[&PlanItem], live_issue_ids: &HashSet<Uuid>) -> laravel::Result<HashMap<Uuid, Vec<Uuid>>> {
     let drafts = || live.iter().filter(|row| row.kind == PlanItemKind::Draft);
     let draft_ids: HashSet<Uuid> = drafts().map(|row| row.id).collect();
     let created: HashMap<Uuid, Uuid> = drafts().filter_map(|row| Some((row.id, row.issue_id?))).collect();
@@ -242,9 +239,12 @@ async fn blockers_of(
 
     let rows_of: HashMap<Uuid, Uuid> = created
         .into_iter()
-        .filter(|(_, issue_id)| issues.get(issue_id).is_some_and(|issue| !issue.is_trashed))
+        .filter(|(_, issue_id)| live_issue_ids.contains(issue_id))
         .map(|(row_id, issue_id)| (issue_id, row_id))
         .collect();
+    if rows_of.is_empty() {
+        return Ok(blockers);
+    }
     let issue_ids: Vec<Uuid> = rows_of.keys().copied().collect();
     let relations = IssueRelation::query()
         .filter(
@@ -284,7 +284,12 @@ pub async fn plan_view(plan: Plan) -> laravel::Result<PlanView> {
         .filter(|row| row.kind == PlanItemKind::Epic)
         .map(|row| row.id)
         .collect();
-    let mut blockers = blockers_of(&live, &issues).await?;
+    let live_issue_ids = issues
+        .values()
+        .filter(|issue| !issue.is_trashed)
+        .map(|issue| issue.issue_id)
+        .collect();
+    let mut blockers = blockers_of(&live, &live_issue_ids).await?;
 
     let epic_views = live
         .iter()
