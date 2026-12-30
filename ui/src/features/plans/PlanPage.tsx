@@ -135,6 +135,20 @@ function PlanScreen({ workspace, plan, tab, onTabChange, page, onPageChange, isZ
 
     const toggleChat = () => chat.current?.toggle()
 
+    const showMessage = (entry_id: string, sourceSessionId: string) => {
+        // The pane holds the newest chat of the plan only, so an earlier one opens on its session page.
+        if (sourceSessionId !== session_id) {
+            void navigate({
+                to: "/$workspace/sessions/$session_id",
+                params: { workspace, session_id: sourceSessionId },
+                search: { entry: entry_id },
+            })
+            return
+        }
+        chat.current?.open()
+        conversation.current?.showEntry(entry_id)
+    }
+
     const changeTab = (next: PlanTab) => {
         setSelection([])
         onTabChange(next)
@@ -267,14 +281,7 @@ function PlanScreen({ workspace, plan, tab, onTabChange, page, onPageChange, isZ
                                           }
                                         : undefined
                                 }
-                                onShowMessage={
-                                    session_id
-                                        ? (entry_id) => {
-                                              chat.current?.open()
-                                              conversation.current?.showEntry(entry_id)
-                                          }
-                                        : undefined
-                                }
+                                onShowMessage={showMessage}
                             />
                         </Suspense>
                     )}

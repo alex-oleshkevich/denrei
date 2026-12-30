@@ -32,8 +32,11 @@ function readDraft(key: string): ScratchpadDraft | undefined {
     }
 }
 
-function keepDraft(key: string | undefined, draft?: ScratchpadDraft) {
+// There is one draft a plan. A tab changes it only while it holds that tab's own text, so another tab's stays.
+function keepDraft(key: string | undefined, ownTexts: readonly (string | undefined)[], draft?: ScratchpadDraft) {
     if (!key) return
+    const stored = readDraft(key)
+    if (stored && !ownTexts.some((text) => text?.trim() === stored.text.trim())) return
     try {
         if (draft) localStorage.setItem(key, JSON.stringify(draft))
         else localStorage.removeItem(key)
@@ -67,7 +70,8 @@ export function usePlanScratchpad(slug: string, planId: string) {
     const save = useMemo(() => {
         const read = () => queryClient.getQueryData<Scratchpad>(queryKey)
         const show = (text: string, state: SaveState, base = read()?.base) => {
-            keepDraft(draftKey, state === "saved" ? undefined : { text, base: base ?? "" })
+            const draft = state === "saved" ? undefined : { text, base: base ?? "" }
+            keepDraft(draftKey, [text, read()?.text], draft)
             queryClient.setQueryData<Scratchpad>(queryKey, { text, state, base })
         }
 
@@ -109,7 +113,7 @@ export function usePlanScratchpad(slug: string, planId: string) {
         scratchpad,
         recovered: isOffered ? recovered : undefined,
         discardRecovered: () => {
-            keepDraft(draftKey)
+            keepDraft(draftKey, [recovered?.text])
             forgetRecovered()
         },
         error: query.isError ? "Check your connection and try again." : undefined,

@@ -15,7 +15,7 @@ export const FACT_MAX_LENGTH = 1000
 export const FACT_KINDS = ["decision", "constraint", "user", "metric", "risk", "question"] as const
 export type FactKind = (typeof FACT_KINDS)[number]
 
-export type FactSource = { entry_id: string; label: string } | { url: string; title: string }
+export type FactSource = { entry_id: string; session_id: string; label: string } | { url: string; title: string }
 
 export type PlanFact = {
     plan_item_id: string
