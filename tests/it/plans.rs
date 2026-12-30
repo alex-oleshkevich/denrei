@@ -406,26 +406,54 @@ async fn a_created_plan(app: &Application) -> (Plan, Uuid, Value) {
 }
 
 // Undo never takes away what somebody worked on since Create.
-// GIVEN a created issue "Map" that I renamed to "Route map"
-// WHEN I press Undo, and Undo again
-// THEN the reply names the issue and its epic as kept
-// AND both stay
+// GIVEN a created issue "Map" that I renamed to "Route map", and a later created "Export" whose criteria I reordered
+// WHEN I press Undo for each Create, and the first again
+// THEN each reply names what it kept
+// AND all stay
 #[laravel::test]
 async fn undo_keeps_what_somebody_changed(app: Application) {
     let (plan, _, made) = a_created_plan(&app).await;
     let issue = &made["issues"][0]["issue"];
+    let epic = made["epics"][0]["plan_item_id"].as_str().and_then(|id| id.parse().ok());
+    let export = add(&app, &plan, "issue", "Export", epic).await;
+    change(
+        &app,
+        &plan,
+        export,
+        json!({ "criteria": ["Writes a file", "Names it"] }),
+    )
+    .await;
+    let body = json!({ "project_id": plan.project["project_id"] });
+    let second = send(&app, &plan, "/create", body).await;
+    let reordered = &second["issues"][1]["issue"];
+    let criteria_url = format!(
+        "{}/{}/criteria",
+        issues_url("acme", &plan.project),
+        text(reordered, "issue_id")
+    );
+    let criteria = read(&app, &plan, criteria_url.clone()).await;
+    app.patch(format!(
+        "{criteria_url}/{}",
+        text(&criteria["criteria"][1], "criterion_id")
+    ))
+    .json(json!({ "position": 0 }))
+    .acting_as(&plan.owner)
+    .await
+    .assert_ok();
     app.patch(issue_url("acme", &plan.project, issue))
         .json(json!({ "title": "Route map" }))
         .acting_as(&plan.owner)
         .await
         .assert_ok();
 
+    let undone_second = undo(&app, &plan, &second["batch"]).await;
     let undone = undo(&app, &plan, &made["batch"]).await;
     undo(&app, &plan, &made["batch"]).await;
 
+    assert_eq!(undone_second["kept"], json!([reordered["key"]]));
     assert_eq!(undone["kept"], json!([issue["key"], "the epic “Offline”"]));
     assert_eq!(undone["issues"][0]["title"], "Route map");
-    assert_real(&app, &plan, 1, 1).await;
+    assert_real(&app, &plan, 1, 2).await;
 }
 
 // A created row is edited in the tracker only, and a stale criterion edit changes nothing.
