@@ -6,8 +6,11 @@ const MAX_ENTRIES = 100
 
 type Direction = "forward" | "back"
 
-/** False when it did not go through, and `kept` when the server left what someone changed since. */
-type StepResult = boolean | "kept"
+/**
+ * False when it did not go through, and `kept` when the server left what someone changed since. A deletion is
+ * `unanswered` when nobody knows whether it did.
+ */
+type StepResult = boolean | "kept" | "unanswered"
 
 /** A change of an issue or inside a screen, `id` on the board. */
 export type PlanStep = {
@@ -62,10 +65,10 @@ const runPlan = async (plan: readonly PlanStep[], direction: Direction) => {
     const results = await Promise.all(steps.map((step) => (direction === "forward" ? step.run() : step.back())))
     const resultOf = (step: PlanStep) => results[steps.indexOf(step)]
     return {
-        /** What to take back when the board change fails. A deletion without an answer may be done, and a restore is safe. */
-        ran: plan.filter((step) => resultOf(step) === true || (!resultOf(step) && step.deletes === direction)),
+        /** What to take back when the board change fails. To restore what was not deleted after all changes nothing. */
+        ran: plan.filter((step) => resultOf(step) === true || resultOf(step) === "unanswered"),
         /** The items that stay. Nothing when a step failed. */
-        keptIds: results.includes(false)
+        keptIds: results.some((result) => !result || result === "unanswered")
             ? undefined
             : new Set(plan.filter((step) => resultOf(step) === "kept").map(({ id }) => id)),
     }

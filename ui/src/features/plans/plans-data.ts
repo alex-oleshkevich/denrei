@@ -6,7 +6,7 @@ import { useAuthAdapter } from "@/auth/adapter"
 import type { StatusIconData } from "@/features/issues"
 import type { ProjectData } from "@/features/projects"
 import type { MemberRef, NewSessionInput } from "@/features/sessions"
-import { ApiError, type ApiMethod, api, apiErrorMessage } from "@/lib/api"
+import { ApiError, type ApiMethod, api, apiErrorMessage, isRefusal } from "@/lib/api"
 import { useLiveFetch } from "@/lib/live"
 import { createSaveQueue } from "@/lib/live/save-queue"
 import { workspaceQueryKey } from "@/lib/live/sync"
@@ -284,18 +284,28 @@ export function usePlanActions(slug: string) {
                     () => send("PATCH", itemPath(planId, itemId), change),
                     (plan) => changeItem(plan, itemId, change),
                 ),
-            removeItem: async (planId: string, itemId: string, known?: KnownItem) => {
-                let isKept = false
+            removeItem: async (
+                planId: string,
+                itemId: string,
+                known?: KnownItem,
+            ): Promise<boolean | "kept" | "unanswered"> => {
+                let special: "kept" | "unanswered" | undefined
                 const isSaved = await save(
                     planId,
                     async () => {
-                        const plan = await send("DELETE", itemPath(planId, itemId), { known })
-                        isKept = [...plan.epics, ...plan.issues].some(({ plan_item_id }) => plan_item_id === itemId)
-                        return plan
+                        try {
+                            const plan = await send("DELETE", itemPath(planId, itemId), { known })
+                            const items = [...plan.epics, ...plan.issues]
+                            if (items.some(({ plan_item_id }) => plan_item_id === itemId)) special = "kept"
+                            return plan
+                        } catch (failure) {
+                            if (!isRefusal(failure)) special = "unanswered"
+                            throw failure
+                        }
                     },
                     (plan) => removeItem(plan, itemId),
                 )
-                return isKept ? "kept" : isSaved
+                return special ?? isSaved
             },
             restoreItem: (planId: string, itemId: string, expected?: (plan: PlanView) => PlanView) =>
                 save(planId, () => send("POST", `${itemPath(planId, itemId)}/restore`), expected),
