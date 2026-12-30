@@ -41,7 +41,7 @@ export function createSaveQueue<T>({ waitsForConnection = false }: SaveQueueOpti
                 .catch(() => undefined)
                 .then(() => (waitsForConnection ? whenOnline().then(send) : send()))
             saves.set(key, save)
-            if (waitsForConnection && !navigator.onLine) void askBeforeClosingUntil(save)
+            if (waitsForConnection) void askBeforeClosingUntil(save)
             save.catch(() => saves.get(key) === save && saves.delete(key))
             return save
         },

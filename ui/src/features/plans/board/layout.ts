@@ -77,7 +77,7 @@ export function issuePlaces({ issues, items, placed }: IssuePlacesInput): IssueP
             for (const { plan_item_id: id } of inColumn) {
                 if (!placed.has(id)) {
                     while (row < rows && isCovered(atRow(row))) row++
-                    if (row === rows) return undefined
+                    if (row >= rows) return undefined
                     places.set(id, atRow(row))
                 }
                 row++
