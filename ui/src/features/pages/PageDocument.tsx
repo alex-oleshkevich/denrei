@@ -11,8 +11,7 @@ import { EmojiPicker } from "@denrei/kit/components/app/emoji-picker"
 import { DocumentOutline, DocumentOutlineSheet } from "@denrei/kit/components/app/outline"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { cn } from "@denrei/kit/lib/utils"
-import { memo, type ReactNode, useEffect, useLayoutEffect, useRef } from "react"
-import { holdKeys } from "@/commands"
+import { memo, type ReactNode, useEffect, useRef } from "react"
 import { PageSyncNotice, type PageSyncState } from "./PageSyncNotice"
 import type { PageChange, PageDetailData } from "./pages-data"
 import { takeTypedTitle } from "./title-draft"
@@ -52,28 +51,11 @@ export const PageDocument = memo(function PageDocument({
     const isMobile = useIsMobile()
     const titleField = useRef<HTMLTextAreaElement>(null)
     const bodyRef = useRef<HTMLDivElement>(null)
-    const articleRef = useRef<HTMLElement>(null)
-    const isInPage = useRef(false)
     const isWritable = page.deleted_at === null && collaboration !== undefined && editable
     const saveTimer = useRef<number>(undefined)
     const latestOnChange = useRef(onChange)
     latestOnChange.current = onChange
 
-    // Focus may leave with the editor that is taken away, so the last place it went to counts.
-    useEffect(() => {
-        const track = (event: FocusEvent) => {
-            isInPage.current = event.target instanceof Node && articleRef.current?.contains(event.target) === true
-        }
-        document.addEventListener("focusin", track)
-        return () => document.removeEventListener("focusin", track)
-    }, [])
-
-    // When the page stops taking keys while someone types, the keys they type next must not run shortcuts.
-    useLayoutEffect(() => {
-        if (isWritable || !isInPage.current) return
-        isInPage.current = false
-        holdKeys()
-    }, [isWritable])
     useEffect(() => {
         const field = titleField.current
         if (!field || !page.discardable) return
@@ -122,7 +104,6 @@ export const PageDocument = memo(function PageDocument({
                 </div>
             )}
             <article
-                ref={articleRef}
                 className={cn(
                     page.full_width ? "doc-column-full" : "doc-column",
                     "flex min-h-full shrink-0 flex-col pt-8 pb-12 max-md:pt-4",

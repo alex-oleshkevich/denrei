@@ -47,8 +47,8 @@ struct Builder<'a> {
     depth: usize,
     marks: Attrs,
     open: HashMap<&'static str, usize>,
-    /// HTML tags that have no closing tag yet, and where their text starts.
-    tags: Vec<(&'static str, &'static str, usize)>,
+    /// HTML tags that have no closing tag yet, and their marks.
+    tags: Vec<(&'static str, &'static str)>,
 }
 
 fn parse(source: &str, depth: usize) -> Result<Vec<Block>, TooComplex> {
@@ -156,8 +156,7 @@ impl<'a> Builder<'a> {
         }
         for (tag, mark) in HTML_MARKS {
             if html.strip_prefix('<').and_then(|rest| rest.strip_suffix('>')) == Some(tag) {
-                let start = self.top().inline.len();
-                self.tags.push((tag, mark, start));
+                self.tags.push((tag, mark));
                 return self.mark(mark, Any::Map(Arc::default()));
             }
             if html.strip_prefix("</").and_then(|rest| rest.strip_suffix('>')) == Some(tag)
@@ -248,11 +247,10 @@ impl<'a> Builder<'a> {
             self.flush();
         }
         let tags = std::mem::take(&mut self.tags);
-        let Some(mut frame) = self.stack.pop() else {
+        let Some(frame) = self.stack.pop() else {
             return;
         };
-        literal_tags(&mut frame.inline, &tags);
-        for (_, mark, _) in tags {
+        for (_, mark) in tags {
             self.unmark(mark);
         }
 
@@ -438,28 +436,6 @@ fn details_opening(html: &str) -> Option<(String, &str)> {
     let summary = summary.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
 
     Some((summary, body.trim()))
-}
-
-fn literal_tags(inline: &mut Vec<Block>, tags: &[(&str, &str, usize)]) {
-    if tags.is_empty() {
-        return;
-    }
-    // The tags are in the order they were opened, so one pass puts them all back.
-    let mut tags = tags.iter().peekable();
-    let mut unmarked = Vec::new();
-
-    for (index, mut node) in std::mem::take(inline).into_iter().enumerate() {
-        while let Some((tag, mark, _)) = tags.next_if(|(_, _, start)| *start <= index) {
-            if !unmarked.contains(mark) {
-                unmarked.push(*mark);
-            }
-            node.marks.retain(|name, _| !unmarked.contains(&&**name));
-            inline.push(Block::text(format!("<{tag}>"), node.marks.clone()));
-        }
-        node.marks.retain(|name, _| !unmarked.contains(&&**name));
-        inline.push(node);
-    }
-    inline.extend(tags.map(|(tag, _, _)| Block::text(format!("<{tag}>"), Attrs::new())));
 }
 
 fn one_line(nodes: Vec<Block>) -> Vec<Block> {

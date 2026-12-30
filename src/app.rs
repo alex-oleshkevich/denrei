@@ -23,8 +23,8 @@ laravel::db::migrations!(fn migrations = "database/migrations");
 // The server only stops after this many days, so the tick in practice runs at shutdown.
 const ROOMS_TICK_DAYS: i64 = 365;
 
-async fn close_page_rooms(rooms: Inject<Rooms>) {
-    rooms.close_all().await;
+async fn close_page_rooms(rooms: Inject<Rooms>) -> laravel::Result<()> {
+    rooms.close_all().await
 }
 
 pub fn configure() -> ApplicationBuilder {

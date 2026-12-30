@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use denrei_document::{load, write};
 use laravel::container::singleton;
-use laravel::storage;
 use laravel::str::Uuid;
 use laravel::task;
 use serde_json::{Value, json};
@@ -25,6 +24,8 @@ use crate::hub::lock;
 
 const SAVE_AFTER_QUIET: Duration = Duration::from_secs(1);
 const SAVE_AT_LEAST_EVERY: Duration = Duration::from_secs(5);
+const LAST_SAVE_ATTEMPTS: usize = 3;
+const LAST_SAVE_RETRY_AFTER: Duration = Duration::from_secs(1);
 const FRAMES_PER_ROOM: usize = 256;
 // The largest a browser sends is about 600: the cursor and its last selection, two positions each.
 const MAX_AWARENESS_BYTES: usize = 1024;
@@ -181,6 +182,8 @@ impl Room {
     /// Handles one y-protocols message and returns the reply, or `None` when it cannot be read.
     pub fn receive(&self, socket_id: u64, user_id: Uuid, bytes: &[u8]) -> Option<Option<Vec<u8>>> {
         match Message::decode_v1(bytes).ok()? {
+            // An answer would confirm edits that a closed room dropped.
+            Message::Sync(SyncMessage::SyncStep1(_)) if self.state().is_closed => Some(None),
             Message::Sync(SyncMessage::SyncStep1(state_vector)) => {
                 let update = self.doc.transact().encode_state_as_update_v1(&state_vector);
 
@@ -203,21 +206,23 @@ impl Room {
     fn apply(&self, socket_id: u64, user_id: Uuid, update: &[u8]) -> Option<()> {
         let bytes = {
             let mut txn = self.doc.transact_mut();
+            // The browser keeps the edit and sends it again to the room it joins next.
+            if self.state().is_closed {
+                return Some(());
+            }
             if !apply_validated(&mut txn, update).ok()? {
                 return None;
             }
+            if !has_changes(&txn) {
+                return Some(());
+            }
 
-            has_changes(&txn).then(|| txn.encode_update_v1())
-        };
-        let Some(bytes) = bytes else {
-            return Some(());
-        };
-
-        {
             let mut state = self.state();
             state.is_dirty = true;
             state.editor_ids.insert(user_id);
-        }
+            txn.encode_update_v1()
+        };
+
         self.send(Outgoing::Frame {
             from: socket_id,
             bytes: Message::Sync(SyncMessage::Update(bytes)).encode_v1(),
@@ -387,43 +392,6 @@ impl Room {
         Ok(())
     }
 
-    async fn preserve_unsaved(self: &Arc<Self>) {
-        let path = format!("page-recovery/{}/{}/{}.yrs", self.workspace_id, self.page_id, self.document_id);
-        match self.encode().await {
-            Ok((state, _)) => {
-                let size_bytes = state.len();
-                if let Err(error) = storage::put(&path, state).await {
-                    tracing::error!(
-                        workspace_id = %self.workspace_id,
-                        page_id = %self.page_id,
-                        document_id = %self.document_id,
-                        %path,
-                        error = %format_args!("{error:#}"),
-                        "could not preserve unsaved page document"
-                    );
-                } else {
-                    tracing::warn!(
-                        workspace_id = %self.workspace_id,
-                        page_id = %self.page_id,
-                        document_id = %self.document_id,
-                        %path,
-                        size_bytes,
-                        "preserved unsaved page document for recovery"
-                    );
-                }
-            }
-            Err(error) => {
-                tracing::error!(
-                    workspace_id = %self.workspace_id,
-                    page_id = %self.page_id,
-                    document_id = %self.document_id,
-                    error = %format_args!("{error:#}"),
-                    "could not encode unsaved page document"
-                );
-            }
-        }
-    }
-
     fn close(&self, ending: Ending) {
         self.state().is_closed = true;
         self.send(Outgoing::End(ending));
@@ -585,16 +553,39 @@ impl Rooms {
         }
     }
 
-    pub async fn close_all(&self) {
-        for room in self.open_rooms() {
-            if room.save().await.is_err() || room.state().is_dirty {
-                room.send(Outgoing::End(Ending::Restarting));
-                room.preserve_unsaved().await;
-                room.changed.notify_one();
-                continue;
-            }
-            room.close(Ending::Restarting);
-            self.retire(&room);
+    /// Errors when text could not be saved. A tab that is still open holds its text and sends it again.
+    pub async fn close_all(&self) -> laravel::Result<()> {
+        let mut unsaved = self.open_rooms();
+        for room in unsaved.clone() {
+            task::spawn_blocking(move || {
+                // An edit takes the document first, so none can slip in between the close and the last save.
+                let _document = room.doc.transact_mut();
+                room.close(Ending::Restarting);
+            })
+            .await?;
         }
+
+        for attempt in 1..=LAST_SAVE_ATTEMPTS {
+            let mut failed = Vec::new();
+            for room in unsaved {
+                if room.save().await.is_ok() {
+                    self.retire(&room);
+                } else {
+                    failed.push(room);
+                }
+            }
+            if failed.is_empty() {
+                return Ok(());
+            }
+            unsaved = failed;
+            if attempt < LAST_SAVE_ATTEMPTS {
+                sleep(LAST_SAVE_RETRY_AFTER).await;
+            }
+        }
+
+        Err(laravel::Error::msg(format!(
+            "{} open page documents were not saved",
+            unsaved.len()
+        )))
     }
 }

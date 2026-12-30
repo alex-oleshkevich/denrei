@@ -9,7 +9,7 @@ use app::actions::pages::{
 use app::models::User;
 use app::page_rooms::{Rooms, yrs_document};
 use common::committing;
-use common::http::{an_api_key, fake_default_disk};
+use common::http::an_api_key;
 use common::mcp::tool;
 use common::roster::{a_user, a_workspace, join};
 use common::ws::{APP_URL, FIN_BINARY_FRAME, Socket, closed_with, next_frame, send_frame, serving, upgrade};
@@ -30,6 +30,7 @@ use yrs::{
 const WAIT: Duration = Duration::from_secs(20);
 const POLL_EVERY: Duration = Duration::from_millis(50);
 const FORBIDDEN: u16 = 4403;
+
 /// A browser: a socket and its own copy of the document.
 struct Browser {
     socket: Socket,
@@ -119,7 +120,6 @@ async fn document_refresh_requires_the_pages_workspace(app: Application) {
 
 #[laravel::test(app = app_in_none_mode)]
 async fn rejecting_an_oversized_merge_keeps_the_local_edit(app: Application) {
-    let disk = fake_default_disk();
     let owner = a_user("owner@localhost").await;
     let workspace_id = a_workspace(&owner, "acme").await.id;
     let page_id = a_page(&app, &owner).await;
@@ -173,17 +173,8 @@ async fn rejecting_an_oversized_merge_keeps_the_local_edit(app: Application) {
         "a new editor joined a stale room"
     );
 
-    let document_id = seat.room.document_id;
     rooms.leave(seat).await;
-    rooms.close_all().await;
-
-    let recovery_path = format!("page-recovery/{workspace_id}/{page_id}/{document_id}.yrs");
-    let preserved = disk.get(&recovery_path).await.expect("a preserved recovery snapshot");
-    assert_eq!(preserved.as_ref(), local_state.as_slice());
-    assert!(
-        rooms.join(workspace_id, page_id).await.is_err(),
-        "shutdown retired the dirty room"
-    );
+    assert!(rooms.close_all().await.is_err(), "shutdown hid the unsaved edit");
 }
 
 // The fragment is taken before the transaction: asking the document for it inside one never returns.
@@ -331,7 +322,8 @@ async fn a_restart_neither_loses_nor_doubles_text(app: Application) {
     first.type_in(0, " before").await;
     second.sees(0, "one before").await;
 
-    laravel::resolve::<Rooms>().await.expect("the rooms").close_all().await;
+    let rooms = laravel::resolve::<Rooms>().await.expect("the rooms");
+    rooms.close_all().await.expect("saved rooms");
     body_becomes(page_id, "one before\n\ntwo").await;
     // The sockets are closed, so these stay in the browsers until they reconnect.
     first.type_in(0, " first").await;
