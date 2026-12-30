@@ -271,12 +271,15 @@ async fn reported_release(
     release: Option<&str>,
 ) -> laravel::Result<Uuid> {
     let release = release.map(str::trim);
+    let limit = NAMES_IN_ERROR as i64;
     let matches = db::query!(
         "SELECT r.id AS release_id, r.version, r.stage, r.deleted_at IS NOT NULL AS is_trashed
          FROM release_apps a JOIN releases r ON r.id = a.release_id
          WHERE a.project_id = {project_id} AND a.app_id = {app.app_id} AND lower(a.version) = lower({version})
            AND ({release}::text IS NULL OR lower(r.version) = lower({release}))
-         ORDER BY r.released_on DESC NULLS LAST, r.created_at DESC, r.id"
+         ORDER BY r.deleted_at IS NOT NULL OR r.stage = 'canceled', r.stage = 'released',
+                  r.released_on DESC NULLS LAST, r.created_at DESC, r.id
+         LIMIT {limit}"
     )
     .select_as::<Candidate>()
     .await?;
@@ -360,8 +363,9 @@ pub(crate) async fn change_delivery(
         release_activity(workspace_id, release_id, actor_id, "release.delivery_changed", data).await?,
     ];
 
-    // Only the step into live counts: a later write must not release a reopened release.
-    let goes_live = status.category == DeliveryCategory::Live && current.category != DeliveryCategory::Live;
+    // Only the step into live of an open release counts: a late report must not bring an old version back.
+    let is_open = matches!(release.stage, ReleaseStage::Planning | ReleaseStage::Stabilizing);
+    let goes_live = is_open && status.category == DeliveryCategory::Live && current.category != DeliveryCategory::Live;
     if goes_live {
         let app = app_view(workspace_id, app_id)
             .await?
@@ -389,8 +393,7 @@ pub(crate) async fn change_delivery(
     }
     record_change(tx, workspace_id, &changes).await?;
 
-    let is_open = matches!(release.stage, ReleaseStage::Planning | ReleaseStage::Stabilizing);
-    let released = goes_live && is_open && are_all_live(project_id, release_id).await?;
+    let released = goes_live && are_all_live(project_id, release_id).await?;
     if released {
         let move_to = next_planned_release(release).await?;
         release_in(tx, release, actor_id, today_utc(), move_to).await?;

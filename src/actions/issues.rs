@@ -745,6 +745,20 @@ pub async fn purge_deleted_issues() -> laravel::Result<()> {
     Ok(())
 }
 
+/// Issues of a live release, or issues without one.
+pub fn release_filter(release_id: Option<Uuid>) -> db::Condition {
+    let has_release: db::Condition = db::raw!(
+        "EXISTS (SELECT 1 FROM releases r WHERE r.id = issues.release_id
+                  AND r.workspace_id = issues.workspace_id AND r.deleted_at IS NULL)"
+    )
+    .into();
+
+    match release_id {
+        Some(id) => Issue::release_id.eq(id) & has_release,
+        None => !has_release,
+    }
+}
+
 /// Returns the late fix that lets the issue into a locked release, or `None` for an open one.
 async fn ensure_open_release(
     workspace_id: Uuid,
