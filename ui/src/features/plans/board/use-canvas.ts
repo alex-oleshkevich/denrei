@@ -42,12 +42,12 @@ export function useShownItems({ plan, items, mockups, showsBlockers }: Omit<Show
     const { page_id } = board.page()
     const isFirstPage = page_id === board.pages()[0].page_id
     const twinId = useBoardUi((ui) => ui.twinId)
-    // biome-ignore lint/correctness/useExhaustiveDependencies: `items` changes when the board does
     const places = useMemo(
         () =>
             isFirstPage
                 ? issuePlaces({
                       issues: plan.issues,
+                      items,
                       placed: new Set(board.allItems().map(({ plan_item_id }) => plan_item_id)),
                   })
                 : NO_PLACES,

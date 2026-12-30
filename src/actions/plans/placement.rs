@@ -316,6 +316,7 @@ fn units_of(nodes: &[Node], frames: &[Node], links: &[(Uuid, Uuid)]) -> Vec<Unit
 fn place_beside(
     units: &mut Vec<Unit>,
     links: &[(Uuid, Uuid)],
+    top: f64,
     placed: &mut HashMap<Uuid, Rect>,
     found: &mut HashMap<Uuid, Rect>,
 ) {
@@ -338,7 +339,7 @@ fn place_beside(
         let unit = units.remove(index);
         let beside = Rect {
             x: snap(anchor.x + anchor.w + LAYER_GAP),
-            y: anchor.y,
+            y: anchor.y.max(top),
             w: unit.w,
             h: unit.h,
         };
@@ -346,10 +347,11 @@ fn place_beside(
     }
 }
 
-/// One block below everything, and never above 0, where the browser shows the issue columns.
+/// One block below everything.
 fn place_below(
     units: &[Unit],
     links: &[(Uuid, Uuid)],
+    top: f64,
     placed: &mut HashMap<Uuid, Rect>,
     found: &mut HashMap<Uuid, Rect>,
 ) {
@@ -365,15 +367,15 @@ fn place_below(
         .collect();
     let sizes: Vec<(f64, f64)> = units.iter().map(|unit| (unit.w, unit.h)).collect();
     let left = placed.values().map(|rect| rect.x).reduce(f64::min).map_or(0.0, snap);
-    let top = placed
+    let start = placed
         .values()
         .map(|rect| rect.y + rect.h)
         .reduce(f64::max)
-        .map_or(0.0, |bottom| snap(bottom + BLOCK_GAP).max(0.0));
+        .map_or(0.0, |bottom| snap(bottom + BLOCK_GAP).max(top));
     for (unit, (x, y)) in units.iter().zip(arrange(&sizes, &between)) {
         let at = Rect {
             x: left + x,
-            y: top + y,
+            y: start + y,
             w: unit.w,
             h: unit.h,
         };
@@ -381,18 +383,20 @@ fn place_below(
     }
 }
 
-/// The places of the new `nodes` and `frames`. `placed` is what the page has, and `links` are the arrows.
+/// The places of the new `nodes` and `frames`. Outside a frame nothing goes above `top`. `placed` is what the page has,
+/// and `links` are the arrows.
 pub fn place(
     mut placed: HashMap<Uuid, Rect>,
     nodes: &[Node],
     frames: &[Node],
     links: &[(Uuid, Uuid)],
+    top: f64,
 ) -> HashMap<Uuid, Rect> {
     let mut found = HashMap::new();
     let rest = place_members(nodes, &mut placed, &mut found);
     let mut units = units_of(&rest, frames, links);
-    place_beside(&mut units, links, &mut placed, &mut found);
-    place_below(&units, links, &mut placed, &mut found);
+    place_beside(&mut units, links, top, &mut placed, &mut found);
+    place_below(&units, links, top, &mut placed, &mut found);
 
     found
 }

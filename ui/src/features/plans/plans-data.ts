@@ -96,6 +96,8 @@ export type UndoneReply = { kept: string[]; has_kept_changes: boolean; has_kept_
 
 // One request at a time per plan, so the server gets the changes in the order the person made them.
 export const planRequests = createSaveQueue<unknown>({ waitsForConnection: true })
+export const factRequests = createSaveQueue<unknown>({ waitsForConnection: true })
+export const factsPath = (slug: string, planId: string) => `${planPath(slug, planId)}/facts`
 export const queueKey = (slug: string, planId: string) => `${slug}:${planId}`
 
 // The board saves through the same queue, and its replies say nothing about the plan.
@@ -298,6 +300,8 @@ export function usePlanActions(slug: string) {
             restoreItem: (planId: string, itemId: string, expected?: (plan: PlanView) => PlanView) =>
                 save(planId, () => send("POST", `${itemPath(planId, itemId)}/restore`), expected),
             createIssues: async (planId: string, input: CreateFromPlanInput) => {
+                // Create saves the chosen decisions as memories, so the server needs them first.
+                await factRequests.settled(factsPath(slug, planId))
                 const { batch, ...plan } = await planRequests.sendAfterSaves(queueKey(slug, planId), () =>
                     send<PlanView & { batch: CreateBatch }>("POST", `${planPath(slug, planId)}/create`, input),
                 )

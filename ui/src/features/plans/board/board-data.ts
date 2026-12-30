@@ -5,7 +5,7 @@ import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import type { BoardShape } from "@/commands/plan-board-commands"
 import type { StatusIconData } from "@/features/issues"
-import { api, apiErrorMessage } from "@/lib/api"
+import { ApiError, api, apiErrorMessage } from "@/lib/api"
 import { markOwnSync, useLiveFetch } from "@/lib/live"
 import { workspaceQueryKey } from "@/lib/live/sync"
 import type { Mockup } from "../design/design-types"
@@ -102,6 +102,8 @@ export type BoardSaved = {
     removed: BoardItem[]
 }
 
+export type BoardReply = BoardSaved | "unanswered" | undefined
+
 /** Resolves to the items that the changes of the plan leave, or to nothing when one did not go through. */
 export type PlanSaved = Promise<ReadonlySet<string> | undefined>
 
@@ -181,8 +183,11 @@ export function useSaveBoard(slug: string, planId: string) {
         const show = (shown: BoardItem[]) => queryClient.setQueryData(queryKey, shown)
         const reload = () => void queryClient.invalidateQueries({ queryKey, exact: true })
 
-        /** Shows the change at once. Puts it back and resolves to nothing when it, or the save it waits for, fails. */
-        const save = async (change: BoardSave, planSaved: PlanSaved): Promise<BoardSaved | undefined> => {
+        /**
+         * Shows the change at once. Puts it back and resolves to nothing when it, or the save it waits for, fails.
+         * When no answer came, the server may have it or not, and the reload shows which.
+         */
+        const save = async (change: BoardSave, planSaved: PlanSaved): Promise<BoardReply> => {
             if (isEmptyChange(change)) {
                 const left = await planSaved
                 return left && { sync_id: 0, kept: [...left], removed: [] }
@@ -216,9 +221,11 @@ export function useSaveBoard(slug: string, planId: string) {
             for (const id of [...gone, ...returning]) void mockupRequests.saveInOrder(requestsOf(id), () => saving)
 
             let saved: BoardSaved | undefined
+            let isAnswered = true
             try {
                 saved = await saving
             } catch (failure) {
+                isAnswered = failure instanceof ApiError
                 toast.add({ title: apiErrorMessage(failure), type: "error" })
             }
             if (!saved) show(applyChange(items(), back))
@@ -227,7 +234,7 @@ export function useSaveBoard(slug: string, planId: string) {
             if (!saved || saved.kept.length + expected.kept.length > 0) reload()
             if (returning.length > 0 || gone.some((id) => !removedIds.has(id)))
                 void queryClient.invalidateQueries({ queryKey: workspaceQueryKey(slug, MOCKUPS_MODEL) })
-            return saved
+            return isAnswered ? saved : "unanswered"
         }
 
         return { items, save }

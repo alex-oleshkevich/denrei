@@ -103,6 +103,14 @@ fn set_body(body: &mut BoardBody, entry: &DrawItem) -> laravel::Result<()> {
     Ok(())
 }
 
+/// The browser shows the issues without a place in columns above 0 on the first page.
+fn top_of<'a>(mut rows: impl Iterator<Item = &'a PlanItem>, is_first_page: bool) -> f64 {
+    let has_columns =
+        is_first_page && rows.any(|row| row.kind == PlanItemKind::Draft && row.deleted_at.is_none() && row.x.is_none());
+
+    if has_columns { 0.0 } else { f64::NEG_INFINITY }
+}
+
 /// Where a page's things are now; an arrow takes no room.
 fn placed_on<'a>(rows: impl Iterator<Item = &'a PlanItem>) -> HashMap<Uuid, Rect> {
     rows.filter(|row| !matches!(row.kind, PlanItemKind::Arrow | PlanItemKind::Page))
@@ -340,7 +348,8 @@ impl<'a> Drawing<'a> {
         let arrows = self.live.values().filter(|row| row.kind == PlanItemKind::Arrow);
         self.links.extend(arrows.filter_map(|row| row.from_id.zip(row.to_id)));
 
-        let places = place(placed, &nodes, &frames, &self.links);
+        let top = top_of(self.live.values().copied(), self.page == first);
+        let places = place(placed, &nodes, &frames, &self.links, top);
         for added in std::mem::take(&mut self.added) {
             let Some(&rect) = places.get(&added.item_id) else {
                 continue;
@@ -463,7 +472,13 @@ pub async fn place_screen(
         frame_id: None,
     };
     let links: Vec<(Uuid, Uuid)> = last_screen.map(|screen| (screen.id, item_id)).into_iter().collect();
-    let places = place(placed_on(on_page.iter().copied()), &[node], &[], &links);
+    let places = place(
+        placed_on(on_page.iter().copied()),
+        &[node],
+        &[],
+        &links,
+        top_of(rows.iter(), true),
+    );
     let Some(&room) = places.get(&item_id) else {
         return Ok(());
     };

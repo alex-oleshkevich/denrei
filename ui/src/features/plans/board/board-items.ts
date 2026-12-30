@@ -3,8 +3,8 @@ import {
     applyChange,
     type BoardChange,
     type BoardItem,
+    type BoardReply,
     type BoardSave,
-    type BoardSaved,
     invertChange,
     isEmptyChange,
     type PlanSaved,
@@ -109,7 +109,7 @@ export function createBoardItems(saveBoard: SaveBoard, ui: BoardUi, mockups: () 
     const isComponent = (id: string | null) =>
         mockups().some((mockup) => mockup.mockup_id === id && mockup.kind === "component")
 
-    const save = async (change: BoardSave, planSaved: PlanSaved): Promise<BoardSaved | undefined> => {
+    const save = async (change: BoardSave, planSaved: PlanSaved): Promise<BoardReply> => {
         const { openItems } = ui.get()
         // An open component has the id of its mockup, also for its arrows.
         const isOwn = ({ mockup_id, from_id, to_id }: BoardItem) => [mockup_id, from_id, to_id].some(isComponent)
@@ -140,7 +140,8 @@ export function createBoardItems(saveBoard: SaveBoard, ui: BoardUi, mockups: () 
             Promise.resolve(new Set<string>()),
         )
         const reply = await saveBoard.save(saved, planSaved)
-        if (!reply && !isEmptyChange(ownBack)) ui.set({ openItems: applyChange(ui.get().openItems, ownBack) })
+        if (typeof reply !== "object" && !isEmptyChange(ownBack))
+            ui.set({ openItems: applyChange(ui.get().openItems, ownBack) })
         return reply
     }
 

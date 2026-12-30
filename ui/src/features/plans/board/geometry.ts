@@ -33,7 +33,7 @@ export const centerOf = ({ x, y, w, h }: Box): Point => ({ x: x + w / 2, y: y + 
 export const isInside = ({ x, y }: Point, box: Box) =>
     x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h
 
-const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+export const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
 export const contains = (outer: Box, inner: Box) =>
     isInside(inner, outer) && isInside({ x: inner.x + inner.w, y: inner.y + inner.h }, outer)

@@ -153,7 +153,7 @@ export function createBoardView(
             const edge = isNarrow() ? NARROW_PADDING : FIT_PADDING.left
             const startAt = ({ x, y }: Point) => ({
                 x: edge - x * START_ZOOM,
-                y: edge / 2 - y * START_ZOOM,
+                y: FIT_PADDING.top - y * START_ZOOM,
                 zoom: START_ZOOM,
             })
             const corner = startAt(boundsOf(boxes))

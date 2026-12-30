@@ -1,7 +1,7 @@
 import type { PlanIssue } from "../plans-data"
 import type { BoardChange, BoardItem, Point } from "./board-data"
 import { heldFrames } from "./board-edits"
-import { type Box, boundsOf, CARD_SIZE, roomOf, SCREEN_HEAD, snap } from "./geometry"
+import { type Box, boundsOf, CARD_SIZE, overlaps, roomOf, SCREEN_HEAD, snap } from "./geometry"
 
 const LAYER_GAP = 80
 const ROW_GAP = 48
@@ -11,6 +11,7 @@ const LOOSE_ROW_WIDTH = 1200
 const CARD_GAP = 16
 const COLUMN_GAP = 48
 const COLUMN_HEAD = 40
+const ROW_HEIGHT = CARD_SIZE.h + CARD_GAP
 
 const COLUMN_TITLES = ["Start now", "Next", "Then"]
 const LAST_COLUMN = COLUMN_TITLES.length - 1
@@ -45,34 +46,53 @@ function depthsOf(issues: readonly PlanIssue[]): ReadonlyMap<string, number> {
 
 type IssuePlacesInput = {
     issues: readonly PlanIssue[]
+    /** What is on the first page. */
+    items: readonly BoardItem[]
     /** What has a place on any page. */
     placed: ReadonlySet<string>
 }
 
 /**
  * The issues that nobody placed stand in columns above the first page. The server draws from 0 down, so they never meet.
- * A placed issue keeps its row free, so the others stay where they are.
+ * A placed issue keeps its row free, so the others stay where they are. A row that a placed card covers stays empty.
  */
-export function issuePlaces({ issues, placed }: IssuePlacesInput): IssuePlaces {
+export function issuePlaces({ issues, items, placed }: IssuePlacesInput): IssuePlaces {
     const depths = depthsOf(issues)
     const byColumn = COLUMN_TITLES.map((_, column) =>
         issues
             .filter(({ plan_item_id: id }) => Math.min(depths.get(id) ?? 0, LAST_COLUMN) === column)
             .sort((a, b) => Number(a.is_later) - Number(b.is_later)),
     )
-    const rows = Math.max(...byColumn.map(({ length }) => length))
-    const y = -(COLUMN_HEAD + rows * (CARD_SIZE.h + CARD_GAP) + BLOCK_GAP)
-    const places = new Map<string, Point>()
+    const cards = items.filter(({ kind }) => kind === "issue")
+    const isCovered = (at: Point) => cards.some((card) => overlaps(card, { ...at, ...CARD_SIZE }))
 
-    const columns = COLUMN_TITLES.flatMap((title, column) => {
-        const x = column * (CARD_SIZE.w + COLUMN_GAP)
-        const before = places.size
-        byColumn[column]?.forEach(({ plan_item_id: id }, row) => {
-            if (!placed.has(id)) places.set(id, { x, y: y + COLUMN_HEAD + row * (CARD_SIZE.h + CARD_GAP) })
-        })
-        return places.size > before ? [{ title, x, y }] : []
-    })
-    return { columns, places }
+    const placesIn = (rows: number): IssuePlaces | undefined => {
+        const y = -(COLUMN_HEAD + rows * ROW_HEIGHT + BLOCK_GAP)
+        const columns: IssueColumn[] = []
+        const places = new Map<string, Point>()
+        for (const [column, inColumn] of byColumn.entries()) {
+            const x = column * (CARD_SIZE.w + COLUMN_GAP)
+            const atRow = (row: number) => ({ x, y: y + COLUMN_HEAD + row * ROW_HEIGHT })
+            let row = 0
+            for (const { plan_item_id: id } of inColumn) {
+                if (!placed.has(id)) {
+                    while (row < rows && isCovered(atRow(row))) row++
+                    if (row === rows) return undefined
+                    places.set(id, atRow(row))
+                }
+                row++
+            }
+            if (inColumn.some(({ plan_item_id: id }) => !placed.has(id)))
+                columns.push({ title: COLUMN_TITLES[column] ?? "", x, y })
+        }
+        return { columns, places }
+    }
+
+    // One more row moves the columns up, until enough rows are clear of the placed cards.
+    let rows = Math.max(...byColumn.map(({ length }) => length))
+    let found = placesIn(rows)
+    while (!found) found = placesIn(++rows)
+    return found
 }
 
 function connectedGroups(nodes: readonly Placed[], links: readonly Link[]): Placed[][] {
