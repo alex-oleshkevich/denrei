@@ -830,7 +830,7 @@ pub(crate) async fn set_session_status(session: &Value, status: &str) {
         .expect("a status");
 }
 
-async fn close_session(session: &Value) {
+pub(crate) async fn close_session(session: &Value) {
     let session_id: Uuid = session["session_id"].as_str().expect("an id").parse().expect("a uuid");
     db::query!("UPDATE agent_sessions SET status = 'closed', closed_at = now() WHERE id = {session_id}")
         .statement()
@@ -882,7 +882,7 @@ async fn first_entry_id(app: &Application, user: &User, session: &Value) -> Stri
         .to_owned()
 }
 
-async fn send_message(app: &Application, user: &User, session: &Value, body: Value) -> TestResponse {
+pub(crate) async fn send_message(app: &Application, user: &User, session: &Value, body: Value) -> TestResponse {
     app.post(format!("{}/messages", session_target(session)))
         .json(body)
         .acting_as(user)

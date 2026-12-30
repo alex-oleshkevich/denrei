@@ -364,6 +364,10 @@ fn session_routes(route: &mut Router) {
         "/workspaces/{slug}/sessions/{session_id}/messages/{entry_id}/steer",
         agent_sessions::steer_message,
     );
+    route.post(
+        "/workspaces/{slug}/sessions/{session_id}/run-again",
+        agent_sessions::run_again,
+    );
     route.get("/workspaces/{slug}/agent-choices", agent_sessions::choices);
 }
 
