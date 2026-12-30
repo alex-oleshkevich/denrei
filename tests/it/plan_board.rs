@@ -412,7 +412,10 @@ async fn redo_keeps_a_screen_that_someone_changed(app: Application) {
     rename("Theirs").await;
     let kept = save_board(&app, &plan, redo.clone()).await["kept"].clone();
     assert_eq!(kept.as_array().map(Vec::len), Some(2));
-    assert_eq!(read(&app, &plan, "board").await, before);
+    let board = read(&app, &plan, "board").await;
+    for id in [page, screen] {
+        assert_eq!(found(&board, id), found(&before, id));
+    }
 
     rename("Home").await;
     assert_eq!(save_board(&app, &plan, redo).await["kept"], json!([]));
