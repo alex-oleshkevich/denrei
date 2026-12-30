@@ -3,6 +3,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 
 use crate::actions::members::lock_workspace;
+use crate::actions::plans::items::keep_drafts_of_epics;
 use crate::sync::{Action, Change, record_change};
 
 pub const TRASH_RETENTION_DAYS: i64 = 30;
@@ -49,8 +50,12 @@ async fn purge_table(table: &'static str) -> laravel::Result<()> {
                 return Ok(());
             }
 
+            let mut plan_ids = Vec::new();
+            if table == "epics" {
+                plan_ids = keep_drafts_of_epics(workspace_id, &expired).await?;
+            }
             db::table(table).filter(col("id").is_in(&expired)).delete().await?;
-            let changes: Vec<Change> = expired
+            let mut changes: Vec<Change> = expired
                 .into_iter()
                 .map(|id| Change {
                     model: table,
@@ -58,6 +63,11 @@ async fn purge_table(table: &'static str) -> laravel::Result<()> {
                     action: Action::Delete,
                 })
                 .collect();
+            changes.extend(plan_ids.into_iter().map(|id| Change {
+                model: "plans",
+                id,
+                action: Action::Update,
+            }));
             record_change(tx, workspace_id, &changes).await?;
 
             Ok(())

@@ -12,7 +12,6 @@ import { usePageCommandContext } from "@/commands"
 import { MOCKUP_ZOOMS, type MockupZoom } from "@/commands/plan-mockup-commands"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { DocumentTitle } from "@/lib/document-title"
-import type { PlanEdits } from "../../plan-pane"
 import type { PlanIssue } from "../../plans-data"
 import { DEVICE_SIZE, type Mockup } from "../design-types"
 import { CommentList } from "./CommentList"
@@ -36,17 +35,9 @@ export type MockupScreenProps = {
     issues: readonly PlanIssue[] | undefined
     issuesError?: string
     onRetryIssues: () => void
-    onChangeIssue: PlanEdits["onChange"]
 }
 
-export function MockupScreen({
-    workspace,
-    mockup,
-    issues,
-    issuesError,
-    onRetryIssues,
-    onChangeIssue,
-}: MockupScreenProps) {
+export function MockupScreen({ workspace, mockup, issues, issuesError, onRetryIssues }: MockupScreenProps) {
     const { mockup_id, key, name, device, variant_of_id } = mockup
     const approval = approvalOf(mockup)
     const navigate = useNavigate()
@@ -64,7 +55,7 @@ export function MockupScreen({
         else openMockup(created)
     }
     const { commandsFor, dialogs, actions } = useMockupCommands(workspace, {
-        approval: issues && { issues, onChange: onChangeIssue },
+        approval: issues && { issues },
         onCreated: showCreated,
     })
 

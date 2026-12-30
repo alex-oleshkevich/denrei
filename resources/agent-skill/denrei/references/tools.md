@@ -92,7 +92,7 @@ issue_list {delegate: "me", query: "ABC-12"}
 
 ### issue_get
 
-`issue_get {key}` returns `{issue, description, comments, relations, criteria, references, environments}`. `environments` is `[{environment_id, project_key, name, url, pull_request_url, latest_deployment}]`: where the issue is deployed, and the previews of its pull requests. See [Environments and deployments](#environments-and-deployments). `references` holds at most 200, oldest first; see [References](#references). The description is raw Markdown. `criteria` is `{issue_id, criteria: [{criterion_id, text, status, evidence_url, evidence_reference_id, evidence_note}]}`, in order. An issue holds at most 50 criteria. Status is `open`, `passed` or `failed`. `comments` holds the 1,000 newest, newest first. `relations` holds at most 500, oldest first. Comments carry `comment_id`, `parent_id`, `author_id`, `body` and `created_at`.
+`issue_get {key}` returns `{issue, description, comments, relations, criteria, references, environments, mockups}`. `mockups` is `[{mockup_id, key, name, is_approved}]`: the screens the issue is built from. Read each with `mockup_get` before you build it. `environments` is `[{environment_id, project_key, name, url, pull_request_url, latest_deployment}]`: where the issue is deployed, and the previews of its pull requests. See [Environments and deployments](#environments-and-deployments). `references` holds at most 200, oldest first; see [References](#references). The description is raw Markdown. `criteria` is `{issue_id, criteria: [{criterion_id, text, status, evidence_url, evidence_reference_id, evidence_note}]}`, in order. An issue holds at most 50 criteria. Status is `open`, `passed` or `failed`. `comments` holds the 1,000 newest, newest first. `relations` holds at most 500, oldest first. Comments carry `comment_id`, `parent_id`, `author_id`, `body` and `created_at`.
 
 ### issue_create
 
@@ -250,17 +250,19 @@ A plan is where a person and an agent shape a feature before any epic or issue e
 | `plan_get {plan}` | `{plan, facts, board, screens, references, repositories, scratchpad}`. `plan` holds the title, project, `epics` and `issues` (with criteria, `blocked_by`, `is_later` and the created issue key). `board` items have no positions; an image has a link and a drawn line some of its `points`. `screens` have no parts. The link of an image or a file reference lives 60 minutes. |
 | `plan_write {plan, title?, epics?, issues?, facts?}` | `{ids, epics, issues, facts}`: the id of each new name, and the ids the plan has now. All or nothing. |
 | `plan_draw {plan, page?, items?, remove?}` | `{ids, blocked}`: the id of each new name, and the blockers that arrows between draft issues set. All or nothing. |
-| `mockup_get {mockup?, plan?, project?}` | With `mockup`: `{mockup}` with its parts and comments. Without: `{catalog, own_components}`. |
+| `mockup_get {mockup?, plan?, project?}` | With `mockup`: `{mockup, build}`, the parts and comments and, for a screen, what to build. Without: `{catalog, own_components}`. |
 | `mockup_write {mockup?, plan?, kind?, name?, device?, parts?, html?, source_path?, edits?}` | The mockup. |
 
 - **Ids in `plan_write` and `plan_draw`**: an `id` that is a UUID names what exists. Anything else is a new name, at most 64 characters. A call holds at most 200 entries in each list.
 - **`epics`**: `{id, title?, description?, existing_epic_id?, remove?}`. `existing_epic_id` picks an epic that exists, and `none` clears it.
 - **`issues`**: `{id, epic?, title?, description?, criteria?, later?, blocked_by?, remove?}`. A new issue needs `epic` and `title`. `criteria` and `blocked_by` replace the whole list.
-- **`facts`**: `{id, kind?, text?, pinned?, remove?}`. `kind` is `decision`, `constraint`, `user`, `metric`, `risk` or `question`.
+- **`facts`**: `{id, kind?, text?, pinned?, source?, issue_item_ids?, remove?}`. `kind` is `decision`, `constraint`, `user`, `metric`, `risk` or `question`. `source` is an http or https address, or the id of a message of the plan's chat. `issue_item_ids` names the draft issues that wait for a question, by id or new name.
+- **After Create**, the title, text, criteria, order and blockers of a created issue or epic are refused, and so is its removal. The message names the issue to edit.
 - **`items`**: `{id, kind?, text?, shape?, hue?, from?, to?, frame?}`. `kind` is `sticky`, `shape`, `text`, `frame` or `arrow`. `shape` is `box`, `step`, `ellipse`, `decision`, `actor`, `triangle`, `io` or `data`. `from` and `to` name an item or a draft issue. `frame` is for new items. A position is refused.
 - **`mockup_write` to create**: `plan` and `name`, then `parts` or `html`. A part is `{type, place: {parent, slot, order}, props}`. A part at the top has `parent: null` and `slot: "children"`. `type` is a component of the catalog, or `own:<mockup_id>`. `kind: component` makes a component of the plan's project.
 - **`mockup_write` to change**: `mockup` and `edits`: `{op: "add", part_id, part}`, `{op: "set", part_id, props}` (`null` removes an option), `{op: "move", part_id, place}`, `{op: "link", part_id, opens_id}` or `{op: "remove", part_id}`.
-- An unknown component, option, slot or value fails the whole call, and the message lists the valid ones.
+- An unknown component, option, slot or value fails the whole call, and the message lists the valid ones. Parts nest at most 64 levels deep.
+- **`build`**: `{approved_version, code, components, note}`. Build from `code`: it is the newest approved version, and later edits do not change it. When `approved_version` is null, `code` is the live screen, which nobody approved. `components` is `[{name, source_path}]`: the project's own components in `code`, and the file of each in the repository, if it has one.
 
 ```
 mockup_write {mockup: "MCK-12", edits: [{op: "set", part_id: "retry", props: {variant: "outline"}}]}

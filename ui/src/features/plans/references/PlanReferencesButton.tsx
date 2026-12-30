@@ -1,3 +1,4 @@
+import type { ReferenceRowActions } from "@denrei/kit/components/app/reference-row"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Paperclip } from "lucide-react"
 import { useState } from "react"
@@ -11,12 +12,14 @@ export type PlanReferencesButtonProps = { workspace: string; planId: string }
 export function PlanReferencesButton({ workspace, planId }: PlanReferencesButtonProps) {
     const [isOpen, setOpen] = useState(false)
     const [isAddingLink, setAddingLink] = useState(false)
+    const [active, setActive] = useState<ReferenceRowActions>()
     const references = usePlanReferences(workspace, planId, isOpen)
     const { picker, openPicker } = useFilePicker(references.addFiles)
 
     const open = () => setOpen(true)
     usePageCommandContext({
         planReferences: {
+            reference: isOpen ? active : undefined,
             open,
             addFile: () => {
                 open()
@@ -53,7 +56,11 @@ export function PlanReferencesButton({ workspace, planId }: PlanReferencesButton
                 onAddLink={references.addLink}
                 onNameChange={(reference_id, name) => void references.change(reference_id, { name })}
                 onSummaryChange={(reference_id, summary) => void references.change(reference_id, { summary })}
-                onRemove={(reference, onUndo) => void references.remove(reference, onUndo)}
+                onActive={setActive}
+                onRemove={(reference, onUndo) => {
+                    setActive(undefined)
+                    void references.remove(reference, onUndo)
+                }}
             />
         </>
     )

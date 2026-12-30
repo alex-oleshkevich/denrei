@@ -1,12 +1,16 @@
-import type { UseQueryResult } from "@tanstack/react-query"
+import { type UseQueryResult, useQueryClient } from "@tanstack/react-query"
 import { useAuthAdapter } from "@/auth/adapter"
-import { api } from "@/lib/api"
+import { api, type TokenGetter } from "@/lib/api"
 import { useLiveFetch } from "@/lib/live"
+import { workspaceQueryKey } from "@/lib/live/sync"
 import { planPath } from "../../plans-data"
 import type { Mockup } from "../design-types"
+import type { IssueMockup } from "./IssueMockups"
 import {
     isMissing,
     MOCKUPS_MODEL,
+    type MockupPreview,
+    type MockupPreviews,
     type MockupSummary,
     type MockupVersionSummary,
     type MockupVersionView,
@@ -19,6 +23,8 @@ import {
 } from "./mockup-cache"
 
 const MAX_RETRIES = 2
+const PREVIEWS_PER_REQUEST = 48
+const PREVIEWS_MODEL = "mockup_previews"
 
 const stateOf = (
     { isLoading, isError, refetch }: Pick<UseQueryResult, "isLoading" | "isError" | "refetch">,
@@ -56,9 +62,10 @@ export function useMockupList(slug: string) {
 
 export function useMockup(slug: string, key: string) {
     const { getToken } = useAuthAdapter()
+    // Its plan and the issues that are built from it can change without it.
     const query = useLiveFetch(
         slug,
-        MOCKUPS_MODEL,
+        [MOCKUPS_MODEL, "plans", "issues"],
         key,
         () => api<MockupView>("GET", mockupPath(slug, key), undefined, getToken),
         {
@@ -88,4 +95,79 @@ export function useMockupVersion(slug: string, mockupId: string, number: number 
     )
 
     return { version: query.data, ...stateOf(query, "this version") }
+}
+
+export function useIssueMockups(slug: string, issueKey: string, issueId: string) {
+    const { getToken } = useAuthAdapter()
+    const path = `/api/workspaces/${encodeURIComponent(slug)}/issues/${encodeURIComponent(issueKey)}/mockups`
+    // Create links them, and their names and approvals change on their own.
+    const query = useLiveFetch(slug, ["issue_mockups", MOCKUPS_MODEL, "issues"], issueId, () =>
+        api<IssueMockup[]>("GET", path, undefined, getToken),
+    )
+
+    return { mockups: query.data, ...stateOf(query, "the mockups") }
+}
+
+type AskedPreview = {
+    mockup_id: string
+    resolve: (preview: MockupPreview) => void
+    reject: (failure: unknown) => void
+}
+
+const askedPreviews = new Map<string, AskedPreview[]>()
+
+async function sendPreviews(slug: string, asked: readonly AskedPreview[], getToken: TokenGetter) {
+    const ids = asked.map(({ mockup_id }) => encodeURIComponent(mockup_id)).join(",")
+    const path = `/api/workspaces/${encodeURIComponent(slug)}/mockup-previews?ids=${ids}`
+    try {
+        const { screens, components } = await api<MockupPreviews>("GET", path, undefined, getToken)
+        const contents = new Map(screens.map((screen) => [screen.mockup_id, screen.content]))
+        for (const { mockup_id, resolve, reject } of asked) {
+            const content = contents.get(mockup_id)
+            if (content) resolve({ content, components })
+            else reject(new Error("This screen is gone"))
+        }
+    } catch (failure) {
+        for (const { reject } of asked) reject(failure)
+    }
+}
+
+/** The previews that are asked for in one tick go in one request. */
+function loadPreview(slug: string, mockup_id: string, getToken: TokenGetter) {
+    return new Promise<MockupPreview>((resolve, reject) => {
+        const batch = askedPreviews.get(slug) ?? []
+        if (batch.length === 0) {
+            askedPreviews.set(slug, batch)
+            setTimeout(() => {
+                askedPreviews.delete(slug)
+                for (let start = 0; start < batch.length; start += PREVIEWS_PER_REQUEST)
+                    void sendPreviews(slug, batch.slice(start, start + PREVIEWS_PER_REQUEST), getToken)
+            })
+        }
+        batch.push({ mockup_id, resolve, reject })
+    })
+}
+
+export function useMockupPreview(slug: string, mockupId: string) {
+    const { getToken } = useAuthAdapter()
+    const client = useQueryClient()
+    const { data, isError } = useLiveFetch(
+        slug,
+        [PREVIEWS_MODEL, MOCKUPS_MODEL],
+        mockupId,
+        () => loadPreview(slug, mockupId, getToken),
+        {
+            // Only the screen itself and the components it can use change its preview.
+            ignores: (_, changes) => {
+                const key = workspaceQueryKey(slug, PREVIEWS_MODEL, mockupId)
+                const preview = client.getQueryData<MockupPreview>(key)
+                if (!preview) return false
+                const ids = new Set([mockupId, ...preview.components.map((component) => component.mockup_id)])
+                return !changes.some(({ id }) => ids.has(id))
+            },
+            retry: (count) => count < MAX_RETRIES,
+        },
+    )
+
+    return { preview: data, isError }
 }

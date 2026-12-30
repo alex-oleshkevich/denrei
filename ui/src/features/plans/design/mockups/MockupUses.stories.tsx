@@ -13,7 +13,7 @@ const meta = preview.meta({
     component: MockupUses,
     args: {
         workspace: "acme",
-        mockup: queueMockup,
+        mockup: { ...queueMockup, issues: [] },
         issues: naming(samplePlan.issues.slice(0, 2), "MCK-2"),
         onRetry: fn(),
     },
@@ -29,7 +29,13 @@ const meta = preview.meta({
 export const DraftIssues = meta.story({})
 
 export const CreatedIssues = meta.story({
-    args: { mockup: changedMockup, issues: naming(createdPlan.issues, "MCK-6") },
+    args: {
+        mockup: {
+            ...changedMockup,
+            issues: [{ key: "PAY-12", title: "Retry a payment", status: { name: "In Progress", category: "started" } }],
+        },
+        issues: createdPlan.issues,
+    },
 })
 
 export const NoIssues = meta.story({ args: { issues: [] } })
@@ -38,4 +44,4 @@ export const Loading = meta.story({ args: { issues: undefined } })
 
 export const LoadError = meta.story({ args: { issues: undefined, error: "Could not load the plan. Try again." } })
 
-export const NoPlan = meta.story({ args: { mockup: { key: "MCK-7", plan: null } } })
+export const NoPlan = meta.story({ args: { mockup: { key: "MCK-7", plan: null, issues: [] } } })

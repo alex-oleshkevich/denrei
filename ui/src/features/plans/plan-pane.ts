@@ -2,7 +2,8 @@ import type { NewPlanItem, PlanItemChange, PlanView } from "./plans-data"
 
 export type PlanEdits = {
     onAdd: (item: NewPlanItem) => void
-    onChange: (plan_item_id: string, change: PlanItemChange) => void
+    /** An answer that resolves to false means the change was refused. */
+    onChange: (plan_item_id: string, change: PlanItemChange) => unknown
     onRemove: (plan_item_id: string, title: string) => void
 }
 

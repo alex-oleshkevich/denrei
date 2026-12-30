@@ -91,7 +91,7 @@ impl Denrei {
             .collect::<laravel::Result<_>>()?;
 
         reply(json!({
-            "facts": facts_view(&plan).await?,
+            "facts": facts_view(&plan, &caller.projects).await?,
             "board": board,
             "screens": plan_screens(&plan, &caller.projects).await?,
             "references": references_of(&plan).await?,

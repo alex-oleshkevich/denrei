@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Lightbox } from "./lightbox"
-import { ReferenceRow, type ReferenceRowKind } from "./reference-row"
+import { ReferenceRow, type ReferenceRowActions, type ReferenceRowKind } from "./reference-row"
 
 export type ReferenceListItem = {
     reference_id: string
@@ -16,6 +16,7 @@ export type ReferenceListProps<Item extends ReferenceListItem> = {
     onNameChange?: (reference_id: string, name: string) => void
     onSummaryChange?: (reference_id: string, summary: string) => void
     onRemove?: (item: Item) => void
+    onItemActive?: (actions: ReferenceRowActions) => void
 }
 
 /** Files and links with their previews. Without a callback that action is not offered. */
@@ -25,6 +26,7 @@ export function ReferenceList<Item extends ReferenceListItem>({
     onNameChange,
     onSummaryChange,
     onRemove,
+    onItemActive,
 }: ReferenceListProps<Item>) {
     const list = useRef<HTMLUListElement>(null)
     const removedIndex = useRef<number>(undefined)
@@ -56,6 +58,7 @@ export function ReferenceList<Item extends ReferenceListItem>({
                         name={item.name}
                         kind={item.kind}
                         url={item.href}
+                        onActive={onItemActive}
                         summary={item.summary}
                         onPreview={() => setLightbox(item.reference_id)}
                         onNameChange={onNameChange && ((name) => onNameChange(item.reference_id, name))}

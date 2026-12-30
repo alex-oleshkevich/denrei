@@ -127,7 +127,7 @@ function Surface(props: BoardCanvasProps) {
     )
 }
 
-function useNewBoard({ workspace, plan, mockups, view, page, onPageChange, onAsk, onChange }: BoardCanvasProps) {
+function useNewBoard({ workspace, plan, mockups, view, page, onPageChange, onAsk }: BoardCanvasProps) {
     const planId = plan.plan_id
     const rf = useReactFlow<BoardNode, ArrowEdge>()
     const root = useRef<HTMLElement>(null)
@@ -180,7 +180,7 @@ function useNewBoard({ workspace, plan, mockups, view, page, onPageChange, onAsk
     })
     const { editor, screens } = board
     const { commandsFor, dialogs } = useMockupCommands(workspace, {
-        approval: { issues: plan.issues, onChange },
+        approval: { issues: plan.issues },
         rename: async (mockup_id, name) => {
             const mockup = editor.mockupOf(mockup_id)
             return mockup && editor.rename(mockup, name)

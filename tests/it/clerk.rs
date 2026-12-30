@@ -203,6 +203,44 @@ async fn unacceptable_tokens_are_unauthorized(app: Application) {
     app.assert_database_count("users", 1).await;
 }
 
+// GIVEN a Clerk user whose deletion Clerk answers with 500, then with 404
+// WHEN they delete their account twice
+// THEN the first reply is 502 and nothing changed
+// AND the second is 204 and the account is erased
+#[laravel::test(app = app_in_clerk_mode)]
+async fn an_account_is_erased_only_after_clerk_dropped_the_sign_in(app: Application) {
+    let _http = client::fake()
+        .with("api.clerk.com/v1/jwks", jwks_with_kid(KEY_ID))
+        .with("api.clerk.com/v1/users/*", client::sequence().push(500).push(404));
+    let user = create!(User {
+        name: "Ada",
+        email: "ada@example.com",
+        external_id: SUBJECT,
+    })
+    .await
+    .expect("a linked user");
+    let delete = async || {
+        app.delete("/api/me")
+            .header("Accept", "application/json")
+            .header("Authorization", format!("Bearer {}", valid_token()))
+            .await
+    };
+
+    delete()
+        .await
+        .assert_status(502)
+        .assert_json(json!({ "message": "Your sign-in could not be deleted. Try again." }));
+    let kept = User::find(user.id).await.expect("a query").expect("the user");
+    assert_eq!(
+        (kept.email.as_str(), kept.external_id.as_deref()),
+        ("ada@example.com", Some(SUBJECT))
+    );
+
+    delete().await.assert_no_content();
+    let erased = User::find(user.id).await.expect("a query").expect("the user");
+    assert!(erased.is_erased() && erased.external_id.is_none());
+}
+
 // GIVEN another user already has the email Clerk reports for a new sub
 // WHEN /api/me is called with that sub's valid token, twice
 // THEN both are 409 with a message, the accounts are not linked, and no row is added

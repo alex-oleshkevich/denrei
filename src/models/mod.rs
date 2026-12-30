@@ -63,8 +63,8 @@ pub use oauth::{Connection, OauthClient, OauthCode};
 pub use overview::{Overview, OverviewBlock};
 pub use page::Page;
 pub use plan::{
-    ArrowHeads, BoardBody, BoardShape, CardKind, CardRef, FactBody, FactKind, LineStyle, Plan, PlanChange, PlanChanges,
-    PlanItem, PlanItemBody, PlanItemKind,
+    ArrowHeads, BoardBody, BoardShape, CardKind, CardRef, FactBody, FactKind, FactSource, LineStyle, Plan, PlanChange,
+    PlanChanges, PlanItem, PlanItemBody, PlanItemKind, SavedMemory,
 };
 pub use project::{Hue, Project, VersionScheme};
 pub use pull_request::{PullRequest, PullRequestChecks, PullRequestIssue, PullRequestState};
@@ -74,7 +74,7 @@ pub use repository::Repository;
 pub use runner::Runner;
 pub use session_entry::{SessionEntry, SessionEntryKind, SteerState};
 pub use status::{Status, StatusCategory};
-pub use user::{User, UserFactory, UserKind};
+pub use user::{ERASED_EMAIL_DOMAIN, User, UserFactory, UserKind};
 pub use webhook::Webhook;
 pub use webhook_delivery::{WebhookDelivery, WebhookDeliveryState};
 pub use workspace::Workspace;

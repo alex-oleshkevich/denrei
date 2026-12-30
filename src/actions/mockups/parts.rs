@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use laravel::str::Uuid;
 use serde::Deserialize;
@@ -7,8 +7,11 @@ use crate::models::{Part, PartPlace, PartValue, Parts};
 
 pub const MAX_EDITS: usize = 300;
 const MAX_PARTS: usize = 2000;
+// Code that walks the parts of a screen calls itself once for each level.
+const MAX_DEPTH: usize = 64;
 const UUID_CHARS: usize = 36;
 const MAX_PART_ID_CHARS: usize = 64;
+const NEW_PART_ID_CHARS: usize = 8;
 const MAX_NAME_CHARS: usize = 128;
 const MAX_PROPS: usize = 100;
 const MAX_TEXT_CHARS: usize = 10_000;
@@ -108,6 +111,43 @@ pub fn apply(parts: &mut Parts, edits: &[PartEdit]) -> Result<(), &'static str> 
     Ok(())
 }
 
+/// Moves the part and everything in it, as it is in `source` now, into `parts`. Returns the id it has there.
+pub fn take(parts: &mut Parts, source: &mut Parts, part_id: &str, place: PartPlace) -> Result<String, &'static str> {
+    existing(source, part_id)?;
+    let branch = branch_of(source, part_id);
+    // A screen and its copy have parts with the same ids.
+    let new_ids: HashMap<&str, String> = branch
+        .iter()
+        .map(|id| {
+            let mut new_id = id.clone();
+            while parts.contains_key(&new_id) {
+                new_id = laravel::str::uuid()
+                    .to_string()
+                    .chars()
+                    .take(NEW_PART_ID_CHARS)
+                    .collect();
+            }
+
+            (id.as_str(), new_id)
+        })
+        .collect();
+    let new_id = |id: &str| new_ids.get(id).cloned().unwrap_or_else(|| id.to_owned());
+
+    for id in &branch {
+        let Some(mut part) = source.remove(id) else {
+            continue;
+        };
+        if id == part_id {
+            part.place = place.clone();
+        } else {
+            part.place.parent = part.place.parent.map(|parent| new_id(&parent));
+        }
+        parts.insert(new_id(id), part);
+    }
+
+    Ok(new_id(part_id))
+}
+
 fn is_name(text: &str, max_chars: usize) -> bool {
     !text.is_empty()
         && text.len() <= max_chars
@@ -153,12 +193,12 @@ pub fn validate(parts: &Parts) -> Result<(), &'static str> {
         return Err("A part has a name or a value that is not allowed.");
     }
 
-    // Parts that are known to reach the top of the screen.
-    let mut rooted: HashSet<&str> = HashSet::with_capacity(parts.len());
+    // The level of each part that is known to reach the top of the screen.
+    let mut levels: HashMap<&str, usize> = HashMap::with_capacity(parts.len());
     for part_id in parts.keys() {
         let mut path: Vec<&str> = Vec::new();
         let mut current = Some(part_id.as_str());
-        while let Some(id) = current.filter(|id| !rooted.contains(id)) {
+        while let Some(id) = current.filter(|id| !levels.contains_key(id)) {
             if path.len() > parts.len() {
                 return Err("A part cannot be inside itself.");
             }
@@ -168,7 +208,14 @@ pub fn validate(parts: &Parts) -> Result<(), &'static str> {
             path.push(id);
             current = part.place.parent.as_deref();
         }
-        rooted.extend(path);
+        let mut level = current.and_then(|id| levels.get(id)).copied().unwrap_or_default();
+        for id in path.into_iter().rev() {
+            level += 1;
+            if level > MAX_DEPTH {
+                return Err("Parts can be at most 64 levels deep.");
+            }
+            levels.insert(id, level);
+        }
     }
 
     Ok(())

@@ -1,6 +1,7 @@
+import type { StatusIconData } from "@/features/issues"
 import { ApiError } from "@/lib/api"
 import { createSaveQueue } from "@/lib/live/save-queue"
-import type { Mockup, MockupComment, MockupVersion } from "../design-types"
+import type { Device, Mockup, MockupComment, MockupVersion, ScreenContent } from "../design-types"
 
 const NOT_FOUND = 404
 export const MOCKUPS_MODEL = "mockups"
@@ -9,12 +10,15 @@ export const VERSIONS_MODEL = "mockup_versions"
 /** A list of a whole workspace leaves the screens out; a row asks for its own. */
 export type MockupSummary = Omit<Mockup, "content" | "comments">
 
+/** An issue that is built from a screen. */
+export type MockupIssue = { key: string; title: string; status: StatusIconData }
+
 /** `components` are the ones of the project that the screen can use, `variants` the other screens of its group. */
-export type MockupView = Mockup & { components: Mockup[]; variants: Mockup[] }
+export type MockupView = Mockup & { components: Mockup[]; variants: Mockup[]; issues: MockupIssue[] }
 
 /** `is_current` says that the screen still looks like the version. */
 export type MockupVersionSummary = Omit<MockupVersion, "content"> & { is_current: boolean }
-export type MockupVersionView = MockupVersion & { components: Mockup[] }
+export type MockupVersionView = MockupVersion & { components: Mockup[]; device: Device }
 
 export type NewMockup = Pick<Mockup, "name" | "device" | "content"> & {
     kind?: Mockup["kind"]
@@ -22,6 +26,15 @@ export type NewMockup = Pick<Mockup, "name" | "device" | "content"> & {
     project_id: string | null
     source_path?: string
 }
+
+/** What the thumbnail of one screen draws. */
+export type MockupPreview = { content: ScreenContent; components: Mockup[] }
+
+/** The thumbnails of many screens in one reply. */
+export type MockupPreviews = { screens: { mockup_id: string; content: ScreenContent }[]; components: Mockup[] }
+
+/** The draft issues that an approval names the screen in, and those that stop naming it. */
+export type ApprovedDrafts = { draft_ids: string[]; dropped_ids: string[] }
 
 export type NewMockupComment = Pick<MockupComment, "comment_id" | "part_id" | "x" | "y" | "body">
 

@@ -1,9 +1,9 @@
 import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
 import { useRef, useState } from "react"
-import type { PlanEdits } from "../../plan-pane"
 import type { PlanIssue } from "../../plans-data"
 import type { Mockup } from "../design-types"
-import { criteriaWithout, matchesMockup, mockupCriterion, suggestedIssues } from "./approval"
+import { matchesMockup, mockupCriterion, suggestedIssues } from "./approval"
+import type { ApprovedDrafts } from "./mockup-cache"
 
 const DIALOG_WIDTH_PX = 520
 
@@ -11,13 +11,12 @@ export type ApproveDialogProps = {
     mockup: Pick<Mockup, "key" | "name" | "plan">
     issues: readonly PlanIssue[]
     /** Resolves to nothing when it did not go through. */
-    onApprove: () => Promise<unknown>
-    onChange?: PlanEdits["onChange"]
+    onApprove: (drafts: ApprovedDrafts) => Promise<unknown>
     onClose: () => void
 }
 
 /** Each chosen draft issue gets a criterion that names the mockup, so whoever builds it knows what to match. */
-export function ApproveDialog({ mockup, issues, onApprove, onChange, onClose }: ApproveDialogProps) {
+export function ApproveDialog({ mockup, issues, onApprove, onClose }: ApproveDialogProps) {
     const key = mockup.key ?? ""
     const drafts = issues.filter(({ issue }) => issue === null)
     const [chosen, setChosen] = useState<ReadonlySet<string>>(
@@ -35,15 +34,13 @@ export function ApproveDialog({ mockup, issues, onApprove, onChange, onClose }: 
     const approve = async () => {
         if (isSaving) return
         setSaving(true)
-        if (!(await onApprove())) return setSaving(false)
+        const named = drafts.filter((issue) => matchesMockup(issue, key)).map(({ plan_item_id }) => plan_item_id)
+        const isSaved = await onApprove({
+            draft_ids: drafts.map(({ plan_item_id }) => plan_item_id).filter((id) => chosen.has(id)),
+            dropped_ids: named.filter((id) => !chosen.has(id)),
+        })
+        if (!isSaved) return setSaving(false)
         onClose()
-        for (const issue of drafts) {
-            const isChosen = chosen.has(issue.plan_item_id)
-            if (isChosen === matchesMockup(issue, key)) continue
-            onChange?.(issue.plan_item_id, {
-                criteria: isChosen ? [...issue.criteria, mockupCriterion(key)] : criteriaWithout(issue, key),
-            })
-        }
     }
 
     return (
