@@ -4,14 +4,16 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::{Timestamp, ToSpan};
 use laravel::validation::invalid;
+use tracing::error;
 
+use crate::actions::files::purge_workspace_files;
 use crate::actions::loops::reschedule_loops;
 use crate::actions::members::lock_workspace;
 use crate::actions::oauth::RUNNER_CLIENT_ID;
 use crate::actions::recurrence::parse_timezone;
 use crate::actions::trash::TRASH_RETENTION_DAYS;
 use crate::http::principal::active_member;
-use crate::models::{Connection, MemberPolicy, User, Workspace, WorkspaceMember};
+use crate::models::{Connection, File, MemberPolicy, User, Workspace, WorkspaceMember};
 use crate::runner::RunnerKey;
 use crate::sync::{Action, Change, record_change};
 
@@ -137,23 +139,89 @@ pub async fn trash_workspace(tx: &mut Transaction<'_>, workspace_id: Uuid) -> la
 }
 
 pub async fn restore_workspace(slug: &str, user: &User) -> laravel::Result<()> {
-    let mut workspace = Workspace::first_where(Workspace::slug.eq(slug) & Workspace::deleted_at.gt(restorable_since()))
+    let workspace_id = Workspace::first_where(Workspace::slug.eq(slug))
         .await?
-        .ok_or_else(|| laravel::abort(404))?;
-    let member = WorkspaceMember::first_where(
-        WorkspaceMember::workspace_id.eq(workspace.id)
-            & WorkspaceMember::user_id.eq(user.id)
-            & WorkspaceMember::removed_at.is_null(),
-    )
-    .await?;
-    if !member.is_some_and(|member| MemberPolicy::delete_workspace(user, &member)) {
-        return Err(laravel::abort(404));
+        .ok_or_else(|| laravel::abort(404))?
+        .id;
+
+    db::transaction(async |_| {
+        let mut workspace = lock_workspace(workspace_id).await?;
+        let member = WorkspaceMember::first_where(
+            WorkspaceMember::workspace_id.eq(workspace.id)
+                & WorkspaceMember::user_id.eq(user.id)
+                & WorkspaceMember::removed_at.is_null(),
+        )
+        .await?;
+        let is_restorable = workspace
+            .deleted_at
+            .is_some_and(|deleted_at| deleted_at > restorable_since());
+        if !is_restorable || !member.is_some_and(|member| MemberPolicy::delete_workspace(user, &member)) {
+            return Err(laravel::abort(404));
+        }
+
+        update!(workspace {
+            deleted_at: None::<Timestamp>
+        })
+        .await?;
+
+        Ok(())
+    })
+    .await
+}
+
+pub async fn purge_deleted_workspaces() -> laravel::Result<()> {
+    let expired = Workspace::query()
+        .filter(Workspace::deleted_at.lt(restorable_since()))
+        .pluck(Workspace::id)
+        .await?;
+
+    for workspace_id in expired {
+        if let Err(error) = purge_workspace(workspace_id).await {
+            error!(workspace_id = %workspace_id, error = %format_args!("{error:#}"), "workspace purge failed");
+        }
     }
 
-    update!(workspace {
-        deleted_at: None::<Timestamp>
+    Ok(())
+}
+
+// A file row is the only record of its stored object, so the workspace stays until every file is gone.
+async fn purge_workspace(workspace_id: Uuid) -> laravel::Result<()> {
+    // A restore that began in time may commit after the list was read. Once this check passes, none can start.
+    let is_expired = db::transaction(async |_| {
+        let workspace = lock_workspace(workspace_id).await?;
+
+        Ok(workspace
+            .deleted_at
+            .is_some_and(|deleted_at| deleted_at < restorable_since()))
     })
     .await?;
+    if !is_expired {
+        return Ok(());
+    }
 
-    Ok(())
+    purge_workspace_files(workspace_id).await?;
+
+    db::transaction(async |_| {
+        lock_workspace(workspace_id).await?;
+        let has_files = File::query()
+            .filter(File::workspace_id.eq(workspace_id))
+            .exists()
+            .await?;
+        if has_files {
+            return Ok(());
+        }
+
+        // The secret access log has no foreign key, so no cascade reaches it.
+        db::table("secret_access")
+            .filter(col("workspace_id").eq(workspace_id))
+            .delete()
+            .await?;
+        Workspace::query()
+            .filter(Workspace::id.eq(workspace_id))
+            .delete()
+            .await?;
+
+        Ok(())
+    })
+    .await
 }

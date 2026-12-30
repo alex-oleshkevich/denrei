@@ -22,6 +22,8 @@ pub const UPLOADS_PER_DAY: u32 = 500;
 const PENDING_UPLOAD_MARGIN_MINUTES: i64 = 60;
 const UNCLAIMED_FILE_HOURS: i64 = 24;
 const DELETED_FILE_RETENTION_DAYS: i64 = 1;
+// purge_file re-checks deleted_at < cutoff, so the cutoff must sit after the mark.
+pub const PURGE_AFTER_MARK_SECONDS: i64 = 1;
 const SWEEP_BATCH: u64 = 500;
 const PENDING_UPLOADS_EXAMINED_PER_RUN: usize = 2000;
 const UUID_LENGTH: usize = 36;
@@ -641,6 +643,37 @@ pub async fn purge_file(file: File, cutoff: Timestamp) -> laravel::Result<()> {
         Ok(())
     })
     .await
+}
+
+pub async fn purge_workspace_files(workspace_id: Uuid) -> laravel::Result<()> {
+    let marked_at = laravel::now().timestamp();
+    File::query()
+        .filter(File::workspace_id.eq(workspace_id) & File::deleted_at.is_null())
+        .update()
+        .deleted_at(Some(marked_at))
+        .await?;
+
+    let cutoff = marked_at.plus(PURGE_AFTER_MARK_SECONDS.seconds());
+    let mut last_id = Uuid::nil();
+    loop {
+        let files = File::query()
+            .filter(File::workspace_id.eq(workspace_id) & File::id.gt(last_id))
+            .order_by(File::id.asc())
+            .limit(SWEEP_BATCH)
+            .get()
+            .await?;
+        let Some(last) = files.last() else {
+            return Ok(());
+        };
+        last_id = last.id;
+
+        for file in files {
+            let file_id = file.id;
+            if let Err(error) = purge_file(file, cutoff).await {
+                error!(file_id = %file_id, error = %format_args!("{error:#}"), "file purge before workspace delete failed");
+            }
+        }
+    }
 }
 
 async fn delete_pending_uploads() -> laravel::Result<()> {
