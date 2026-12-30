@@ -102,6 +102,15 @@ async fn only_workspace_managers_can_configure_an_assistant_with_a_local_provide
         .await
         .expect("a provider");
     assert_eq!(saved.encrypted_api_key.as_str(), "replacement");
+
+    app.delete(format!("/api/workspaces/acme/agents/{agent_id}"))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+    app.delete(format!("{providers}/{id}"))
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
 }
 
 // GIVEN an agent in "acme"
