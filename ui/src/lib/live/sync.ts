@@ -8,6 +8,7 @@ export const OFFLINE_AFTER_MS = 5000
 
 type LiveModel = {
     queryKey: readonly unknown[]
+    ignores?: (changes: Change[]) => boolean
     apply: (changes: Change[]) => Promise<void>
 }
 
@@ -125,6 +126,7 @@ export function createLiveSync({
                     const entries = [...models].filter(([key]) => key.startsWith(prefix)).flatMap(([, set]) => [...set])
                     await Promise.all(
                         entries.map(async (entry) => {
+                            if (entry.ignores?.(changes)) return
                             if (queryClient.isFetching({ queryKey: entry.queryKey, exact: true }) > 0) {
                                 dirtyQueries.add(JSON.stringify(entry.queryKey))
                             }
