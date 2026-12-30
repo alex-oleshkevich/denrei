@@ -250,7 +250,7 @@ pub async fn text_matches(
     tsquery: &str,
 ) -> laravel::Result<HashMap<Uuid, TextMatch>> {
     let issue_ids = issue_ids.iter().map(Uuid::to_string).collect::<Vec<_>>().join(",");
-    let links = r"!?\[([^][]*)\]\([^)]*\)";
+    let links = r"!?\[([^][]*)\]\((?:[^()]|\([^()]*\))*\)";
     let marks = r"\[\[[a-z]+:[^]]*\]\]|\(?file:[0-9a-fA-F-]{36}\)?|</?[a-zA-Z][^>]*>";
     let options = format!("HighlightAll=true, StartSel=\"{MATCH_MARK}\", StopSel=\"\"");
     let rows = db::query!(

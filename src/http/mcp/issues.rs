@@ -247,7 +247,9 @@ struct IssueListParams {
     app: Option<AppFilter>,
     /// A parent issue key or `none`.
     parent: Option<String>,
-    /// Text in the title, or part of the key.
+    /// Text in the title, part of the key, or word prefixes in the title, description, or comments.
+    /// Uses the first 100 characters and up to 8 alphanumeric terms of at least 2 characters.
+    /// All terms must match within the title and description together or within one comment.
     query: Option<String>,
     /// `open`, `ready` (unblocked, by priority) or `blocked`.
     filter: Option<String>,
