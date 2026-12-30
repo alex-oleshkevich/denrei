@@ -281,7 +281,7 @@ export function SecretDialog({ options, secret, onSave, onClose }: SecretDialogP
                     spellCheck={false}
                     required={!retain}
                     placeholder={retain ? "Leave blank to keep the current reference" : undefined}
-                    hint={`Use ${reference}.${scope !== "project" ? " Use {environment} in the path for the environment name." : ""}`}
+                    hint={`Use ${reference}.${scope === "exact" || scope === "pattern" ? " Use {environment} in the path for the environment name." : ""}`}
                 />
             ) : (
                 <Field label="Secret value">
@@ -319,7 +319,15 @@ export function SecretDialog({ options, secret, onSave, onClose }: SecretDialogP
                     </p>
                 )}
             </Field>
-            <Field group label="Agent access" hint={agentIds.length ? undefined : "No agents can use this secret."}>
+            <Field
+                group
+                label="Agent access"
+                hint={
+                    agentIds.length
+                        ? "An owner or admin must connect the runner of each agent."
+                        : "No agents can use this secret."
+                }
+            >
                 {options.agents.map((agent) => (
                     // biome-ignore lint/a11y/noLabelWithoutControl: Base UI renders the control inside the label
                     <label
