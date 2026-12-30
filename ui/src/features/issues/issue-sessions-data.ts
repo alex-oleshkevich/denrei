@@ -54,8 +54,8 @@ export function useIssueSessions(
         () => api<IssueSessionData[]>("GET", `${base}/issues/${issueKey}/agents`, undefined, getToken),
         {
             ignores: (model, changes) => {
-                const rows = client.getQueryData<IssueSessionData[]>(queryKey) ?? NO_SESSIONS
-                return !changes.some((change) => isShown(rows, issueId ?? "", model, change))
+                const rows = client.getQueryData<IssueSessionData[]>(queryKey)
+                return rows !== undefined && !changes.some((change) => isShown(rows, issueId ?? "", model, change))
             },
         },
     )
