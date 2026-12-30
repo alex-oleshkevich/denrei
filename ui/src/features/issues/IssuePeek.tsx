@@ -7,6 +7,7 @@ import { SearchX, X } from "lucide-react"
 import { Suspense, useCallback, useState } from "react"
 import type { AppView } from "@/features/apps"
 import type { ProjectData } from "@/features/projects"
+import { LateFixDialog } from "@/features/releases/LateFixDialog"
 import type { ReleaseView } from "@/features/releases/releases-data"
 import { lazyPart } from "@/lib/lazy-part"
 import type { EpicData } from "./epics-data"
@@ -16,38 +17,60 @@ import { useReferenceChips } from "./issue-references"
 import { type IssueChange, useProjectIssues } from "./issues-data"
 import { useWorkspaceLabels } from "./labels-data"
 import { useIssueRemoval } from "./use-issue-removal"
+import { useReleaseChange } from "./use-release-change"
 
 const IssuePeekBody = lazyPart(() => import("./IssuePeekBody"), "IssuePeekBody")
 
 export type IssuePeekProps = {
     workspace: string
     project: ProjectData
+    releaseId?: string
     issueId: string | undefined
     epics: readonly EpicData[]
     releases: readonly ReleaseView[]
     apps: readonly AppView[]
+    reloadRelease: (release_id: string) => Promise<ReleaseView | undefined>
     onClose: () => void
 }
 
-export function IssuePeek({ workspace, project, issueId, epics, releases, apps, onClose }: IssuePeekProps) {
+export function IssuePeek({
+    workspace,
+    project,
+    releaseId,
+    issueId,
+    epics,
+    releases,
+    apps,
+    reloadRelease,
+    onClose,
+}: IssuePeekProps) {
     const navigate = useNavigate()
     const { issues, statuses, isLoading, updateIssue, deleteIssue, restoreIssue } = useProjectIssues(
         workspace,
         project.project_id,
+        releaseId,
     )
+    const { issues: referableIssues } = useProjectIssues(workspace, project.project_id)
     const { people, assignable, agents } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
-    const { renderLinkedReference } = useReferenceChips(workspace, project, issues, statuses, people)
+    const { renderLinkedReference } = useReferenceChips(workspace, project, referableIssues, statuses, people)
     const [shownIssueId, setShownIssueId] = useState(issueId)
     if (issueId && issueId !== shownIssueId) setShownIssueId(issueId)
     const { remove } = useIssueRemoval({ deleteIssue, restoreIssue })
     const issue = issues.find((candidate) => candidate.issue_id === shownIssueId)
+    const { save, lateFix } = useReleaseChange({
+        releases,
+        reloadRelease,
+        projectKey: project.key,
+        issues: referableIssues,
+        statuses,
+    })
     const onChange = useCallback(
         (change: IssueChange) => {
             if (!issueId) return
-            updateIssue(issueId, change).catch((error) => reportIssueError(error))
+            save(change, (next) => updateIssue(issueId, next), issueId).catch((error) => reportIssueError(error))
         },
-        [issueId, updateIssue],
+        [issueId, updateIssue, save],
     )
 
     return (
@@ -105,6 +128,7 @@ export function IssuePeek({ workspace, project, issueId, epics, releases, apps, 
                         )}
                     </>
                 )}
+                {lateFix && <LateFixDialog {...lateFix} />}
             </SheetContent>
         </Sheet>
     )

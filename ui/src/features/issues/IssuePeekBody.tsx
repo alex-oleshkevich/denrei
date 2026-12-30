@@ -9,7 +9,7 @@ import { Boxes, Layers, Link2, Maximize2, Rocket, X } from "lucide-react"
 import { memo, useMemo, useState } from "react"
 import { type IssuePickerKind, usePageCommandContext } from "@/commands"
 import type { AppView } from "@/features/apps"
-import { RELEASE_STAGE, releaseLabel } from "@/features/releases/release-parts"
+import { releaseStatusLabel } from "@/features/releases/release-parts"
 import type { ReleaseView } from "@/features/releases/releases-data"
 import { useFileTransfer } from "@/lib/uploads"
 import { AppPicker, appNames } from "./AppPicker"
@@ -219,9 +219,9 @@ export const IssuePeekBody = memo(function IssuePeekBody({
                         >
                             {release ? (
                                 <Chip
-                                    icon={<StatusIcon status={RELEASE_STAGE[release.stage]} />}
-                                    label={releaseLabel(release)}
-                                    title={releaseLabel(release)}
+                                    icon={<StatusIcon status={release.status} />}
+                                    label={releaseStatusLabel(release)}
+                                    title={releaseStatusLabel(release)}
                                 />
                             ) : (
                                 <Chip icon={<Rocket className="text-fg-tertiary" />} label="Release" />

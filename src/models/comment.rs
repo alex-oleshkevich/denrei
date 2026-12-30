@@ -6,7 +6,8 @@ use laravel::time::Timestamp;
 pub struct Comment {
     pub id: Uuid,
     pub workspace_id: Uuid,
-    pub issue_id: Uuid,
+    pub issue_id: Option<Uuid>,
+    pub release_id: Option<Uuid>,
     pub parent_id: Option<Uuid>,
     pub author_id: Uuid,
     pub body: String,

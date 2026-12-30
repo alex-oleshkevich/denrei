@@ -66,7 +66,11 @@ only. A new term goes here before a schema or code uses it.
 
 **Release stage**
 : The category of a release status: Planning, Stabilizing, Released or Canceled. A released or
-  canceled release is frozen: no issue joins it, and its apps and versions do not change.
+  canceled release is frozen: no issue joins it, and its apps and versions do not change. A
+  Stabilizing release is locked: only a person adds to it or changes its version and apps.
+
+**Late fix**
+: An issue that a person adds to a locked release after confirming it, with an optional reason.
 
 **Environment**
 : A place where the code of a project runs, such as Staging. A **preview** is an environment for
@@ -90,9 +94,14 @@ only. A new term goes here before a schema or code uses it.
   deploy. It is not a delivery: it never changes the version of an app in a release.
   _Avoid_: deploy (as a noun), rollout
 
+**Delivery status**
+: Where one app of a release stands, with a name each app owns. Its category is Pending, Active,
+  Live or Failed. A new app has the web preset or the app store preset. Releasing a release moves
+  its apps to Live, and a changed app version returns that app to Pending.
+
 **Live version**
 : The version of an app that is live now: the version row with the latest release date, then the
-  latest creation time. Each release that is released adds one for each app it covers.
+  latest creation time. An app that goes live in a release, by a report or by releasing, adds one.
   _Avoid_: current version, shipped version
 
 **Version scheme**
@@ -166,7 +175,7 @@ only. A new term goes here before a schema or code uses it.
   _Avoid_: proof, attachment
 
 **Comment**
-: A message on an issue, with one level of replies.
+: A message on an issue or a release, with one level of replies.
 
 **Reaction**
 : An emoji a user puts on a comment. A user gives each emoji once per comment.

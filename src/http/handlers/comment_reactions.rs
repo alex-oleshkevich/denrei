@@ -4,9 +4,9 @@ use laravel::str::Uuid;
 use laravel::validation::InvalidInput;
 use serde::Deserialize;
 
-use crate::actions::comments::{CommentView, comment_view, find_comment};
-use crate::actions::issues::find_live_issue_in_project;
+use crate::actions::comments::{CommentView, comment_view, find_comment, find_live_subject};
 use crate::actions::members::lock_workspace;
+use crate::http::handlers::comments::route_subject;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::User;
 use crate::sync::{Action, Change, record_change};
@@ -17,7 +17,8 @@ const EMOJIS: [&str; 4] = ["👍", "❤️", "🎉", "👀"];
 pub struct ReactionParams {
     slug: SlugParam,
     project_id: Uuid,
-    issue_id: Uuid,
+    issue_id: Option<Uuid>,
+    release_id: Option<Uuid>,
     comment_id: Uuid,
     emoji: String,
 }
@@ -41,6 +42,7 @@ async fn change_reaction(user: User, params: ReactionParams, is_reacting: bool) 
         slug: SlugParam(slug),
         project_id,
         issue_id,
+        release_id,
         comment_id,
         emoji,
     } = params;
@@ -51,10 +53,12 @@ async fn change_reaction(user: User, params: ReactionParams, is_reacting: bool) 
         return Err(InvalidInput::new().with("emoji", "This emoji is not allowed.").into());
     }
 
+    let subject = route_subject(issue_id, release_id)?;
+
     let comment = db::transaction(async |tx| {
         lock_workspace(workspace.id).await?;
-        let issue = find_live_issue_in_project(workspace.id, project_id, issue_id).await?;
-        let comment = find_comment(workspace.id, issue.id, comment_id)
+        find_live_subject(workspace.id, project_id, subject).await?;
+        let comment = find_comment(workspace.id, subject, comment_id)
             .await?
             .ok_or_else(|| laravel::abort(404))?;
         let user_id = user.id;
