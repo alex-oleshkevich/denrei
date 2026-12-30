@@ -407,6 +407,35 @@ async fn the_sweep_closes_a_session_idle_past_the_limit(app: Application) {
         .assert_status(409);
 }
 
+// GIVEN two started sessions idle for 4 days in a workspace that closes after 3, each with a waiting message,
+// and a Stop that still holds the message of one
+// WHEN the sweep runs
+// THEN the held session closes and the other stays open
+#[laravel::test]
+async fn the_sweep_keeps_a_session_whose_message_waits_for_the_runner(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let held = held_session(&app, &ada, &acme, &builder, true).await;
+    let waiting = held_session(&app, &ada, &acme, &builder, true).await;
+    release(&app, &ada, &waiting).await.assert_status(204);
+    for session in [&held, &waiting] {
+        let session_id = session["session_id"].as_str().expect("an id");
+        db::query!(
+            "UPDATE session_entries SET sent_at = now() WHERE session_id = {session_id}::uuid AND body ->> 'text' = 'A'"
+        )
+        .statement()
+        .await
+        .expect("a started session");
+        age(session_id, 4).await;
+    }
+
+    close_idle_sessions().await.expect("a sweep");
+
+    assert_eq!(session_row(&held).await.status, SessionStatus::Closed);
+    assert_eq!(session_row(&waiting).await.status, SessionStatus::Idle);
+}
+
 // B2
 // GIVEN an agent with a disconnected runner, a started session, one whose prompt was never sent,
 // and a second agent's started session
@@ -831,6 +860,10 @@ async fn a_mention_continues_the_agents_open_session_on_the_issue(app: Applicati
             .acting_as(&ada)
             .await
             .assert_ok();
+        db::query!("UPDATE session_entries SET sent_at = now()")
+            .statement()
+            .await
+            .expect("an update");
     }
     let mut sessions = AgentSession::query()
         .order_by(AgentSession::id.asc())
@@ -856,34 +889,77 @@ async fn a_mention_continues_the_agents_open_session_on_the_issue(app: Applicati
     let continued: Vec<_> = entries.iter().filter(|entry| entry.session_id == open.id).collect();
     assert_eq!(continued.len(), 2);
     let text = continued[1].body["text"].as_str().expect("a prompt");
-    assert!(text.starts_with(&mention));
+    assert!(text.starts_with("@Builder please add tests"));
     assert!(text.ends_with("/acme/issue/PAY-1"));
     assert!(continued[1].sent_at.is_none());
     assert_eq!(entries.len(), 3);
 }
 
-// GIVEN an issue and an agent whose runner is offline
-// WHEN a member comments mentioning the agent
-// THEN the answer is 409 "Builder is offline." and no comment or session exists
+// GIVEN an issue, an agent "Builder" whose runner is offline and an agent "Scout" without a runner
+// WHEN a member comments mentioning both, then mentions Builder again,
+// and then delegates the issue to Builder, clears the delegate and delegates again
+// THEN each agent has one open session on the issue, and every prompt waits
+// AND Builder's session holds the first mention, the second and then one delegation prompt
 #[laravel::test]
-async fn a_mention_of_an_agent_with_an_offline_runner_is_refused(app: Application) {
+async fn work_for_an_offline_agent_waits_in_one_session(app: Application) {
     let ada = a_user("ada@example.com").await;
     let acme = a_workspace(&ada, "acme").await;
     let builder = an_agent_with_runner(&acme, "Builder").await;
+    let scout = create!(User {
+        name: "Scout",
+        email: "scout@agents.invalid",
+        kind: UserKind::Agent,
+    })
+    .await
+    .expect("an agent");
+    join(&acme, &scout, "member").await;
     let project = a_project(&app, "acme", &ada, "PAY").await;
     let issue = an_issue(&app, "acme", &project, &ada, "Fix the login").await;
-    let before = last_sync_id(&acme).await;
+    let both = format!("[[user:{}]] [[user:{}]] please add tests", builder.id, scout.id);
+    let again = format!("[[user:{}]] and docs", builder.id);
 
-    let response = app
-        .post(http::comments_url("acme", &project, &issue))
-        .json(json!({ "body": format!("[[user:{}]] please add tests", builder.id) }))
+    for body in [&both, &again] {
+        http::a_comment(&app, "acme", &project, &issue, &ada, json!({ "body": body })).await;
+    }
+    for delegate in [json!(builder.id), Value::Null, json!(builder.id)] {
+        app.patch(issue_url("acme", &project, &issue))
+            .json(json!({ "delegate_id": delegate }))
+            .acting_as(&ada)
+            .await
+            .assert_ok();
+    }
+
+    let sessions = AgentSession::query().get().await.expect("sessions");
+    assert_eq!(sessions.len(), 2);
+    assert!(sessions.iter().all(|session| session.closed_at.is_none()));
+    let entries = SessionEntry::query()
+        .order_by(SessionEntry::id.asc())
+        .get()
+        .await
+        .expect("entries");
+    assert!(entries.iter().all(|entry| entry.sent_at.is_none()));
+    assert_eq!(entries.len(), 4);
+    let session_id = sessions
+        .iter()
+        .find(|session| session.agent_id == builder.id)
+        .expect("Builder's session")
+        .id;
+    let queued: Vec<_> = entries.iter().filter(|entry| entry.session_id == session_id).collect();
+    assert_eq!(queued.len(), 3);
+    assert!(
+        queued[1].body["text"]
+            .as_str()
+            .expect("a text")
+            .starts_with("@Builder and docs")
+    );
+    assert_eq!(queued[2].body["is_delegation"], true);
+    let detail = app
+        .get(session_target(&json!({ "session_id": session_id })))
         .acting_as(&ada)
-        .await;
-
-    response.assert_status(409);
-    assert!(response.text().contains("Builder is offline."));
-    assert_eq!(last_sync_id(&acme).await, before);
-    assert!(AgentSession::query().get().await.expect("sessions").is_empty());
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(detail["entries"][2].get("is_delegation"), None);
 }
 
 // GIVEN a session of an agent whose runner is offline
