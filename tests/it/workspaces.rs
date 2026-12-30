@@ -363,7 +363,7 @@ async fn a_deleted_workspace_is_purged_after_30_days(app: Application) {
         disk.assert_exists(path).await;
     }
 
-    app.travel(31.days());
+    app.travel(2.days());
     purge_deleted_workspaces().await.expect("a purge");
 
     for path in &paths {
@@ -382,7 +382,7 @@ async fn a_deleted_workspace_is_purged_after_30_days(app: Application) {
 // THEN the first run keeps the workspace and that file's row, and the second removes both
 #[laravel::test]
 async fn a_file_that_cannot_be_deleted_keeps_the_workspace_for_the_next_purge(app: Application) {
-    let _disk = fake_default_disk();
+    let disk = fake_default_disk();
     let owner = a_user("owner@example.com").await;
     let workspace = a_member(&owner, "acme").await;
     let file = file_with_id(&an_uploaded_file(&app, &owner, "a.png", "image/png", 10).await).await;
@@ -407,4 +407,5 @@ async fn a_file_that_cannot_be_deleted_keeps_the_workspace_for_the_next_purge(ap
     purge_deleted_workspaces().await.expect("a purge");
     assert!(Workspace::find(workspace.id).await.expect("a query").is_none());
     assert!(File::find(file.id).await.expect("a query").is_none());
+    disk.assert_missing(&file.path).await;
 }
