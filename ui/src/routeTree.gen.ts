@@ -403,6 +403,12 @@ const WorkspaceSettingsWebhooksWebhook_idEditRoute =
     path: '/webhooks/$webhook_id/edit',
     getParentRoute: () => WorkspaceSettingsRouteRoute,
   } as any)
+const WorkspaceSettingsProjectsKeyStatusesRoute =
+  WorkspaceSettingsProjectsKeyStatusesRouteImport.update({
+    id: '/statuses',
+    path: '/statuses',
+    getParentRoute: () => WorkspaceSettingsProjectsKeyRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -1212,6 +1218,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/$workspace/settings/webhooks/$webhook_id/edit'
       preLoaderRoute: typeof WorkspaceSettingsWebhooksWebhook_idEditRouteImport
       parentRoute: typeof WorkspaceSettingsRouteRoute
+    }
+    '/$workspace/settings/projects/$key/statuses': {
+      id: '/$workspace/settings/projects/$key/statuses'
+      path: '/statuses'
+      fullPath: '/$workspace/settings/projects/$key/statuses'
+      preLoaderRoute: typeof WorkspaceSettingsProjectsKeyStatusesRouteImport
+      parentRoute: typeof WorkspaceSettingsProjectsKeyRoute
     }
   }
 }
