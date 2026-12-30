@@ -45,7 +45,9 @@ impl RunAssistant {
         let workspace_id = self.workspace_id;
         let session_id = self.session_id;
         db::transaction(async |tx| {
-            lock_workspace(workspace_id).await?;
+            if lock_workspace(workspace_id).await?.deleted_at.is_some() {
+                return Ok(None);
+            }
             let Some(mut session) = find_session(workspace_id, session_id).await? else {
                 return Ok(None);
             };
@@ -96,6 +98,7 @@ impl RunAssistant {
         let session_id = self.session_id;
         let current = db::query!(
             "SELECT e.id FROM agent_sessions s JOIN session_entries e ON e.session_id = s.id AND e.workspace_id = s.workspace_id
+             JOIN workspaces w ON w.id = s.workspace_id AND w.deleted_at IS NULL
              WHERE s.workspace_id = {workspace_id} AND s.id = {session_id} AND s.status = 'running'
              AND e.kind = 'prompt' AND e.sent_at IS NOT NULL ORDER BY e.sent_at DESC, e.id DESC LIMIT 1"
         ).scalar::<Uuid>().await?;
@@ -138,6 +141,33 @@ impl RunAssistant {
                 Action::Insert
             };
             record_change(tx, workspace_id, &[entry_change(id, action)]).await?;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn mark_tool_write(&self, prompt_id: Uuid) -> laravel::Result<()> {
+        let workspace_id = self.workspace_id;
+        let session_id = self.session_id;
+        db::transaction(async |tx| {
+            lock_workspace(workspace_id).await?;
+            if !self.active(prompt_id).await? {
+                return Err(laravel::abort(409));
+            }
+            let mut prompt = SessionEntry::first_where(
+                SessionEntry::workspace_id.eq(workspace_id)
+                    & SessionEntry::session_id.eq(session_id)
+                    & SessionEntry::id.eq(prompt_id),
+            )
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+            if prompt.body["tool_write_started"].as_bool() == Some(true) {
+                return Ok(());
+            }
+            prompt.body["tool_write_started"] = json!(true);
+            let body = prompt.body.clone();
+            update!(prompt { body }).await?;
+            record_change(tx, workspace_id, &[entry_change(prompt_id, Action::Update)]).await?;
             Ok(())
         })
         .await
@@ -254,6 +284,9 @@ impl RunAssistant {
                     }
                     assistant_code::call(workspace_id, project_id, name, arguments).await
                 } else {
+                    if assistant::writes(name) {
+                        self.mark_tool_write(prompt.id).await?;
+                    }
                     assistant::call(session, name, arguments).await
                 };
                 let content = match result {
@@ -353,7 +386,9 @@ impl RunAssistant {
 // A killed worker cannot run a failure hook. Never replay a turn that may already have written data.
 pub async fn recover_interrupted_turns() -> laravel::Result<()> {
     let turns = db::query!(
-        "SELECT s.workspace_id, s.id, p.id FROM agent_sessions s JOIN LATERAL (
+        "SELECT s.workspace_id, s.id, p.id FROM agent_sessions s
+         JOIN workspaces w ON w.id = s.workspace_id AND w.deleted_at IS NULL
+         JOIN LATERAL (
             SELECT id, sent_at FROM session_entries WHERE workspace_id = s.workspace_id AND session_id = s.id
             AND kind = 'prompt' AND sent_at IS NOT NULL ORDER BY sent_at DESC, id DESC LIMIT 1
          ) p ON true WHERE s.provider_id IS NOT NULL AND s.status = 'running'

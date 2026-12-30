@@ -608,6 +608,7 @@ pub async fn remove_prompt(workspace_id: Uuid, session_id: Uuid, entry_id: Uuid)
 }
 
 pub async fn start_delegated_session(
+    tx: &mut Transaction<'_>,
     workspace_id: Uuid,
     user_id: Uuid,
     agent_id: Option<Uuid>,
@@ -628,8 +629,10 @@ pub async fn start_delegated_session(
         .order_by(AgentSession::id.desc())
         .first()
         .await?;
+    let is_builder;
     let changes = match unstarted {
         Some(session) => {
+            is_builder = session.provider_id.is_none();
             let is_delegation = Condition::from(db::raw!("session_entries.body ->> 'is_delegation' = 'true'"));
             let is_queued = SessionEntry::query()
                 .filter(is_waiting(workspace_id, session.id) & is_delegation)
@@ -643,6 +646,7 @@ pub async fn start_delegated_session(
         }
         None => {
             let settings = agent_setting(workspace_id, agent_id).await?;
+            is_builder = settings.as_ref().is_none_or(|setting| setting.provider_id.is_none());
             open_issue_session(workspace_id, user_id, agent_id, settings, issue, None).await?
         }
     };
@@ -654,6 +658,13 @@ pub async fn start_delegated_session(
         )
         .statement()
         .await?;
+    }
+    if is_builder {
+        let key = RunnerKey {
+            workspace_id,
+            user_id: agent_id,
+        };
+        notify_runner(tx, &key).await?;
     }
 
     Ok(changes)

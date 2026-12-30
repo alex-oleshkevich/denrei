@@ -126,6 +126,10 @@ pub async fn destroy(
             id: agent_id,
             action: Action::Update,
         }];
+        AgentSetting::query()
+            .filter(AgentSetting::workspace_id.eq(workspace.id) & AgentSetting::agent_id.eq(agent_id))
+            .delete()
+            .await?;
         changes.extend(delete_agent_runners(tx, workspace.id, agent_id).await?);
         changes.extend(revoke_agent(tx, workspace.id, agent_id).await?);
         revoke(
