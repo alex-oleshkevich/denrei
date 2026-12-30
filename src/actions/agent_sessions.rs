@@ -604,7 +604,43 @@ pub async fn start_delegated_session(
         return Ok(Vec::new());
     };
 
-    open_issue_session(workspace_id, user_id, agent_id, issue, None).await
+    let unstarted = AgentSession::query()
+        .filter(
+            AgentSession::workspace_id.eq(workspace_id)
+                & AgentSession::issue_id.eq(issue.id)
+                & AgentSession::agent_id.eq(agent_id)
+                & AgentSession::closed_at.is_null()
+                & awaits_first_send(),
+        )
+        .order_by(AgentSession::id.desc())
+        .first()
+        .await?;
+    let changes = match unstarted {
+        Some(session) => {
+            let is_delegation = Condition::from(db::raw!("session_entries.body ->> 'is_delegation' = 'true'"));
+            let is_queued = SessionEntry::query()
+                .filter(is_waiting(workspace_id, session.id) & is_delegation)
+                .exists()
+                .await?;
+            if is_queued {
+                return Ok(Vec::new());
+            }
+            let (_, prompt) = issue_prompt(workspace_id, issue).await?;
+            append_prompt(workspace_id, session, user_id, &prompt, &[], SendMode::Queue).await?
+        }
+        None => open_issue_session(workspace_id, user_id, agent_id, issue, None).await?,
+    };
+    // A new session comes before its prompt, so the last insert is the prompt.
+    if let Some(prompt) = changes.iter().rfind(|change| matches!(change.action, Action::Insert)) {
+        db::query!(
+            "UPDATE session_entries SET body = body || jsonb_build_object('is_delegation', true)
+             WHERE workspace_id = {workspace_id} AND id = {prompt.id}"
+        )
+        .statement()
+        .await?;
+    }
+
+    Ok(changes)
 }
 
 pub async fn continue_mentioned_sessions(
@@ -625,17 +661,6 @@ pub async fn continue_mentioned_sessions(
         .collect();
     if agents.is_empty() {
         return Ok(Vec::new());
-    }
-
-    let registry = laravel::resolve::<RunnerRegistry>().await?;
-    for agent in &agents {
-        let key = RunnerKey {
-            workspace_id,
-            user_id: agent.id,
-        };
-        if !registry.accepts_work(&key) {
-            return Err(laravel::abort_with(409, format!("{} is offline.", agent.name)));
-        }
     }
 
     let mut open_sessions: HashMap<Uuid, AgentSession> = HashMap::new();
@@ -693,7 +718,9 @@ pub(crate) async fn ci_wake_session(
     }
 
     let Some(session) = AgentSession::query()
-        .filter(AgentSession::workspace_id.eq(workspace_id) & AgentSession::issue_id.eq(issue_id))
+        .filter(
+            AgentSession::workspace_id.eq(workspace_id) & AgentSession::issue_id.eq(issue_id) & !awaits_first_send(),
+        )
         .order_by(AgentSession::id.desc())
         .first()
         .await?
@@ -872,7 +899,7 @@ pub async fn close_idle_sessions() -> laravel::Result<()> {
         "agent_sessions.last_activity_at < now() - interval '1 day' AND agent_sessions.last_activity_at < now() - (SELECT make_interval(days => w.session_close_days) FROM workspaces w WHERE w.id = agent_sessions.workspace_id)"
     );
     let overdue = AgentSession::query()
-        .filter(AgentSession::closed_at.is_null() & !awaits_first_send() & idle)
+        .filter(AgentSession::closed_at.is_null() & !awaits_runner() & idle)
         .distinct()
         .limit(MAX_SWEPT_WORKSPACES)
         .pluck(AgentSession::workspace_id)
@@ -883,7 +910,7 @@ pub async fn close_idle_sessions() -> laravel::Result<()> {
             let workspace = lock_workspace(workspace_id).await?;
             let close_days = i32::from(workspace.session_close_days);
             let idle = db::raw!("agent_sessions.last_activity_at < now() - make_interval(days => {close_days}::int)");
-            let changes = close_sessions(workspace_id, !awaits_first_send() & idle).await?;
+            let changes = close_sessions(workspace_id, !awaits_runner() & idle).await?;
 
             record_change(tx, workspace_id, &changes).await?;
 
@@ -899,6 +926,14 @@ pub async fn close_idle_sessions() -> laravel::Result<()> {
 pub fn awaits_first_send() -> Condition {
     db::raw!(
         "(SELECT bool_and(e.sent_at IS NULL) FROM session_entries e WHERE e.workspace_id = agent_sessions.workspace_id AND e.session_id = agent_sessions.id AND e.kind = 'prompt') IS TRUE"
+    )
+    .into()
+}
+
+fn awaits_runner() -> Condition {
+    db::raw!(
+        "(EXISTS (SELECT 1 FROM session_entries e WHERE e.workspace_id = agent_sessions.workspace_id AND e.session_id = agent_sessions.id AND e.kind = 'prompt' AND e.sent_at IS NULL)
+          AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.workspace_id = agent_sessions.workspace_id AND h.session_id = agent_sessions.id AND h.kind = 'stop' AND h.body ->> 'holds_queue' = 'true'))"
     )
     .into()
 }
@@ -937,6 +972,17 @@ async fn issue_link(workspace_id: Uuid, issue: &Issue) -> laravel::Result<String
     ))
 }
 
+async fn issue_prompt(workspace_id: Uuid, issue: &Issue) -> laravel::Result<(String, String)> {
+    let project = find_project(workspace_id, issue.project_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    let heading = format!("{}-{}: {}", project.key, issue.number, issue.title);
+    let link = issue_link(workspace_id, issue).await?;
+    let prompt = format!("{heading}\n\n{}\n\n{link}", issue.description);
+
+    Ok((heading, prompt))
+}
+
 async fn open_issue_session(
     workspace_id: Uuid,
     user_id: Uuid,
@@ -944,16 +990,7 @@ async fn open_issue_session(
     issue: &Issue,
     comment_body: Option<&str>,
 ) -> laravel::Result<Vec<Change>> {
-    let project = find_project(workspace_id, issue.project_id)
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
-    let issue_key = format!("{}-{}", project.key, issue.number);
-    let mut prompt = format!(
-        "{issue_key}: {}\n\n{}\n\n{}",
-        issue.title,
-        issue.description,
-        issue_link(workspace_id, issue).await?
-    );
+    let (heading, mut prompt) = issue_prompt(workspace_id, issue).await?;
     if let Some(comment_body) = comment_body {
         prompt.push_str("\n\n");
         prompt.push_str(comment_body);
@@ -966,10 +1003,7 @@ async fn open_issue_session(
         issue_id: issue.id,
         loop_id: None,
         started_by_id: user_id,
-        title: format!("{issue_key}: {}", issue.title)
-            .chars()
-            .take(MAX_TITLE_CHARS)
-            .collect::<String>(),
+        title: heading.chars().take(MAX_TITLE_CHARS).collect::<String>(),
         status: SessionStatus::Idle,
         last_activity_at: &now,
         started_at: &now,
@@ -1503,6 +1537,7 @@ async fn entry_views(entries: Vec<SessionEntry>) -> laravel::Result<Vec<Value>> 
                 SessionEntryKind::Prompt => {
                     view.remove("usage_recorded");
                     view.remove("pull_request");
+                    view.remove("is_delegation");
                     view.insert("author".into(), author);
                     view.insert("is_queued".into(), json!(entry.sent_at.is_none()));
                     view.insert("queue_position".into(), json!(entry.queue_position));

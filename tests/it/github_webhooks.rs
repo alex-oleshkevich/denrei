@@ -707,16 +707,19 @@ async fn a_ci_failure_prompts_the_newest_session_once(app: Application) {
         .await
         .unwrap()
         .unwrap();
-    create!(SessionEntry {
-        workspace_id: ci.workspace_id,
-        session_id: ci.newest_session_id,
-        kind: SessionEntryKind::Prompt,
-        author_id: github.id,
-        body: json!({ "text": "Left unsent at the close" }),
-        queue_position: 0,
-    })
-    .await
-    .unwrap();
+    for (queue_position, sent_at) in [(0, Some(laravel::now().timestamp())), (1, None)] {
+        create!(SessionEntry {
+            workspace_id: ci.workspace_id,
+            session_id: ci.newest_session_id,
+            kind: SessionEntryKind::Prompt,
+            author_id: github.id,
+            body: json!({ "text": "Queued before the close" }),
+            sent_at,
+            queue_position,
+        })
+        .await
+        .unwrap();
+    }
 
     ci.sync(&app).await;
     // A sent prompt no longer holds back a second one, so only the commit key can.
@@ -727,7 +730,7 @@ async fn a_ci_failure_prompts_the_newest_session_once(app: Application) {
     ci.sync(&app).await;
 
     let prompts = SessionEntry::query().get().await.unwrap();
-    assert_eq!(prompts.len(), 2);
+    assert_eq!(prompts.len(), 3);
     assert!(prompts.iter().all(|prompt| prompt.session_id == ci.newest_session_id));
     assert!(prompts.iter().any(|prompt| {
         prompt.body["pull_request"] == json!({ "host_repository_id": 201, "number": 1, "branch": "fix" })
@@ -735,6 +738,43 @@ async fn a_ci_failure_prompts_the_newest_session_once(app: Application) {
     let session = AgentSession::find_or_fail(ci.newest_session_id).await.unwrap();
     assert_eq!(session.status, SessionStatus::Idle);
     assert_eq!(ci_activity().await, 1);
+}
+
+// GIVEN a session of Builder on DEN-1 and a newer one of "Scout" whose only prompt was never sent
+// WHEN a pull request with a failed check run syncs
+// THEN Builder's session gets the CI prompt
+#[laravel::test(app = configured_app)]
+async fn a_ci_failure_skips_a_session_that_never_started(app: Application) {
+    let ci = a_pull_with_failed_ci(&app, 201, "fix", "Process completed with exit code 1.").await;
+    let builders = AgentSession::find_or_fail(ci.newest_session_id).await.unwrap();
+    let scout = a_user("scout@example.test").await;
+    let unstarted = create!(AgentSession {
+        workspace_id: ci.workspace_id,
+        agent_id: scout.id,
+        issue_id: builders.issue_id,
+        started_by_id: builders.started_by_id,
+        title: "DEN-1",
+        status: SessionStatus::Idle,
+        last_activity_at: laravel::now(),
+        started_at: laravel::now(),
+    })
+    .await
+    .unwrap();
+    create!(SessionEntry {
+        workspace_id: ci.workspace_id,
+        session_id: unstarted.id,
+        kind: SessionEntryKind::Prompt,
+        author_id: scout.id,
+        body: json!({ "text": "Not sent yet" }),
+        queue_position: 0,
+    })
+    .await
+    .unwrap();
+
+    ci.sync(&app).await;
+
+    let prompts = SessionEntry::query().get().await.unwrap();
+    assert!(prompts.iter().any(|prompt| prompt.session_id == ci.newest_session_id));
 }
 
 // The prompt's branch is what the runner lets the agent push.
