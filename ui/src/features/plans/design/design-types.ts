@@ -24,7 +24,8 @@ export type PartEdit =
     | { op: "set"; part_id: string; props: Record<string, PartValue | null> }
     | { op: "link"; part_id: string; opens_id: string | null }
     | { op: "move"; part_id: string; place: PartPlace }
-    | { op: "remove"; part_id: string }
+    /** With `if_empty` a part that holds something stays. */
+    | { op: "remove"; part_id: string; if_empty?: boolean }
 
 export type MockupComment = {
     comment_id: string

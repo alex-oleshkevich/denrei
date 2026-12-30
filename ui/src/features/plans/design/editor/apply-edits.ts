@@ -23,13 +23,19 @@ function changeProps(part: Part, props: Extract<PartEdit, { op: "set" }>["props"
 
 const hasParent = (parts: Parts, parent: string | null) => parent === null || parts[parent] !== undefined
 
+/** Whether an edit leaves a part in place, as something is in it. */
+export const isKept = (parts: Parts, edit: PartEdit) =>
+    edit.op === "remove" &&
+    edit.if_empty === true &&
+    Object.values(parts).some(({ place }) => place.parent === edit.part_id)
+
 function applyEdit(parts: Parts, edit: PartEdit): Parts {
     if (edit.op === "add")
         return hasParent(parts, edit.part.place.parent) ? { ...parts, [edit.part_id]: edit.part } : parts
 
     // Somebody else may have removed the part since this edit was made.
     const part = parts[edit.part_id]
-    if (!part) return parts
+    if (!part || isKept(parts, edit)) return parts
 
     if (edit.op === "set") return { ...parts, [edit.part_id]: changeProps(part, edit.props) }
 
@@ -56,7 +62,7 @@ export function addEdits(parts: Parts, root_id: string): PartEdit[] {
 }
 
 function invertEdit(parts: Parts, edit: PartEdit): PartEdit[] {
-    if (edit.op === "add") return [{ op: "remove", part_id: edit.part_id }]
+    if (edit.op === "add") return [{ op: "remove", part_id: edit.part_id, if_empty: true }]
 
     const part = parts[edit.part_id]
     if (!part) return []

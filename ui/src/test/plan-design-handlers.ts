@@ -1,6 +1,6 @@
 import { HttpResponse, http } from "msw"
 import type { Mockup, MockupComment, MockupVersion, PartEdit } from "@/features/plans/design/design-types"
-import { applyEdits, partIdsInside } from "@/features/plans/design/editor/apply-edits"
+import { applyEdits, isKept, partIdsInside } from "@/features/plans/design/editor/apply-edits"
 import { branchPiece, copyPiece, placedEdits } from "@/features/plans/design/editor/part-changes"
 import type {
     MockupSummary,
@@ -47,6 +47,7 @@ export function mockPlanDesign({
     const versions = structuredClone(initialVersions) as Record<string, SavedVersion[]>
     const trashed = new Map<string, Mockup>()
     const trashedComments = new Map<string, MockupComment>()
+    const uses = new Map<string, Pick<Mockup, "content" | "device" | "mockup_id">>()
     let nextNumber = Math.max(0, ...mockups.map(({ key }) => Number(key?.split("-")[1] ?? 0))) + 1
 
     const find = (ref: unknown) => mockups.find(({ mockup_id, key }) => mockup_id === ref || key === ref)
@@ -87,6 +88,9 @@ export function mockPlanDesign({
                       is_changed_since_approval: approved_version !== null,
                   }
                 : {}
+
+    const keptAny = (edits: readonly PartEdit[], { content }: Mockup) =>
+        edits.some((edit) => isKept(content.parts ?? {}, edit))
 
     const looksLike = (version: SavedVersion, { content, device }: Mockup) =>
         (version.device ?? device) === device && JSON.stringify(version.content) === JSON.stringify(content)
@@ -177,8 +181,9 @@ export function mockPlanDesign({
         const changed = change(ref, edited([...edits, ...placedEdits(piece, from.place)]))
         const left = change(from.mockup_id, edited([{ op: "remove", part_id: from.part_id }, ...from.edits]))
         if (!changed.ok || !left.ok) return failure()
-        const reply = { ...(await changed.json()), from: await left.json(), part_id: piece.root_id, sync_id: 0 }
-        return HttpResponse.json(reply)
+        const [there, here] = [(await changed.json()) as Mockup, (await left.json()) as Mockup]
+        const is_kept = keptAny(edits, there) || keptAny(from.edits, here)
+        return HttpResponse.json({ ...there, from: here, part_id: piece.root_id, is_kept, sync_id: 0 })
     }
 
     const changeComments = (ref: unknown, next: (comments: MockupComment[]) => MockupComment[]) =>
@@ -243,7 +248,9 @@ export function mockPlanDesign({
             const { edits, from } = (await request.json()) as { edits: PartEdit[]; from?: PartMove }
             if (from) return movePart(params.mockup_ref, edits, from)
             const changed = change(params.mockup_ref, edited(edits))
-            return changed.ok ? HttpResponse.json({ ...(await changed.json()), sync_id: 0 }) : changed
+            if (!changed.ok) return changed
+            const mockup = (await changed.json()) as Mockup
+            return HttpResponse.json({ ...mockup, is_kept: keptAny(edits, mockup), sync_id: 0 })
         }),
         http.post(`${MOCKUP_PATH}/duplicate`, async ({ params, request }) => {
             const { plan_id } = (await request.json()) as { plan_id?: string }
@@ -267,9 +274,24 @@ export function mockPlanDesign({
             const variant = find(params.mockup_ref)
             const root = find(variant?.variant_of_id)
             if (!variant || !root) return missing()
-            trashed.set(variant.mockup_id, variant)
-            mockups = mockups.filter((other) => other !== variant)
+            uses.set(variant.mockup_id, root)
+            const type = `own:${variant.mockup_id}`
+            const isUsed = mockups.some(({ content }) =>
+                Object.values(content.parts ?? {}).some((part) => part.type === type),
+            )
+            if (!isUsed) {
+                trashed.set(variant.mockup_id, variant)
+                mockups = mockups.filter((other) => other !== variant)
+            }
             return replace(root, variant, `Use ${variant.name}`)
+        }),
+        http.post(`${MOCKUP_PATH}/use/undo`, ({ params }) => {
+            const before = uses.get(String(params.mockup_ref))
+            const variant = find(params.mockup_ref) ?? trashed.get(String(params.mockup_ref))
+            const root = find(before?.mockup_id)
+            if (!before || !variant || !root) return missing()
+            if (!mockups.includes(variant)) mockups = [...mockups, variant]
+            return replace(root, before, `Undo use of ${variant.name}`)
         }),
         http.get(`${MOCKUP_PATH}/versions`, ({ params }) => {
             const mockup = find(params.mockup_ref)

@@ -42,7 +42,7 @@ export function useOpenMockup(workspace: string) {
     )
 }
 
-type Edited = Mockup & { sync_id: number }
+type Edited = Mockup & { is_kept: boolean; sync_id: number }
 type ScreenEdits = { mockup_id: string; edits: readonly PartEdit[] }
 /** A part of another screen and where it goes, with what then changes on that screen. */
 export type PartMove = ScreenEdits & { part_id: string; place: PartPlace }
@@ -109,7 +109,8 @@ export function useMockupActions(slug: string) {
             })
 
         /** A changed component also changes the approval of the screens that use it, so those load again. */
-        const ownEdit = <Reply extends Edited>({ sync_id, ...reply }: Reply) => {
+        const ownEdit = <Reply extends Edited>({ is_kept, sync_id, ...reply }: Reply) => {
+            if (is_kept) toast.add({ title: "Newer changes on the board were kept." })
             if (reply.kind === "screen") markOwnSync(slug, sync_id)
             return reply
         }
@@ -228,6 +229,8 @@ export function useMockupActions(slug: string) {
         const commentPath = (mockup_id: string, comment_id = "") =>
             `${mockupPath(slug, mockup_id)}/comments/${encodeURIComponent(comment_id)}`
 
+        const usedPath = (mockup_id: string) => `${mockupPath(slug, mockup_id)}/use`
+
         return {
             create: async ({ plan_id, ...input }: NewMockup) =>
                 add(
@@ -286,20 +289,16 @@ export function useMockupActions(slug: string) {
             }: Pick<Mockup, "mockup_id" | "variant_of_id" | "name">) => {
                 if (!variant_of_id) return undefined
                 await mockupRequests.settled(queueKey(mockup_id))
-                const replaced = await saveWithVersion<ReplacedMockup>(
-                    variant_of_id,
-                    `${mockupPath(slug, mockup_id)}/use`,
-                )
+                const replaced = await saveWithVersion<ReplacedMockup>(variant_of_id, usedPath(mockup_id))
                 if (!replaced) return undefined
                 // The variant is in the trash, so a load of it would fail.
                 void queryClient.invalidateQueries({
                     ...allMockups,
                     predicate: ({ state }) => (state.data as Partial<MockupView> | undefined)?.mockup_id !== mockup_id,
                 })
-                toastWithUndo(
-                    `${replaced.key} now looks like “${name}”`,
-                    async () => (await restore(mockup_id)) && putVersion(variant_of_id, replaced.saved_version),
-                )
+                toastWithUndo(`${replaced.key ?? replaced.name} now looks like “${name}”`, async () => {
+                    if (await saveWithVersion(variant_of_id, `${usedPath(mockup_id)}/undo`)) reload()
+                })
                 return replaced
             },
             saveVersion: async (mockup_id: string) => {

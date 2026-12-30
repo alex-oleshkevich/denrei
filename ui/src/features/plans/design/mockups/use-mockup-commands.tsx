@@ -48,6 +48,8 @@ export function useMockupCommands(workspace: string, { approval, rename, onCreat
                 saveVersion: () => void actions.saveVersion(mockup_id),
                 showVersions: () => setDialog({ kind: "versions", mockup }),
                 duplicate: () => void actions.duplicate(mockup).then((copy) => copy && onCreated?.(copy)),
+                addVariant: () => void actions.addVariant(mockup).then((variant) => variant && onCreated?.(variant)),
+                chooseVariant: variant_of_id ? () => void actions.chooseVariant(mockup) : undefined,
                 remove: () => void actions.remove(mockup),
             }
             if (mockup.kind === "component" || !key) return { ...common, ...more }
@@ -59,8 +61,6 @@ export function useMockupCommands(workspace: string, { approval, rename, onCreat
                 ...common,
                 open: () => openMockup(mockup),
                 setDevice: (next) => void actions.setDevice(mockup_id, next),
-                addVariant: () => void actions.addVariant(mockup).then((variant) => variant && onCreated?.(variant)),
-                chooseVariant: variant_of_id ? () => void actions.chooseVariant(mockup) : undefined,
                 ...(issues && {
                     approve: () => setDialog({ kind: "approve", mockup }),
                     unapprove: () => void unapprove(),

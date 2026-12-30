@@ -80,6 +80,9 @@ export function createDesignEditor({ mockups, actions, root, selectScreen, focus
     const mockupOf = (mockup_id: string) => mockups().find((mockup) => mockup.mockup_id === mockup_id)
     const edit = async (mockup_id: string, edits: readonly PartEdit[]) => Boolean(await actions.edit(mockup_id, edits))
     const partsOf = (mockup_id: string): Parts => mockupOf(mockup_id)?.content.parts ?? {}
+    // Undo leaves a container that somebody filled, so redo does not add it again.
+    const missing = (mockup_id: string, edits: readonly PartEdit[]) =>
+        edits.filter((edit) => edit.op !== "add" || !partsOf(mockup_id)[edit.part_id])
 
     const change = (mockup_id: string, partChange: PartChange | undefined) => {
         if (!partChange || partChange.edits.length === 0) return
@@ -91,7 +94,7 @@ export function createDesignEditor({ mockups, actions, root, selectScreen, focus
         doStep(mockup_id, {
             run: () => {
                 select({ mockup_id, part_id: next_id })
-                return edit(mockup_id, edits)
+                return edit(mockup_id, missing(mockup_id, edits))
             },
             back: () => {
                 const isBack = before?.part_id && applyEdits(partsOf(mockup_id), inverse)[before.part_id]
@@ -148,7 +151,8 @@ export function createDesignEditor({ mockups, actions, root, selectScreen, focus
         let [here_id, there_id] = [from.part_id, from.part_id]
         doStep(to_id, {
             run: async () => {
-                const moved_id = await carry({ mockup_id: from.mockup_id, part_id: here_id }, to_id, place, edits, [])
+                const source = { mockup_id: from.mockup_id, part_id: here_id }
+                const moved_id = await carry(source, to_id, place, missing(to_id, edits), [])
                 there_id = moved_id ?? there_id
                 return moved_id !== undefined
             },
