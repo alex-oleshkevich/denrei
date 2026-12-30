@@ -480,6 +480,8 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                 .group(|route| {
                     route.get("/me", me::show);
                     route.patch("/me", me::update);
+                    route.delete("/me", me::destroy);
+                    route.get("/me/deletion", me::deletion);
                     route.post("/workspaces", workspaces::store);
                     workspace_routes(route);
                     session_routes(route);

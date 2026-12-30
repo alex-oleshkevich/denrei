@@ -35,6 +35,12 @@ pub struct User {
     pub updated_at: Timestamp,
 }
 
+impl User {
+    pub fn is_erased(&self) -> bool {
+        self.email.ends_with("@deleted.invalid")
+    }
+}
+
 #[factory(User)]
 pub struct UserFactory;
 
