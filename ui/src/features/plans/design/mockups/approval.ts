@@ -7,9 +7,6 @@ export const mockupCriterion = (key: string) => `Matches mockup ${key}`
 export const matchesMockup = ({ criteria }: Pick<PlanIssue, "criteria">, key: string) =>
     criteria.includes(mockupCriterion(key))
 
-export const criteriaWithout = ({ criteria }: Pick<PlanIssue, "criteria">, key: string) =>
-    criteria.filter((text) => text !== mockupCriterion(key))
-
 const wordsOf = (title: string) =>
     new Set(
         title

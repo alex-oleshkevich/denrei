@@ -1,13 +1,13 @@
 import { type ThemeMode, ThemeScope } from "@denrei/kit/theme"
 import { CircleHelp } from "lucide-react"
 import { memo, type ReactNode } from "react"
-import { catalogEntry, optionValues } from "./catalog/catalog"
-import type { Direction } from "./catalog/catalog-types"
-import type { Mockup, Parts, ScreenContent } from "./design-types"
+import { catalogEntry, isKnownValue, optionValues } from "./catalog/catalog"
+import type { CatalogEntry, Direction } from "./catalog/catalog-types"
+import type { Mockup, Part, Parts, ScreenContent } from "./design-types"
 import { sizeStyle } from "./editor/part-size"
 import { directionIn, idsIn, isSameBranch, SCREEN_SLOT, type Slot } from "./editor/part-tree"
 import { HtmlScreen } from "./mockups/HtmlScreen"
-import { ownComponentOf, ownIdOf, partsOfCopy } from "./own-components"
+import { OFFERED, ownComponentOf, ownIdOf, partsOfCopy } from "./own-components"
 
 export type ScreenViewProps = {
     content: ScreenContent
@@ -57,6 +57,18 @@ export const ScreenView = memo(function ScreenView({
 })
 
 const NO_TRAIL: readonly string[] = []
+
+/** What a part keeps beside the options of the catalog. */
+const PART_PROPS = new Set(["width", "height", OFFERED])
+
+/** The stored options that the catalog cannot draw any more. */
+const goneOptions = ({ options }: CatalogEntry, props: Part["props"]) =>
+    Object.entries(props)
+        .filter(([name, value]) => {
+            const option = options[name]
+            return !PART_PROPS.has(name) && !(option && isKnownValue(option, value))
+        })
+        .map(([name]) => `“${name}”`)
 
 type SharedProps = {
     parts: Parts
@@ -134,11 +146,19 @@ const PartView = memo(function PartView({ part_id, direction, ...shared }: PartV
         else if (isEditing && isMarkedWhenEmpty) slots[name] = <EmptySlot name={name} label={label} />
     }
 
-    return entry.render({
+    const drawn = entry.render({
         values: optionValues(entry, part.props),
         slots,
         root: { ...marks, style: sizeStyle(part.props, direction, entry) },
     })
+    const gone = goneOptions(entry, part.props)
+    if (gone.length === 0) return drawn
+    return (
+        <>
+            {drawn}
+            <MissingPart name={entry.label} reason={`cannot show ${gone.join(", ")} any more.`} />
+        </>
+    )
 }, isSamePart)
 
 type MissingPartProps = { name: string; reason: string }

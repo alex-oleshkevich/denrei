@@ -150,7 +150,8 @@ type VersionPreviewProps = Pick<Mockup, "mockup_id" | "device"> & { workspace: s
 function VersionPreview({ workspace, mockup_id, device, number }: VersionPreviewProps) {
     const { version, error, retry } = useMockupVersion(workspace, mockup_id, number)
     const [box, boxWidth = 0, boxHeight = 0] = useElementSize()
-    const { width, height } = DEVICE_SIZE[device]
+    const shownDevice = version?.device ?? device
+    const { width, height } = DEVICE_SIZE[shownDevice]
     const scale = Math.min(boxWidth / width, boxHeight / height)
 
     return (
@@ -162,7 +163,7 @@ function VersionPreview({ workspace, mockup_id, device, number }: VersionPreview
                 <ScreenFrame
                     content={version.content}
                     components={version.components}
-                    device={device}
+                    device={shownDevice}
                     title={`Version ${version.number}`}
                     scale={scale}
                 />

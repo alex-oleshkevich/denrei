@@ -10,11 +10,13 @@ use super::workspaces::{SlugParam, human_workspace};
 use crate::actions::mockups::comments::{CommentChange, NewComment, add_comment, change_comment};
 use crate::actions::mockups::parts::PartEdit;
 use crate::actions::mockups::versions::{
-    VersionSummary, VersionView, list_versions, restore_version, save_version, set_approved, show_version,
+    VersionSummary, VersionView, approve as approve_mockup, list_versions, restore_version, save_version, show_version,
+    unapprove as unapprove_mockup,
 };
 use crate::actions::mockups::{
-    CopyAs, Edited, MockupPage, MockupSummary, MockupView, NewMockup, Replaced, change_mockup, copy_mockup,
-    create_mockup, edit_mockup, find_mockup, list_mockups, mockup_page, plan_mockups, set_mockup_deleted, use_variant,
+    CopyAs, Edited, MockupPage, MockupSummary, MockupView, NewMockup, PartMove, Previews, Replaced, change_mockup,
+    copy_mockup, create_mockup, edit_mockup, find_mockup, list_mockups, mockup_page, plan_mockups, previews,
+    set_mockup_deleted, use_variant,
 };
 use crate::actions::plans::find_plan;
 use crate::actions::projects::ProjectScope;
@@ -56,15 +58,22 @@ pub struct MockupChangeInput {
 }
 
 #[derive(Deserialize)]
-pub struct FromScreen {
-    mockup_id: Uuid,
-    edits: Vec<PartEdit>,
-}
-
-#[derive(Deserialize)]
 pub struct EditsBody {
     edits: Vec<PartEdit>,
-    from: Option<FromScreen>,
+    from: Option<PartMove>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct ApproveInput {
+    draft_ids: Option<Vec<Uuid>>,
+    dropped_ids: Option<Vec<Uuid>>,
+}
+
+#[laravel::query]
+pub struct PreviewIds {
+    #[default]
+    ids: String,
 }
 
 // Read as sent: the input middleware would turn an empty text of a part, or of the HTML, into null and trim the rest.
@@ -127,6 +136,18 @@ pub async fn index(
     Ok(Json(list_mockups(workspace_id, &scope).await?))
 }
 
+pub async fn preview_index(
+    Authenticated(user): Authenticated<User>,
+    Params(SlugParam(slug)): Params<SlugParam>,
+    Query(query): Query<PreviewIds>,
+    scope: ProjectScope,
+) -> laravel::Result<Json<Previews>> {
+    let workspace_id = workspace_id(&SlugParam(slug), user.id).await?;
+    let ids = query.ids.split(',').filter_map(|id| Uuid::parse_str(id).ok()).collect();
+
+    Ok(Json(previews(workspace_id, ids, &scope).await?))
+}
+
 pub async fn store(
     Authenticated(user): Authenticated<User>,
     Params(SlugParam(slug)): Params<SlugParam>,
@@ -173,7 +194,7 @@ pub async fn show(
     let workspace_id = workspace_id(&params.slug, user.id).await?;
     let mockup = find_mockup(workspace_id, &params.mockup_ref, &scope, false).await?;
 
-    Ok(Json(mockup_page(mockup).await?))
+    Ok(Json(mockup_page(mockup, &scope).await?))
 }
 
 pub async fn update(
@@ -220,10 +241,9 @@ pub async fn edits(
 ) -> laravel::Result<Json<Edited>> {
     let workspace_id = workspace_id(&params.slug, user.id).await?;
     let input: EditsBody = exact_body(&request)?;
-    let from = input.from.map(|from| (from.mockup_id, from.edits));
 
     Ok(Json(
-        edit_mockup(workspace_id, &params.mockup_ref, input.edits, from, &scope).await?,
+        edit_mockup(workspace_id, &params.mockup_ref, input.edits, input.from, &scope).await?,
     ))
 }
 
@@ -316,11 +336,22 @@ pub async fn approve(
     Authenticated(user): Authenticated<User>,
     Params(params): Params<MockupParams>,
     scope: ProjectScope,
+    Valid(input): Valid<ApproveInput>,
 ) -> laravel::Result<Json<MockupView>> {
     let workspace = human_workspace(&user, &params.slug.0).await?;
+    let draft_ids = input.draft_ids.unwrap_or_default();
+    let dropped_ids = input.dropped_ids.unwrap_or_default();
 
     Ok(Json(
-        set_approved(workspace.id, user.id, &params.mockup_ref, true, &scope).await?,
+        approve_mockup(
+            workspace.id,
+            user.id,
+            &params.mockup_ref,
+            &draft_ids,
+            &dropped_ids,
+            &scope,
+        )
+        .await?,
     ))
 }
 
@@ -331,9 +362,7 @@ pub async fn unapprove(
 ) -> laravel::Result<Json<MockupView>> {
     let workspace = human_workspace(&user, &params.slug.0).await?;
 
-    Ok(Json(
-        set_approved(workspace.id, user.id, &params.mockup_ref, false, &scope).await?,
-    ))
+    Ok(Json(unapprove_mockup(workspace.id, &params.mockup_ref, &scope).await?))
 }
 
 pub async fn store_comment(

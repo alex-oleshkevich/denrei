@@ -53,6 +53,8 @@ pub struct PlanItemBody {
     pub fact: Option<FactBody>,
     /// The look and the content of a board item.
     pub board: Option<BoardBody>,
+    /// The screens whose approval named this draft; Create links them to its issue.
+    pub mockup_ids: Vec<Uuid>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]

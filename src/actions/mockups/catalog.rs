@@ -9,7 +9,7 @@ use crate::models::{Mockup, Part, PartPlace, PartValue, Parts};
 
 /// The UI's component catalog, written by `just mockup-catalog`.
 const CATALOG_JSON: &str = include_str!("../../../resources/mockup-catalog.json");
-const MAIN_SLOT: &str = "children";
+pub(super) const MAIN_SLOT: &str = "children";
 /// The option of a part that names what each copy of its component can change.
 const OFFERED: &str = "offered";
 const ECHOED_CHARS: usize = 64;
@@ -21,23 +21,25 @@ struct Catalog {
 }
 
 #[derive(Deserialize)]
-struct Component {
+pub(super) struct Component {
     r#type: String,
-    options: BTreeMap<String, ComponentOption>,
-    slots: Vec<Slot>,
+    pub(super) label: String,
+    pub(super) options: BTreeMap<String, ComponentOption>,
+    pub(super) slots: Vec<Slot>,
 }
 
 #[derive(Deserialize)]
-struct ComponentOption {
-    kind: OptionKind,
+pub(super) struct ComponentOption {
+    pub(super) kind: OptionKind,
     #[serde(default)]
     values: Vec<String>,
     max: Option<f64>,
+    pub(super) fallback: PartValue,
 }
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum OptionKind {
+pub(super) enum OptionKind {
     Text,
     Choice,
     Flag,
@@ -47,8 +49,8 @@ enum OptionKind {
 }
 
 #[derive(Deserialize)]
-struct Slot {
-    name: String,
+pub(super) struct Slot {
+    pub(super) name: String,
 }
 
 #[expect(
@@ -79,21 +81,21 @@ fn joined<'a>(names: impl Iterator<Item = &'a str>) -> String {
     names.collect::<Vec<_>>().join(", ")
 }
 
-fn component(kind: &str, components: &[Mockup]) -> Result<&'static Component, String> {
-    catalog()
-        .components
-        .iter()
-        .find(|component| component.r#type == kind)
-        .ok_or_else(|| {
-            let own = components.iter().map(|own| format!(", own:{} ({})", own.id, own.name));
+pub(super) fn built_in(kind: &str) -> Option<&'static Component> {
+    catalog().components.iter().find(|component| component.r#type == kind)
+}
 
-            format!(
-                "Unknown component '{}'. Valid: {}{}.",
-                echoed(kind),
-                joined(catalog().components.iter().map(|component| component.r#type.as_str())),
-                own.collect::<String>()
-            )
-        })
+fn component(kind: &str, components: &[Mockup]) -> Result<&'static Component, String> {
+    built_in(kind).ok_or_else(|| {
+        let own = components.iter().map(|own| format!(", own:{} ({})", own.id, own.name));
+
+        format!(
+            "Unknown component '{}'. Valid: {}{}.",
+            echoed(kind),
+            joined(catalog().components.iter().map(|component| component.r#type.as_str())),
+            own.collect::<String>()
+        )
+    })
 }
 
 fn own_component<'a>(kind: &str, components: &'a [Mockup]) -> Option<&'a Mockup> {
@@ -150,23 +152,26 @@ fn options_of(kind: &str, components: &[Mockup]) -> Result<BTreeMap<String, &'st
         .collect())
 }
 
-fn check_value(kind: &str, name: &str, option: &ComponentOption, value: &PartValue) -> Result<(), String> {
+pub(super) fn accepts(option: &ComponentOption, value: &PartValue) -> bool {
     let max = option.max.unwrap_or(f64::MAX);
-    let icons = &catalog().icons;
-    let is_allowed = match (option.kind, value) {
+    match (option.kind, value) {
         (OptionKind::Text, PartValue::Text(_))
         | (OptionKind::Flag, PartValue::Flag(_))
         | (OptionKind::List, PartValue::List(_)) => true,
         (OptionKind::Number, PartValue::Number(number)) => {
             number.as_f64().is_some_and(|number| (0.0..=max).contains(&number))
         }
-        (OptionKind::Icon, PartValue::Text(icon)) => icon.is_empty() || icons.contains(icon),
+        (OptionKind::Icon, PartValue::Text(icon)) => icon.is_empty() || catalog().icons.contains(icon),
         (OptionKind::Choice, PartValue::Text(choice)) => option.values.contains(choice),
         _ => false,
-    };
-    if is_allowed {
+    }
+}
+
+fn check_value(kind: &str, name: &str, option: &ComponentOption, value: &PartValue) -> Result<(), String> {
+    if accepts(option, value) {
         return Ok(());
     }
+    let (max, icons) = (option.max.unwrap_or(f64::MAX), &catalog().icons);
     let allowed = match option.kind {
         OptionKind::Text => "a text".to_owned(),
         OptionKind::Flag => "true or false".to_owned(),
