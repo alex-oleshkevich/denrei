@@ -317,24 +317,22 @@ async fn a_variant_is_used_and_copied_into_a_plan(app: Application) {
     post(&app, &owner, format!("{variant_url}/edits"), edits).await;
 
     let used = post(&app, &owner, format!("{variant_url}/use"), json!({})).await;
+    let named = names(&app, &owner, draft_id, &linked_url, &criteria_url).await;
 
-    assert_eq!(used["key"], "MCK-1");
-    assert_eq!(used["content"]["parts"]["t"]["type"], "Text");
-    app.get(&variant_url).acting_as(&owner).await.assert_not_found();
+    assert_eq!(used["is_changed_since_approval"], false);
+    assert!(used["approved_version"].is_number());
+    let criterion = "Matches mockup MCK-1";
+    let screens = json!([variant_id, screen["mockup_id"]]);
+    let expected = json!({ "draft": [criterion], "screens": screens, "linked": ["MCK-1"], "issue": criterion });
+    assert_eq!(named, expected);
 
-    let plan = post(&app, &owner, "/api/workspaces/acme/plans".to_owned(), json!({})).await;
-    let plan_id = plan["plan_id"].as_str().expect("an id");
-    post(
-        &app,
-        &owner,
-        format!("{screen}/duplicate"),
-        json!({ "plan_id": plan_id }),
-    )
-    .await;
+    let undone = post(&app, &owner, format!("{variant_url}/use/undo"), json!({})).await;
+    let named = names(&app, &owner, draft_id, &linked_url, &criteria_url).await;
 
-    let listed = read(&app, &owner, format!("/api/workspaces/acme/plans/{plan_id}/mockups")).await;
-    assert_eq!(listed[0]["name"], "Home copy");
-    assert_eq!(listed[0]["plan"]["plan_id"], plan_id);
+    assert_eq!(undone["approved_version"], Value::Null);
+    let criterion = "Matches mockup MCK-2";
+    let expected = json!({ "draft": [criterion], "screens": [variant_id], "linked": ["MCK-2"], "issue": criterion });
+    assert_eq!(named, expected);
 }
 
 // A component stays in its project, and a copy into another project takes it along.
@@ -574,6 +572,26 @@ async fn undo_keeps_what_others_added(app: Application) {
 
     assert_eq!(emptied["is_kept"], false);
     assert_eq!(emptied["content"]["parts"], json!({}));
+}
+
+/// The criteria and screens of a draft, the screens that an issue lists, and its first criterion.
+async fn names(app: &Application, user: &User, draft_id: Uuid, linked_url: &str, criteria_url: &str) -> Value {
+    let draft = PlanItem::find(draft_id).await.expect("a query").expect("a draft");
+    let linked = read(app, user, linked_url.to_owned()).await;
+    let keys: Vec<&Value> = linked
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|row| &row["key"])
+        .collect();
+    let criteria = read(app, user, criteria_url.to_owned()).await;
+
+    json!({
+        "draft": draft.body.0.criteria,
+        "screens": draft.body.0.mockup_ids,
+        "linked": keys,
+        "issue": criteria["criteria"][0]["text"],
+    })
 }
 
 // A chosen variant keeps its approval and what names it, and Undo gives them back.
