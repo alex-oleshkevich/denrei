@@ -22,6 +22,7 @@ export type ProjectData = {
     close_on_merge: boolean
     require_passed_criteria: boolean
     wake_on_ci_errors: boolean
+    wake_on_reviews: boolean
     version_scheme: VersionScheme
     calver_format: string
     repositories: ProjectRepository[]
@@ -108,6 +109,10 @@ export function useWorkspaceProjects(slug: string) {
             setWakeOnCiErrors: (project_id: string, wake_on_ci_errors: boolean) =>
                 collection
                     .update(project_id, (draft) => void Object.assign(draft, { wake_on_ci_errors }))
+                    .when("settled"),
+            setWakeOnReviews: (project_id: string, wake_on_reviews: boolean) =>
+                collection
+                    .update(project_id, (draft) => void Object.assign(draft, { wake_on_reviews }))
                     .when("settled"),
             addRepository: async (project_id: string, link: { code_host_id: string; host_repository_id: number }) =>
                 save(

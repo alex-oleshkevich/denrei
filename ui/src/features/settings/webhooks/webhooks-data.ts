@@ -50,6 +50,8 @@ export const WEBHOOK_EVENT_GROUPS: readonly WebhookEventGroup[] = [
         ["pull_request.approved", "Pull request approved"],
         ["pull_request.merged", "Pull request merged"],
         ["pull_request.closed", "Pull request closed"],
+        ["pull_request.reopened", "Pull request reopened"],
+        ["pull_request.ci_passed", "Pull request checks passed"],
         ["pull_request.ci_failed", "Pull request checks failed"],
         ["pull_request.reviewed", "Pull request reviewed"],
     ]),
@@ -96,7 +98,16 @@ export const WEBHOOK_EVENT_GROUPS: readonly WebhookEventGroup[] = [
         ["page.icon_changed", "Page icon changed"],
         ["page.body_changed", "Page body changed"],
     ]),
+    group("Environments", "All environment events", [
+        ["environment.deleted", "Environment deleted"],
+        ["deployment.started", "Deployment started"],
+        ["deployment.succeeded", "Deployment succeeded"],
+        ["deployment.failed", "Deployment failed"],
+    ]),
 ]
+
+/** Every event, also the ones that Denrei adds later. */
+export const ALL_EVENTS = "*"
 
 const EVENT_LABELS = new Map([
     ["webhook.test", "Test event"],

@@ -18,7 +18,7 @@ use crate::actions::loops::is_loop_in_flight;
 use crate::actions::members::lock_workspace;
 use crate::actions::oauth::app_url;
 use crate::actions::projects::{ProjectView, ensure_project, find_project, projects_by_id};
-use crate::actions::pull_requests::github_user_id;
+use crate::actions::pull_requests::{PullRequestHead, ci_event_key, github_user_id, pull_request_data};
 use crate::actions::runners::{AgentRow, active_agents};
 use crate::http::github::GithubPullRequest;
 use crate::jobs::assistant::RunAssistant;
@@ -775,7 +775,7 @@ pub(crate) enum Wake {
 impl Wake {
     fn event_key(&self, pull: &GithubPullRequest) -> String {
         match self {
-            Self::CiFailure => format!("ci:{}:{}", pull.base.repo.id, pull.head.sha),
+            Self::CiFailure => ci_event_key(pull),
             Self::Review { review_id, .. } => format!("review:{review_id}"),
         }
     }
@@ -850,10 +850,8 @@ pub(crate) async fn wake_agent(
         Wake::CiFailure => ("pull_request.ci_failed", "GitHub"),
         Wake::Review { login, .. } => ("pull_request.reviewed", login.as_str()),
     };
-    let data = json!({
-        "login": login, "path": path, "number": number,
-        "title": title, "event_key": wake.event_key(pull),
-    });
+    let head = PullRequestHead::new(&pull.head, pull.base.repo.id, pull.draft);
+    let data = pull_request_data(login, (path, number), title, &wake.event_key(pull), head.as_ref());
     let recorded = record_activity(workspace_id, issue_id, github_id, None, kind, data, None).await?;
     let Some(recorded) = recorded else {
         return Ok(Vec::new());

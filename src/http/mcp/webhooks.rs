@@ -17,7 +17,7 @@ struct WebhookCreateParams {
     name: String,
     /// The https address that receives the events.
     url: String,
-    /// Event names from `webhook_list`.
+    /// Event names from `webhook_list`, or `*` for every event, also ones added later.
     events: Vec<String>,
     /// Project keys; omit for every project and the wiki.
     projects: Option<Vec<String>>,
@@ -30,7 +30,7 @@ struct WebhookUpdateParams {
     name: Option<String>,
     /// The https address that receives the events.
     url: Option<String>,
-    /// Event names from `webhook_list`; replaces the webhook's events.
+    /// Event names from `webhook_list`, or `*` for every event; replaces the webhook's events.
     events: Option<Vec<String>>,
     /// Project keys; replaces the webhook's projects.
     projects: Option<Vec<String>>,

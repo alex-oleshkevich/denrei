@@ -193,16 +193,6 @@ release-dev *args:
 alias deploy-dev := release-dev
 
 [group("deploy")]
-[doc("Run an open pull request on the local Uncloud cluster, e.g. just preview-up 139")]
-preview-up pull_request:
-    scripts/preview-up.sh "$@"
-
-[group("deploy")]
-[doc("Remove the preview of a pull request")]
-preview-down pull_request:
-    scripts/preview-down.sh "$@"
-
-[group("deploy")]
 [doc("Deploy to https://denrei.dev only from a clean main matching the latest origin/main")]
 release *args:
     scripts/deploy-prod.sh "$@"

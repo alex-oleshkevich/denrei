@@ -340,8 +340,8 @@ A webhook posts the events of a workspace to an address as signed JSON. Every we
 
 | Call | Reply |
 | --- | --- |
-| `webhook_list {}` | `{webhooks, events}`. `events` holds every event name. A webhook has `webhook_id`, `name`, `url`, `events`, `project_ids` (null means every project and the wiki), `is_enabled`, `failing_since` and `disabled_reason`. |
-| `webhook_create {name, url, events, projects?}` | `{webhook}` with its `secret`. `projects` is a list of project keys. Omit it for every project. |
+| `webhook_list {}` | `{webhooks, events}`. `events` holds every event name. A webhook subscribed to `*` gets every event, also ones added later. A webhook has `webhook_id`, `name`, `url`, `events`, `project_ids` (null means every project and the wiki), `is_enabled`, `failing_since` and `disabled_reason`. |
+| `webhook_create {name, url, events, projects?}` | `{webhook}` with its `secret`. `events` is a list of names from `webhook_list`, or `["*"]`. `projects` is a list of project keys. Omit it for every project. |
 | `webhook_update {webhook_id, name?, url?, events?, projects?, all_projects?, is_enabled?}` | `{webhook}`. `events` and `projects` replace the set. `all_projects: true` covers every project. |
 | `webhook_delete {webhook_id}` | `{deleted}`. It cannot be restored, and its delivery log goes with it. |
 | `webhook_replace_secret {webhook_id}` | `{secret}`. The old secret stops working at once. |

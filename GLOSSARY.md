@@ -392,7 +392,8 @@ only. A new term goes here before a schema or code uses it.
   receives, such as GitHub's, are called incoming webhooks.
 
 **Event**
-: The public name of an activity, such as `issue.status_changed`, that a webhook subscribes to.
+: The public name of a change, such as `issue.status_changed` or `deployment.succeeded`, that a webhook
+  subscribes to.
 
 **Delivery**
 : One event sent to one webhook, with its attempts and result. It is kept for 7 days.
