@@ -609,6 +609,21 @@ async fn an_agent_does_not_answer_a_round(app: Application) {
     assert_eq!(chat.read("/round").await, asked);
 }
 
+/// What a provider streams when the model calls these tools.
+fn a_turn_of_calls(wanted: Vec<(&str, Value)>) -> String {
+    let calls: Vec<Value> = wanted
+        .into_iter()
+        .enumerate()
+        .map(|(index, (name, arguments))| {
+            json!({ "index": index, "id": format!("call_{index}"), "type": "function",
+                "function": { "name": name, "arguments": arguments.to_string() } })
+        })
+        .collect();
+    let event = json!({ "choices": [{ "delta": { "tool_calls": calls } }] });
+
+    format!("data: {event}\n\ndata: [DONE]\n\n")
+}
+
 // An assistant without a runner plans in the chat of its own plan only.
 // GIVEN a plan with a selected item, a second plan, and an assistant whose provider calls plan_write on
 // both, and then issue_create and epic_create
@@ -658,17 +673,8 @@ async fn an_assistant_plans_in_its_own_plan(app: Application) {
                 json!({ "project": "PAY", "title": "Queue", "type": "task" }),
             ));
             wanted.push(("epic_create", json!({ "project": "PAY", "title": "Offline" })));
-            let calls: Vec<Value> = wanted
-                .into_iter()
-                .enumerate()
-                .map(|(index, (name, arguments))| {
-                    json!({ "index": index, "id": format!("call_{index}"), "type": "function",
-                        "function": { "name": name, "arguments": arguments.to_string() } })
-                })
-                .collect();
-            let event = json!({ "choices": [{ "delta": { "tool_calls": calls } }] });
 
-            format!("data: {event}\n\ndata: [DONE]\n\n")
+            a_turn_of_calls(wanted)
         }
     };
     let server = Router::new().route("/v1/chat/completions", post(handler));
