@@ -129,7 +129,6 @@ function ProjectSettingsRoute() {
             <ProjectGeneralSettings key={project.project_id} project={project} onSave={save} />
             <ProjectVersions key={project.project_id} workspace={workspace} project={project} onSave={save} />
             <RepositoriesSection
-                project_id={project.project_id}
                 repositories={project.repositories}
                 projects={projects}
                 canManage={canManage}

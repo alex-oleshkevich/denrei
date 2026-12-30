@@ -36,7 +36,7 @@ export const Repositories = meta.story({
                 }),
             ),
             http.get("/api/workspaces/linked/projects/:project_id/repositories/available", () =>
-                HttpResponse.json([{ code_host_id: "h", host_repository_id: 3, path: "acme/web", project_id: null }]),
+                HttpResponse.json([{ code_host_id: "h", host_repository_id: 3, path: "acme/web" }]),
             ),
         )
     },

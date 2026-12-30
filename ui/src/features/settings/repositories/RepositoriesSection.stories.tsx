@@ -10,9 +10,9 @@ const linked = [
 ]
 
 const available = [
-    { code_host_id: "h", host_repository_id: 3, path: "acme/mobile", project_id: null },
-    { code_host_id: "h", host_repository_id: 4, path: "acme/payments", project_id: "pay" },
-    { code_host_id: "h", host_repository_id: 5, path: LONG_PATH, project_id: null },
+    { code_host_id: "h", host_repository_id: 3, path: "acme/mobile" },
+    { code_host_id: "h", host_repository_id: 4, path: "acme/payments" },
+    { code_host_id: "h", host_repository_id: 5, path: LONG_PATH },
 ]
 
 const meta = preview.meta({
@@ -20,9 +20,8 @@ const meta = preview.meta({
     component: RepositoriesSection,
     parameters: { layout: "padded" },
     args: {
-        project_id: "api",
         repositories: linked,
-        projects: [{ project_id: "pay", key: "PAY" }],
+        projects: [{ key: "PAY", repositories: [{ repository_id: "9", path: "acme/payments" }] }],
         canManage: true,
         isConnected: true,
         // biome-ignore lint/a11y/useAnchorContent: the row renders the link's text
