@@ -1,15 +1,16 @@
 use app::actions::runner_sessions::fail_prompt;
-use app::models::{AgentSession, SessionEntry, SessionEntryKind, SessionStatus, User, Workspace};
+use app::models::{AgentSession, File, SessionEntry, SessionEntryKind, SessionStatus, User, Workspace};
 use app::runner::{RunnerKey, RunnerRegistry};
 use laravel::db;
 use laravel::model::create;
 use laravel::str::Uuid;
+use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 
-use crate::agent_sessions::{delegated_session, queue, set_session_status};
+use crate::agent_sessions::{close_session, delegated_session, queue, send_message, set_session_status};
 use crate::common::agents::an_agent_with_runner;
-use crate::common::http::{a_project, an_issue, issue_url};
+use crate::common::http::{a_file_row, a_project, an_api_key, an_issue, issue_url};
 use crate::common::roster::{a_user, a_workspace};
 
 struct Delegation {
@@ -62,6 +63,10 @@ impl Delegation {
             .expect("a failure report");
     }
 
+    async fn run_again(&self, app: &Application) -> TestResponse {
+        app.post(run_again_url(self.session_id)).acting_as(&self.ada).await
+    }
+
     async fn agents(&self, app: &Application) -> Value {
         app.get("/api/workspaces/acme/issues/PAY-1/agents")
             .acting_as(&self.ada)
@@ -102,6 +107,24 @@ impl Delegation {
         .expect("a session")
         .id
     }
+
+    async fn assert_copies_wait(&self, file_id: Uuid) {
+        let copies = waiting(self.session_id).await;
+        let texts: Vec<&Value> = copies.iter().map(|copy| &copy.body["text"]).collect();
+        assert_eq!(texts, ["Read the notes", "Try again"]);
+        assert_eq!(copies[0].body["attachments"][0]["file_id"], json!(file_id));
+        assert_eq!(copies[0].body["pull_request"], 7);
+        assert_eq!(copies[0].body.get("usage_recorded"), None);
+        let attached = File::find_or_fail(file_id).await.expect("the file");
+        assert_eq!(attached.session_entry_id, Some(copies[0].id));
+        let session = AgentSession::find_or_fail(self.session_id).await.expect("the session");
+        assert_eq!(session.status, SessionStatus::Idle);
+        assert!(session.closed_at.is_none());
+    }
+}
+
+fn run_again_url(session_id: Uuid) -> String {
+    format!("/api/workspaces/acme/sessions/{session_id}/run-again")
 }
 
 async fn waiting(session_id: Uuid) -> Vec<SessionEntry> {
@@ -161,23 +184,100 @@ async fn an_issue_lists_one_session_for_each_agent(app: Application) {
     assert_eq!(delegation.agents(&app).await[0]["question"], "Shall I merge it?");
 }
 
-// A run that failed before the agent did anything can run again.
-// GIVEN a delegated session with a second prompt waiting
-// WHEN the first prompt fails, then the second, then the agent replies
-// THEN "can_run_again" is false, then true, then false
+// A run that failed before the agent did anything can run again, and only while nothing else happens.
+// GIVEN a delegated session whose first prompt failed while a second one waits
+// WHEN a member runs it again, then when it is running, then after a thought, then after a reply
+// THEN each reply is 409 "There is nothing to run again."
+// AND with both prompts failed and no output, "can_run_again" is true
 #[laravel::test]
 async fn only_a_failed_run_without_output_can_run_again(app: Application) {
     let delegation = a_delegation(&app).await;
     queue(&app, &delegation.ada, &delegation.session, "Hurry").await;
-
     delegation.fail_next_prompt().await;
-    assert_eq!(delegation.agents(&app).await[0]["can_run_again"], false);
+
+    delegation
+        .run_again(&app)
+        .await
+        .assert_status(409)
+        .assert_json(json!({ "message": "There is nothing to run again." }));
 
     delegation.fail_next_prompt().await;
     assert_eq!(delegation.agents(&app).await[0]["can_run_again"], true);
 
-    delegation
-        .entry(SessionEntryKind::Reply, json!({ "text": "Done." }))
-        .await;
-    assert_eq!(delegation.agents(&app).await[0]["can_run_again"], false);
+    set_session_status(&delegation.session, "running").await;
+    delegation.run_again(&app).await.assert_status(409);
+    set_session_status(&delegation.session, "error").await;
+
+    for kind in [SessionEntryKind::Thought, SessionEntryKind::Reply] {
+        delegation.entry(kind, json!({ "text": "Done." })).await;
+        delegation.run_again(&app).await.assert_status(409);
+    }
+}
+
+// Run again sends what the agent has not answered, however often it failed.
+// GIVEN after a Stop, a prompt with a file and two equal prompts, each of which failed, in a closed session
+// WHEN a member runs it again, both new prompts fail too, and the member runs it again
+// THEN each time the reply is 204 and two new prompts wait in the old order, with text and file
+// AND the session is open with no pending stop, and the copies keep "pull_request" without "usage_recorded"
+#[laravel::test]
+async fn running_again_queues_each_unanswered_prompt_once(app: Application) {
+    let delegation = a_delegation(&app).await;
+    let session_id = delegation.session_id;
+    delegation.fail_next_prompt().await;
+    let stop = json!({ "holds_queue": false, "is_pending": true });
+    delegation.entry(SessionEntryKind::Stop, stop).await;
+    let file = a_file_row(&delegation.acme, &delegation.ada, "notes.txt", "text/plain").await;
+    let with_file = json!({ "text": "Read the notes", "file_ids": [file.id] });
+    send_message(&app, &delegation.ada, &delegation.session, with_file)
+        .await
+        .assert_status(202);
+    queue(&app, &delegation.ada, &delegation.session, "Try again").await;
+    queue(&app, &delegation.ada, &delegation.session, "Try again").await;
+    for _ in 0..3 {
+        delegation.fail_next_prompt().await;
+    }
+    db::query!(
+        "UPDATE session_entries SET body = body || jsonb_build_object('usage_recorded', true, 'pull_request', 7) WHERE session_id = {session_id} AND kind = 'prompt'"
+    )
+    .statement()
+    .await
+    .expect("recorded usage");
+    close_session(&delegation.session).await;
+
+    for _ in 0..2 {
+        delegation.run_again(&app).await.assert_status(204);
+        delegation.assert_copies_wait(file.id).await;
+
+        delegation.fail_next_prompt().await;
+        delegation.fail_next_prompt().await;
+    }
+
+    let stop = SessionEntry::first_where(
+        SessionEntry::session_id.eq(session_id) & SessionEntry::kind.eq(SessionEntryKind::Stop),
+    )
+    .await
+    .expect("a query")
+    .expect("the stop");
+    assert_eq!(stop.body["is_pending"], false);
+}
+
+// An agent must not restart itself, and nobody outside may.
+// GIVEN a failed session
+// WHEN a write API key of the owner, an outsider, and, after the agent is removed, the owner run it again
+// THEN the replies are 403, 404 and 409, and no prompt waits
+#[laravel::test]
+async fn running_again_is_refused_to_keys_outsiders_and_removed_agents(app: Application) {
+    let delegation = a_delegation(&app).await;
+    delegation.fail_next_prompt().await;
+    let token = an_api_key(&app, &delegation.ada, "write").await;
+    let outsider = a_user("outsider@example.com").await;
+    a_workspace(&outsider, "other").await;
+    let url = run_again_url(delegation.session_id);
+
+    app.post(&url).token(&token).await.assert_forbidden();
+    app.post(&url).acting_as(&outsider).await.assert_not_found();
+    remove_member(delegation.builder.id).await;
+    delegation.run_again(&app).await.assert_status(409);
+
+    assert!(waiting(delegation.session_id).await.is_empty());
 }
