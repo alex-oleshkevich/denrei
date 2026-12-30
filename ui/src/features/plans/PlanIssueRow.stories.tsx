@@ -36,4 +36,13 @@ export const Open = meta.story({ args: { openIn: samplePlan } })
 
 export const Created = meta.story({ args: { issue: issueOf(createdPlan, "issue-map") } })
 
+export const CreatedOpen = meta.story({
+    args: {
+        issue: issueOf(createdPlan, "issue-map"),
+        canWait: true,
+        openIn: createdPlan,
+        getCommands: () => ({ toggle: fn() }),
+    },
+})
+
 export const LongTitle = meta.story({ args: { issue: issueOf(longPlan, "issue-map") } })

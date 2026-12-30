@@ -17,6 +17,8 @@ export type PlanIssueRowProps = {
     order: number
     /** The titles of the issues it waits for. */
     after: string
+    /** The plan has a draft that a created issue can still wait for. */
+    canWait?: boolean
     /** The whole plan while the row is open: its details choose among the other issues. */
     openIn?: PlanView
     dropEdge?: "before" | "after"
@@ -44,6 +46,7 @@ export const PlanIssueRow = memo(function PlanIssueRow({
     issue,
     order,
     after,
+    canWait,
     openIn,
     dropEdge,
     onToggle,
@@ -64,6 +67,35 @@ export const PlanIssueRow = memo(function PlanIssueRow({
         [setDragRef, setDropRef],
     )
     const text = "flex min-w-0 flex-1 flex-col py-1.5 max-md:py-2.5"
+    const detailsButton = (
+        <button
+            type="button"
+            aria-expanded={isOpen}
+            aria-label={`Details of ${title}`}
+            onClick={() => onToggle(plan_item_id)}
+            className="grid size-7 max-md:size-touch place-items-center rounded-md text-fg-tertiary hover:bg-band hover:text-fg-primary"
+        >
+            <ChevronRight className={cn("size-3.5 transition-transform duration-150", isOpen && "rotate-90")} />
+        </button>
+    )
+    const createdLine = created && (
+        <>
+            <span className="tabular w-5 shrink-0 py-1.5 text-center max-md:py-2.5 text-fg-tertiary">{order}</span>
+            <span className="flex h-8 shrink-0 items-center gap-2 max-md:h-touch">
+                <StatusIcon status={created.status} />
+                <span className="text-fg-tertiary text-meta">{created.key}</span>
+            </span>
+            <span className={text}>
+                <RowTitleLink
+                    link={<Link to="/$workspace/issue/$key" params={{ workspace, key: created.key }} />}
+                    className="wrap-anywhere"
+                >
+                    {title}
+                </RowTitleLink>
+                {after && <After titles={after} />}
+            </span>
+        </>
+    )
 
     return (
         <div ref={ref} className={cn("relative -mx-2", drag.isDragging && "opacity-50")}>
@@ -77,27 +109,25 @@ export const PlanIssueRow = memo(function PlanIssueRow({
                 />
             )}
             {created ? (
-                <div
-                    data-list-row=""
-                    className="relative flex items-start gap-2 rounded-lg px-2 text-ui hover:bg-hover"
-                >
-                    <span className="tabular w-5 shrink-0 py-1.5 text-center max-md:py-2.5 text-fg-tertiary">
-                        {order}
-                    </span>
-                    <span className="flex h-8 shrink-0 items-center gap-2 max-md:h-touch">
-                        <StatusIcon status={created.status} />
-                        <span className="text-fg-tertiary text-meta">{created.key}</span>
-                    </span>
-                    <span className={text}>
-                        <RowTitleLink
-                            link={<Link to="/$workspace/issue/$key" params={{ workspace, key: created.key }} />}
-                            className="wrap-anywhere"
-                        >
-                            {title}
-                        </RowTitleLink>
-                        {after && <After titles={after} />}
-                    </span>
-                </div>
+                canWait ? (
+                    <PlanItemHead
+                        plan_item_id={plan_item_id}
+                        getCommands={getCommands}
+                        className="items-start gap-2 px-2 text-ui"
+                    >
+                        {createdLine}
+                        <span className="relative z-[1] flex h-8 shrink-0 items-center max-md:h-touch">
+                            {detailsButton}
+                        </span>
+                    </PlanItemHead>
+                ) : (
+                    <div
+                        data-list-row=""
+                        className="relative flex items-start gap-2 rounded-lg px-2 text-ui hover:bg-hover"
+                    >
+                        {createdLine}
+                    </div>
+                )
             ) : (
                 <PlanItemHead
                     plan_item_id={plan_item_id}
@@ -131,21 +161,11 @@ export const PlanIssueRow = memo(function PlanIssueRow({
                     </span>
                     <span className="flex h-8 shrink-0 items-center gap-0.5 max-md:h-touch">
                         <PlanItemMenu plan_item_id={plan_item_id} itemTitle={title} getCommands={getCommands} />
-                        <button
-                            type="button"
-                            aria-expanded={isOpen}
-                            aria-label={`Details of ${title}`}
-                            onClick={() => onToggle(plan_item_id)}
-                            className="grid size-7 max-md:size-touch place-items-center rounded-md text-fg-tertiary hover:bg-band hover:text-fg-primary"
-                        >
-                            <ChevronRight
-                                className={cn("size-3.5 transition-transform duration-150", isOpen && "rotate-90")}
-                            />
-                        </button>
+                        {detailsButton}
                     </span>
                 </PlanItemHead>
             )}
-            {openIn && !created && (
+            {openIn && (!created || canWait) && (
                 <PlanIssueDetails issue={issue} plan={openIn} onChange={(change) => onChange(plan_item_id, change)} />
             )}
         </div>

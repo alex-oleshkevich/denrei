@@ -261,19 +261,19 @@ export type CommandContext = {
     /** Notes of the scratchpad that an earlier visit could not save. */
     planScratchpad?: { restore(): void; discard(): void }
     planItem?: {
-        isFirst: boolean
-        isLast: boolean
+        isFirst?: boolean
+        isLast?: boolean
         /** Only an issue is in Now or Later. */
         isLater?: boolean
         /** Focus is in a field or button of the line, which takes Enter and Backspace itself. */
         isFocusInside?: boolean
         toggle?(): void
-        move(offset: -1 | 1): void
+        move?(offset: -1 | 1): void
         moveToEpic?(): void
         setLater?(is_later: boolean): void
         pickEpic?(): void
         dropEpic?(): void
-        remove(): void
+        remove?(): void
     }
     release?: {
         release_id: string

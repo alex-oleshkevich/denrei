@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use laravel::db;
 use laravel::model::{create, update};
@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::actions::criteria::CRITERIA_PER_ISSUE;
 use crate::actions::epics::find_epic_in_project;
 use crate::actions::members::lock_workspace;
-use crate::actions::plans::{PlanView, find_plan, linked_issues, move_plan, plan_rows, plan_view, save};
+use crate::actions::plans::{PlanView, blockers_of, find_plan, linked_issues, move_plan, plan_rows, plan_view, save};
 use crate::actions::projects::ProjectScope;
 use crate::models::{Epic, Issue, Plan, PlanItem, PlanItemBody, PlanItemKind};
 use crate::rules::{NoHiddenCharacters, is_hidden};
@@ -178,7 +178,48 @@ async fn ensure_not_created(workspace_id: Uuid, row: &PlanItem) -> laravel::Resu
     Ok(())
 }
 
-/// Blockers are arrows from the blocker to the blocked draft.
+/// The blockers of each issue as the plan shows them.
+async fn shown_blockers(rows: &[PlanItem]) -> laravel::Result<HashMap<Uuid, Vec<Uuid>>> {
+    let live: Vec<&PlanItem> = rows.iter().filter(|row| row.deleted_at.is_none()).collect();
+    let issue_ids: Vec<Uuid> = live.iter().filter_map(|row| row.issue_id).collect();
+    let live_issue_ids: HashSet<Uuid> = if issue_ids.is_empty() {
+        HashSet::new()
+    } else {
+        Issue::query()
+            .filter(Issue::id.is_in(issue_ids) & Issue::deleted_at.is_null())
+            .pluck(Issue::id)
+            .await?
+            .into_iter()
+            .collect()
+    };
+
+    blockers_of(&live, &live_issue_ids).await
+}
+
+/// `links` are pairs of a blocker and the issue it blocks.
+fn ensure_no_cycle(rows: &[PlanItem], links: &[(Uuid, Uuid)], item_id: Uuid, added: &[Uuid]) -> laravel::Result<()> {
+    // The issue itself and everything that waits for it, so none of these can be its blocker.
+    let mut waiting = vec![item_id];
+    let mut seen = HashSet::from([item_id]);
+    let mut next = 0;
+    while let Some(&id) = waiting.get(next) {
+        next += 1;
+        for &(_, to_id) in links.iter().filter(|(from_id, _)| *from_id == id) {
+            if seen.insert(to_id) {
+                waiting.push(to_id);
+            }
+        }
+    }
+    if let Some(blocker) = added.iter().find(|id| seen.contains(id)) {
+        let title = |id: Uuid| rows.iter().find(|row| row.id == id).map_or("", |row| &row.body.title);
+        invalid!(blocked_by => format!("“{}” already waits for “{}”", title(*blocker), title(item_id)));
+    }
+
+    Ok(())
+}
+
+/// Blockers are arrows from the blocker to the blocked draft. Between two created issues their relation
+/// counts, which changes on the issues.
 async fn set_blockers(
     plan: &Plan,
     rows: &mut Vec<PlanItem>,
@@ -194,46 +235,51 @@ async fn set_blockers(
         invalid!(blocked_by => "Choose at most 50 draft issues of this plan.");
     }
 
+    let created: HashSet<Uuid> = rows
+        .iter()
+        .filter(|row| row.issue_id.is_some())
+        .map(|row| row.id)
+        .collect();
+    let is_real = |from_id: Uuid, to_id: Uuid| created.contains(&from_id) && created.contains(&to_id);
+    let shown = shown_blockers(rows).await?;
+    let real_of = |ids: &[Uuid]| -> HashSet<Uuid> { ids.iter().copied().filter(|id| is_real(*id, item_id)).collect() };
+    if real_of(&wanted) != real_of(shown.get(&item_id).map(Vec::as_slice).unwrap_or_default()) {
+        ensure_not_created(plan.workspace_id, item).await?;
+    }
+    wanted.retain(|id| !is_real(*id, item_id));
+
     // An arrow of the board can also lead to a note, and that blocks nothing.
     let drafts: HashSet<Uuid> = rows
         .iter()
         .filter(|row| row.kind == PlanItemKind::Draft)
         .map(|row| row.id)
         .collect();
-    let is_end = |id: Option<Uuid>| id.is_some_and(|id| drafts.contains(&id));
-    let arrows = || {
-        rows.iter()
-            .filter(|row| row.kind == PlanItemKind::Arrow && is_end(row.from_id) && is_end(row.to_id))
-    };
-    let current: Vec<(Uuid, Uuid)> = arrows()
-        .filter(|arrow| arrow.to_id == Some(item_id) && arrow.deleted_at.is_none())
-        .filter_map(|arrow| Some((arrow.id, arrow.from_id?)))
+    let arrows: Vec<(&PlanItem, Uuid, Uuid)> = rows
+        .iter()
+        .filter(|row| row.kind == PlanItemKind::Arrow)
+        .filter_map(|row| Some((row, row.from_id?, row.to_id?)))
+        .filter(|(_, from_id, to_id)| drafts.contains(from_id) && drafts.contains(to_id) && !is_real(*from_id, *to_id))
+        .collect();
+    let current: Vec<(Uuid, Uuid)> = arrows
+        .iter()
+        .filter(|(arrow, _, to_id)| *to_id == item_id && arrow.deleted_at.is_none())
+        .map(|(arrow, from_id, _)| (arrow.id, *from_id))
         .collect();
     let added: Vec<Uuid> = wanted
         .iter()
         .copied()
         .filter(|id| current.iter().all(|(_, from_id)| from_id != id))
         .collect();
-
-    // The issue itself and everything that waits for it, so none of these can be its blocker.
-    let mut waiting = vec![item_id];
-    let mut seen = HashSet::from([item_id]);
-    let mut next = 0;
-    while let Some(&id) = waiting.get(next) {
-        next += 1;
-        for to_id in arrows()
-            .filter(|arrow| arrow.from_id == Some(id))
-            .filter_map(|arrow| arrow.to_id)
-        {
-            if seen.insert(to_id) {
-                waiting.push(to_id);
-            }
-        }
-    }
-    if let Some(blocker) = added.iter().find(|id| seen.contains(id)) {
-        let title = |id: Uuid| rows.iter().find(|row| row.id == id).map_or("", |row| &row.body.title);
-        invalid!(blocked_by => format!("“{}” already waits for “{}”", title(*blocker), title(item_id)));
-    }
+    let links: Vec<(Uuid, Uuid)> = arrows
+        .iter()
+        .map(|(_, from_id, to_id)| (*from_id, *to_id))
+        .chain(
+            shown
+                .iter()
+                .flat_map(|(to_id, blockers)| blockers.iter().map(move |from_id| (*from_id, *to_id))),
+        )
+        .collect();
+    ensure_no_cycle(rows, &links, item_id, &added)?;
 
     // A blocker in the trash stays, so restoring it brings the link back.
     let removed: Vec<Uuid> = current
@@ -244,7 +290,6 @@ async fn set_blockers(
     if added.is_empty() && removed.is_empty() {
         return Ok(());
     }
-    ensure_not_created(plan.workspace_id, item).await?;
 
     PlanItem::query()
         .filter(PlanItem::id.is_in(removed.clone()))
@@ -265,6 +310,29 @@ async fn set_blockers(
     }
 
     Ok(())
+}
+
+/// Gives issues more blockers, for a caller that holds the workspace lock and calls `save` itself.
+/// `links` are pairs of a blocker and the issue it blocks. Answers with all blockers of each of these issues.
+pub(super) async fn add_blockers(plan: &Plan, links: &[(Uuid, Uuid)]) -> laravel::Result<HashMap<Uuid, Vec<Uuid>>> {
+    let mut blocked: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+    if links.is_empty() {
+        return Ok(blocked);
+    }
+    let mut rows = plan_rows(plan).await?;
+    let mut shown = shown_blockers(&rows).await?;
+    for &(from_id, to_id) in links {
+        blocked
+            .entry(to_id)
+            .or_insert_with(|| shown.remove(&to_id).unwrap_or_default())
+            .push(from_id);
+    }
+    for (&item_id, blockers) in &blocked {
+        let item = live_outline_row(&rows, item_id)?.clone();
+        set_blockers(plan, &mut rows, &item, blockers).await?;
+    }
+
+    Ok(blocked)
 }
 
 /// A person picks the epic of a row; what Create made is only taken back by Undo.
@@ -382,19 +450,6 @@ pub async fn change_item(
         plan_view(plan).await
     })
     .await
-}
-
-/// `change_row` for a caller that sets only blockers.
-pub(super) async fn update_item(
-    plan: &Plan,
-    item_id: Uuid,
-    change: &PlanItemChange,
-    scope: &ProjectScope,
-) -> laravel::Result<()> {
-    let mut rows = plan_rows(plan).await?;
-    change_row(plan, &mut rows, item_id, change, scope).await?;
-
-    Ok(())
 }
 
 /// The write of `change_item`, for a caller that holds the workspace lock and calls `save` itself.

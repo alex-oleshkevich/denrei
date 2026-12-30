@@ -1,4 +1,4 @@
-import { waitingFor } from "../plan-order"
+import { isRealLink, waitingFor } from "../plan-order"
 import type { NewPlanItem, PlanActions, PlanIssue, PlanItemChange, PlanView } from "../plans-data"
 import { makeStep, type PlanStep } from "./board-history"
 
@@ -46,16 +46,20 @@ export function createPlanSteps(planId: string, planActions: PlanActions, plan: 
     /** What is still to change. It leaves the fields and the blockers that someone else changed since. */
     const changeNow = (id: string, { from, to, add, drop }: Turn): PlanItemChange => {
         const issue = issueOf(id)
-        // A created issue is changed on its own page, and the server refuses it here.
-        if (!issue || issue.issue) return {}
-        const names = (Object.keys(to) as FieldName[]).filter((name) => isSame(issue[name], from[name]))
+        if (!issue) return {}
+        // The text of a created issue is changed on its own page.
+        const names = (Object.keys(to) as FieldName[]).filter((name) => !issue.issue && isSame(issue[name], from[name]))
         const change: PlanItemChange = Object.fromEntries(names.map((name) => [name, to[name]]))
 
+        const canLink = (other_id: string) => {
+            const other = issueOf(other_id)
+            return other !== undefined && !isRealLink(other, issue)
+        }
         const waiting = waitingFor(plan().issues, id)
         const added = add.filter(
-            (other_id) => issueOf(other_id) && !waiting.has(other_id) && !issue.blocked_by.includes(other_id),
+            (other_id) => canLink(other_id) && !waiting.has(other_id) && !issue.blocked_by.includes(other_id),
         )
-        const left = issue.blocked_by.filter((other_id) => !drop.includes(other_id))
+        const left = issue.blocked_by.filter((other_id) => !drop.includes(other_id) || !canLink(other_id))
         const isChanged = added.length > 0 || left.length < issue.blocked_by.length
         return isChanged ? { ...change, blocked_by: [...left, ...added] } : change
     }

@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use laravel::db;
 use laravel::str::Uuid;
-use laravel::validation::{Sometimes, invalid};
+use laravel::validation::invalid;
 use rmcp::schemars;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -11,12 +11,12 @@ use crate::actions::members::lock_workspace;
 use crate::actions::plans::board::{
     BoardChange, BoardItemInput, BoardItemKind, ISSUE_CARD_HEIGHT, ISSUE_CARD_WIDTH, board_rows, change_board,
 };
-use crate::actions::plans::items::{PlanItemChange, update_item};
+use crate::actions::plans::items::add_blockers;
 use crate::actions::plans::placement::{Node, Rect, place};
 use crate::actions::plans::write::{MAX_ENTRIES, Names, word};
 use crate::actions::plans::{find_plan, save};
 use crate::actions::projects::ProjectScope;
-use crate::models::{ArrowHeads, BoardBody, BoardShape, Device, Hue, LineStyle, Plan, PlanItem, PlanItemKind};
+use crate::models::{ArrowHeads, BoardBody, BoardShape, Device, Hue, LineStyle, PlanItem, PlanItemKind};
 use crate::sync::Action;
 
 // The sizes of the board in `ui/src/features/plans/board/geometry.ts` and `design/design-types.ts`.
@@ -354,46 +354,6 @@ impl<'a> Drawing<'a> {
 
         Ok(())
     }
-
-    /// All blockers of each issue that an arrow now leads to, the ones it had too.
-    fn blocked(&self) -> HashMap<Uuid, Vec<Uuid>> {
-        let mut blocked: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
-        for &(from_id, to_id) in &self.blockers {
-            let current = || {
-                self.live
-                    .values()
-                    .filter(|row| row.kind == PlanItemKind::Arrow && row.to_id == Some(to_id))
-                    .filter_map(|row| row.from_id.filter(|id| self.drafts.contains(id)))
-                    .collect()
-            };
-            blocked.entry(to_id).or_insert_with(current).push(from_id);
-        }
-
-        blocked
-    }
-}
-
-async fn set_blockers(
-    plan: &mut Plan,
-    blocked: &HashMap<Uuid, Vec<Uuid>>,
-    scope: &ProjectScope,
-) -> laravel::Result<()> {
-    for (&item_id, blocked_by) in blocked {
-        let change = PlanItemChange {
-            title: Sometimes::Missing,
-            description: Sometimes::Missing,
-            criteria: Sometimes::Missing,
-            criterion: None,
-            is_later: Sometimes::Missing,
-            blocked_by: Sometimes::Present(blocked_by.clone()),
-            epic_item_id: Sometimes::Missing,
-            epic_id: Sometimes::Missing,
-            position: Sometimes::Missing,
-        };
-        update_item(plan, item_id, &change, scope).await?;
-    }
-
-    Ok(())
 }
 
 /// Adds, changes and removes what an agent draws on one page, all or nothing.
@@ -431,7 +391,6 @@ pub async fn draw(
         }
         drawing.place_added(&remove)?;
 
-        let blocked = drawing.blocked();
         let upsert = std::mem::take(&mut drawing.upsert);
         if !upsert.is_empty() || !remove.is_empty() {
             change_board(
@@ -446,7 +405,7 @@ pub async fn draw(
             )
             .await?;
         }
-        set_blockers(&mut plan, &blocked, scope).await?;
+        let blocked = add_blockers(&plan, &drawing.blockers).await?;
         if !blocked.is_empty() {
             save(tx, &mut plan, Action::Update).await?;
         }
