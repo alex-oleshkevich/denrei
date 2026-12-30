@@ -56,6 +56,9 @@ dependencies:
     # Frontend
     - vercel-labs/agent-skills/skills/react-best-practices
     - vercel-labs/agent-skills/skills/web-design-guidelines
+    - vercel-labs/agent-skills/skills/composition-patterns
+    - vercel-labs/agent-browser/skill-data/dogfood
+    - vercel-labs/agent-browser/skill-data/modern-web-guidance
     - shadcn/ui/skills/shadcn
     - shadcn/improve/skills/improve
     - paulrberg/agent-skills/skills/tailwind-css
