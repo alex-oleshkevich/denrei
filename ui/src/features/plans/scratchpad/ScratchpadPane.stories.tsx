@@ -8,6 +8,7 @@ import preview from "../../../../.storybook/preview"
 import type { PlanPaneProps } from "../plan-pane"
 import { emptyPlan, samplePlan } from "../plans-sample"
 import ScratchpadPane from "./ScratchpadPane"
+import { scratchpadDraftKey } from "./scratchpad-data"
 import { almostFullScratchpad, longWordScratchpad } from "./scratchpad-sample"
 
 const SCRATCHPAD_URL = "/api/workspaces/:slug/plans/:plan_id/scratchpad"
@@ -70,6 +71,14 @@ export const LongText = meta.story({
 export const SavesFail = meta.story({
     beforeEach({ msw }) {
         msw.use(...mockPlanFacts({ failsToSave: true }))
+    },
+})
+
+export const UnsavedFromEarlier = meta.story({
+    beforeEach() {
+        const key = scratchpadDraftKey("acme", samplePlan.plan_id)
+        localStorage.setItem(key, JSON.stringify({ text: "Ask the depot how long a shift is.", base: "" }))
+        return () => localStorage.removeItem(key)
     },
 })
 

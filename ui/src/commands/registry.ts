@@ -61,6 +61,7 @@ export type CommandScope =
     | "planReply"
     | "planItem"
     | "planCriterion"
+    | "planScratchpad"
     | "planBoard"
     | "planPlay"
     | "planDesign"
@@ -255,6 +256,8 @@ export type CommandContext = {
     planReferences?: PlanReferencesContext
     /** The criterion of a draft issue that has focus. */
     planCriterion?: { remove(): void }
+    /** Notes of the scratchpad that an earlier visit could not save. */
+    planScratchpad?: { restore(): void; discard(): void }
     planItem?: {
         isFirst: boolean
         isLast: boolean

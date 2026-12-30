@@ -1,6 +1,6 @@
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useQueryClient } from "@tanstack/react-query"
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api, apiErrorMessage } from "@/lib/api"
 import { useLiveFetch } from "@/lib/live"
@@ -14,6 +14,29 @@ export type SaveState = "saved" | "saving" | "failed"
 /** `base` is the text the server has as far as this tab knows, which a save must start from. */
 type Scratchpad = { text: string; state: SaveState; base?: string }
 
+/** Text that the server has not confirmed, and the text it was written on. */
+export type ScratchpadDraft = { text: string; base: string }
+
+export const scratchpadDraftKey = (slug: string, planId: string) => `denrei.scratchpad.${slug}.${planId}`
+
+function readDraft(key: string): ScratchpadDraft | undefined {
+    try {
+        const { text, base } = JSON.parse(localStorage.getItem(key) ?? "{}")
+        return typeof text === "string" && typeof base === "string" ? { text, base } : undefined
+    } catch {
+        return undefined
+    }
+}
+
+function keepDraft(key: string, draft?: ScratchpadDraft) {
+    try {
+        if (draft) localStorage.setItem(key, JSON.stringify(draft))
+        else localStorage.removeItem(key)
+    } catch {
+        // A browser that refuses storage keeps the text in the page only.
+    }
+}
+
 const scratchpadSaves = createSaveQueue<void>()
 
 export function usePlanScratchpad(slug: string, planId: string) {
@@ -21,6 +44,9 @@ export function usePlanScratchpad(slug: string, planId: string) {
     const queryClient = useQueryClient()
     const path = `${planPath(slug, planId)}/scratchpad`
     const queryKey = useMemo(() => workspaceQueryKey(slug, "plan_scratchpads", planId), [slug, planId])
+    const draftKey = scratchpadDraftKey(slug, planId)
+    // What an earlier visit could not save.
+    const [recovered, setRecovered] = useState(() => readDraft(draftKey))
     const query = useLiveFetch<Scratchpad>(slug, "plan_scratchpads", planId, async () => {
         // The server does not have this text yet, so its older one must not replace it.
         const shown = queryClient.getQueryData<Scratchpad>(queryKey)
@@ -31,17 +57,21 @@ export function usePlanScratchpad(slug: string, planId: string) {
 
     const save = useMemo(() => {
         const read = () => queryClient.getQueryData<Scratchpad>(queryKey)
-        const show = (text: string, state: SaveState, base = read()?.base) =>
+        const show = (text: string, state: SaveState, base = read()?.base) => {
+            keepDraft(draftKey, state === "saved" ? undefined : { text, base: base ?? "" })
             queryClient.setQueryData<Scratchpad>(queryKey, { text, state, base })
+        }
 
         return async (text: string, startedFrom = read()?.text) => {
+            setRecovered(undefined)
             void queryClient.cancelQueries({ queryKey, exact: true })
+            // While a text waits for the server, the next one starts from the same place.
+            const base = read()?.state === "saved" ? startedFrom : read()?.base
             if (text.length > SCRATCHPAD_MAX_LENGTH) {
-                show(text, "failed")
+                show(text, "failed", base)
                 return
             }
-            const isUnsaved = read()?.state !== "saved"
-            show(text, "saving", isUnsaved ? read()?.base : startedFrom)
+            show(text, "saving", base)
 
             try {
                 await scratchpadSaves.saveInOrder(path, async () => {
@@ -59,10 +89,18 @@ export function usePlanScratchpad(slug: string, planId: string) {
                 })
             }
         }
-    }, [queryClient, queryKey, path, getToken])
+    }, [queryClient, queryKey, path, draftKey, getToken])
+
+    const scratchpad = query.data
+    const isOffered = scratchpad?.state === "saved" && recovered !== undefined && recovered.text !== scratchpad.text
 
     return {
-        scratchpad: query.data,
+        scratchpad,
+        recovered: isOffered ? recovered : undefined,
+        discardRecovered: () => {
+            keepDraft(draftKey)
+            setRecovered(undefined)
+        },
         error: query.isError ? "Check your connection and try again." : undefined,
         retry: () => void query.refetch(),
         save,
