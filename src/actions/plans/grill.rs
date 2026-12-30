@@ -5,7 +5,7 @@ use laravel::db;
 use laravel::model::update;
 use laravel::prelude::Enum;
 use laravel::str::Uuid;
-use laravel::validation::invalid;
+use laravel::validation::{Validate, invalid};
 use serde::{Deserialize, Serialize};
 
 use crate::actions::agent_sessions::{SendMode, send_prompt};
@@ -59,7 +59,7 @@ pub struct RoundEndInput {
     pub questions: Vec<QuestionView>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Validate)]
 pub struct QuestionView {
     plan_item_id: Uuid,
     question: String,
