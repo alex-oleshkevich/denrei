@@ -46,7 +46,7 @@ export type ReplacedMockup = Mockup & { saved_version: number }
 export type CachedMockups = (Mockup | MockupSummary)[] | MockupView
 
 // One request at a time per mockup, so the server gets the edits in the order the person made them.
-export const mockupRequests = createSaveQueue<unknown>()
+export const mockupRequests = createSaveQueue<unknown>({ waitsForConnection: true })
 
 /** For each mockup with changes on their way: how many, and what the server has without them. */
 export const unsavedMockups = new Map<string, { changes: number; saved: Mockup | undefined }>()

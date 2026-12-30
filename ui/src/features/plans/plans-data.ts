@@ -95,7 +95,7 @@ export type PlanReply = {
 export type UndoneReply = { kept: string[]; has_kept_changes: boolean; has_kept_created: boolean }
 
 // One request at a time per plan, so the server gets the changes in the order the person made them.
-export const planRequests = createSaveQueue<unknown>()
+export const planRequests = createSaveQueue<unknown>({ waitsForConnection: true })
 export const queueKey = (slug: string, planId: string) => `${slug}:${planId}`
 
 // The board saves through the same queue, and its replies say nothing about the plan.
