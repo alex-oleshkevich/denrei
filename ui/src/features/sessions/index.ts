@@ -30,6 +30,7 @@ export type {
 export {
     canReleaseQueue,
     isRunnerOffline,
+    sentEntries,
     useAgentChoices,
     useSession,
     useSessions,

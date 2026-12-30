@@ -80,11 +80,7 @@ export function SessionDock({
 
     useImperativeHandle(ref, () => ({
         focus: () => composer.current?.focus(),
-        // Adds a ready-made prompt after what the person already typed, and never sends it.
-        fill: (text) => {
-            composer.current?.setText([composer.current.getText().trim(), text].filter(Boolean).join("\n\n"))
-            composer.current?.focus()
-        },
+        fill: (text) => composer.current?.fill(text),
     }))
 
     const finishEdit = (...kept: string[]) => {
