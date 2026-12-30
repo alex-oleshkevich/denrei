@@ -226,6 +226,26 @@ pub async fn mockup_by_ref(workspace_id: Uuid, mockup_ref: &str) -> laravel::Res
     Mockup::first_where(Mockup::workspace_id.eq(workspace_id) & named).await
 }
 
+/// Of these plans, those that the key may see. A screen of another one is closed to it, on every read.
+async fn open_plan_ids(
+    workspace_id: Uuid,
+    plan_ids: Vec<Uuid>,
+    scope: &ProjectScope,
+) -> laravel::Result<HashSet<Uuid>> {
+    if *scope == ProjectScope::All {
+        return Ok(plan_ids.into_iter().collect());
+    }
+
+    Ok(Plan::query()
+        .filter(Plan::workspace_id.eq(workspace_id) & Plan::id.is_in(plan_ids))
+        .get()
+        .await?
+        .into_iter()
+        .filter(|plan| scope.allows_home(plan.project_id))
+        .map(|plan| plan.id)
+        .collect())
+}
+
 /// A mockup the key may not see answers like one that does not exist.
 pub async fn find_mockup(
     workspace_id: Uuid,
@@ -237,14 +257,9 @@ pub async fn find_mockup(
         .await?
         .filter(|mockup| mockup.deleted_at.is_some() == is_trashed && scope.allows_home(mockup.project_id))
         .ok_or_else(|| laravel::abort(404))?;
-    // A screen of a plan is also closed to a key that may not see the plan.
-    if let Some(plan_id) = mockup.plan_id
-        && *scope != ProjectScope::All
-    {
-        Plan::first_where(Plan::workspace_id.eq(workspace_id) & Plan::id.eq(plan_id))
-            .await?
-            .filter(|plan| scope.allows_home(plan.project_id))
-            .ok_or_else(|| laravel::abort(404))?;
+    let open = open_plan_ids(workspace_id, mockup.plan_id.into_iter().collect(), scope).await?;
+    if mockup.plan_id.is_some_and(|plan_id| !open.contains(&plan_id)) {
+        return Err(laravel::abort(404));
     }
 
     Ok(mockup)
@@ -284,7 +299,7 @@ async fn screen_list(
     scope: &ProjectScope,
     plan_id: Option<Uuid>,
 ) -> laravel::Result<Vec<MockupSummary>> {
-    let heads: Vec<MockupHead> = db::table("mockups")
+    let mut heads: Vec<MockupHead> = db::table("mockups")
         .filter(
             Mockup::workspace_id.eq(workspace_id) & Mockup::kind.eq(MockupKind::Screen) & Mockup::deleted_at.is_null(),
         )
@@ -307,6 +322,9 @@ async fn screen_list(
         .limit(MAX_LISTED_MOCKUPS)
         .get()
         .await?;
+    let plan_ids = heads.iter().filter_map(|head| head.plan_id).collect();
+    let open = open_plan_ids(workspace_id, plan_ids, scope).await?;
+    heads.retain(|head| head.plan_id.is_none_or(|plan_id| open.contains(&plan_id)));
 
     summaries(workspace_id, heads).await
 }
@@ -368,7 +386,7 @@ pub async fn previews(workspace_id: Uuid, mockup_ids: Vec<Uuid>, scope: &Project
     if mockup_ids.len() > MAX_PREVIEWS {
         invalid!(ids => "Ask for at most 48 screens at once.");
     }
-    let screens = Mockup::query()
+    let mut screens = Mockup::query()
         .filter(
             Mockup::workspace_id.eq(workspace_id)
                 & Mockup::kind.eq(MockupKind::Screen)
@@ -378,6 +396,9 @@ pub async fn previews(workspace_id: Uuid, mockup_ids: Vec<Uuid>, scope: &Project
         .filter(scope.project_ids().map(|ids| Mockup::project_id.is_in(ids)))
         .get()
         .await?;
+    let plan_ids = screens.iter().filter_map(|screen| screen.plan_id).collect();
+    let open = open_plan_ids(workspace_id, plan_ids, scope).await?;
+    screens.retain(|screen| screen.plan_id.is_none_or(|plan_id| open.contains(&plan_id)));
 
     let project_ids: HashSet<Option<Uuid>> = screens.iter().map(|screen| screen.project_id).collect();
     let mut components = Vec::new();

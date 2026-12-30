@@ -7,7 +7,7 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde::Serialize;
 
-use super::KEY_PREFIX;
+use super::{KEY_PREFIX, open_plan_ids};
 use crate::actions::criteria::CRITERIA_PER_ISSUE;
 use crate::actions::projects::ProjectScope;
 use crate::models::{Mockup, PlanItem, PlanItemKind};
@@ -53,20 +53,24 @@ pub async fn issue_mockups(
     scope: &ProjectScope,
 ) -> laravel::Result<Vec<IssueMockup>> {
     let rows = db::query!(
-        "SELECT m.id, m.number, m.name, m.project_id, \
+        "SELECT m.id, m.number, m.name, m.project_id, m.plan_id, \
              EXISTS (SELECT 1 FROM mockup_versions v WHERE v.mockup_id = m.id AND v.approved_at IS NOT NULL) \
          FROM issue_mockups l JOIN mockups m ON m.id = l.mockup_id AND m.workspace_id = l.workspace_id \
          WHERE l.workspace_id = {workspace_id} AND l.issue_id = {issue_id} \
              AND m.deleted_at IS NULL AND m.number IS NOT NULL \
          ORDER BY m.number"
     )
-    .select_as::<(Uuid, i32, String, Option<Uuid>, bool)>()
+    .select_as::<(Uuid, i32, String, Option<Uuid>, Option<Uuid>, bool)>()
     .await?;
+    let plan_ids = rows.iter().filter_map(|row| row.4).collect();
+    let open = open_plan_ids(workspace_id, plan_ids, scope).await?;
 
     Ok(rows
         .into_iter()
-        .filter(|(_, _, _, project_id, _)| scope.allows_home(*project_id))
-        .map(|(mockup_id, number, name, _, is_approved)| IssueMockup {
+        .filter(|(_, _, _, project_id, plan_id, _)| {
+            scope.allows_home(*project_id) && plan_id.is_none_or(|plan_id| open.contains(&plan_id))
+        })
+        .map(|(mockup_id, number, name, _, _, is_approved)| IssueMockup {
             mockup_id,
             key: format!("{KEY_PREFIX}{number}"),
             name,
