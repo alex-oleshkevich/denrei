@@ -262,7 +262,7 @@ A plan is where a person and an agent shape a feature before any epic or issue e
 - **`mockup_write` to create**: `plan` and `name`, then `parts` or `html`. A part is `{type, place: {parent, slot, order}, props}`. A part at the top has `parent: null` and `slot: "children"`. `type` is a component of the catalog, or `own:<mockup_id>`. `kind: component` makes a component of the plan's project.
 - **`mockup_write` to change**: `mockup` and `edits`: `{op: "add", part_id, part}`, `{op: "set", part_id, props}` (`null` removes an option), `{op: "move", part_id, place}`, `{op: "link", part_id, opens_id}` or `{op: "remove", part_id}`.
 - An unknown component, option, slot or value fails the whole call, and the message lists the valid ones. Parts nest at most 64 levels deep.
-- **`build`**: `{approved_version, code, components, note}`. Build from `code`: it is the newest approved version, and later edits do not change it. When `approved_version` is null, `code` is the live screen, which nobody approved. `components` is `[{name, source_path}]`: the project's own components in `code`, and the file of each in the repository, if it has one.
+- **`build`**: `{approved_version, device, code, components, note}`. Build from `code`: it is the newest approved version, and later edits do not change it. When `approved_version` is null, `code` is the live screen, which nobody approved. `components` is `[{name, source_path, code?}]`: the project's own components in `code`, the nested ones too. Each has the file of it in the repository, or else its `code`.
 
 ```
 mockup_write {mockup: "MCK-12", edits: [{op: "set", part_id: "retry", props: {variant: "outline"}}]}
