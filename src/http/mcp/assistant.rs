@@ -70,17 +70,21 @@ pub(crate) fn tools(session: &AgentSession) -> laravel::Result<Vec<Value>> {
 /// The plan tools reach the chat's own plan and nothing else, also while it has no project.
 async fn plan_scope(session: &AgentSession, plan_id: Uuid, arguments: &Value) -> laravel::Result<ProjectScope> {
     let plan = find_plan(session.workspace_id, plan_id, &ProjectScope::All, false).await?;
-    let is_own = match (arguments["mockup"].as_str(), arguments["plan"].as_str()) {
-        (Some(mockup_ref), _) => mockup_by_ref(session.workspace_id, mockup_ref)
+    // Each one alone: a tool ignores the arguments that it does not know.
+    let is_own_plan = match &arguments["plan"] {
+        Value::Null => !arguments["mockup"].is_null() || arguments["project"].is_null(),
+        id => id.as_str() == Some(plan.id.to_string().as_str()),
+    };
+    let is_own_mockup = match &arguments["mockup"] {
+        Value::Null => true,
+        mockup_ref => mockup_by_ref(session.workspace_id, mockup_ref.as_str().unwrap_or_default())
             .await?
             .is_some_and(|mockup| {
                 mockup.plan_id == Some(plan.id)
                     || (mockup.kind == MockupKind::Component && mockup.project_id == plan.project_id)
             }),
-        (None, Some(id)) => id == plan.id.to_string(),
-        (None, None) => arguments["project"].is_null(),
     };
-    if !is_own {
+    if !is_own_plan || !is_own_mockup {
         return Err(laravel::abort(404));
     }
 

@@ -540,7 +540,8 @@ async fn a_round_of_questions_ends_in_decisions_and_one_message(app: Application
 }
 
 // An assistant without a runner plans in the chat of its own plan only.
-// GIVEN a plan with a selected item, a second plan, and an assistant whose provider calls plan_write on both
+// GIVEN a plan with a screen and a selected item, a second plan, and an assistant whose provider calls plan_write on
+// both, each time naming its own screen too
 // WHEN a person starts a chat with it
 // THEN it gets the planning guide, the plan tools and the selection
 // AND only its own plan has the epic, as a change of that prompt
@@ -560,11 +561,18 @@ async fn an_assistant_plans_in_its_own_plan(app: Application) {
             .json();
         plan_ids.push(text(&plan["plan_id"]));
     }
+    let screen: Value = app
+        .post(format!("{PLANS}/{}/mockups", plan_ids[0]))
+        .json(json!({ "kind": "screen", "name": "Inbox", "device": "phone", "content": { "parts": {} } }))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
     let base = format!("http://{}/v1", listener.local_addr().expect("an address"));
-    let targets = plan_ids.clone();
+    let (targets, own_screen) = (plan_ids.clone(), screen["mockup_id"].clone());
     let handler = move |Json(request): Json<Value>| {
-        let targets = targets.clone();
+        let (targets, own_screen) = (targets.clone(), own_screen.clone());
         async move {
             let messages = request["messages"].as_array().expect("messages");
             if messages.last().expect("a message")["role"] == "tool" {
@@ -578,7 +586,8 @@ async fn an_assistant_plans_in_its_own_plan(app: Application) {
                 .iter()
                 .enumerate()
                 .map(|(index, plan)| {
-                    let arguments = json!({ "plan": plan, "epics": [{ "id": "e", "title": "Offline" }] });
+                    let epics = json!([{ "id": "e", "title": "Offline" }]);
+                    let arguments = json!({ "plan": plan, "mockup": own_screen, "epics": epics });
 
                     json!({ "index": index, "id": format!("call_{index}"), "type": "function",
                         "function": { "name": "plan_write", "arguments": arguments.to_string() } })
