@@ -751,6 +751,9 @@ pub struct PartMove {
     mockup_id: Uuid,
     part_id: String,
     place: PartPlace,
+    /// Changes of the screen that the part leaves, made after it left.
+    #[serde(default)]
+    edits: Vec<PartEdit>,
 }
 
 /// `from` moves a part of a second screen here, in the same transaction, after `edits`.
@@ -761,14 +764,15 @@ pub async fn edit_mockup(
     from: Option<PartMove>,
     scope: &ProjectScope,
 ) -> laravel::Result<Edited> {
-    if edits.len() > parts::MAX_EDITS {
+    let tidying = from.as_ref().map_or(&[][..], |from| &from.edits);
+    if edits.len() + tidying.len() > parts::MAX_EDITS {
         invalid!(edits => "Send at most 300 changes at once.");
     }
 
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut mockup = find_mockup(workspace_id, mockup_ref, scope, false).await?;
-        let opens_ids = edits.iter().filter_map(PartEdit::opens_id);
+        let opens_ids = edits.iter().chain(tidying).filter_map(PartEdit::opens_id);
         ensure_screens(workspace_id, opens_ids, scope).await?;
         let mut value = parts_of(&mockup)?;
         if let Err(message) = parts::apply(&mut value, &edits) {
@@ -795,6 +799,9 @@ pub async fn edit_mockup(
             Ok(part_id) => part_id,
             Err(message) => invalid!(edits => message),
         };
+        if let Err(message) = parts::apply(&mut source_value, tidying) {
+            invalid!(edits => message);
+        }
         store_parts(&mut mockup, value).await?;
         store_parts(&mut source, source_value).await?;
         let sync_id = save(tx, &mut [&mut mockup, &mut source], Action::Update, false, Vec::new()).await?;

@@ -1,6 +1,7 @@
 import { HttpResponse, http } from "msw"
 import type { Mockup, MockupComment, MockupVersion, PartEdit } from "@/features/plans/design/design-types"
-import { applyEdits } from "@/features/plans/design/editor/apply-edits"
+import { applyEdits, partIdsInside } from "@/features/plans/design/editor/apply-edits"
+import { branchPiece, copyPiece, placedEdits } from "@/features/plans/design/editor/part-changes"
 import type {
     MockupSummary,
     MockupVersionSummary,
@@ -8,6 +9,7 @@ import type {
     NewMockup,
     NewMockupComment,
 } from "@/features/plans/design/mockups/mockup-cache"
+import type { PartMove } from "@/features/plans/design/mockups/mockups-data"
 import { sampleMockups, sampleVersions } from "@/features/plans/design/mockups/mockups-sample"
 import { samplePlans } from "@/features/plans/plans-sample"
 import { sampleProjects, sampleUser } from "./sample-data"
@@ -18,12 +20,15 @@ const PLAN_MOCKUPS_PATH = "/api/workspaces/:slug/plans/:plan_id/mockups"
 const CREATED = 201
 const NO_CONTENT = 204
 const NOT_FOUND = 404
+const INVALID = 422
 const SERVER_ERROR = 500
 const FIRST_VARIANT_CODE = "A".charCodeAt(0)
 
 const now = () => new Date().toISOString()
 const missing = () => HttpResponse.json({ message: "Not found" }, { status: NOT_FOUND })
 const me = { user_id: sampleUser.user_id, name: sampleUser.name }
+
+type SavedVersion = MockupVersion & { device?: Mockup["device"] }
 
 export type MockPlanDesignOptions = {
     mockups?: readonly Mockup[]
@@ -39,7 +44,7 @@ export function mockPlanDesign({
     failsToSave,
 }: MockPlanDesignOptions = {}) {
     let mockups = structuredClone(initial) as Mockup[]
-    const versions = structuredClone(initialVersions) as Record<string, MockupVersion[]>
+    const versions = structuredClone(initialVersions) as Record<string, SavedVersion[]>
     const trashed = new Map<string, Mockup>()
     const trashedComments = new Map<string, MockupComment>()
     let nextNumber = Math.max(0, ...mockups.map(({ key }) => Number(key?.split("-")[1] ?? 0))) + 1
@@ -56,6 +61,7 @@ export function mockPlanDesign({
             ...mockup,
             components: componentsFor(mockup.project?.project_id),
             variants: mockups.filter((other) => other !== mockup && isInGroup(other)),
+            issues: [],
         }
     }
 
@@ -82,16 +88,22 @@ export function mockPlanDesign({
                   }
                 : {}
 
-    const isSameContent = (a: Mockup["content"] | undefined, b: Mockup["content"]) =>
-        JSON.stringify(a) === JSON.stringify(b)
+    const looksLike = (version: SavedVersion, { content, device }: Mockup) =>
+        (version.device ?? device) === device && JSON.stringify(version.content) === JSON.stringify(content)
 
-    const saveVersion = (mockup: Mockup, prompt: string | null = null): MockupVersion => {
+    const isChanged = (mockup: Mockup) => {
+        const approved = versionsOf(mockup).find((version) => version.number === mockup.approved_version)
+        return approved !== undefined && !looksLike(approved, mockup)
+    }
+
+    const saveVersion = (mockup: Mockup, prompt: string | null = null): SavedVersion => {
         const saved = versionsOf(mockup)
         const newest = saved.at(-1)
-        if (newest && isSameContent(newest.content, mockup.content)) return newest
+        if (newest && looksLike(newest, mockup)) return newest
         const version = {
             number: (newest?.number ?? 0) + 1,
             content: mockup.content,
+            device: mockup.device,
             prompt,
             author: me,
             created_at: now(),
@@ -144,17 +156,29 @@ export function mockPlanDesign({
     }
 
     /** Saves what is there now, then puts other content in its place. */
-    const replace = (mockup: Mockup, content: Mockup["content"], prompt: string) => {
+    const replace = (mockup: Mockup, { content, device }: Pick<Mockup, "content" | "device">, prompt: string) => {
         const { number } = saveVersion(mockup)
-        const approved = versionsOf(mockup).find((version) => version.number === mockup.approved_version)
-        const replaced = put({
-            ...mockup,
-            content,
-            is_changed_since_approval: approved !== undefined && !isSameContent(approved.content, content),
-            updated_at: now(),
-        })
+        const next = { ...mockup, content, device, updated_at: now() }
+        const replaced = put({ ...next, is_changed_since_approval: isChanged(next) })
         saveVersion(replaced, prompt)
         return HttpResponse.json({ ...replaced, saved_version: number })
+    }
+
+    /** The part goes with what is in it here, as on the server. */
+    const movePart = async (ref: unknown, edits: PartEdit[], from: PartMove) => {
+        const source = find(from.mockup_id)?.content.parts
+        const target = find(ref)?.content.parts
+        if (!source?.[from.part_id] || !target) {
+            const errors = { edits: ["A part of this change was removed."] }
+            return HttpResponse.json({ message: errors.edits[0], errors }, { status: INVALID })
+        }
+        const isTaken = partIdsInside(source, from.part_id).some((id) => target[id])
+        const piece = (isTaken ? copyPiece : branchPiece)(source, from.part_id)
+        const changed = change(ref, edited([...edits, ...placedEdits(piece, from.place)]))
+        const left = change(from.mockup_id, edited([{ op: "remove", part_id: from.part_id }, ...from.edits]))
+        if (!changed.ok || !left.ok) return failure()
+        const reply = { ...(await changed.json()), from: await left.json(), part_id: piece.root_id, sync_id: 0 }
+        return HttpResponse.json(reply)
     }
 
     const changeComments = (ref: unknown, next: (comments: MockupComment[]) => MockupComment[]) =>
@@ -168,6 +192,15 @@ export function mockPlanDesign({
                     .map(({ content: _, comments: __, ...summary }): MockupSummary => summary),
             ),
         ),
+        http.get("/api/workspaces/:slug/mockup-previews", ({ request }) => {
+            const ids = new URL(request.url).searchParams.get("ids")?.split(",") ?? []
+            const screens = mockups.filter(({ kind, mockup_id }) => kind === "screen" && ids.includes(mockup_id))
+            const projectIds = new Set(screens.map(({ project }) => project?.project_id))
+            return HttpResponse.json({
+                screens: screens.map(({ mockup_id, content }) => ({ mockup_id, content })),
+                components: [...projectIds].flatMap(componentsFor),
+            })
+        }),
         http.get(PLAN_MOCKUPS_PATH, ({ params }) => {
             const plan = samplePlans.find(({ plan_id }) => plan_id === params.plan_id)
             const screens = mockups.filter(
@@ -187,7 +220,10 @@ export function mockPlanDesign({
         }),
         http.patch(MOCKUP_PATH, async ({ params, request }) => {
             const fields = (await request.json()) as Partial<Mockup>
-            return change(params.mockup_ref, () => fields)
+            return change(params.mockup_ref, (mockup) => ({
+                ...fields,
+                is_changed_since_approval: isChanged({ ...mockup, ...fields }),
+            }))
         }),
         http.delete(MOCKUP_PATH, ({ params }) => {
             if (failsToSave) return failure()
@@ -204,16 +240,10 @@ export function mockPlanDesign({
             return HttpResponse.json(mockup)
         }),
         http.post(`${MOCKUP_PATH}/edits`, async ({ params, request }) => {
-            const { edits, from } = (await request.json()) as {
-                edits: PartEdit[]
-                from?: { mockup_id: string; edits: PartEdit[] }
-            }
+            const { edits, from } = (await request.json()) as { edits: PartEdit[]; from?: PartMove }
+            if (from) return movePart(params.mockup_ref, edits, from)
             const changed = change(params.mockup_ref, edited(edits))
-            if (!changed.ok) return changed
-            const reply = { ...(await changed.json()), sync_id: 0 }
-            if (!from) return HttpResponse.json(reply)
-            const source = change(from.mockup_id, edited(from.edits))
-            return source.ok ? HttpResponse.json({ ...reply, from: await source.json() }) : source
+            return changed.ok ? HttpResponse.json({ ...(await changed.json()), sync_id: 0 }) : changed
         }),
         http.post(`${MOCKUP_PATH}/duplicate`, async ({ params, request }) => {
             const { plan_id } = (await request.json()) as { plan_id?: string }
@@ -221,7 +251,7 @@ export function mockPlanDesign({
             return copy(params.mockup_ref, ({ name }) => ({
                 name: `${name} copy`,
                 variant_of_id: null,
-                ...(plan && { plan: { plan_id: plan.plan_id, title: plan.title } }),
+                ...(plan && { plan: { plan_id: plan.plan_id, title: plan.title }, project: plan.project }),
             }))
         }),
         http.post(`${MOCKUP_PATH}/variants`, ({ params }) =>
@@ -239,19 +269,17 @@ export function mockPlanDesign({
             if (!variant || !root) return missing()
             trashed.set(variant.mockup_id, variant)
             mockups = mockups.filter((other) => other !== variant)
-            return replace(root, variant.content, `Use ${variant.name}`)
+            return replace(root, variant, `Use ${variant.name}`)
         }),
         http.get(`${MOCKUP_PATH}/versions`, ({ params }) => {
             const mockup = find(params.mockup_ref)
             if (!mockup) return missing()
             return HttpResponse.json(
                 versionsOf(mockup)
-                    .map(
-                        ({ content, ...summary }): MockupVersionSummary => ({
-                            ...summary,
-                            is_current: isSameContent(content, mockup.content),
-                        }),
-                    )
+                    .map((version): MockupVersionSummary => {
+                        const { content: _, device: __, ...summary } = version
+                        return { ...summary, is_current: looksLike(version, mockup) }
+                    })
                     .reverse(),
             )
         }),
@@ -263,15 +291,17 @@ export function mockPlanDesign({
         http.get(`${MOCKUP_PATH}/versions/:number`, ({ params }) => {
             const mockup = find(params.mockup_ref)
             const version = mockup && versionsOf(mockup).find(({ number }) => number === Number(params.number))
-            return version
-                ? HttpResponse.json({ ...version, components: componentsFor(mockup.project?.project_id) })
-                : missing()
+            if (!version) return missing()
+            const components = componentsFor(mockup.project?.project_id)
+            return HttpResponse.json({ ...version, device: version.device ?? mockup.device, components })
         }),
         http.post(`${MOCKUP_PATH}/versions/:number/restore`, ({ params }) => {
             if (failsToSave) return failure()
             const mockup = find(params.mockup_ref)
             const version = mockup && versionsOf(mockup).find(({ number }) => number === Number(params.number))
-            return version ? replace(mockup, version.content, `Restore version ${version.number}`) : missing()
+            if (!version) return missing()
+            const look = { content: version.content, device: version.device ?? mockup.device }
+            return replace(mockup, look, `Restore version ${version.number}`)
         }),
         http.post(`${MOCKUP_PATH}/approve`, ({ params }) =>
             change(params.mockup_ref, (mockup) => {
