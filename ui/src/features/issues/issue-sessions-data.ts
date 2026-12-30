@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, useRef } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
-import { type IssueRef, type MemberRef, patchOnline, type SessionSummary } from "@/features/sessions"
+import type { IssueRef, MemberRef, SessionSummary } from "@/features/sessions"
 import { api } from "@/lib/api"
 import { useLiveFetch } from "@/lib/live"
 import type { Change } from "@/lib/live/frames"
@@ -19,10 +19,13 @@ export type IssueSessionData = SessionSummary & {
 const MODEL = "agent_sessions"
 const NO_SESSIONS: IssueSessionData[] = []
 
-function isRefetchNeeded(rows: IssueSessionData[], issueId: string, model: string, { id, data }: Change) {
+function isShown(rows: IssueSessionData[], issueId: string, model: string, { id, data }: Change) {
+    if (model === "runners") {
+        return rows.some((row) => row.runner?.runner_id === id || row.agent?.user_id === data?.agent_user_id)
+    }
     if (model === "session_entries") {
         const isQueuedPrompt = data?.kind === "prompt" && data.sent_at === null
-        return isQueuedPrompt && rows.some((row) => row.session_id === data.session_id)
+        return (isQueuedPrompt || data?.kind === "stop") && rows.some((row) => row.session_id === data.session_id)
     }
     const issue = data?.issue as IssueRef | null | undefined
     if (issue?.issue_id !== issueId && !rows.some((row) => row.session_id === id)) return false
@@ -50,15 +53,9 @@ export function useIssueSessions(
         issueId,
         () => api<IssueSessionData[]>("GET", `${base}/issues/${issueKey}/agents`, undefined, getToken),
         {
-            patch: (model, changes) => {
-                if (model === "runners") {
-                    client.setQueryData<IssueSessionData[]>(queryKey, (rows) => rows && patchOnline(rows, changes))
-                    return
-                }
+            ignores: (model, changes) => {
                 const rows = client.getQueryData<IssueSessionData[]>(queryKey) ?? NO_SESSIONS
-                if (changes.some((change) => isRefetchNeeded(rows, issueId ?? "", model, change))) {
-                    void client.invalidateQueries({ queryKey, exact: true })
-                }
+                return !changes.some((change) => isShown(rows, issueId ?? "", model, change))
             },
         },
     )

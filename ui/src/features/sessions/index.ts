@@ -24,13 +24,6 @@ export type {
     SessionSummary,
     ToolCall,
 } from "./sessions-data"
-export {
-    isRunnerOffline,
-    patchOnline,
-    useAgentChoices,
-    useSession,
-    useSessions,
-    waitingMessages,
-} from "./sessions-data"
+export { isRunnerOffline, useAgentChoices, useSession, useSessions, waitingMessages } from "./sessions-data"
 export { parseSessionsSearch, type SessionsSearch } from "./sessions-search"
 export { useNewSession } from "./use-new-session"

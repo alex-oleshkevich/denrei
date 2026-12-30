@@ -202,7 +202,7 @@ function sessionsScope(filter?: SessionsFilter) {
     return { scope: `loop:${filter.loopId}`, query: `?loop_id=${encodeURIComponent(filter.loopId)}` }
 }
 
-export function patchOnline<Row extends SessionSummary>(rows: Row[], changes: Change[]) {
+function patchOnline(rows: SessionSummary[], changes: Change[]) {
     return rows.map((row) => {
         const state = changes.filter(({ id, data }) => id === row.runner?.runner_id && data).at(-1)?.data?.state
         if (!row.runner || !state) return row
