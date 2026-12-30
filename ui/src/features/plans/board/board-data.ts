@@ -13,6 +13,8 @@ import { hideMockup, MOCKUPS_MODEL, mockupRequests, planScope } from "../design/
 import { planPath, planRequests, queueKey } from "../plans-data"
 import { applySave } from "./board-merge"
 
+/** From here on the answer is of a proxy, not of the server. */
+const HTTP_BAD_GATEWAY = 502
 /** A browser sends no larger request while its page closes. */
 const MAX_KEEPALIVE_LENGTH = 60_000
 
@@ -225,7 +227,7 @@ export function useSaveBoard(slug: string, planId: string) {
             try {
                 saved = await saving
             } catch (failure) {
-                isAnswered = failure instanceof ApiError
+                isAnswered = failure instanceof ApiError && failure.status < HTTP_BAD_GATEWAY
                 toast.add({ title: apiErrorMessage(failure), type: "error" })
             }
             if (!saved) show(applyChange(items(), back))

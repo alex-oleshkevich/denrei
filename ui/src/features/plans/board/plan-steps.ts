@@ -30,14 +30,15 @@ export function createPlanSteps(planId: string, planActions: PlanActions) {
     const isThere = (id: string) => issueOf(id) !== undefined || epicOf(id) !== undefined
 
     /** `description` is what the same edit writes in the new issue. */
-    const addStep = (item: NewPlanItem, description = "") => {
+    const addStep = (item: NewPlanItem, description = ""): PlanStep => {
         const { plan_item_id: id, title } = item
-        return makeStep(
+        const step = makeStep(
             id,
             () => planActions.addItem(planId, item),
             () => planActions.restoreItem(planId, id, (now) => (isThere(id) ? now : withItem(now, item))),
             () => planActions.removeItem(planId, id, { title, description, criteria: [] }),
         )
+        return { ...step, deletes: "back" }
     }
 
     /**
@@ -98,9 +99,9 @@ export function createPlanSteps(planId: string, planActions: PlanActions) {
         }
     }
 
-    const removeStep = (issue: PlanIssue) => {
+    const removeStep = (issue: PlanIssue): PlanStep => {
         const { plan_item_id: id, title, description, criteria } = issue
-        return makeStep(
+        const step = makeStep(
             id,
             () => planActions.removeItem(planId, id),
             () => planActions.removeItem(planId, id, { title, description, criteria }),
@@ -109,6 +110,7 @@ export function createPlanSteps(planId: string, planActions: PlanActions) {
                     isThere(id) ? now : { ...now, issues: [...now.issues, issue] },
                 ),
         )
+        return { ...step, deletes: "forward" }
     }
 
     return { addStep, changeStep, removeStep }

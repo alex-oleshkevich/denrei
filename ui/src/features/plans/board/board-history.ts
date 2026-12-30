@@ -14,6 +14,8 @@ export type PlanStep = {
     id: string
     run: () => Promise<StepResult>
     back: () => Promise<StepResult>
+    /** The way that takes something out of the plan. */
+    deletes?: Direction
     /** Undo and Redo skip a step that has nothing left to change. `ids` are of all steps that go together. */
     isKept?: (direction: Direction, ids: ReadonlySet<string>) => boolean
 }
@@ -119,10 +121,11 @@ export function createBoardHistory(
                 change,
                 ran.then(({ keptIds }) => keptIds),
             )
-            // Taking back what the plan got could delete the only copy of what the board change moved there.
-            if (saved === "unanswered") return false
-            if (!saved) {
-                await runPlan((await ran).done, otherWay(direction))
+            if (!saved || saved === "unanswered") {
+                const way = otherWay(direction)
+                // The board may have the change after all, and then the plan holds the only copy of what moved there.
+                const steps = (await ran).done.filter((step) => saved !== "unanswered" || step.deletes !== way)
+                await runPlan(steps, way)
                 return false
             }
             rememberRemoved(entry, direction, saved.removed)
