@@ -16,6 +16,7 @@ Parameters, enums, limits, return shapes and errors for the Denrei tools. A `?` 
 - Pages
 - Memory
 - Webhooks
+- Overview
 - Errors
 
 ## Conventions
@@ -90,7 +91,7 @@ issue_list {delegate: "me", query: "ABC-12"}
 
 ### issue_get
 
-`issue_get {key}` returns `{issue, description, comments, relations, criteria, references, environments}`. `environments` is `[{environment_id, project_key, name, url, pull_request_url, latest_deployment}]`: where the issue is deployed, and the previews of its pull requests. See [Environments and deployments](#environments-and-deployments). `references` holds at most 200, oldest first; see [References](#references). The description is raw Markdown. `criteria` is `{issue_id, criteria: [{criterion_id, text, status}]}`, in order. An issue holds at most 50 criteria. Status is `open`, `passed` or `failed`. `comments` holds the 1,000 newest, newest first. `relations` holds at most 500, oldest first. Comments carry `comment_id`, `parent_id`, `author_id`, `body` and `created_at`.
+`issue_get {key}` returns `{issue, description, comments, relations, criteria, references, environments}`. `environments` is `[{environment_id, project_key, name, url, pull_request_url, latest_deployment}]`: where the issue is deployed, and the previews of its pull requests. See [Environments and deployments](#environments-and-deployments). `references` holds at most 200, oldest first; see [References](#references). The description is raw Markdown. `criteria` is `{issue_id, criteria: [{criterion_id, text, status, evidence_url, evidence_reference_id, evidence_note}]}`, in order. An issue holds at most 50 criteria. Status is `open`, `passed` or `failed`. `comments` holds the 1,000 newest, newest first. `relations` holds at most 500, oldest first. Comments carry `comment_id`, `parent_id`, `author_id`, `body` and `created_at`.
 
 ### issue_create
 
@@ -103,7 +104,7 @@ issue_list {delegate: "me", query: "ABC-12"}
 - **`delegate`**: an agent id. The delegate must be an agent. If you delegate without an assignee, the caller becomes the assignee. An agent caller then gets `assignee_id: Choose a person.`, so pass a person as `assignee`.
 - **`labels`**: names from `project_get`. At most 20 per issue.
 - **`epic`**: an epic id of the same project, or `none`. Omitting it on a sub-issue inherits its parent's epic, unless that epic is in the trash.
-- **`release`**: an open release id in the same project, or `none`. Omitting it on a sub-issue inherits its parent's open release.
+- **`release`**: an id of a release in a planning status in the same project, or `none`. A locked release is refused (see [Locked scope](releases.md#locked-scope)). Omitting it on a sub-issue inherits its parent's release only while that release is in planning.
 - **`apps`**: app names in the same project.
 - **`parent`**: a live issue key of the same project. A parent cannot sit below its own child.
 
@@ -137,7 +138,8 @@ issue_update {key: "ABC-12", delegate: "me", status: "In Progress"}
 `criteria_update {key, add?, mark?, edit?, remove?}` changes the acceptance criteria of an issue in one transaction. Use one call for each live check.
 
 - **`add`**: a list of strings, each at most 500 characters. They go after the existing criteria.
-- **`mark`**: a list of `{criterion_id, status}`. Status is `open`, `passed` or `failed`. Set `passed` or `failed` only from a real live check.
+- **`mark`**: a list of `{criterion_id, status, evidence_url?, evidence_reference_id?, evidence_note?}`. Status is `open`, `passed` or `failed`. Set `passed` or `failed` only from a real live check.
+- **Evidence** goes with `passed` only. Give one proof, an `evidence_url` (an `http` or `https` link) or an `evidence_reference_id` (a reference of this issue), and an `evidence_note` of at most 500 characters. New evidence replaces all three fields. Another status clears them.
 - **`edit`**: a list of `{criterion_id, text}`. It changes the text and keeps the status. Text is at most 500 characters. Edit only criteria you wrote.
 - **`remove`**: a list of criterion ids. It deletes them for good. Remove only criteria you wrote.
 - No tool reorders criteria. People reorder them in the UI.
@@ -151,14 +153,14 @@ criteria_update {key: "ABC-12", mark: [{criterion_id: "<id>", status: "passed"}]
 
 ### comment_create
 
-`comment_create {key?, epic_id?, body, parent_comment_id?}` returns `{comment}`. Give a key or an epic_id, never both; otherwise it fails with "Give a key or an epic_id."
+`comment_create {key?, epic_id?, release_id?, body, parent_comment_id?}` returns `{comment}`. Give exactly one of key, epic_id and release_id; otherwise it fails with "Give a key, an epic_id or a release_id." A release comment starts no agent session and writes no backlinks.
 
 - **`body`**: Markdown, 1 to 100,000 characters.
-- **`parent_comment_id`**: the id of a top-level comment on the same issue. A reply to a reply fails with "Reply to a top-level comment of this issue." Epic comments have no replies.
+- **`parent_comment_id`**: the id of a top-level comment on the same issue or release. A reply to a reply fails with "Reply to a top-level comment of this issue." (or "release."). Epic comments have no replies.
 
 ### comment_list
 
-`comment_list {key?, epic_id?, trashed?, limit?, cursor?}` returns `{comments, next_cursor}`, oldest first. `trashed` is `include` or `only`.
+`comment_list {key?, epic_id?, release_id?, trashed?, limit?, cursor?}` returns `{comments, next_cursor}`, oldest first. `trashed` is `include` or `only`. On a trashed release, every comment tool fails as not found.
 
 ### comment_update, comment_delete and comment_restore
 
@@ -224,18 +226,19 @@ To put an issue in an epic, use `issue_update {key, epic}`.
 |---|---|
 | `app_list {project, limit?, cursor?}` | `{apps, next_cursor}` with live versions. |
 | `app_versions {app_id, limit?, cursor?}` | `{versions, next_cursor}`, newest release date first. Each row has `app_version_id`, `version`, `released_on`, `release` (label or null), `actor_id`, `on_behalf_of` and `created_at`. |
-| `app_create {project, name}` | `{app}` for the new app. |
+| `app_create {project, name, delivery_preset?}` | `{app}` for the new app. `delivery_preset` is `web` (default) or `store`, the delivery statuses the app starts with. |
 | `app_update {app_id, name}` | `{app}` for the renamed app. |
 | `app_set_version {app_id, version, released_on?}` | `{app}` after recording the version. The date defaults to today in UTC or the live version's date, whichever is later. Repeating the live version changes nothing. |
 | `release_list {project, version?, trashed?, limit?, cursor?}` | `{releases, next_cursor}`. Each row has `status {name, category}`. Use `live` (default), `include` or `only` for `trashed`. A version lookup matches case-insensitively and skips canceled and trashed releases. |
-| `release_get {release_id}` | `{release, readiness, epics, issues}`, including both kinds of notes. `release` has `status {name, category}`. Readiness is null outside the planning and stabilizing categories and for trashed releases. An empty `readiness.reasons` means ready. |
-| `release_create {project, version?, name?, target_date?, notes?, release_notes?, apps?}` | Release detail with `version_hint`. Omitting the version uses the project scheme when configured. |
-| `release_update {release_id, version?, name?, target_date?, notes?, release_notes?, apps?, status?}` | Release detail with `version_hint`. Set `status` to a release status name from `project_get`, or to `planning`, `stabilizing` or `canceled` for the first status of that category. Released releases reopen to planning or stabilizing; canceled ones only to planning. Pass `""` to clear `name` or `"none"` to clear `target_date`. |
-| `release_ship {release_id, released_on?}` | Release detail after recording that the release and its app versions are live. Date defaults to today in UTC. |
+| `release_get {release_id}` | `{release, readiness, epics, issues}`, including `release_notes`, the release's body. `release` has `status {name, category}`. Each of its `apps` has `version`, `delivery_status {name, category}`, `delivery_url` and `delivered_at`; the categories are pending, active, live and failed. Readiness is null outside the planning and stabilizing categories and for trashed releases. An empty `readiness.reasons` means ready. |
+| `release_create {project, version?, name?, target_date?, release_notes?, apps?}` | Release detail with `version_hint`. Omitting the version uses the project scheme when configured. |
+| `release_update {release_id, version?, name?, target_date?, release_notes?, apps?, status?}` | Release detail with `version_hint`. Set `status` to a release status name from `project_get`, or to `planning`, `stabilizing` or `canceled` for the first status of that category. Released releases reopen to stabilizing; only a person moves a release back to planning, or changes the version or apps of a stabilizing one. Pass `""` to clear `name` or `"none"` to clear `target_date`. |
+| `release_ship {release_id, released_on?, move_unfinished_to?}` | Release detail after recording that the release and its app versions are live. Date defaults to today in UTC. `move_unfinished_to` takes the `release_id` of a planned release of the same project; the unfinished issues move there. Without it they stay. |
+| `delivery_report {project, app, version, status, url?, release?}` | `{release, app, status, changed, released}` after recording one app's delivery. `status` is a delivery status name or `pending`, `active`, `live` or `failed`. The release is released when its last app goes live. See [Report deliveries](releases.md#report-deliveries). |
 | `release_delete {release_id}` | Trashed release detail. A previously released version cannot be deleted. |
 | `release_restore {release_id}` | Restored release detail. Restoring a release that occupies a version fails if that version is already in use. |
 
-`project` is the project key. Dates use `YYYY-MM-DD`. Release writes take `apps` as `[{app_id, version?}]`. Passing it replaces the set, and an omitted app version takes the release version. See [Plan and record a release](releases.md) for a workflow and CI example.
+`project` is the project key. Dates use `YYYY-MM-DD`. Release writes take `apps` as `[{app_id, version?}]`. Passing it replaces the set, and an omitted app version takes the release version. An app whose version changes returns to pending. See [Plan and record a release](releases.md) for a workflow and CI example.
 
 ## Environments and deployments
 
@@ -320,6 +323,18 @@ A webhook posts the events of a workspace to an address as signed JSON. Every we
 | `webhook_resend {webhook_id, delivery_id}` | `{queued: true}`. Sends the same body and idempotency key again. |
 
 The address must be public and use https. A workspace holds at most 20 webhooks. `webhook_test` and `webhook_resend` share a limit of 10 calls a minute. No later reply holds the secret, so give it to the receiver at once, and never write it in an issue, comment or page.
+
+## Overview
+
+A page an agent writes for a busy owner: one for the workspace and one for each project. Leave out `project` for the workspace one, which needs an API key for all projects. Call `overview_get` first, then `overview_write` once, also when nothing changed: the page shows when it was last written.
+
+- **`overview_get {project?}`** returns `{title, blocks, written_at, since, finished_issues, issues_in_progress, next_issues, epics, pull_requests, releases, waiting}`, and `projects: [{key, name}]` for the workspace one. `since` is 7 days back: `finished_issues` finished after it, newest first. `waiting` is what waits for the person who set up the Overview. `projects` names the projects without a writer of their own, whose page you also write: after the workspace page, call `overview_get` and `overview_write` once with `project` for each of them.
+- **`overview_write {project?, title, blocks}`** replaces the page and returns `{written: true}`. Only the agent chosen on the Overview page may write. A project without its own writer takes the workspace Overview's.
+  - `title`: up to 90 characters.
+  - `blocks`: up to 30. `{type: "list", heading, items: [{text, link?}]}` (a heading of 1 to 40 characters, 1 to 7 items of 1 to 80 characters of plain text), `{type: "goals", heading?, epic_ids}`, `{type: "pull_requests", heading?, pull_request_ids}` and `{type: "releases", heading?, release_ids}`. A heading has up to 40 characters and a block up to 50 ids. `aside: true` puts a block in the side column.
+  - `link` is what the row opens: `issue:ABC-12`, `epic:<id>`, `release:<id>` or `pull_request:<id>`. No web addresses.
+  - Every id and link must name a live thing, in that project for a project Overview.
+- **Write** plain US English for a busy owner: no technical words, no issue keys in the text, each thing once. The title says where things stand now in at most 8 words, with no list of features. A project page has lists headed Now (being worked on), Next and Done (the last 7 days), at most 5 rows each, each row a few plain words that name the thing, with its link; leave out an empty list. Then goals, and releases or pull requests aside. Finished work is not live until its release is out, so never write that customers have it before. A workspace page has the title and releases aside; add a list only for something that concerns several projects. Denrei shows the issues in `waiting` and each project's title, so leave them out of every list.
 
 ## Errors
 

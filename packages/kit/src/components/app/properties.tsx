@@ -160,6 +160,8 @@ export type ItemRowProps = Omit<ComponentProps<"div">, "children"> & {
     indicatorLabel?: string
     onIndicatorClick?: MouseEventHandler<HTMLButtonElement>
     text: ReactNode
+    /** Always visible at the row's end; `meta` shows on hover. */
+    trailing?: ReactNode
     meta?: ReactNode
     muted?: boolean
 }
@@ -169,6 +171,7 @@ export const ItemRow = memo(function ItemRow({
     indicatorLabel,
     onIndicatorClick,
     text,
+    trailing,
     meta,
     muted,
     className,
@@ -204,6 +207,11 @@ export const ItemRow = memo(function ItemRow({
             >
                 {text}
             </div>
+            {trailing && (
+                <div className="flex h-prop shrink-0 items-center text-fg-tertiary text-meta empty:hidden">
+                    {trailing}
+                </div>
+            )}
             {meta && (
                 <div className="flex h-prop shrink-0 items-center gap-2 text-fg-tertiary text-meta opacity-0 focus-within:opacity-100 group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
                     {meta}

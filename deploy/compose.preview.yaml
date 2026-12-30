@@ -1,0 +1,58 @@
+# One preview of a pull request. scripts/preview-up.sh fills in the names in __CAPITALS__. A service name is unique in the whole cluster.
+name: denrei-pr-__PR__
+
+x-app: &app
+  build:
+    context: __CONTEXT__
+    dockerfile: Dockerfile
+  image: denrei-preview:pr-__PR__
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop:
+    - ALL
+  mem_limit: 512m
+  tmpfs:
+    - /tmp:size=16m,noexec,nosuid,nodev
+    - /home/nonroot/storage/app/private:size=128m,uid=65532,gid=65532,noexec,nosuid,nodev
+  environment:
+    APP_ENV: production
+    APP_BASE_PATH: /home/nonroot
+    APP_DEBUG: "false"
+    APP_URL: http://denrei-pr-__PR__.internal:8040
+    APP_KEY: __APP_KEY__
+    AUTH_MODE: password
+    CACHE_STORE: database
+    MAIL_MAILER: log
+    LOG_CHANNEL: stderr
+    LOG_FORMAT: json
+    DB_CONNECTION: postgres
+    DATABASE_URL: postgres://postgres:__DB_PASSWORD__@denrei-pr-__PR__-db:5432/denrei
+  depends_on:
+    denrei-pr-__PR__-db:
+      condition: service_healthy
+
+services:
+  denrei-pr-__PR__:
+    <<: *app
+    command: ["serve", "--host", "0.0.0.0", "--port", "8040", "--migrate"]
+
+  denrei-pr-__PR__-worker:
+    <<: *app
+    command: ["queue:work", "--queue=default,webhooks"]
+    depends_on:
+      - denrei-pr-__PR__
+
+  # The data goes away with the container, so every push starts from an empty database.
+  denrei-pr-__PR__-db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      POSTGRES_DB: denrei
+      POSTGRES_PASSWORD: __DB_PASSWORD__
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "denrei"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

@@ -37,8 +37,6 @@ pub struct Release {
     pub target_date: Option<Date>,
     pub released_on: Option<Date>,
     #[default]
-    pub notes: String,
-    #[default]
     pub release_notes: String,
     pub deleted_at: Option<Timestamp>,
     pub created_at: Timestamp,

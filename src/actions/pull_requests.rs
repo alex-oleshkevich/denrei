@@ -9,6 +9,7 @@ use serde::Serialize;
 
 use crate::actions::issues::{IssueChange, update_issue};
 use crate::actions::projects::ProjectScope;
+use crate::actions::workspaces::in_live_workspace;
 use crate::models::{CodeHost, CodeHostState, User, UserKind};
 use crate::rules::strip_hidden_characters;
 use crate::sync::{Action, Change, record_change};
@@ -55,7 +56,8 @@ pub(crate) async fn active_installation(
             CodeHost::id.eq(code_host_id)
                 & CodeHost::workspace_id.eq(workspace_id)
                 & CodeHost::installation_id.eq(installation_id)
-                & CodeHost::state.eq(CodeHostState::Active),
+                & CodeHost::state.eq(CodeHostState::Active)
+                & in_live_workspace("code_hosts.workspace_id"),
         )
         .exists()
         .await

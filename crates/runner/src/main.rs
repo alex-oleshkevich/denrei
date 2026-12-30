@@ -5,7 +5,7 @@ use clap::Parser;
 use denrei_client::login::credentials_path;
 use denrei_runner::options::{Cli, Command, RunOptions};
 use denrei_runner::runner::{self, Timing};
-use denrei_runner::{git, sandbox};
+use denrei_runner::{git, install_crypto_provider, workspace};
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 
@@ -14,14 +14,6 @@ const DEFAULT_LOG_LEVEL: &str = "info";
 const QUIET_TARGETS: [&str; 2] = ["tungstenite", "tokio_tungstenite"];
 // rmcp logs upstream response bodies at ERROR level.
 const SILENT_TARGETS: [&str; 1] = ["rmcp"];
-
-#[expect(
-    deprecated,
-    reason = "the only ring provider rustls 0.23.48 offers, as the framework installs"
-)]
-fn install_crypto_provider() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
-}
 
 fn init_logging() {
     let filter = EnvFilter::try_from_env("LOG_LEVEL").unwrap_or_else(|_| EnvFilter::new(DEFAULT_LOG_LEVEL));
@@ -45,10 +37,10 @@ fn init_logging() {
 }
 
 async fn check_host(options: &mut RunOptions) -> Result<(), String> {
-    options.check_sandbox()?;
+    options.check_command()?;
     runner::check_labels(options)?;
     let name = runner::name_or_host(options.name.as_deref()).await?;
-    sandbox::prepare_host(options, &name).await?;
+    workspace::prepare_host(options).await?;
     options.name = Some(name);
 
     Ok(())

@@ -86,6 +86,19 @@ export const WithReactionsDark = meta.story({ ...WithReactions.input, globals: {
 
 export const WithReplies = meta.story({ args: { children: replies } })
 
+/** The comment a link points at is outlined. */
+export const Marked = meta.story({ args: { isMarked: true, children: replies } })
+
+export const MarkedDark = meta.story({ ...Marked.input, globals: { theme: "dark" } })
+
+export const MarkedReply = meta.story({
+    args: {
+        children: <CommentReply isMarked name={grace.name} time="4m" body={<p>The fix goes into the lock.</p>} />,
+    },
+})
+
+export const MarkedReplyDark = meta.story({ ...MarkedReply.input, globals: { theme: "dark" } })
+
 /** A long name and an unbroken link wrap inside the card instead of overflowing it. */
 export const LongContent = meta.story({
     args: { person: { name: longName, hue: "indigo" }, name: longName, body: longBody },
@@ -106,6 +119,8 @@ export const DeletedAuthorDark = meta.story({ ...DeletedAuthor.input, globals: {
 export const NotDeletable = meta.story({
     args: { onDelete: undefined },
 })
+
+export const ReadOnly = meta.story({ args: { reactions: mixedReactions, onReact: undefined, onDelete: undefined } })
 
 export const DeleteComment = meta.story({})
 

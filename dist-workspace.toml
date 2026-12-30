@@ -13,3 +13,4 @@ tag-namespace = "denrei-runner"
 pr-run-mode = "skip"
 github-build-setup = "../runner-build-setup.yml"
 global-artifacts-jobs = ["./denrei-runner-smoke-test"]
+post-announce-jobs = ["./report-denrei-release"]

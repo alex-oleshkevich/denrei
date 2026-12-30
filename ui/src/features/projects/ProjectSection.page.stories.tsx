@@ -53,7 +53,7 @@ export const UnknownSection = meta.story({
 })
 
 export const CreatingAProjectStaysOnThePage = meta.story({
-    render: () => <AppAt to="/$workspace/inbox" params={{ workspace: "acme" }} user={sampleUser} />,
+    render: () => <AppAt to="/$workspace/" params={{ workspace: "acme" }} user={sampleUser} />,
     beforeEach({ msw }) {
         msw.use(
             http.post("/api/workspaces/acme/projects", () =>

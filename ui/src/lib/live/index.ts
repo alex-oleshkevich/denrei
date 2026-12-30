@@ -51,6 +51,7 @@ type LiveFetchOptions = {
     keepPrevious?: boolean
     retry?: (count: number, error: Error) => boolean
     patch?: (model: string, changes: Change[]) => void
+    ignores?: (model: string, changes: Change[]) => boolean
 }
 
 export function useLiveFetch<T>(
@@ -63,6 +64,8 @@ export function useLiveFetch<T>(
     const client = useQueryClient()
     const patchRef = useRef(options?.patch)
     patchRef.current = options?.patch
+    const ignoresRef = useRef(options?.ignores)
+    ignoresRef.current = options?.ignores
     const modelNames = typeof model === "string" ? model : model.join(",")
     const queryKey = useMemo(
         () => workspaceQueryKey(slug, modelNames.split(",")[0] ?? "", scope ?? ""),
@@ -77,6 +80,7 @@ export function useLiveFetch<T>(
                 name,
                 {
                     queryKey,
+                    ignores: (changes) => ignoresRef.current?.(name, changes) ?? false,
                     apply: async (changes) => {
                         if (patchRef.current) patchRef.current(name, changes)
                         else await client.invalidateQueries({ queryKey })

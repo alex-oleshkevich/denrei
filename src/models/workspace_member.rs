@@ -26,4 +26,8 @@ impl MemberPolicy {
     pub fn manage(_user: &User, membership: &WorkspaceMember) -> bool {
         matches!(membership.role.as_str(), "owner" | "admin")
     }
+
+    pub fn delete_workspace(_user: &User, membership: &WorkspaceMember) -> bool {
+        membership.role == "owner"
+    }
 }

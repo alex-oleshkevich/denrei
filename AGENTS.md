@@ -30,7 +30,7 @@ line earns its place; the best code is the code not written.
   one 30 Hz frame (33.3 ms, p95), kept as fast as it can be; opening a dialog or the command palette within
   25 ms (p95). A keystroke re-renders only its own field.
 - **Composed, not configured.** Small pieces, reused: the second copy of anything moves to a
-  shared place when both copies sit in files the task already touches; otherwise file a Denrei issue.
+  shared place when both copies sit in files the task already touches; otherwise mention it in the hand-off.
   UI layers depend downward only (page Porting from the prototype).
 - **A reusable component library.** `components/ui` and `components/app` are a library other
   apps reuse by path, as `packages/kit` in the root pnpm workspace beside the app in `ui/`: no
@@ -82,10 +82,11 @@ them into `.apm/skills/`, then `just install-skills`.
 ## Hard rules
 
 - **Touch only what the task needs**: every changed line traces to the request. No drive-by
-  refactors, renames, reformatting or comment edits; mention them or file a Denrei issue instead.
+  refactors, renames, reformatting or comment edits; mention them in the hand-off instead.
 - **Over ~400 changed lines** (lockfiles and generated files aside): stop and say why before
   going further.
-- **Do not commit or push unless asked.**
+- **Never commit or push to `main`**: a push there deploys https://denrei.dev. Commit and push to
+  your own branch and to `dev`.
 - **No custom table without a schema the user approved**: before a migration or model change to
   our own tables, propose the tables, columns, types, keys, indexes and constraints, then wait.
   Tables and columns that ship with Laravel Rust need no approval. A new domain term goes into
@@ -113,7 +114,6 @@ them into `.apm/skills/`, then `just install-skills`.
   tests, Perf stories or UI unit tests, and the play functions and tests the `write-stories` skill
   describes are not used here.
 - US STE English. Descriptive names; ids are `<entity>_id`.
-- Do not commit or push unless the user asks.
 - Search in this order and stop at the first hit: this repo, the standard library and existing dependencies, a popular maintained library, then new code.
 - A new dependency needs the user's approval. This is a hard stop. Propose it with the current version and the reason, then wait.
 - Write the simplest solution. Earn every line. Delete dead code.
@@ -146,12 +146,25 @@ The `codebase-memory` MCP server answers questions about code structure: definit
 ## Finishing
 
 1. `just fmt`, then `just verify` clean with zero warnings.
-2. Delete dead code your change created; file a Denrei issue for older dead code you noticed. Fix any
+2. Delete dead code your change created; mention older dead code in the hand-off. Fix any
    doc or skill the change made false. A new MCP tool also updates every skill and doc that
    works around its absence.
-3. File Denrei issues for remaining work; update the status of what was worked on.
-4. `just deploy-dev` ships the tree to https://dev.denrei.dev (Uncloud); open it and check the change live.
-5. Hand off: changed files, what was verified, issue status, git commands left for the user.
+3. Finish remaining work in this issue; update the status of what was worked on.
+4. `dev` is the merge train: merge your branch into `dev`, push, run `just deploy-dev` (it deploys
+   `origin/dev` to https://dev.denrei.dev, never your tree) and check the change live.
+5. Open a pull request against `main`, titled `DEN-12 [area] …`, and have it reviewed. Merge it
+   yourself when the reviewer approved its current commit, the checks are green and you checked the
+   change live on dev: the merge deploys https://denrei.dev.
+6. Hand off: the pull request, what was verified, issue status.
+
+## Releases
+
+- Server: a merge into `main` deploys production from `.github/workflows/ci.yml`. It has no version tag.
+- Runner: bump `version` in `crates/runner/Cargo.toml`, merge, then push the tag
+  `denrei-runner-v<version>`. `.github/workflows/denrei-runner-release.yml` publishes it and reports
+  the version to Denrei. Change that workflow through `dist-workspace.toml`, then `dist generate`.
+- When GitHub Actions cannot run, `just release-runners` publishes the Linux runner from this
+  machine; then report the version with `app_set_version`.
 
 ## Tracking
 
