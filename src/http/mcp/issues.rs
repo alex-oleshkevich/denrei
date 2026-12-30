@@ -22,8 +22,8 @@ use crate::actions::criteria::{CriteriaChanges, change_criteria, criteria_view, 
 use crate::actions::environments::issue_environments;
 use crate::actions::epics::{EpicTrash, project_epics};
 use crate::actions::issues::{
-    IssueChange, NewIssue, create_issue, find_issue, issue_summaries, issue_summary, project_statuses, set_deleted_at,
-    update_issue,
+    IssueChange, NewIssue, create_issue, find_issue, issue_summaries, issue_summary, project_statuses, release_filter,
+    set_deleted_at, update_issue,
 };
 use crate::actions::labels::{ensure_label_cap, set_issue_labels, usable_labels};
 use crate::actions::members::{MemberView, member_views};
@@ -119,19 +119,6 @@ async fn label_filters(
 
 fn parse_epic(text: Option<&str>) -> Result<Option<Option<Uuid>>, ToolError> {
     clearable(text, |text| parse_id("epic", text))
-}
-
-fn release_filter(release_id: Option<Uuid>) -> db::Condition {
-    let has_release: db::Condition = db::raw!(
-        "EXISTS (SELECT 1 FROM releases r WHERE r.id = issues.release_id
-                  AND r.workspace_id = issues.workspace_id AND r.deleted_at IS NULL)"
-    )
-    .into();
-
-    match release_id {
-        Some(id) => Issue::release_id.eq(id) & has_release,
-        None => !has_release,
-    }
 }
 
 fn app_names(names: &[String]) -> Result<Vec<&str>, ToolError> {

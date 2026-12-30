@@ -7,7 +7,7 @@ use crate::actions::environments::{IssueEnvironment, issue_environments};
 use crate::actions::issue_agents::{IssueAgent, issue_agents};
 use crate::actions::issues::{
     IssueChange, IssueView, NewIssue, StatusView, create_issue, find_issue_by_key, issue_view, issue_views,
-    project_statuses, set_deleted_at, update_issue,
+    project_statuses, release_filter, set_deleted_at, update_issue,
 };
 use crate::actions::projects::{ProjectScope, find_project};
 use crate::actions::pull_requests::{IssuePullRequests, pull_requests_view};
@@ -54,7 +54,7 @@ pub async fn index(
 
     let mut scope = Issue::project_id.eq(project.id) & Issue::deleted_at.is_null();
     if let Some(release_id) = filters.release_id {
-        scope &= Issue::release_id.eq(release_id);
+        scope &= release_filter(Some(release_id));
     }
 
     let issues = Issue::query()

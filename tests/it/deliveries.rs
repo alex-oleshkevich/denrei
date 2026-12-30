@@ -320,6 +320,28 @@ async fn repeated_reports_write_once(_app: Application) {
     app.scope(async || exercise.await).await;
 }
 
+// A late report does not bring an old version back.
+// GIVEN release 3.2 released by web's live report, and web 3.3 live after it
+// WHEN CI reports web 3.2 failed and then live
+// THEN the delivery changes and the live version stays 3.3
+#[laravel::test]
+async fn a_late_report_keeps_the_live_version(app: Application) {
+    let acme = acme(&app).await;
+    a_release(&app, &acme, "3.2", &[&acme.web], None).await;
+    reported(&app, &acme, "web", "live").await;
+    app.post(format!("{}/apps/{}/versions", acme.path, acme.web))
+        .json(json!({ "version": "3.3" }))
+        .acting_as(&acme.owner)
+        .await
+        .assert_ok();
+
+    reported(&app, &acme, "web", "failed").await;
+    assert_eq!(reported(&app, &acme, "web", "live").await["changed"], true);
+
+    let apps = read(&app, &acme, &format!("{}/apps", acme.path)).await;
+    assert_eq!(apps[0]["live_version"], "3.3");
+}
+
 // Only the step into live releases, and nothing reopens a release.
 // GIVEN release 3.2 released by web's live report
 // WHEN web then fails, a person reopens it, and only the link of a live delivery changes
