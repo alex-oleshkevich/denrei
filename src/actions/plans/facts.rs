@@ -183,7 +183,7 @@ pub async fn facts_view(plan: &Plan, scope: &ProjectScope) -> laravel::Result<Ve
         .filter(|row| row.deleted_at.is_none())
         .filter_map(|row| Some((row.id, row.created_at, row.body.0.fact?)))
         .collect();
-    let entry_ids = facts
+    let entry_ids: Vec<Uuid> = facts
         .iter()
         .filter_map(|(_, _, fact)| fact.source.as_ref()?.entry_id)
         .collect();
