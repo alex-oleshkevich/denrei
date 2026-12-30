@@ -34,6 +34,7 @@ pub struct ProjectChange {
     pub calver_format: Sometimes<String>,
     pub require_passed_criteria: Sometimes<bool>,
     pub wake_on_ci_errors: Sometimes<bool>,
+    pub wake_on_reviews: Sometimes<bool>,
 }
 
 #[derive(Serialize)]
@@ -47,6 +48,7 @@ pub struct ProjectView {
     pub(crate) calver_format: String,
     pub(crate) require_passed_criteria: bool,
     pub(crate) wake_on_ci_errors: bool,
+    pub(crate) wake_on_reviews: bool,
     pub(crate) repositories: Vec<ProjectRepositoryView>,
 }
 
@@ -78,6 +80,7 @@ impl From<&Project> for ProjectView {
             calver_format: project.calver_format.clone(),
             require_passed_criteria: project.require_passed_criteria,
             wake_on_ci_errors: project.wake_on_ci_errors,
+            wake_on_reviews: project.wake_on_reviews,
             repositories,
         }
     }
@@ -243,6 +246,11 @@ pub async fn update_project(
             .present()
             .copied()
             .unwrap_or(project.wake_on_ci_errors);
+        let wake_on_reviews = change
+            .wake_on_reviews
+            .present()
+            .copied()
+            .unwrap_or(project.wake_on_reviews);
         ensure_key_is_free(workspace_id, &key, Some(project.id)).await?;
         update!(project {
             name,
@@ -252,7 +260,8 @@ pub async fn update_project(
             version_scheme,
             calver_format,
             require_passed_criteria,
-            wake_on_ci_errors
+            wake_on_ci_errors,
+            wake_on_reviews
         })
         .await?;
         let change = Change {
