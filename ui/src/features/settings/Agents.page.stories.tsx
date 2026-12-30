@@ -4,36 +4,6 @@ import { sampleRunners, sampleUser } from "@/test/sample-data"
 import { AppAt, screen as screenParameters } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 
-const members = [
-    {
-        user_id: sampleUser.user_id,
-        name: sampleUser.name,
-        email: sampleUser.email,
-        kind: "human",
-        role: "owner",
-        status: "active",
-        joined_at: "2025-03-04T09:00:00Z",
-    },
-    {
-        user_id: "a-builder",
-        name: "Builder",
-        email: "builder@agents.invalid",
-        kind: "agent",
-        role: "member",
-        status: "active",
-        joined_at: "2026-12-01T09:00:00Z",
-    },
-    {
-        user_id: "a-removed",
-        name: "Removed bot",
-        email: "removed@agents.invalid",
-        kind: "agent",
-        role: "member",
-        status: "disabled",
-        joined_at: "2026-11-01T09:00:00Z",
-    },
-]
-
 const liveSocket = ws.link("ws://*/api/workspaces/*/ws")
 
 let liveClient: { send: (data: string) => void } | undefined
@@ -43,10 +13,14 @@ const meta = preview.meta({
     parameters: screenParameters,
     render: () => <AppAt to={Route.to} params={{ workspace: "acme" }} user={sampleUser} />,
     beforeEach({ msw }) {
+        const agents = [{ user_id: "a-builder", name: "Builder", runner: null, is_assistant: false }]
         msw.use(
-            http.get("/api/workspaces/acme/members", () => HttpResponse.json({ members, invitations: [] })),
+            http.get("/api/workspaces/acme/ai-providers", () => HttpResponse.json([])),
+            http.get("/api/workspaces/acme/agent-settings", () => HttpResponse.json([])),
+            http.get("/api/workspaces/acme/agent-choices", () => HttpResponse.json(agents)),
             http.post("/api/workspaces/acme/agents", async ({ request }) => {
                 const { name } = (await request.json()) as { name: string }
+                agents.push({ user_id: "a-new", name, runner: null, is_assistant: false })
                 liveClient?.send(
                     JSON.stringify({
                         v: 1,

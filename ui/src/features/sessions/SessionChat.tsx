@@ -37,7 +37,7 @@ type ChatRow =
 
 const isAtEnd = (element: HTMLElement) => element.scrollHeight - element.scrollTop - element.clientHeight < AT_BOTTOM_PX
 
-const isWorkingNow = (session: SessionDetail) => session.status === "running" && !isRunnerOffline(session.runner)
+const isWorkingNow = (session: SessionDetail) => session.status === "running" && !isRunnerOffline(session)
 
 function chatRows(session: SessionDetail, openIds: ReadonlySet<string>): ChatRow[] {
     const rows: ChatRow[] = []
@@ -218,7 +218,7 @@ export function SessionChat({ session, workspace, onAnswer, ref }: SessionChatPr
                 {row.type === "tools" && (
                     <ToolRow
                         tool={row.tools}
-                        isRunnerOffline={isRunnerOffline(session.runner)}
+                        isRunnerOffline={isRunnerOffline(session)}
                         open={openIds.has(row.key)}
                         onOpenChange={(open) =>
                             setExpanded(row.key, open, row.tools.length === 1 ? row.firstId : undefined)
@@ -230,6 +230,7 @@ export function SessionChat({ session, workspace, onAnswer, ref }: SessionChatPr
                         entry={row.entry}
                         agentName={agentName}
                         runner={session.runner}
+                        is_assistant={session.is_assistant}
                         workspace={workspace}
                         open={openIds.has(row.key)}
                         onOpenChange={onOpenChange}

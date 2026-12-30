@@ -2,7 +2,7 @@ use crate::common::roster;
 
 use crate::common::http;
 
-use app::models::{User, UserKind};
+use app::models::{AiProvider, User, UserKind};
 use http::app_in_password_mode;
 use laravel::model::create;
 use laravel::str::Uuid;
@@ -11,6 +11,97 @@ use roster::{a_user, a_workspace, an_agent, join, last_sync_id};
 
 fn agents_url(slug: &str) -> String {
     format!("/api/workspaces/{slug}/agents")
+}
+
+#[laravel::test]
+async fn only_workspace_managers_can_configure_an_assistant_with_a_local_provider(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    let member = a_user("member@example.com").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    join(&workspace, &member, "member").await;
+    a_workspace(&owner, "beta").await;
+
+    let providers = "/api/workspaces/acme/ai-providers";
+    let input = json!({"name":"OpenAI", "kind":"openai", "api_key":"test-key"});
+    app.post(providers)
+        .json(input.clone())
+        .acting_as(&member)
+        .await
+        .assert_forbidden();
+    let provider = app
+        .post(providers)
+        .json(input)
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    assert!(provider.get("api_key").is_none() && provider.get("encrypted_api_key").is_none());
+    let id = provider["provider_id"].as_str().expect("provider id");
+    let assistant = json!({"name":"Planner","provider_id":id,"model":"test-model"});
+    app.post(agents_url("beta"))
+        .json(assistant.clone())
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["provider_id"]);
+    app.post(agents_url("acme"))
+        .json(assistant.clone())
+        .acting_as(&member)
+        .await
+        .assert_forbidden();
+    let agent = app
+        .post(agents_url("acme"))
+        .json(assistant)
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+
+    let agent_id = agent["user_id"].as_str().expect("agent id");
+    let settings = format!("/api/workspaces/acme/agents/{agent_id}/settings");
+    app.put(&settings)
+        .json(json!({}))
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["provider_id"]);
+    app.put(&settings)
+        .json(json!({"provider_id":id,"model":"new-model","can_read_code":true}))
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
+    app.get("/api/workspaces/acme/agent-settings")
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_json_path("0.model", "new-model")
+        .assert_json_path("0.can_read_code", true);
+    app.delete(format!("{providers}/{id}"))
+        .acting_as(&owner)
+        .await
+        .assert_status(409);
+
+    let key_url = format!("{providers}/{id}/key");
+    let replacement = json!({"api_key":"replacement"});
+    app.put(&key_url)
+        .json(replacement.clone())
+        .acting_as(&member)
+        .await
+        .assert_forbidden();
+    app.put(format!("/api/workspaces/beta/ai-providers/{id}/key"))
+        .json(replacement.clone())
+        .acting_as(&owner)
+        .await
+        .assert_not_found();
+    app.put(&key_url)
+        .json(replacement)
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
+    let saved = AiProvider::find_or_fail(Uuid::parse_str(id).expect("a provider id"))
+        .await
+        .expect("a provider");
+    assert_eq!(saved.encrypted_api_key.as_str(), "replacement");
 }
 
 // GIVEN an agent in "acme"
