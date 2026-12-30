@@ -160,6 +160,11 @@ only. A new term goes here before a schema or code uses it.
   REST API and a pull request merge are not blocked. An API key cannot change that switch.
   _Avoid_: requirement, AC item
 
+**Evidence**
+: The proof on a passed acceptance criterion: a link or a reference of the same issue, and a short
+  note. It goes away when the criterion leaves passed; a note can stand alone.
+  _Avoid_: proof, attachment
+
 **Comment**
 : A message on an issue, with one level of replies.
 

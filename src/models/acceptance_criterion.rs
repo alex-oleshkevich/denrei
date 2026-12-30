@@ -21,6 +21,9 @@ pub struct AcceptanceCriterion {
     pub text: String,
     #[default]
     pub status: CriterionStatus,
+    pub evidence_url: Option<String>,
+    pub evidence_reference_id: Option<Uuid>,
+    pub evidence_note: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

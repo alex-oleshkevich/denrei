@@ -51,7 +51,7 @@ export function useIssueCriteria(slug: string, project_id: string, issue_id: str
         }
 
         return {
-            add: async (text: string, restore?: { status: CriterionStatus; position: number }) =>
+            add: async (text: string, restore?: Omit<CriterionData, "criterion_id" | "text"> & { position: number }) =>
                 collection.utils.writeUpsert(await api<CriteriaData>("POST", path, { text, ...restore }, getToken)),
             change: async (criterion_id: string, change: CriterionChange) => {
                 const before =
