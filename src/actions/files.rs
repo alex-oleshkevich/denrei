@@ -651,17 +651,26 @@ pub async fn purge_workspace_files(workspace_id: Uuid) -> laravel::Result<()> {
         .await?;
 
     let cutoff = marked_at.plus(PURGE_AFTER_MARK_SECONDS.seconds());
-    let mut files = File::query()
-        .filter(File::workspace_id.eq(workspace_id))
-        .lazy_by_id(SWEEP_BATCH);
-    while let Some(file) = files.try_next().await? {
-        let file_id = file.id;
-        if let Err(error) = purge_file(file, cutoff).await {
-            error!(file_id = %file_id, error = %format_args!("{error:#}"), "file purge before workspace delete failed");
+    let mut last_id = Uuid::nil();
+    loop {
+        let files = File::query()
+            .filter(File::workspace_id.eq(workspace_id) & File::id.gt(last_id))
+            .order_by(File::id.asc())
+            .limit(SWEEP_BATCH)
+            .get()
+            .await?;
+        let Some(last) = files.last() else {
+            return Ok(());
+        };
+        last_id = last.id;
+
+        for file in files {
+            let file_id = file.id;
+            if let Err(error) = purge_file(file, cutoff).await {
+                error!(file_id = %file_id, error = %format_args!("{error:#}"), "file purge before workspace delete failed");
+            }
         }
     }
-
-    Ok(())
 }
 
 async fn delete_pending_uploads() -> laravel::Result<()> {
