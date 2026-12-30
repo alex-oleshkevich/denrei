@@ -1,5 +1,5 @@
 import type { Hue } from "@denrei/kit/components/app/initial-mark"
-import { useLiveQuery } from "@tanstack/react-db"
+import { createTransaction, useLiveQuery } from "@tanstack/react-db"
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api, type TokenGetter } from "@/lib/api"
@@ -12,6 +12,8 @@ const PROJECTS_MODEL = "projects"
 
 export type VersionScheme = "none" | "semver" | "calver"
 
+export type ProjectRepository = { repository_id: string; path: string }
+
 export type ProjectData = {
     project_id: string
     key: string
@@ -22,6 +24,7 @@ export type ProjectData = {
     wake_on_ci_errors: boolean
     version_scheme: VersionScheme
     calver_format: string
+    repositories: ProjectRepository[]
 }
 export type ProjectInput = Pick<ProjectData, "name" | "key" | "hue">
 export type ProjectChange = Partial<ProjectInput & Pick<ProjectData, "version_scheme" | "calver_format">>
@@ -106,6 +109,25 @@ export function useWorkspaceProjects(slug: string) {
                 collection
                     .update(project_id, (draft) => void Object.assign(draft, { wake_on_ci_errors }))
                     .when("settled"),
+            addRepository: async (project_id: string, link: { code_host_id: string; host_repository_id: number }) =>
+                save(
+                    await api<ProjectData>("POST", `${projectsPath(slug)}/${project_id}/repositories`, link, getToken),
+                ),
+            removeRepository: (project_id: string, repository_id: string) => {
+                const path = `${projectsPath(slug)}/${project_id}/repositories/${repository_id}`
+                const transaction = createTransaction({
+                    mutationFn: async () => {
+                        await api<void>("DELETE", path, undefined, getToken)
+                        await collection.utils.refetch()
+                    },
+                })
+                transaction.mutate(() =>
+                    collection.update(project_id, (draft) => {
+                        draft.repositories = draft.repositories.filter((row) => row.repository_id !== repository_id)
+                    }),
+                )
+                return transaction.when("settled")
+            },
             deleteProject: (project_id: string) =>
                 api<void>("DELETE", `${projectsPath(slug)}/${project_id}`, undefined, getToken),
         }
