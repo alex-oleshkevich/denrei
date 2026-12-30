@@ -447,18 +447,13 @@ pub async fn save_page_document(room: &Arc<Room>, editor_ids: &[Uuid]) -> larave
             return Ok(None);
         };
         let mut page = require_page(workspace_id, page_id).await?;
-        if stored.revision != room.revision() {
-            room.merge(stored.state, stored.revision).await?;
+        if stored.revision != room.revision() && !room.merge(stored.state, stored.revision).await? {
+            return Err(laravel::Error::msg("the merged page document is invalid or too large"));
         }
 
         let (state, body) = room.encode().await?;
-        let is_state_too_long = state.len() > MAX_STATE_BYTES;
-        let is_too_long = is_state_too_long || body.chars().count() > MAX_BODY_CHARS;
-        let revision = if is_state_too_long {
-            stored.revision
-        } else {
-            write_state(tx, workspace_id, page_id, state).await?
-        };
+        let is_too_long = body.chars().count() > MAX_BODY_CHARS;
+        let revision = write_state(tx, workspace_id, page_id, state).await?;
         let is_trashed = page.deleted_at.is_some();
 
         let scoped_page = Page::query().filter(Page::workspace_id.eq(workspace_id) & Page::id.eq(page_id));
@@ -475,7 +470,7 @@ pub async fn save_page_document(room: &Arc<Room>, editor_ids: &[Uuid]) -> larave
                 .await?;
             record_body(workspace_id, editor_ids, &page).await?;
             record_page_edits(tx, editor_ids, was_unannounced, &before, &page).await?;
-        } else if !is_state_too_long && page.discardable && !body.is_empty() {
+        } else if page.discardable && !body.is_empty() {
             scoped_page.update().discardable(false).await?;
         }
 

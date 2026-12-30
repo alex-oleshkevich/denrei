@@ -163,7 +163,7 @@ pub async fn write_links(workspace_id: Uuid, source: LinkSource, text: &str) -> 
                SELECT NULL::uuid, i.id
                FROM candidates c
                JOIN projects p ON p.workspace_id = {workspace_id} AND p.key = c.ref
-               JOIN issues i ON i.project_id = p.id AND i.number = c.number::int
+                JOIN issues i ON i.workspace_id = p.workspace_id AND i.project_id = p.id AND i.number = c.number::int
                WHERE c.kind = 'key' AND i.id IS DISTINCT FROM {source_issue_id}::uuid
            )
            INSERT INTO links (workspace_id, source_page_id, source_issue_id, source_comment_id, source_epic_id,

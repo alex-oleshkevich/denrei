@@ -239,7 +239,9 @@ pub fn ensure_within_limit(extension: Option<&str>, size: i64) -> laravel::Resul
 }
 
 fn is_referenced() -> Condition {
-    db::exists(db::table("references").filter(col("references.file_id").eq(col("files.id"))))
+    db::exists(db::table("references").filter(
+        col("references.workspace_id").eq(col("files.workspace_id")) & col("references.file_id").eq(col("files.id")),
+    ))
 }
 
 fn is_named_by_another_body() -> Condition {

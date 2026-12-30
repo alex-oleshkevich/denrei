@@ -101,6 +101,23 @@ fn has_changes(txn: &TransactionMut) -> bool {
     !txn.delete_set().is_empty() || txn.before_state() != txn.after_state()
 }
 
+fn apply_validated(txn: &mut TransactionMut<'_>, update: &[u8]) -> laravel::Result<bool> {
+    let incoming = Update::decode_v1(update)?;
+    let snapshot = txn.encode_state_as_update_v1(&StateVector::default());
+    let (candidate, fragment) = yrs_document(&snapshot)?;
+    candidate.transact_mut().apply_update(incoming)?;
+    let candidate = candidate.transact();
+    if candidate.has_missing_updates()
+        || candidate.encode_state_as_update_v1(&StateVector::default()).len() > MAX_STATE_BYTES
+        || write(&load(&fragment, &candidate)).contains('\0')
+    {
+        return Ok(false);
+    }
+
+    txn.apply_update(Update::decode_v1(update)?)?;
+    Ok(true)
+}
+
 impl Room {
     async fn new(workspace_id: Uuid, page_id: Uuid, stored: StoredDocument) -> laravel::Result<Self> {
         let StoredDocument { id, state, revision } = stored;
@@ -184,20 +201,11 @@ impl Room {
 
     fn apply(&self, socket_id: u64, user_id: Uuid, update: &[u8]) -> Option<()> {
         let bytes = {
-            let incoming = Update::decode_v1(update).ok()?;
             let mut txn = self.doc.transact_mut();
-            let snapshot = txn.encode_state_as_update_v1(&StateVector::default());
-            let (candidate, fragment) = yrs_document(&snapshot).ok()?;
-            candidate.transact_mut().apply_update(incoming).ok()?;
-            let candidate = candidate.transact();
-            if candidate.has_missing_updates()
-                || candidate.encode_state_as_update_v1(&StateVector::default()).len() > MAX_STATE_BYTES
-                || write(&load(&fragment, &candidate)).contains('\0')
-            {
+            if !apply_validated(&mut txn, update).ok()? {
                 return None;
             }
 
-            txn.apply_update(Update::decode_v1(update).ok()?).ok()?;
             has_changes(&txn).then(|| txn.encode_update_v1())
         };
         let Some(bytes) = bytes else {
@@ -284,14 +292,15 @@ impl Room {
         self.send_cursor(socket_id, &state.awareness, client_id);
     }
 
-    pub async fn merge(self: &Arc<Self>, stored: Vec<u8>, revision: i64) -> laravel::Result<()> {
+    pub async fn merge(self: &Arc<Self>, stored: Vec<u8>, revision: i64) -> laravel::Result<bool> {
         let room = self.clone();
         task::spawn_blocking(move || {
-            let update = Update::decode_v1(&stored)?;
             let bytes = {
                 let mut txn = room.doc.transact_mut();
                 let before = txn.state_vector();
-                txn.apply_update(update)?;
+                if !apply_validated(&mut txn, &stored)? {
+                    return Ok(false);
+                }
                 has_changes(&txn).then(|| txn.encode_state_as_update_v1(&before))
             };
             {
@@ -306,7 +315,7 @@ impl Room {
                 });
             }
 
-            Ok(())
+            Ok(true)
         })
         .await?
     }

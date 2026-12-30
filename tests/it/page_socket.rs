@@ -3,9 +3,11 @@ use crate::common;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use app::actions::pages::{MAX_BODY_CHARS, discard_blank_pages, open_page_document, stored_page_document};
+use app::actions::pages::{
+    MAX_BODY_CHARS, MAX_STATE_BYTES, discard_blank_pages, open_page_document, stored_page_document,
+};
 use app::models::User;
-use app::page_rooms::Rooms;
+use app::page_rooms::{Rooms, yrs_document};
 use common::committing;
 use common::http::an_api_key;
 use common::mcp::tool;
@@ -15,6 +17,7 @@ use laravel::db;
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
+use tokio::sync::broadcast::error::TryRecvError;
 use tokio_tungstenite::tungstenite::{Error, Message as Frame};
 use yrs::sync::{Message, SyncMessage};
 use yrs::updates::decoder::Decode;
@@ -112,6 +115,58 @@ async fn document_refresh_requires_the_pages_workspace(app: Application) {
 
     assert_eq!(own.map(|(stored, _)| stored.id), Some(document.id));
     assert!(foreign.is_none());
+}
+
+#[laravel::test(app = app_in_none_mode)]
+async fn rejecting_an_oversized_merge_keeps_the_local_edit(app: Application) {
+    let owner = a_user("owner@localhost").await;
+    let workspace_id = a_workspace(&owner, "acme").await.id;
+    let page_id = a_page(&app, &owner).await;
+    let rooms = laravel::resolve::<Rooms>().await.expect("rooms");
+    let mut seat = rooms
+        .join(workspace_id, page_id)
+        .await
+        .expect("a join")
+        .expect("a room");
+    let (base, _) = seat.room.encode().await.expect("the shared base");
+    let (local, local_fragment) = yrs_document(&base).expect("a local document");
+    let (remote, remote_fragment) = yrs_document(&base).expect("a remote document");
+    let text_len = MAX_STATE_BYTES / 2;
+    let remote_state = {
+        let mut txn = remote.transact_mut();
+        text_at(&remote_fragment, &txn, 1).push(&mut txn, &"r".repeat(text_len));
+        txn.encode_state_as_update_v1(&StateVector::default())
+    };
+    assert!(remote_state.len() <= MAX_STATE_BYTES);
+    db::query!(
+        "UPDATE page_documents SET state = {remote_state}, revision = revision + 1
+         WHERE workspace_id = {workspace_id} AND page_id = {page_id}"
+    )
+    .statement()
+    .await
+    .expect("another process saved its edit");
+
+    let local_update = {
+        let mut txn = local.transact_mut();
+        text_at(&local_fragment, &txn, 0).push(&mut txn, &"l".repeat(text_len));
+        Message::Sync(SyncMessage::Update(txn.encode_update_v1())).encode_v1()
+    };
+    assert!(seat.room.receive(seat.socket_id, owner.id, &local_update).is_some());
+    seat.frames.try_recv().expect("the accepted local edit");
+    let saved = seat.room.save().await;
+
+    assert!(
+        matches!(seat.frames.try_recv(), Err(TryRecvError::Empty)),
+        "the oversized merge was broadcast"
+    );
+    assert!(saved.is_err(), "the save reported success");
+    let (retained, _) = seat.room.encode().await.expect("the retained document");
+    let local_state = local.transact().encode_state_as_update_v1(&StateVector::default());
+    assert!(
+        retained == local_state,
+        "the local edit changed during the rejected merge"
+    );
+    assert!(seat.room.save().await.is_err(), "the unsaved edit must stay dirty");
 }
 
 // The fragment is taken before the transaction: asking the document for it inside one never returns.

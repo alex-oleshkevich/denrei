@@ -68,7 +68,7 @@ pub async fn queue_deliveries(workspace_id: Uuid, activity_ids: Vec<Uuid>) -> la
     }
 
     let events: Vec<(Uuid, String)> = Activity::query()
-        .filter(Activity::id.is_in(activity_ids))
+        .filter(Activity::workspace_id.eq(workspace_id) & Activity::id.is_in(activity_ids))
         .get()
         .await?
         .iter()
@@ -80,11 +80,11 @@ pub async fn queue_deliveries(workspace_id: Uuid, activity_ids: Vec<Uuid>) -> la
         "INSERT INTO webhook_deliveries (id, webhook_id, activity_id, event, state, created_at) \
          SELECT gen_random_uuid(), webhooks.id, activity.id, named.event, 'queued', {now} \
          FROM (SELECT (value->>0)::uuid AS activity_id, value->>1 AS event FROM jsonb_array_elements({events}::jsonb)) named \
-         JOIN activity ON activity.id = named.activity_id \
-         LEFT JOIN issues ON issues.id = activity.issue_id \
-         LEFT JOIN epics ON epics.id = activity.epic_id \
-         LEFT JOIN releases ON releases.id = activity.release_id \
-         LEFT JOIN pages ON pages.id = activity.page_id \
+         JOIN activity ON activity.id = named.activity_id AND activity.workspace_id = {workspace_id} \
+         LEFT JOIN issues ON issues.id = activity.issue_id AND issues.workspace_id = activity.workspace_id \
+         LEFT JOIN epics ON epics.id = activity.epic_id AND epics.workspace_id = activity.workspace_id \
+         LEFT JOIN releases ON releases.id = activity.release_id AND releases.workspace_id = activity.workspace_id \
+         LEFT JOIN pages ON pages.id = activity.page_id AND pages.workspace_id = activity.workspace_id \
          JOIN webhooks ON webhooks.workspace_id = {workspace_id} AND webhooks.is_enabled \
           AND webhooks.events @> to_jsonb(named.event) \
           AND (webhooks.all_projects OR EXISTS ( \

@@ -13,7 +13,7 @@ use app::actions::pages::{
     set_favorite, trash_page, update_page,
 };
 use app::actions::projects::ProjectScope;
-use app::models::{Epic, File, Hue, Page, Project, User, Workspace};
+use app::models::{Activity, Epic, File, Hue, Page, Project, User, Workspace};
 use common::{CommittedRow, committing};
 use http::{a_file_row, fake_default_disk};
 use laravel::db::{self, Connection};
@@ -118,6 +118,28 @@ async fn a_project(workspace: &Workspace, key: &str) -> Project {
     })
     .await
     .expect("a project")
+}
+
+#[laravel::test]
+async fn page_edits_coalesce_only_with_activity_in_the_pages_workspace(_app: Application) {
+    let site = Site::new().await;
+    let mut page = site.page("Notes").await;
+    let other = a_workspace(&site.member, "other").await;
+    create!(Activity {
+        workspace_id: other.id,
+        page_id: Some(page.id),
+        actor_id: site.member.id,
+        kind: "page.changed",
+        data: json!({ "field": "body" })
+    })
+    .await
+    .expect("an activity fixture in the other workspace");
+
+    for body in ["First edit", "Second edit"] {
+        page = saved(site.update(&page, body_change(body, page.version)).await);
+    }
+
+    assert_eq!(logged(&site.workspace, "page.changed").await.len(), 1);
 }
 
 fn no_change() -> PageChange {
