@@ -604,6 +604,7 @@ pub async fn remove_prompt(workspace_id: Uuid, session_id: Uuid, entry_id: Uuid)
 }
 
 pub async fn start_delegated_session(
+    tx: &mut Transaction<'_>,
     workspace_id: Uuid,
     user_id: Uuid,
     agent_id: Option<Uuid>,
@@ -614,7 +615,17 @@ pub async fn start_delegated_session(
     };
 
     let settings = agent_setting(workspace_id, agent_id).await?;
-    open_issue_session(workspace_id, user_id, agent_id, settings, issue, None).await
+    let is_builder = settings.as_ref().is_none_or(|setting| setting.provider_id.is_none());
+    let changes = open_issue_session(workspace_id, user_id, agent_id, settings, issue, None).await?;
+    if is_builder {
+        let key = RunnerKey {
+            workspace_id,
+            user_id: agent_id,
+        };
+        notify_runner(tx, &key).await?;
+    }
+
+    Ok(changes)
 }
 
 pub async fn continue_mentioned_sessions(
