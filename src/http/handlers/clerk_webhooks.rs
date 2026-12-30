@@ -2,7 +2,6 @@ use axum::body::Bytes;
 use axum::extract::{FromRequest, Request as RawRequest};
 use laravel::config::Section;
 use laravel::http::StatusCode;
-use laravel::prelude::*;
 use serde::Deserialize;
 
 use crate::actions::accounts::erase_account;
