@@ -331,6 +331,15 @@ pub async fn set_comment_deleted_at(
         if comment.deleted_at.is_some() == deleted_at.is_some() {
             return Ok(());
         }
+        if deleted_at.is_none()
+            && let Some(parent_id) = comment.parent_id
+            && Comment::find_or_fail(parent_id).await?.deleted_at.is_some()
+        {
+            return Err(laravel::abort_with(
+                409,
+                "Restore the comment that this one replies to first.",
+            ));
+        }
 
         let replies_of_comment = Comment::parent_id.eq(comment.id);
         let replies = match comment.deleted_at {

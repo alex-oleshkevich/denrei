@@ -320,6 +320,36 @@ async fn repeated_reports_write_once(_app: Application) {
     app.scope(async || exercise.await).await;
 }
 
+// A category word keeps its meaning after a rename.
+// GIVEN web, whose live status a person renamed to Active
+// WHEN CI reports web 3.2 as active
+// THEN it is Deploying and the release is not released
+#[laravel::test]
+async fn a_category_word_ignores_a_status_of_another_category(app: Application) {
+    let acme = acme(&app).await;
+    a_release(&app, &acme, "3.2", &[&acme.web], None).await;
+    let statuses = format!("{}/apps/{}/delivery-statuses", acme.path, acme.web);
+    let rows = read(&app, &acme, &statuses).await;
+    let live = rows
+        .as_array()
+        .expect("delivery statuses")
+        .iter()
+        .find(|status| status["category"] == "live")
+        .expect("a live status");
+    app.patch(format!("{statuses}/{}", text(live, "delivery_status_id")))
+        .json(json!({ "name": "Active" }))
+        .acting_as(&acme.owner)
+        .await
+        .assert_ok();
+
+    let reply = reported(&app, &acme, "web", "active").await;
+
+    assert_eq!(
+        (&reply["status"], &reply["released"]),
+        (&json!("Deploying"), &json!(false))
+    );
+}
+
 // A late report does not bring an old version back.
 // GIVEN release 3.2 released by web's live report, and web 3.3 live after it
 // WHEN CI reports web 3.2 failed and then live
