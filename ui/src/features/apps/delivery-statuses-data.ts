@@ -88,7 +88,9 @@ export function useDeliveryStatuses(slug: string, project_id: string, app_id: st
         statuses,
         isLoading: statuses.length === 0 && !error,
         error,
-        retry: () => void collection.utils.refetch(),
+        // A failed first load keeps the collection in error until reload(), so refetch() is not enough.
+        retry: () =>
+            void (query.isLoadingError ? collection.reload() : collection.utils.refetch()).catch(() => undefined),
         ...actions,
     }
 }

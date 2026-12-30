@@ -3,6 +3,7 @@ import { ProgressBar } from "@denrei/kit/components/app/progress-bar"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Trash2 } from "lucide-react"
 import type { ReactNode } from "react"
+import { useSavedText } from "@/features/issues"
 import type { ReleaseChange, ReleaseDetail } from "./releases-data"
 
 const MAX_NAME_LENGTH = 255
@@ -30,9 +31,11 @@ export function ReleaseMain({
 }: ReleaseMainProps) {
     const { release_id, version, name, release_notes } = release
     const isTrashed = release.deleted_at !== null
+    const nameField = useSavedText(name ?? "")
 
     const saveName = (field: HTMLTextAreaElement) => {
         const next = field.value.trim() || null
+        field.value = next ?? ""
         if (next === name) return
         onChange({ name: next }).catch(() => {
             field.value = name ?? ""
@@ -57,7 +60,8 @@ export function ReleaseMain({
                 </h1>
                 {(name || !isTrashed) && (
                     <textarea
-                        key={`${release_id}:${name}`}
+                        key={`${release_id}:name`}
+                        ref={nameField}
                         aria-label="Release name"
                         placeholder="Add a name"
                         defaultValue={name ?? ""}
@@ -66,7 +70,9 @@ export function ReleaseMain({
                         readOnly={isTrashed}
                         onBlur={(event) => saveName(event.target)}
                         onKeyDown={(event) => {
-                            if (event.key !== "Enter" || event.nativeEvent.isComposing) return
+                            if (event.nativeEvent.isComposing) return
+                            if (event.key === "Escape") event.currentTarget.value = name ?? ""
+                            else if (event.key !== "Enter") return
                             event.preventDefault()
                             event.currentTarget.blur()
                         }}

@@ -5,7 +5,7 @@ import { useProjectReleases, useRelease } from "./releases-data"
 
 /** What releasing this release now would leave behind, and where it can go. */
 export function useReleaseLeftovers(workspace: string, project_id: string, release_id: string) {
-    const { releases } = useProjectReleases(workspace, project_id)
+    const projectReleases = useProjectReleases(workspace, project_id)
     const { detail, isLoading, error } = useRelease(workspace, project_id, release_id)
     const issueStatuses = useProjectStatuses(workspace, project_id)
     const openStatusIds = new Set(
@@ -15,13 +15,15 @@ export function useReleaseLeftovers(workspace: string, project_id: string, relea
     )
     const unfinished = (detail?.issues ?? []).filter((issue) => openStatusIds.has(issue.status_id))
     // The list is in target date, then creation order, so the first planned one is the next.
-    const next = releases.find((candidate) => candidate.stage === "planning" && candidate.release_id !== release_id)
+    const next = projectReleases.releases.find(
+        (candidate) => candidate.stage === "planning" && candidate.release_id !== release_id,
+    )
 
     return {
         reasons: detail?.readiness?.reasons ?? [],
         unfinished: unfinished.map((issue) => toIssueRef(workspace, issue)),
         nextRelease: next && { release_id: next.release_id, label: releaseLabel(next) },
-        isChecking: isLoading || issueStatuses.isLoading,
-        error: error ?? issueStatuses.error,
+        isChecking: isLoading || projectReleases.isLoading || issueStatuses.isLoading,
+        error: error ?? projectReleases.error ?? issueStatuses.error,
     }
 }

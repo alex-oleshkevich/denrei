@@ -1,6 +1,7 @@
 import { FeedEvent } from "@denrei/kit/components/app/activity"
 import { Person } from "@denrei/kit/components/app/people"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
+import { safeUrl } from "@denrei/kit/lib/safe-url"
 import { cn } from "@denrei/kit/lib/utils"
 import { ChevronRight, CircleX, Wrench } from "lucide-react"
 import { type ReactElement, type ReactNode, useState } from "react"
@@ -10,7 +11,6 @@ import { IssueRef } from "./release-parts"
 import type { DeliveryData, ReleaseActivity, ScopeData, ScopeIssue } from "./releases-data"
 
 const AVATAR_SIZE = 16
-const WEB_URL = /^https?:\/\//i
 
 export type ReleaseEventProps = {
     event: ReleaseActivity
@@ -42,6 +42,7 @@ export function ReleaseEvent({ event, people, releases, apps, linkTo, defaultOpe
         const { app_id, version, from, to, category, url } = event.data as DeliveryData
         // CI can send a new link for the same status.
         const isNewLink = from === to
+        const link = safeUrl(url ?? undefined)
         return line(
             <>
                 {isNewLink ? "updated the link of" : "moved"}{" "}
@@ -54,11 +55,11 @@ export function ReleaseEvent({ event, people, releases, apps, linkTo, defaultOpe
                         to <span className="text-fg-secondary">{to}</span>
                     </>
                 )}
-                {url && WEB_URL.test(url) && (
+                {link && (
                     <>
                         {" · "}
                         <a
-                            href={url}
+                            href={link}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="whitespace-nowrap rounded-sm underline underline-offset-2 outline-none hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus"
