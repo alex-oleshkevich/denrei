@@ -27,7 +27,9 @@ export const Repositories = meta.story({
         const repositories = [{ repository_id: "1", path: "acme/mobile" }]
         msw.use(
             http.get("/api/workspaces/linked/projects", () =>
-                HttpResponse.json(sampleProjects.map((project) => ({ ...project, repositories }))),
+                HttpResponse.json(
+                    sampleProjects.map((project) => ({ ...project, repositories, wake_on_reviews: true })),
+                ),
             ),
             http.get("/api/workspaces/linked/github", () =>
                 HttpResponse.json({
