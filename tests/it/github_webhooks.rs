@@ -648,6 +648,17 @@ async fn a_pull_with_failed_ci(
         .unwrap()
         .id;
     }
+    create!(SessionEntry {
+        workspace_id: workspace.id,
+        session_id: newest_session_id,
+        kind: SessionEntryKind::Prompt,
+        author_id: owner.id,
+        body: json!({ "text": "Start on this" }),
+        sent_at: Some(laravel::now().timestamp()),
+        queue_position: 0,
+    })
+    .await
+    .unwrap();
 
     let mut same_repository = github_pull(1, "DEN-1 Retry webhooks");
     same_repository["head"]["repo"] = json!({"id": 201, "full_name": "acme/api"});
@@ -686,6 +697,14 @@ async fn a_pull_with_failed_ci(
     }
 }
 
+async fn unsent_prompts() -> Vec<SessionEntry> {
+    SessionEntry::query()
+        .filter(SessionEntry::sent_at.is_null())
+        .get()
+        .await
+        .unwrap()
+}
+
 async fn ci_activity() -> u64 {
     Activity::query()
         .filter(Activity::kind.eq("pull_request.ci_failed"))
@@ -707,19 +726,16 @@ async fn a_ci_failure_prompts_the_newest_session_once(app: Application) {
         .await
         .unwrap()
         .unwrap();
-    for (queue_position, sent_at) in [(0, Some(laravel::now().timestamp())), (1, None)] {
-        create!(SessionEntry {
-            workspace_id: ci.workspace_id,
-            session_id: ci.newest_session_id,
-            kind: SessionEntryKind::Prompt,
-            author_id: github.id,
-            body: json!({ "text": "Queued before the close" }),
-            sent_at,
-            queue_position,
-        })
-        .await
-        .unwrap();
-    }
+    create!(SessionEntry {
+        workspace_id: ci.workspace_id,
+        session_id: ci.newest_session_id,
+        kind: SessionEntryKind::Prompt,
+        author_id: github.id,
+        body: json!({ "text": "Left unsent at the close" }),
+        queue_position: 1,
+    })
+    .await
+    .unwrap();
 
     ci.sync(&app).await;
     // A sent prompt no longer holds back a second one, so only the commit key can.
@@ -773,7 +789,7 @@ async fn a_ci_failure_skips_a_session_that_never_started(app: Application) {
 
     ci.sync(&app).await;
 
-    let prompts = SessionEntry::query().get().await.unwrap();
+    let prompts = unsent_prompts().await;
     assert!(prompts.iter().any(|prompt| prompt.session_id == ci.newest_session_id));
 }
 
@@ -787,7 +803,7 @@ async fn a_ci_prompt_never_names_the_default_branch(app: Application) {
 
     ci.sync(&app).await;
 
-    let prompts = SessionEntry::query().get().await.unwrap();
+    let prompts = unsent_prompts().await;
     assert_eq!(prompts.len(), 1);
     assert!(prompts[0].body.get("pull_request").is_none());
 }
@@ -803,7 +819,7 @@ async fn a_billing_failure_wakes_nobody(app: Application) {
 
     ci.sync(&app).await;
 
-    assert!(SessionEntry::query().get().await.unwrap().is_empty());
+    assert!(unsent_prompts().await.is_empty());
     assert_eq!(ci_activity().await, 0);
 }
 
@@ -818,7 +834,7 @@ async fn a_fork_or_a_switched_off_project_wakes_nobody(app: Application) {
     wake_on_ci_errors(false).await;
     ci.sync(&app).await;
 
-    assert!(SessionEntry::query().get().await.unwrap().is_empty());
+    assert!(unsent_prompts().await.is_empty());
 }
 
 // GIVEN a deleted workspace with a GitHub installation

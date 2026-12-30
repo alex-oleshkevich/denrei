@@ -543,7 +543,10 @@ pub async fn change_prompt(
             let files = attachable_files(workspace_id, editor_id, &file_ids, Some(entry.id)).await?;
             detach_files_from_entry(entry.id, &file_ids).await?;
             attach_files_to_entry(entry.id, &files).await?;
-            let body = prompt_body(&text, &files);
+            let mut body = prompt_body(&text, &files);
+            if let Some(is_delegation) = entry.body.get("is_delegation") {
+                body["is_delegation"] = is_delegation.clone();
+            }
             update!(entry {
                 body,
                 author_id: editor_id,
@@ -718,9 +721,7 @@ pub(crate) async fn ci_wake_session(
     }
 
     let Some(session) = AgentSession::query()
-        .filter(
-            AgentSession::workspace_id.eq(workspace_id) & AgentSession::issue_id.eq(issue_id) & !awaits_first_send(),
-        )
+        .filter(AgentSession::workspace_id.eq(workspace_id) & AgentSession::issue_id.eq(issue_id) & has_started())
         .order_by(AgentSession::id.desc())
         .first()
         .await?
@@ -926,6 +927,13 @@ pub async fn close_idle_sessions() -> laravel::Result<()> {
 pub fn awaits_first_send() -> Condition {
     db::raw!(
         "(SELECT bool_and(e.sent_at IS NULL) FROM session_entries e WHERE e.workspace_id = agent_sessions.workspace_id AND e.session_id = agent_sessions.id AND e.kind = 'prompt') IS TRUE"
+    )
+    .into()
+}
+
+fn has_started() -> Condition {
+    db::raw!(
+        "EXISTS (SELECT 1 FROM session_entries e WHERE e.workspace_id = agent_sessions.workspace_id AND e.session_id = agent_sessions.id AND e.kind = 'prompt' AND e.sent_at IS NOT NULL)"
     )
     .into()
 }
