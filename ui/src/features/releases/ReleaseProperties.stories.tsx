@@ -1,9 +1,16 @@
 import { fn } from "storybook/test"
 import { deliveryStatusData } from "@/features/apps/delivery-statuses-data"
-import { daysFromToday, sampleDeliveryStatuses } from "@/test/sample-data"
+import { daysFromToday, sampleDeliveryStatuses, sampleReleaseDetail } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { ReleaseAppProperty, type ReleaseAppPropertyProps, ReleaseProperties } from "./ReleaseProperties"
-import { canceledRelease, inProgressRelease, LONG_TEXT, plannedRelease, releasedRelease } from "./releases-sample"
+import {
+    canceledRelease,
+    inProgressRelease,
+    LONG_TEXT,
+    plannedRelease,
+    releasedRelease,
+    sampleLink,
+} from "./releases-sample"
 
 const release = { ...inProgressRelease, deleted_at: null }
 const webStatuses = deliveryStatusData(sampleDeliveryStatuses("web", "web"))
@@ -35,6 +42,7 @@ const meta = preview.meta({
     component: ReleaseProperties,
     args: {
         release,
+        epics: sampleReleaseDetail.epics.map((epic) => ({ ...epic, link: sampleLink(epic.epic_id) })),
         children: apps,
         wrapStatus: (trigger) => trigger,
         onTargetDateChange: fn(),
@@ -74,7 +82,7 @@ export const LoadingDelivery = meta.story({
 export const DeliveryNotLoaded = meta.story({
     args: { children: appRow([], undefined, { name: "Web", version: "3.2", onRetry: fn() }) },
 })
-export const NoApps = meta.story({ args: { children: undefined } })
+export const NoApps = meta.story({ args: { children: undefined, epics: undefined } })
 export const LongContent = meta.story({
     args: {
         children: appRow(storeStatuses, "In review", {

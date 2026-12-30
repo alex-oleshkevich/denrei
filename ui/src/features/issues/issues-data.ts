@@ -110,10 +110,18 @@ const issueScope = (project_id: string, release_id?: string) =>
 
 function createIssueCollection(slug: string, project_id: string, getToken: TokenGetter, release_id?: string) {
     const { saveInOrder, isLatestSave } = createSaveQueue<IssueData>()
-    const writeInOrder = async (issue_id: string, send: () => Promise<IssueData>) => {
+    const writeInOrder = async (issue_id: string, send: () => Promise<IssueData>, movesRelease = false) => {
         const save = saveInOrder(issue_id, send)
         const issue = await save
-        if (isLatestSave(issue_id, save)) issues.utils.writeUpsert(issue)
+        if (!isLatestSave(issue_id, save)) return
+        const previousReleaseId = issues.get(issue_id)?.release_id
+        issues.utils.writeUpsert(issue)
+        if (movesRelease) {
+            if (release_id) writeIssueToScope(slug, issue)
+            for (const id of new Set([previousReleaseId, issue.release_id])) {
+                if (id && id !== release_id) writeIssueToScope(slug, issue, id)
+            }
+        }
     }
     const issues: IssueCollection = createWorkspaceCollection<IssueData>({
         slug,
@@ -148,6 +156,11 @@ function createStatusCollection(slug: string, project_id: string, getToken: Toke
 }
 
 const issueCollections = collectionCache((collections: ReturnType<typeof createIssueCollection>) => collections.issues)
+
+function writeIssueToScope(slug: string, issue: IssueData, release_id?: string) {
+    const issues = issueCollections.peek(`${slug}:${issueScope(issue.project_id, release_id)}`)?.issues
+    if (issues && issues.status !== "idle") issues.utils.writeUpsert(issue)
+}
 const statusCollections = collectionCache((collection: ReturnType<typeof createStatusCollection>) => collection)
 
 const issueCollectionsFor = (slug: string, project_id: string, getToken: TokenGetter, release_id?: string) =>
@@ -222,8 +235,8 @@ export function useCreateIssue(slug: string, project_id: string) {
                       () => created,
                   )
                 : created
-            const issues = issueCollections.peek(`${slug}:${project_id}`)?.issues
-            if (issues && issues.status !== "idle") issues.utils.writeUpsert(issue)
+            writeIssueToScope(slug, issue)
+            if (issue.release_id) writeIssueToScope(slug, issue, issue.release_id)
             return issue
         },
         [slug, project_id, getToken],
@@ -246,9 +259,14 @@ export function useProjectIssues(slug: string, project_id: string, release_id?: 
         const issuePath = (issue_id: string) => `${projectPath(slug, project_id)}/issues/${issue_id}`
         return {
             updateIssue: async (issue_id: string, change: IssueChange) => {
-                // A late fix is part of the request, never of the optimistic row.
-                if ("title" in change || "description" in change || "late_fix" in change) {
-                    await writeInOrder(issue_id, () => sendIssueChange(slug, project_id, getToken, issue_id, change))
+                // Release changes can require a late fix before the server moves the issue.
+                const movesRelease = "release_id" in change
+                if ("title" in change || "description" in change || movesRelease || "late_fix" in change) {
+                    await writeInOrder(
+                        issue_id,
+                        () => sendIssueChange(slug, project_id, getToken, issue_id, change),
+                        movesRelease,
+                    )
                     return
                 }
                 await issues.update(issue_id, (draft) => void Object.assign(draft, change)).when("settled")

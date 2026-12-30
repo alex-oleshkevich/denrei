@@ -6,24 +6,29 @@ import {
     usePickerOpen,
 } from "@denrei/kit/components/app/pickers"
 import { memo, useMemo, useState } from "react"
-import { type EpicData, type IssueData, issueKey } from "@/features/issues"
+import { issueKey } from "./issue-format"
+import type { IssueData } from "./issues-data"
 
 const MAX_OFFERED_ISSUES = 20
 const SEARCH_MAX_LENGTH = 100
 
 export type AddIssuesPickerProps = Pick<PickerBaseProps, "children" | "align" | "open" | "onOpenChange" | "title"> & {
     projectKey: string
-    epic_id: string
+    field: "epic_id" | "release_id"
+    targetId: string
     issues: readonly IssueData[]
-    epics: readonly EpicData[]
-    onChange: (issue_id: string, epic_id: string | null) => void
+    getGroupTitle: (id: string) => string | undefined
+    canOffer?: (issue: IssueData) => boolean
+    onChange: (issue_id: string, groupId: string | null) => void
 }
 
 export const AddIssuesPicker = memo(function AddIssuesPicker({
     projectKey,
-    epic_id,
+    field,
+    targetId,
     issues,
-    epics,
+    getGroupTitle,
+    canOffer,
     onChange,
     children,
     align,
@@ -41,22 +46,28 @@ export const AddIssuesPicker = memo(function AddIssuesPicker({
             .filter(({ label }) => label.toLowerCase().includes(needle))
             .slice(0, MAX_OFFERED_ISSUES)
             .map(({ issue, label }) => {
-                const title = epics.find((epic) => epic.epic_id === issue.epic_id)?.title
+                const groupId = issue[field]
+                const title = groupId && getGroupTitle(groupId)
                 return {
                     value: issue.issue_id,
                     label,
                     meta: title && <span className="max-w-28 truncate">{title}</span>,
                 }
             })
-    }, [offered, search, projectKey, epics])
+    }, [offered, search, projectKey, field, getGroupTitle])
     const picked = useMemo(
-        () => new Set(issues.filter((issue) => issue.epic_id === epic_id).map((issue) => issue.issue_id)),
-        [issues, epic_id],
+        () => new Set(issues.filter((issue) => issue[field] === targetId).map((issue) => issue.issue_id)),
+        [issues, field, targetId],
     )
     const [wasOpen, setWasOpen] = useState(false)
     if (isOpen !== wasOpen) {
         setWasOpen(isOpen)
-        if (isOpen) setOffered(issues.filter((issue) => issue.epic_id !== epic_id).sort((a, b) => b.number - a.number))
+        if (isOpen)
+            setOffered(
+                issues
+                    .filter((issue) => issue[field] !== targetId && (canOffer?.(issue) ?? true))
+                    .sort((a, b) => b.number - a.number),
+            )
         else setSearch("")
     }
     return (
@@ -81,8 +92,8 @@ export const AddIssuesPicker = memo(function AddIssuesPicker({
                         onChange(
                             issue_id,
                             picked.has(issue_id)
-                                ? (offered.find((issue) => issue.issue_id === issue_id)?.epic_id ?? null)
-                                : epic_id,
+                                ? (offered.find((issue) => issue.issue_id === issue_id)?.[field] ?? null)
+                                : targetId,
                         )
                     }
                     placeholder="Add issues…"

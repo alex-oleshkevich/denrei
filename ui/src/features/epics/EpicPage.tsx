@@ -30,11 +30,11 @@ import {
     useReferenceSources,
     useWorkspacePeople,
 } from "@/features/issues"
+import { AddIssuesPicker, type AddIssuesPickerProps } from "@/features/issues/AddIssuesPicker"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { formatDate } from "@/lib/dates"
-import { AddIssuesPicker, type AddIssuesPickerProps } from "./AddIssuesPicker"
 import { DeleteEpicDialog } from "./DeleteEpicDialog"
 import { EpicMain } from "./EpicMain"
 import { EpicPages } from "./EpicPages"
@@ -153,9 +153,10 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
                     <EpicAddIssues
                         pickers={pickers}
                         projectKey={project.key}
-                        epic_id={epic_id}
+                        field="epic_id"
+                        targetId={epic_id}
                         issues={issues}
-                        epics={epics}
+                        getGroupTitle={(id) => epics.find((epic) => epic.epic_id === id)?.title}
                         align="end"
                         onChange={(issue_id, next) => updateIssue(issue_id, { epic_id: next }).catch(reportFailure)}
                     >

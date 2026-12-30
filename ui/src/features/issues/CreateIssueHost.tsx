@@ -1,6 +1,12 @@
 import { useNavigate } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
-import { type CreateIssueEpic, type CreateIssueParent, closeOverlay, useOverlayRequest } from "@/commands"
+import {
+    type CreateIssueEpic,
+    type CreateIssueParent,
+    type CreateIssueRelease,
+    closeOverlay,
+    useOverlayRequest,
+} from "@/commands"
 import { useProjectApps } from "@/features/apps"
 import type { ProjectData } from "@/features/projects"
 import { useProjectReleases } from "@/features/releases/releases-data"
@@ -19,8 +25,8 @@ export type CreateIssueHostProps = {
 
 export function CreateIssueHost({ workspace, projects, routeProjectKey, issueTab }: CreateIssueHostProps) {
     const { name, seq, defaults } = useOverlayRequest()
-    const { parent, epic } = defaults ?? {}
-    const presetProjectId = (parent ?? epic)?.project_id
+    const { parent, epic, release } = defaults ?? {}
+    const presetProjectId = (parent ?? epic ?? release)?.project_id
     const defaultProject =
         projects.find((project) => project.project_id === presetProjectId) ??
         projects.find((project) => project.key === routeProjectKey) ??
@@ -41,6 +47,7 @@ export function CreateIssueHost({ workspace, projects, routeProjectKey, issueTab
             fallbackCategories={issueTab && issueTab !== "all" ? ISSUE_TAB_CATEGORIES[issueTab] : undefined}
             parent={parent}
             epic={epic}
+            release={release}
         />
     )
 }
@@ -53,6 +60,7 @@ type CreateIssueSessionProps = {
     fallbackCategories?: readonly StatusCategory[]
     parent?: CreateIssueParent
     epic?: CreateIssueEpic
+    release?: CreateIssueRelease
 }
 
 function CreateIssueSession({
@@ -63,6 +71,7 @@ function CreateIssueSession({
     fallbackCategories,
     parent,
     epic,
+    release,
 }: CreateIssueSessionProps) {
     const [projectId, setProjectId] = useState(defaultProjectId)
     const { statuses, isLoading, error, retry } = useProjectStatuses(workspace, projectId)
@@ -96,6 +105,7 @@ function CreateIssueSession({
             fallbackCategories={fallbackCategories}
             parent={parent}
             epic={epic}
+            release={release}
             onCreate={createIssue}
             onOpenIssue={(key) => {
                 closeOverlay()

@@ -10,7 +10,7 @@ import { toast } from "@denrei/kit/components/ui/toast"
 import { formatForDisplay } from "@tanstack/react-hotkeys"
 import { Boxes, CornerLeftUp, Rocket, X } from "lucide-react"
 import { type KeyboardEvent, type ReactNode, useCallback, useMemo, useRef, useState } from "react"
-import type { CreateIssueEpic, CreateIssueParent } from "@/commands"
+import type { CreateIssueEpic, CreateIssueParent, CreateIssueRelease } from "@/commands"
 import type { AppView } from "@/features/apps"
 import { type ProjectData, ProjectPicker } from "@/features/projects"
 import { LateFixDialog } from "@/features/releases/LateFixDialog"
@@ -63,6 +63,7 @@ export type CreateIssueDialogProps = {
     fallbackCategories?: readonly StatusCategory[]
     parent?: CreateIssueParent
     epic?: CreateIssueEpic
+    release?: CreateIssueRelease
     onCreate: (input: IssueInput) => Promise<IssueData>
     onOpenIssue: (key: string) => void
 }
@@ -119,12 +120,17 @@ function CreateIssueForm({
     fallbackCategories = BACKLOG,
     parent: initialParent,
     epic: initialEpic,
+    release: initialRelease,
     onCreate,
     onOpenIssue,
 }: Omit<CreateIssueDialogProps, "open">) {
     const titleRef = useRef<HTMLInputElement>(null)
     const descriptionRef = useRef<HTMLTextAreaElement>(null)
-    const [draft, setDraft] = useState<Draft>(() => ({ ...EMPTY_DRAFT, status_id: defaultStatusId }))
+    const [draft, setDraft] = useState<Draft>(() => ({
+        ...EMPTY_DRAFT,
+        status_id: defaultStatusId,
+        release_id: initialRelease?.release_id,
+    }))
     const [hasTitle, setHasTitle] = useState(false)
     const [parent, setParent] = useState(initialParent)
     const [epic, setEpic] = useState(initialEpic)

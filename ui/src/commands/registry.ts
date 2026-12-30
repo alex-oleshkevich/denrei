@@ -2,7 +2,7 @@ import { copyToClipboard } from "@denrei/kit/lib/clipboard"
 import type { Hotkey } from "@tanstack/react-hotkeys"
 import type { UseNavigateResult } from "@tanstack/react-router"
 import { canManageWorkspace, hasWorkspace, navigationCommands } from "./navigation"
-import { type CreateIssueEpic, openOverlay, toggleOverlay } from "./overlay-store"
+import { type CreateIssueEpic, type CreateIssueRelease, openOverlay, toggleOverlay } from "./overlay-store"
 import { type PlanBoardContext, type PlanPlayContext, planBoardCommands } from "./plan-board-commands"
 import { planCommands } from "./plan-commands"
 import { type PlanDesignContext, planDesignCommands } from "./plan-design-commands"
@@ -297,6 +297,8 @@ export type CommandContext = {
         hasApps: boolean
         /** The release is the screen's subject, so its hotkeys work. */
         isSubject?: true
+        issuePreset?: CreateIssueRelease
+        addIssues?(): void
         openDialog(kind: ReleaseDialogKind): void
         cancel(): void
         reopen(): void
@@ -423,6 +425,14 @@ const releaseDialogCommands: readonly Command[] = releaseDialogRows.map(([id, ti
 }))
 
 const releaseCommands: readonly Command[] = [
+    {
+        id: "release-add-issues",
+        title: "Add issues…",
+        section: "Release",
+        scope: "release",
+        when: (ctx) => isOpenRelease(ctx) && ctx.release?.addIssues !== undefined,
+        run: ({ release }) => release.addIssues?.(),
+    },
     {
         id: "release-ship",
         title: "Release…",
@@ -767,7 +777,9 @@ export const commands: readonly Command[] = [
         hotkeyWhen: ({ sessionList, loopsPage, plansPage, mockupsPage }) =>
             !sessionList && !loopsPage && !plansPage && !mockupsPage,
         scope: "global",
-        run: ({ epic }: CommandRunContext) => openOverlay("createIssue", epic && { epic: epic.issuePreset }),
+        when: (ctx) => !ctx.release?.isSubject || isOpenRelease(ctx),
+        run: ({ epic, release }) =>
+            openOverlay("createIssue", { epic: epic?.issuePreset, release: release?.issuePreset }),
     },
     {
         id: "new-epic",

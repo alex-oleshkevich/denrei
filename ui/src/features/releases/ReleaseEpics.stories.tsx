@@ -1,6 +1,6 @@
 import preview from "../../../.storybook/preview"
 import { type ReleaseEpicData, ReleaseEpics } from "./ReleaseEpics"
-import { LONG_TEXT, longIssueRef, outsideIssues, sampleLink } from "./releases-sample"
+import { LONG_TEXT, sampleLink } from "./releases-sample"
 
 const epics: ReleaseEpicData[] = [
     {
@@ -9,7 +9,6 @@ const epics: ReleaseEpicData[] = [
         hue: "teal",
         completed_issues: 3,
         counted_issues: 4,
-        outside_open_issues: outsideIssues,
         link: sampleLink("e1"),
     },
     {
@@ -18,7 +17,6 @@ const epics: ReleaseEpicData[] = [
         hue: "green",
         completed_issues: 5,
         counted_issues: 5,
-        outside_open_issues: [],
         link: sampleLink("e2"),
     },
 ]
@@ -41,7 +39,6 @@ export const LongContent = meta.story({
                 hue: "purple",
                 completed_issues: 1,
                 counted_issues: 9,
-                outside_open_issues: [...outsideIssues, longIssueRef],
                 link: sampleLink("e3"),
             },
         ],
