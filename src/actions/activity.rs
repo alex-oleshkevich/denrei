@@ -119,7 +119,7 @@ async fn merge_text_edit(
     let mut candidates =
         in_workspace.clone() & subject & Activity::kind.eq(kind) & Activity::created_at.gt(window_start);
     if data.get("to").is_none() {
-        candidates = candidates & Activity::actor_id.eq(actor_id);
+        candidates &= Activity::actor_id.eq(actor_id);
     }
 
     let recent = Activity::query()
