@@ -189,6 +189,36 @@ fn release_routes(route: &mut Router) {
     );
 }
 
+fn secret_routes(route: &mut Router) {
+    use crate::http::handlers::secrets;
+
+    let providers = "/workspaces/{slug}/secret-providers";
+    let provider = "/workspaces/{slug}/secret-providers/{id}";
+    route.get(providers, secrets::providers);
+    route.post(providers, secrets::save_provider);
+    route.patch(provider, secrets::save_provider);
+    route.delete(provider, secrets::delete_provider);
+    route.post(
+        "/workspaces/{slug}/secret-providers/{id}/check",
+        secrets::check_provider,
+    );
+
+    let secrets = "/workspaces/{slug}/projects/{project_id}/secrets";
+    let secret = "/workspaces/{slug}/projects/{project_id}/secrets/{id}";
+    route.get(secrets, secrets::index);
+    route.post(secrets, secrets::save);
+    route.patch(secret, secrets::save);
+    route.delete(secret, secrets::destroy);
+    route.post(
+        "/workspaces/{slug}/projects/{project_id}/secrets/{id}/check",
+        secrets::check,
+    );
+    route.get(
+        "/workspaces/{slug}/projects/{project_id}/secret-access",
+        secrets::access,
+    );
+}
+
 fn environment_routes(route: &mut Router) {
     use crate::http::handlers::{deployments, environments};
 
@@ -421,6 +451,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                 connection_routes(route);
                 github_routes(route);
                 mcp_server_routes(route);
+                secret_routes(route);
                 consent_routes(route);
             });
 

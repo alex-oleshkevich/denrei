@@ -5,7 +5,7 @@ use clap::Parser;
 use denrei_client::login::credentials_path;
 use denrei_runner::options::{Cli, Command, RunOptions};
 use denrei_runner::runner::{self, Timing};
-use denrei_runner::{git, workspace};
+use denrei_runner::{git, install_crypto_provider, workspace};
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 
@@ -14,14 +14,6 @@ const DEFAULT_LOG_LEVEL: &str = "info";
 const QUIET_TARGETS: [&str; 2] = ["tungstenite", "tokio_tungstenite"];
 // rmcp logs upstream response bodies at ERROR level.
 const SILENT_TARGETS: [&str; 1] = ["rmcp"];
-
-#[expect(
-    deprecated,
-    reason = "the only ring provider rustls 0.23.48 offers, as the framework installs"
-)]
-fn install_crypto_provider() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
-}
 
 fn init_logging() {
     let filter = EnvFilter::try_from_env("LOG_LEVEL").unwrap_or_else(|_| EnvFilter::new(DEFAULT_LOG_LEVEL));

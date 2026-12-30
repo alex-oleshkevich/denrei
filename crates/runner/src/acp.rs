@@ -29,7 +29,7 @@ use tracing::{Instrument, info, info_span, warn};
 
 use crate::agent::{self, AgentProcess, AgentSpec, Host};
 use crate::git::TurnBranches;
-use crate::mcp::{Declared, Forwarder};
+use crate::mcp::{Declared, Forwarder, Secrets};
 use crate::text::{rfc3339, strip_invisible};
 
 pub const FLUSH_EVERY: Duration = Duration::from_millis(500);
@@ -135,6 +135,7 @@ struct Live {
 
 #[derive(Default)]
 struct Fold {
+    secrets: Option<Arc<Secrets>>,
     prompt_id: String,
     started_at: Option<Instant>,
     context: Option<ContextUsage>,
@@ -163,6 +164,7 @@ struct Run {
     escaped_bytes: usize,
     started_at: String,
     is_queued: bool,
+    is_held: bool,
 }
 
 pub async fn run_session(
@@ -183,11 +185,21 @@ pub async fn run_session(
         forwarder: &forwarder,
         branches: &branches,
     };
+
+    // An agent that exits at once would hide this stop behind a failure.
+    if channels.stops.try_recv().is_ok() {
+        let _ = channels.turns.try_recv();
+        channels.close();
+        channels.fail_leftovers().await;
+        send(&outbound, Outbound::State(cancelled_state(session_id))).await;
+        return;
+    }
+
     let AgentProcess {
         mut child,
         stdin,
         stdout,
-    } = match agent::start(&spec) {
+    } = match agent::start_session(&spec, forwarder.secrets.as_deref()) {
         Ok(process) => process,
         Err(error) => {
             warn!(session_id, error = %capped(&error.to_string()), "cannot start the agent process");
@@ -265,7 +277,10 @@ where
     } = *channels;
     let transport = Lines::new(line_sink(writer), line_stream(reader));
     let mut phase = Phase::Waiting;
-    let mut fold = Fold::default();
+    let mut fold = Fold {
+        secrets: forwarder.secrets.clone(),
+        ..Fold::default()
+    };
     let declared: OnceLock<Arc<Declared>> = OnceLock::new();
 
     let connection = Client
@@ -321,7 +336,7 @@ where
                 return (Ending::Abandoned, Some(state));
             }
             Ok(ending) => return (ending, None),
-            Err(error) => warn!(session_id, error = %logged(&error), "the agent connection failed"),
+            Err(error) => warn!(session_id, error = %logged(&error, fold.secrets.as_deref()), "the agent connection failed"),
         },
         () = exit => {}
     }
@@ -362,7 +377,7 @@ async fn run_turns(
     let mut live = tokio::select! {
         biased;
         Some(()) = channels.stops.recv() => return Ok(Ending::Abandoned),
-        live = start_agent(cx, session_id, cwd, declared, wanted) => live?,
+        live = start_agent(cx, session_id, cwd, declared, wanted, fold.secrets.as_deref()) => live?,
     };
     // Adapters without session/options first expose defaults in session/new.
     report_options(None, &live.options, outbound).await;
@@ -430,6 +445,7 @@ async fn start_agent(
     cwd: &Path,
     declared: &OnceLock<Arc<Declared>>,
     mut wanted: Declared,
+    secrets: Option<&Secrets>,
 ) -> Result<Live, Error> {
     let initialized = cx
         .send_request(schema::InitializeRequest::new(ProtocolVersion::V1))
@@ -455,7 +471,7 @@ async fn start_agent(
 
     let started = match new_session(cx, cwd, servers).await {
         Err(error) if accepts_api_key => {
-            warn!(error = %logged(&error), "the agent needs a sign-in; sending the API key method");
+            warn!(error = %logged(&error, secrets), "the agent needs a sign-in; sending the API key method");
             let _ = cx
                 .send_request(schema::AuthenticateRequest::new(API_KEY_METHOD))
                 .block_task()
@@ -640,7 +656,9 @@ pub async fn discover_options(spec: AgentSpec, outbound: &mpsc::Sender<Outbound>
 fn log_query_failure(result: Option<Result<Result<(), Error>, Elapsed>>) {
     match result {
         Some(Err(error)) => warn!(%error, "the options query took too long"),
-        Some(Ok(Err(error))) => warn!(error = %logged(&error), "could not read agent options before the first session"),
+        Some(Ok(Err(error))) => {
+            warn!(error = %logged(&error, None), "could not read agent options before the first session")
+        }
         _ => {}
     }
 }
@@ -720,7 +738,7 @@ async fn run_turn(
                 settle(steer, outcome, &mut live.injected, &mut held, outbound).await;
             }
             Some(steer) = channels.steers.recv(), if asking.is_none() && held.is_none() => {
-                asking = route_steer(cx, live, &agent_session, steer, cancel_at.is_some(), outbound).await;
+                asking = route_steer(cx, live, &agent_session, steer, cancel_at.is_some(), outbound, fold.secrets.as_ref()).await;
             }
             () = wait_until(cancel_at) => {
                 return Ok(Some(abandon_turn(session_id, outbound, fold, held).await));
@@ -740,11 +758,17 @@ async fn route_steer(
     steer: Steer,
     is_cancelling: bool,
     outbound: &mpsc::Sender<Outbound>,
+    secrets: Option<&Arc<Secrets>>,
 ) -> Option<(Steer, SteerFuture)> {
     if live.injected.contains(&steer.prompt.prompt_id) {
         send(outbound, steered(&steer, SteerOutcome::Injected)).await;
     } else if live.can_steer && !is_cancelling {
-        let future = steer_request(cx, agent_session, &strip_invisible(&steer.prompt.text));
+        let future = steer_request(
+            cx,
+            agent_session,
+            &strip_invisible(&steer.prompt.text),
+            secrets.cloned(),
+        );
         return Some((steer, future));
     } else {
         send(outbound, steered(&steer, SteerOutcome::Refused)).await;
@@ -791,7 +815,12 @@ async fn answered(asking: &mut Option<(Steer, SteerFuture)>) -> (Steer, SteerOut
     }
 }
 
-fn steer_request(cx: &ConnectionTo<Agent>, session_id: &schema::SessionId, text: &str) -> SteerFuture {
+fn steer_request(
+    cx: &ConnectionTo<Agent>,
+    session_id: &schema::SessionId,
+    text: &str,
+    secrets: Option<Arc<Secrets>>,
+) -> SteerFuture {
     let cx = cx.clone();
     let params = json!({
         "sessionId": session_id,
@@ -808,7 +837,7 @@ fn steer_request(cx: &ConnectionTo<Agent>, session_id: &schema::SessionId, text:
             Ok(answer) if answer["outcome"] == "injected" => SteerOutcome::Injected,
             Ok(_) => SteerOutcome::Refused,
             Err(error) => {
-                warn!(error = %logged(&error), "the agent failed the steer");
+                warn!(error = %logged(&error, secrets.as_deref()), "the agent failed the steer");
                 SteerOutcome::Refused
             }
         }
@@ -865,7 +894,7 @@ async fn apply_update(
         .await;
 
     if let Err(error) = parsed {
-        warn!(error = %logged(&error), "ignored an update that does not parse");
+        warn!(error = %logged(&error, fold.secrets.as_deref()), "ignored an update that does not parse");
     }
 
     let Some(update) = update else { return };
@@ -898,7 +927,7 @@ async fn finish_turn(
         Err(error) if is_connection_terminated(&error) || is_incoming_transport_closed(&error) => return Err(error),
         Err(_) if is_cancelling => (cancelled_state(session_id), None),
         Err(error) => {
-            warn!(session_id, error = %logged(&error), "the agent failed the turn");
+            warn!(session_id, error = %logged(&error, fold.secrets.as_deref()), "the agent failed the turn");
             (error_state(session_id, ErrorReason::TurnFailed), None)
         }
     };
@@ -970,7 +999,10 @@ async fn send(outbound: &mpsc::Sender<Outbound>, message: Outbound) {
 
 async fn send_batches(outbound: &mpsc::Sender<Outbound>, session_id: &str, fold: &mut Fold, is_final: bool) {
     loop {
-        let entries = fold.next_batch();
+        let mut entries = fold.next_batch();
+        if let Some(secrets) = &fold.secrets {
+            secrets.redact(&mut entries);
+        }
         if entries.is_empty() {
             return;
         }
@@ -991,8 +1023,12 @@ pub fn capped(text: &str) -> String {
     text.chars().take(LOG_TEXT_CHARS).collect()
 }
 
-fn logged(error: &Error) -> String {
-    format!("{} {}", error.code, capped(&error.message))
+fn logged(error: &Error, secrets: Option<&Secrets>) -> String {
+    let mut message = format!("{} {}", error.code, error.message);
+    if let Some(secrets) = secrets {
+        secrets.values.mask(&mut message);
+    }
+    capped(&message)
 }
 
 fn line_sink<W>(writer: W) -> LineSink
@@ -1166,6 +1202,7 @@ fn window_name(text: &str) -> Option<String> {
 impl Fold {
     fn start(&mut self, prompt_id: &str) {
         *self = Self {
+            secrets: self.secrets.take(),
             prompt_id: prompt_id.to_owned(),
             started_at: Some(Instant::now()),
             previous_cost: self.total_cost.unwrap_or(self.previous_cost),
@@ -1250,8 +1287,16 @@ impl Fold {
             Pending::Ready(entry) => entry,
             Pending::Run => {
                 let run = self.run.as_mut()?;
+                let mut text = run.text.clone();
                 run.is_queued = false;
-                run_entry(run, None)
+                run.is_held = self
+                    .secrets
+                    .as_ref()
+                    .is_some_and(|secrets| secrets.values.mask_unfinished(&mut text));
+                if text.is_empty() {
+                    return None;
+                }
+                run_entry(run, &text, None)
             }
             Pending::Tool => return self.tool_entry(id),
         };
@@ -1334,6 +1379,7 @@ impl Fold {
             escaped_bytes: 0,
             started_at: now(),
             is_queued: false,
+            is_held: false,
         });
         self.run_count += 1;
 
@@ -1344,9 +1390,9 @@ impl Fold {
         let Some(run) = self.run.take() else { return };
 
         let is_thought = run.kind == EntryKind::Thought;
-        if run.is_queued || is_thought {
+        if run.is_queued || run.is_held || is_thought {
             let ended_at = is_thought.then(now);
-            self.queue(run.id.clone(), Pending::Ready(run_entry(&run, ended_at)));
+            self.queue(run.id.clone(), Pending::Ready(run_entry(&run, &run.text, ended_at)));
         }
     }
 
@@ -1486,10 +1532,10 @@ fn payload_bytes(title: &str, content: &[ToolContent], locations: &[ToolLocation
     serde_json::to_string(&(title, content, locations)).map_or(0, |json| json.len())
 }
 
-fn run_entry(run: &Run, ended_at: Option<String>) -> Entry {
+fn run_entry(run: &Run, text: &str, ended_at: Option<String>) -> Entry {
     let body = match run.kind {
-        EntryKind::Thought => json!({ "text": run.text, "started_at": run.started_at, "ended_at": ended_at }),
-        _ => json!({ "text": run.text }),
+        EntryKind::Thought => json!({ "text": text, "started_at": run.started_at, "ended_at": ended_at }),
+        _ => json!({ "text": text }),
     };
 
     Entry {
