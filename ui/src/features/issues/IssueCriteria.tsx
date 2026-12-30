@@ -7,16 +7,27 @@ import { Check, Circle, Plus, X } from "lucide-react"
 import { memo, type ReactElement, useCallback, useLayoutEffect, useRef, useState } from "react"
 import { OVERLAY_SELECTOR } from "@/commands"
 import type { CriterionStatus } from "@/commands/registry"
+import { CriterionEvidence, type EvidenceSources } from "./CriterionEvidence"
 
 const CRITERION_MAX_LENGTH = 500
+const NOT_LOADED: EvidenceSources = {}
 
-export type CriterionData = { criterion_id: string; text: string; status: CriterionStatus }
+export type CriterionEvidenceData = {
+    evidence_url?: string | null
+    evidence_reference_id?: string | null
+    evidence_note?: string | null
+}
+
+export type CriterionData = CriterionEvidenceData & { criterion_id: string; text: string; status: CriterionStatus }
 
 export const CRITERION_STATUS_LABELS: Record<CriterionStatus, string> = {
     open: "Open",
     passed: "Passed",
     failed: "Failed",
 }
+
+const hasEvidence = ({ evidence_url, evidence_reference_id, evidence_note }: CriterionData) =>
+    Boolean(evidence_url || evidence_reference_id || evidence_note)
 
 function CriterionStatusIcon({ status }: { status: CriterionStatus }): ReactElement {
     switch (status) {
@@ -75,6 +86,7 @@ function CriterionEdit({ text, onSave, onClose }: CriterionEditProps) {
 type CriterionRowProps = {
     criterion: CriterionData
     isEditing: boolean
+    sources?: EvidenceSources
     onMark: IssueCriteriaProps["onMark"]
     onEditingChange: IssueCriteriaProps["onEditingChange"]
     onEdit: IssueCriteriaProps["onEdit"]
@@ -85,6 +97,7 @@ type CriterionRowProps = {
 const CriterionRow = memo(function CriterionRow({
     criterion,
     isEditing,
+    sources,
     onMark,
     onEditingChange,
     onEdit,
@@ -153,6 +166,7 @@ const CriterionRow = memo(function CriterionRow({
                     </>
                 )
             }
+            trailing={sources && <CriterionEvidence criterion={criterion} sources={sources} />}
             meta={<RowMenu label="Criterion actions" getActions={menuActions} />}
         />
     )
@@ -197,6 +211,7 @@ export type IssueCriteriaProps = {
     isLoadingError?: boolean
     isAdding: boolean
     editingId?: string
+    sources?: EvidenceSources
     onAddingChange: (isAdding: boolean) => void
     onEditingChange: (criterion_id: string | undefined) => void
     onAdd: (text: string) => void
@@ -212,6 +227,7 @@ export const IssueCriteria = memo(function IssueCriteria({
     isLoadingError = false,
     isAdding,
     editingId,
+    sources = NOT_LOADED,
     onAddingChange,
     onEditingChange,
     onAdd,
@@ -314,6 +330,7 @@ export const IssueCriteria = memo(function IssueCriteria({
                                     key={criterion.criterion_id}
                                     criterion={criterion}
                                     isEditing={criterion.criterion_id === editingId}
+                                    sources={hasEvidence(criterion) ? sources : undefined}
                                     onMark={onMark}
                                     onEditingChange={onEditingChange}
                                     onEdit={onEdit}
