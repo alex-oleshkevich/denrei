@@ -23,6 +23,10 @@ pub(super) fn is_same_content(one: &Value, other: &Value) -> bool {
         if let Some(fields) = row.as_object_mut() {
             fields.retain(|name, _| !PLACE_FIELDS.contains(&name.as_str()));
         }
+        // The end of a round takes the options off a question.
+        if let Some(body) = row.get_mut("body").and_then(Value::as_object_mut) {
+            body.remove("asked");
+        }
 
         row
     };

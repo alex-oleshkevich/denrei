@@ -6,6 +6,7 @@ use laravel::prelude::Enum;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::Validate;
+use rmcp::schemars;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -53,6 +54,34 @@ pub struct PlanItemBody {
     pub fact: Option<FactBody>,
     /// The look and the content of a board item.
     pub board: Option<BoardBody>,
+    /// Set on a fact while it is a question of the current round.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asked: Option<Asked>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AnswerOption {
+    pub label: String,
+    /// What follows from it, in a few words.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Asked {
+    pub options: Vec<AnswerOption>,
+    /// The index of the option that the agent would take.
+    pub recommended: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answered: Option<Answered>,
+}
+
+/// The fact then says both as one decision, so this keeps the question for a change of mind.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Answered {
+    pub question: String,
+    pub answer: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]

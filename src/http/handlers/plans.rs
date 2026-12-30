@@ -74,7 +74,7 @@ pub struct CreateFromPlanInput {
 }
 
 // A chat's agent reaches more than a project-limited key does, so such a key starts none, as on /sessions.
-fn ensure_can_chat(scope: &ProjectScope) -> laravel::Result<()> {
+pub(super) fn ensure_can_chat(scope: &ProjectScope) -> laravel::Result<()> {
     if *scope != ProjectScope::All {
         return Err(laravel::abort(404));
     }

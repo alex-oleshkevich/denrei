@@ -471,6 +471,62 @@ async fn a_terminal_call_is_a_change_of_its_own(app: Application) {
     assert_eq!(titles(&chat.read("").await, "epics"), ["Offline"]);
 }
 
+// The answers to a round become decisions and reach the agent as one message.
+// GIVEN a round of two questions with options that the agent asked in the chat
+// WHEN a person answers the first with words of their own, and ends the round twice with "draft"
+// THEN the first is a decision and the second is still an open question
+// AND the agent gets one message with the answer, the open question and the request to draft
+#[laravel::test]
+async fn a_round_of_questions_ends_in_decisions_and_one_message(app: Application) {
+    let chat = a_chat(app).await;
+    let options = json!([{ "label": "One day", "hint": "Small storage" }, { "label": "A week" }]);
+    let question = |id: &str, text: &str| json!({ "id": id, "kind": "question", "text": text, "options": options, "recommended": 1 });
+    let written = chat
+        .agent(
+            "plan_write",
+            json!({ "facts": [question("keep", "How long do we keep it?"), question("who", "Who sees it?")] }),
+        )
+        .await;
+    let round_url = format!("{}/round", chat.plan_url);
+    let asked = chat.read("/round").await;
+
+    let answered: Value = chat
+        .app
+        .post(format!("{round_url}/{}", text(&written["ids"]["keep"])))
+        .json(json!({ "answer": "Two days" }))
+        .acting_as(&chat.owner)
+        .await
+        .assert_ok()
+        .json();
+    for _ in 0..2 {
+        chat.app
+            .post(&round_url)
+            .json(json!({ "end": "draft" }))
+            .acting_as(&chat.owner)
+            .await
+            .assert_no_content();
+    }
+
+    assert_eq!(asked[0]["options"], options);
+    assert_eq!(asked[0]["recommended"], 1);
+    assert_eq!(answered[0]["answer"], "Two days");
+    assert_eq!(chat.read("/round").await, json!([]));
+    let facts = chat.read("/facts").await;
+    assert_eq!(facts[0]["kind"], "decision");
+    assert_eq!(facts[0]["text"], "How long do we keep it? Two days");
+    assert_eq!(facts[1]["kind"], "question");
+    let sent = SessionEntry::query()
+        .filter(SessionEntry::session_id.eq(chat.session_id) & SessionEntry::sent_at.is_null())
+        .get()
+        .await
+        .expect("prompts");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        sent[0].body["text"],
+        "My answers:\n- How long do we keep it? Two days\n\nStill open:\n- Who sees it?\n\nThat is enough. Draft the plan now."
+    );
+}
+
 // An assistant without a runner plans in the chat of its own plan only.
 // GIVEN a plan with a selected item, a second plan, and an assistant whose provider calls plan_write on both
 // WHEN a person starts a chat with it

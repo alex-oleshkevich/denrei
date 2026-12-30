@@ -41,6 +41,7 @@ pub mod pages;
 pub mod password_resets;
 pub mod plan_board;
 pub mod plan_content;
+pub mod plan_round;
 pub mod plans;
 pub mod projects;
 pub mod pwa;
