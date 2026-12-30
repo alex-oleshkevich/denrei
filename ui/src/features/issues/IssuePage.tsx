@@ -12,8 +12,10 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router"
 import { Trash2 } from "lucide-react"
 import {
     cloneElement,
+    createContext,
     memo,
     type ReactNode,
+    use,
     useCallback,
     useEffect,
     useLayoutEffect,
@@ -33,9 +35,10 @@ import { ShellHeader } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
 import { MANAGER_ROLES } from "@/lib/roles"
 import { useFileTransfer } from "@/lib/uploads"
+import type { EvidenceSources } from "./CriterionEvidence"
 import { useProjectEpics } from "./epics-data"
 import { IssueActivity, type IssueActivityProps } from "./IssueActivity"
-import { IssueCriteriaConnected } from "./IssueCriteriaConnected"
+import { IssueCriteriaConnected, type IssueCriteriaConnectedProps } from "./IssueCriteriaConnected"
 import { IssueHeader } from "./IssueHeader"
 import { IssueMain } from "./IssueMain"
 import { IssueProperties, type IssuePropertiesProps } from "./IssueProperties"
@@ -388,7 +391,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     )
 
     return (
-        <>
+        <IssueRelatedProvider workspace={workspace} issueKey={key} issueId={issue.issue_id}>
             {header}
             {lateFix && <LateFixDialog {...lateFix} />}
             <SplitView
@@ -430,25 +433,20 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                                     delegateId={issue.delegate_id}
                                     isLoading={false}
                                 />
-                                <IssuePullRequests
-                                    workspace={workspace}
-                                    issueKey={key}
-                                    issueId={issue.issue_id}
-                                    withLoading={false}
-                                />
-                                <IssueEnvironmentsGroup
-                                    workspace={workspace}
-                                    issueKey={key}
-                                    issueId={issue.issue_id}
-                                    withLoading={false}
-                                />
+                                <IssuePullRequests withLoading={false} />
+                                <IssueEnvironmentsGroup workspace={workspace} withLoading={false} />
                             </div>
                         )}
-                        <IssueCriteriaConnected
+                        <IssueCriteriaWithEvidence
                             workspace={workspace}
                             project_id={project.project_id}
                             issue_id={issue.issue_id}
                             isAdding={isAddingCriterion}
+                            references={
+                                attachments.isLoading || (attachments.hasError && !attachments.items.length)
+                                    ? undefined
+                                    : attachments.items
+                            }
                             onAddingChange={setAddingCriterion}
                         />
                         {subIssuesSection}
@@ -479,8 +477,51 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                 }
                 aside={!isMobile && aside}
             />
-        </>
+        </IssueRelatedProvider>
     )
+}
+
+type IssueRelated = {
+    pullRequests: ReturnType<typeof useIssuePullRequests>
+    environments: Pick<ReturnType<typeof useIssueEnvironments>, "data" | "isLoading" | "isError" | "refetch">
+}
+
+const IssueRelatedContext = createContext<IssueRelated | null>(null)
+
+const useIssueRelated = () => use(IssueRelatedContext) as IssueRelated
+
+type IssueRelatedProviderProps = { workspace: string; issueKey: string; issueId: string; children: ReactNode }
+
+// Fetched once here: a second subscriber would request each live change twice.
+function IssueRelatedProvider({ workspace, issueKey, issueId, children }: IssueRelatedProviderProps) {
+    const { pullRequests, isLoading, hasError, onRetry } = useIssuePullRequests(workspace, issueKey, issueId)
+    const environments = useIssueEnvironments(workspace, issueKey, issueId)
+    const { data, isLoading: isLoadingEnvironments, isError, refetch } = environments
+    const related = useMemo(
+        () => ({
+            pullRequests: { pullRequests, isLoading, hasError, onRetry },
+            environments: { data, isLoading: isLoadingEnvironments, isError, refetch },
+        }),
+        [pullRequests, isLoading, hasError, onRetry, data, isLoadingEnvironments, isError, refetch],
+    )
+    return <IssueRelatedContext value={related}>{children}</IssueRelatedContext>
+}
+
+type IssueCriteriaWithEvidenceProps = Omit<IssueCriteriaConnectedProps, "sources"> & {
+    references?: EvidenceSources["references"]
+}
+
+function IssueCriteriaWithEvidence({ references, ...props }: IssueCriteriaWithEvidenceProps) {
+    const { pullRequests, environments } = useIssueRelated()
+    const sources = useMemo(
+        () => ({
+            pullRequests: pullRequests.isLoading ? undefined : pullRequests.pullRequests,
+            environments: environments.isLoading ? undefined : (environments.data ?? []),
+            references,
+        }),
+        [pullRequests, environments, references],
+    )
+    return <IssueCriteriaConnected {...props} sources={sources} />
 }
 
 type IssueAsideProps = Omit<IssuePropertiesProps, "open" | "onOpenChange" | "children"> & {
@@ -496,41 +537,28 @@ const IssueAside = memo(function IssueAside({ pickers, sessions, withRelated, ..
             {withRelated && (
                 <>
                     <IssueSessions {...sessions} workspace={props.workspace} delegateId={props.issue.delegate_id} />
-                    <IssuePullRequests
-                        workspace={props.workspace}
-                        issueKey={formatIssueKey({ key: props.projectKey }, props.issue)}
-                        issueId={props.issue.issue_id}
-                    />
-                    <IssueEnvironmentsGroup
-                        workspace={props.workspace}
-                        issueKey={formatIssueKey({ key: props.projectKey }, props.issue)}
-                        issueId={props.issue.issue_id}
-                    />
+                    <IssuePullRequests />
+                    <IssueEnvironmentsGroup workspace={props.workspace} />
                 </>
             )}
         </IssueProperties>
     )
 })
 
-type IssuePullRequestsProps = { workspace: string; issueKey: string; issueId: string; withLoading?: boolean }
+type IssuePullRequestsProps = { withLoading?: boolean }
 
-const IssuePullRequests = memo(function IssuePullRequests({
-    workspace,
-    issueKey,
-    issueId,
-    withLoading = true,
-}: IssuePullRequestsProps) {
-    const group = useIssuePullRequests(workspace, issueKey, issueId)
+const IssuePullRequests = memo(function IssuePullRequests({ withLoading = true }: IssuePullRequestsProps) {
+    const group = useIssueRelated().pullRequests
     return <PullRequestsGroup {...group} isLoading={withLoading && group.isLoading} />
 })
 
+type IssueEnvironmentsGroupProps = { workspace: string; withLoading?: boolean }
+
 const IssueEnvironmentsGroup = memo(function IssueEnvironmentsGroup({
     workspace,
-    issueKey,
-    issueId,
     withLoading = true,
-}: IssuePullRequestsProps) {
-    const { data, isLoading, isError, refetch } = useIssueEnvironments(workspace, issueKey, issueId)
+}: IssueEnvironmentsGroupProps) {
+    const { data, isLoading, isError, refetch } = useIssueRelated().environments
     return (
         <IssueEnvironments
             environments={data ?? []}
