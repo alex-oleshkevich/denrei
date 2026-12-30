@@ -3,17 +3,13 @@ set -euo pipefail
 
 cd "$(dirname -- "$0")/.." || exit 1
 
-SOPS_VERSION=3.13.3
-SOPS_SHA256=e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b
 UC_VERSION=0.20.0
 UC_SHA256=cc70dd68d3eb3323736f00266eb5f04b93ee6fdd119732f18492e11ef98530a8
 
 bin="$HOME/.local/bin"
 mkdir -p "$bin"
 
-curl -fsSLo "$bin/sops" "https://github.com/getsops/sops/releases/download/v$SOPS_VERSION/sops-v$SOPS_VERSION.linux.amd64"
-echo "$SOPS_SHA256  $bin/sops" | sha256sum -c -
-chmod 755 "$bin/sops"
+scripts/ci-install-sops.sh
 
 curl -fsSLo "$RUNNER_TEMP/uc.tar.gz" "https://github.com/psviderski/uncloud/releases/download/v$UC_VERSION/uc_linux_amd64.tar.gz"
 echo "$UC_SHA256  $RUNNER_TEMP/uc.tar.gz" | sha256sum -c -
