@@ -745,9 +745,20 @@ async fn mentions_start_and_continue_an_assistant_session(app: Application) {
     assert_eq!(json!(session.issue_id), issue["issue_id"]);
     assert!(session.provider_id.is_some());
     queue.assert_pushed_where::<RunAssistant>(|job| job.session_id == session.id);
+    app.delete("/api/workspaces/acme")
+        .acting_as(&ada)
+        .await
+        .assert_no_content();
+    RunAssistant {
+        workspace_id: session.workspace_id,
+        session_id: session.id,
+    }
+    .handle()
+    .await
+    .expect("skip a deleted workspace");
     assert_eq!(
         SessionEntry::query()
-            .filter(SessionEntry::session_id.eq(session.id))
+            .filter(SessionEntry::session_id.eq(session.id) & SessionEntry::sent_at.is_null())
             .count()
             .await
             .expect("prompts"),

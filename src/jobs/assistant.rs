@@ -45,7 +45,9 @@ impl RunAssistant {
         let workspace_id = self.workspace_id;
         let session_id = self.session_id;
         db::transaction(async |tx| {
-            lock_workspace(workspace_id).await?;
+            if lock_workspace(workspace_id).await?.deleted_at.is_some() {
+                return Ok(None);
+            }
             let Some(mut session) = find_session(workspace_id, session_id).await? else {
                 return Ok(None);
             };
@@ -96,6 +98,7 @@ impl RunAssistant {
         let session_id = self.session_id;
         let current = db::query!(
             "SELECT e.id FROM agent_sessions s JOIN session_entries e ON e.session_id = s.id AND e.workspace_id = s.workspace_id
+             JOIN workspaces w ON w.id = s.workspace_id AND w.deleted_at IS NULL
              WHERE s.workspace_id = {workspace_id} AND s.id = {session_id} AND s.status = 'running'
              AND e.kind = 'prompt' AND e.sent_at IS NOT NULL ORDER BY e.sent_at DESC, e.id DESC LIMIT 1"
         ).scalar::<Uuid>().await?;
@@ -353,7 +356,9 @@ impl RunAssistant {
 // A killed worker cannot run a failure hook. Never replay a turn that may already have written data.
 pub async fn recover_interrupted_turns() -> laravel::Result<()> {
     let turns = db::query!(
-        "SELECT s.workspace_id, s.id, p.id FROM agent_sessions s JOIN LATERAL (
+        "SELECT s.workspace_id, s.id, p.id FROM agent_sessions s
+         JOIN workspaces w ON w.id = s.workspace_id AND w.deleted_at IS NULL
+         JOIN LATERAL (
             SELECT id, sent_at FROM session_entries WHERE workspace_id = s.workspace_id AND session_id = s.id
             AND kind = 'prompt' AND sent_at IS NOT NULL ORDER BY sent_at DESC, id DESC LIMIT 1
          ) p ON true WHERE s.provider_id IS NOT NULL AND s.status = 'running'
