@@ -1,6 +1,7 @@
 import { ErrorState } from "@denrei/kit/components/app/route-states"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { createFileRoute, Link } from "@tanstack/react-router"
+import { useDropOverlayRequest } from "@/commands"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { useReleaseStatuses } from "@/features/releases"
 import { ReleaseStatusesSettings } from "@/features/settings"
@@ -33,6 +34,8 @@ type ProjectStatusesProps = { workspace: string; project: ProjectData }
 function ProjectStatuses({ workspace, project }: ProjectStatusesProps) {
     const { statuses, isLoading, error, retry, createStatus, renameStatus, moveStatus, deleteStatus } =
         useReleaseStatuses(workspace, project.project_id)
+    useDropOverlayRequest("createPlanningStatus", Boolean(error))
+    useDropOverlayRequest("createStabilizingStatus", Boolean(error))
 
     if (error) return <ErrorState line="Could not load statuses." onReload={retry} home={<Link to="/" />} />
 

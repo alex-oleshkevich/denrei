@@ -19,11 +19,13 @@ export function useReleaseLeftovers(workspace: string, project_id: string, relea
         (candidate) => candidate.stage === "planning" && candidate.release_id !== release_id,
     )
 
+    const isChecking = isLoading || projectReleases.isLoading || issueStatuses.isLoading
+
     return {
         reasons: detail?.readiness?.reasons ?? [],
-        unfinished: unfinished.map((issue) => toIssueRef(workspace, issue)),
+        unfinished: isChecking ? [] : unfinished.map((issue) => toIssueRef(workspace, issue)),
         nextRelease: next && { release_id: next.release_id, label: releaseLabel(next) },
-        isChecking: isLoading || projectReleases.isLoading || issueStatuses.isLoading,
+        isChecking,
         error: error ?? projectReleases.error ?? issueStatuses.error,
     }
 }

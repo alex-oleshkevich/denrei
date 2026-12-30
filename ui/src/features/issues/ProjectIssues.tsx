@@ -44,6 +44,7 @@ export function ProjectIssues({ workspace, project, search, epicId, releaseId, e
         deleteIssue,
         restoreIssue,
     } = useProjectIssues(workspace, project.project_id, releaseId)
+    const { issues: referableIssues } = useProjectIssues(workspace, project.project_id)
     const scopedIssues = useMemo(() => {
         if (epicId) return projectIssues.filter((issue) => issue.epic_id === epicId)
         if (releaseId) return projectIssues.filter((issue) => issue.release_id === releaseId)
@@ -68,7 +69,7 @@ export function ProjectIssues({ workspace, project, search, epicId, releaseId, e
         releases,
         reloadRelease,
         projectKey: project.key,
-        issues: projectIssues,
+        issues: [...projectIssues, ...referableIssues],
         statuses,
     })
     const onChange = useCallback(
