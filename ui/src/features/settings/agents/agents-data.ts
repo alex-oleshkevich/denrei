@@ -3,6 +3,7 @@ import { useAuthAdapter } from "@/auth/adapter"
 import { useAgentChoices } from "@/features/sessions"
 import { api } from "@/lib/api"
 import { liveSync, useLiveFetch } from "@/lib/live"
+import type { WorkspaceMemberData } from "../members/MembersSection"
 import { useAgentPresence } from "../runners/runners-data"
 
 export type ProviderInput = { name: string; kind: string; api_key: string; base_url?: string }
@@ -12,6 +13,12 @@ export type AgentSettings = {
     model: string | null
     effort: string | null
     can_read_code: boolean
+}
+
+export function workspaceAgents(members: readonly WorkspaceMemberData[]) {
+    return members
+        .filter((member) => member.kind === "agent" && member.status === "active")
+        .map(({ user_id, name }) => ({ user_id, name }))
 }
 
 export function useAgents(slug: string, canManage: boolean) {
