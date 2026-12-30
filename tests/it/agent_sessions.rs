@@ -9,10 +9,11 @@ use app::actions::files::{MAX_ATTACHMENTS_PER_MESSAGE, SESSION_IMAGE_LIMIT_BYTES
 use app::actions::runners::delete_runner;
 use app::jobs::assistant::{RunAssistant, recover_interrupted_turns};
 use app::models::{
-    AgentSession, File, Reference, ReferenceKind, SessionEntry, SessionEntryKind, SessionStatus, SteerState, User,
-    UserKind, Workspace,
+    AgentMemory, AgentSession, File, Reference, ReferenceKind, SessionEntry, SessionEntryKind, SessionStatus,
+    SteerState, User, UserKind, Workspace,
 };
 use app::runner::{AgentChoice, AgentOptions, RunnerKey, RunnerRegistry};
+use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Json, Router};
 use http::{
@@ -143,6 +144,51 @@ async fn an_interrupted_assistant_turn_fails_without_replaying_the_prompt(app: A
     assert_eq!(detail["status"], "error");
     assert_eq!(detail["entries"][0]["is_queued"], false);
     assert_eq!(detail["entries"][1]["provider_error"], "interrupted");
+}
+
+#[laravel::test(app = app_allowing_private_urls)]
+async fn an_assistant_cannot_run_again_after_attempting_a_write(app: Application) {
+    let _queue = queue::fake();
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    a_project(&app, "acme", &ada, "PAY").await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
+    let base = format!("http://{}/v1", listener.local_addr().expect("an address"));
+    let handler = |Json(request): Json<Value>| async move {
+        let messages = request["messages"].as_array().expect("messages");
+        if messages.last().expect("a message")["role"] == "tool" {
+            return (StatusCode::BAD_GATEWAY, String::new());
+        }
+        let args = json!({"project":"PAY","text":"Use euros.","kind":"decision"});
+        let call = json!({"index":0,"id":"call_1","type":"function","function":{"name":"memory_record","arguments":args.to_string()}});
+        let event = json!({"choices":[{"delta":{"tool_calls":[call]}}]});
+        (StatusCode::OK, format!("data: {event}\n\ndata: [DONE]\n\n"))
+    };
+    let server = Router::new().route("/v1/chat/completions", post(handler));
+    tokio::spawn(async move { axum::serve(listener, server).await });
+
+    let agent = an_assistant(&app, &ada, &base).await;
+    let session = app
+        .post(sessions_url("acme"))
+        .acting_as(&ada)
+        .json(json!({"text":"Remember the currency","file_ids":[],"agent_id":agent["user_id"]}))
+        .await
+        .assert_created()
+        .json();
+    RunAssistant {
+        workspace_id: acme.id,
+        session_id: session_row(&session).await.id,
+    }
+    .handle()
+    .await
+    .expect("record a failed turn");
+
+    assert_eq!(session_row(&session).await.status, SessionStatus::Error);
+    assert_eq!(AgentMemory::query().count().await.expect("memories"), 1);
+    app.post(format!("{}/run-again", session_target(&session)))
+        .acting_as(&ada)
+        .await
+        .assert_status(409);
 }
 
 // GIVEN an Assistant with an OpenAI-compatible provider and no runner

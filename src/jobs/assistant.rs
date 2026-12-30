@@ -146,6 +146,33 @@ impl RunAssistant {
         .await
     }
 
+    async fn mark_tool_write(&self, prompt_id: Uuid) -> laravel::Result<()> {
+        let workspace_id = self.workspace_id;
+        let session_id = self.session_id;
+        db::transaction(async |tx| {
+            lock_workspace(workspace_id).await?;
+            if !self.active(prompt_id).await? {
+                return Err(laravel::abort(409));
+            }
+            let mut prompt = SessionEntry::first_where(
+                SessionEntry::workspace_id.eq(workspace_id)
+                    & SessionEntry::session_id.eq(session_id)
+                    & SessionEntry::id.eq(prompt_id),
+            )
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+            if prompt.body["tool_write_started"].as_bool() == Some(true) {
+                return Ok(());
+            }
+            prompt.body["tool_write_started"] = json!(true);
+            let body = prompt.body.clone();
+            update!(prompt { body }).await?;
+            record_change(tx, workspace_id, &[entry_change(prompt_id, Action::Update)]).await?;
+            Ok(())
+        })
+        .await
+    }
+
     async fn messages(&self) -> laravel::Result<Vec<Value>> {
         let history = SessionEntry::query()
             .filter(
@@ -257,6 +284,9 @@ impl RunAssistant {
                     }
                     assistant_code::call(workspace_id, project_id, name, arguments).await
                 } else {
+                    if assistant::writes(name) {
+                        self.mark_tool_write(prompt.id).await?;
+                    }
                     assistant::call(session, name, arguments).await
                 };
                 let content = match result {

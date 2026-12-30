@@ -17,19 +17,25 @@ fn allowed(name: &str) -> bool {
             | "label_list"
             | "issue_list"
             | "issue_get"
-            | "issue_create"
-            | "issue_update"
             | "comment_list"
-            | "comment_create"
             | "page_search"
             | "page_get"
-            | "page_create"
-            | "page_update"
             | "epic_list"
             | "epic_get"
+            | "memory_list"
+    ) || writes(name)
+}
+
+pub(crate) fn writes(name: &str) -> bool {
+    matches!(
+        name,
+        "issue_create"
+            | "issue_update"
+            | "comment_create"
+            | "page_create"
+            | "page_update"
             | "epic_create"
             | "epic_update"
-            | "memory_list"
             | "memory_record"
             | "criteria_update"
     )

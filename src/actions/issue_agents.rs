@@ -187,7 +187,7 @@ async fn session_facts(workspace_id: Uuid, session_ids: &[Uuid]) -> laravel::Res
              ORDER BY r.sent_at DESC, r.id DESC LIMIT 1
          ) run ON true
          LEFT JOIN LATERAL (
-             SELECT coalesce(bool_or(u.kind = 'prompt'), false) AS has_unanswered_prompt,
+             SELECT coalesce(bool_or(u.kind = 'prompt' AND u.body ->> 'tool_write_started' IS DISTINCT FROM 'true'), false) AS has_unanswered_prompt,
                  coalesce(bool_or(u.kind IN ('thought', 'tool')), false) AS has_output,
                  coalesce(bool_or(u.kind = 'error'), false) AS has_error
              FROM session_entries u
@@ -209,7 +209,8 @@ async fn unanswered_prompts(
     let mut unanswered = SessionEntry::workspace_id.eq(session.workspace_id)
         & SessionEntry::session_id.eq(session.id)
         & SessionEntry::kind.eq(SessionEntryKind::Prompt)
-        & SessionEntry::sent_at.is_not_null();
+        & SessionEntry::sent_at.is_not_null()
+        & db::Condition::from(db::raw!("body ->> 'tool_write_started' IS DISTINCT FROM 'true'"));
     if let Some(answered_at) = answered_at {
         unanswered &= SessionEntry::sent_at.gt(answered_at);
     }
