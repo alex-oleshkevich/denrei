@@ -568,13 +568,14 @@ fn token_routes(app: &Application) -> Vec<(String, String)> {
     routes
 }
 
-const OPEN_TO_LIMITED_KEYS: [(&str, &str); 6] = [
+const OPEN_TO_LIMITED_KEYS: [(&str, &str); 7] = [
     ("GET", "/api/me"),
     ("GET", "/api/workspaces/{slug}"),
     ("GET", "/api/workspaces/{slug}/members"),
     ("GET", "/api/workspaces/{slug}/projects"),
     ("GET", "/api/workspaces/{slug}/plans"),
     ("GET", "/api/workspaces/{slug}/mockups"),
+    ("GET", "/api/workspaces/{slug}/mockup-previews"),
 ];
 
 // A route added later stays closed to limited keys until someone opens it on purpose.
@@ -637,6 +638,7 @@ async fn every_token_route_is_closed_to_a_limited_key_aimed_at_another_project(a
             .replace("{loop_id}", &fresh())
             .replace("{plan_id}", &fresh())
             .replace("{plan_item_id}", &fresh())
+            .replace("{change_id}", &fresh())
             .replace("{mockup_ref}", &fresh())
             .replace("{number}", "1")
             .replace("{file_id}", &fresh())
