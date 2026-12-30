@@ -47,6 +47,8 @@ pub struct Project {
     pub require_passed_criteria: bool,
     #[default]
     pub wake_on_ci_errors: bool,
+    #[default]
+    pub wake_on_reviews: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

@@ -15,6 +15,7 @@ use crate::http::github::{repository_path, valid_head_sha};
 use crate::jobs::record_pull_request_activity::RecordPullRequestActivity;
 use crate::jobs::refresh_repository_paths::RefreshRepositoryPaths;
 use crate::jobs::sync_pull_request::SyncPullRequest;
+use crate::jobs::wake_for_review::WakeForReview;
 use crate::models::{CodeHost, CodeHostKind, CodeHostState, Repository};
 
 const FAILED_CHECKS_PER_MINUTE: i64 = 60;
@@ -175,6 +176,11 @@ async fn pull_request(host: &CodeHost, installation_id: u64, event: &str, payloa
         // A merge waits for the debounced state sync, so a pull request opened or closed just before it counts.
         let delay = if job.is_merge() { MERGE_DELAY_SECONDS } else { 0 };
         job.dispatch().delay(delay.seconds()).await?;
+    }
+    if event == "pull_request_review"
+        && let Some(job) = WakeForReview::from_delivery(host, installation_id, payload)
+    {
+        job.dispatch().await?;
     }
 
     Ok(())

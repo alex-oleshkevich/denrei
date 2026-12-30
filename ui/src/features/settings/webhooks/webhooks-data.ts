@@ -51,6 +51,7 @@ export const WEBHOOK_EVENT_GROUPS: readonly WebhookEventGroup[] = [
         ["pull_request.merged", "Pull request merged"],
         ["pull_request.closed", "Pull request closed"],
         ["pull_request.ci_failed", "Pull request checks failed"],
+        ["pull_request.reviewed", "Pull request reviewed"],
     ]),
     group("Comments", "All comment events", [
         ["comment.created", "Comment created"],

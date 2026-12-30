@@ -199,7 +199,7 @@ async fn prompt_branches(
          JOIN repositories r ON r.workspace_id = {workspace_id}
            AND r.host_repository_id = (e.body -> 'pull_request' ->> 'host_repository_id')::bigint
          JOIN pull_requests p ON p.workspace_id = {workspace_id} AND p.repository_id = r.id
-           AND p.number = (e.body -> 'pull_request' ->> 'number')::int AND p.state = 'open'
+           AND p.number = (e.body -> 'pull_request' ->> 'number')::int AND p.state IN ('open', 'draft')
          JOIN pull_request_issues l ON l.pull_request_id = p.id AND l.issue_id = s.issue_id
          WHERE e.workspace_id = {workspace_id}
            AND e.id IN (SELECT value::uuid FROM jsonb_array_elements_text({prompt_ids}))"
