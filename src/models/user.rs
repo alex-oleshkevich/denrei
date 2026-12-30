@@ -29,6 +29,8 @@ pub struct User {
     pub external_id: Option<String>,
     #[default]
     pub kind: UserKind,
+    #[default]
+    pub email_on_agent_stop: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
