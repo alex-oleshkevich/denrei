@@ -26,6 +26,8 @@ pub async fn answer(
     Valid(input): Valid<AnswerInput>,
 ) -> laravel::Result<Json<Vec<QuestionView>>> {
     let workspace_id = workspace_id(&params.slug, user.id).await?;
+    // The answer goes to the agent as a chat message of the person who ends the round.
+    ensure_can_chat(&scope)?;
 
     Ok(Json(
         answer_question(workspace_id, params.plan_id, params.plan_item_id, &input.answer, &scope).await?,
