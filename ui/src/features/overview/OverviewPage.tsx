@@ -40,6 +40,9 @@ const defaultInstructions = (place: string, isWorkspace: boolean) =>
 const linkClass =
     "rounded-sm font-medium text-fg-secondary underline underline-offset-3 outline-none hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus"
 
+const isWrittenSince = ({ written_at }: OverviewView, time: string) =>
+    written_at !== null && Date.parse(written_at) >= Date.parse(time)
+
 const pick = <Item,>(items: Item[], idOf: (item: Item) => string, ids: string[]) =>
     ids.flatMap((id) => items.find((item) => idOf(item) === id) ?? [])
 
@@ -207,7 +210,7 @@ function OverviewContent({ workspace, project_key, viewer, renderHeader, overvie
     const notice =
         !agent && overview.written_at ? (
             <>
-                The agent that wrote this page is gone.{" "}
+                No agent writes this page.{" "}
                 {canEdit && (
                     <button type="button" className={linkClass} onClick={chooseWriter}>
                         Choose an agent
@@ -225,11 +228,9 @@ function OverviewContent({ workspace, project_key, viewer, renderHeader, overvie
                     Open the loop
                 </Link>
             </>
-        ) : agent && lastRun?.is_runner_offline ? (
-            <>
-                The computer that runs {agent.name} is offline. {sessionLink(lastRun.session_id, "Open the session")}
-            </>
-        ) : agent && lastRun?.status === "error" && !loop?.is_in_flight ? (
+        ) : agent && overview.is_agent_offline ? (
+            `The computer that runs ${agent.name} is offline.`
+        ) : lastRun?.status === "error" && !loop?.is_in_flight && !isWrittenSince(overview, lastRun.started_at) ? (
             <>The last page could not be written. {sessionLink(lastRun.session_id, "Open the session")}</>
         ) : null
     const isWritten = Boolean(agent || overview.written_at)
