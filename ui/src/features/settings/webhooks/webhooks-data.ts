@@ -82,6 +82,9 @@ export const WEBHOOK_EVENT_GROUPS: readonly WebhookEventGroup[] = [
         ["release.target_date_changed", "Release target date changed"],
         ["release.apps_changed", "Release apps changed"],
         ["release.status_changed", "Release status changed"],
+        ["release.issues_added", "Issues added to a release"],
+        ["release.issues_removed", "Issues removed from a release"],
+        ["release.delivery_changed", "App delivery status changed"],
     ]),
     group("Pages", "All page events", [
         ["page.created", "Page created"],

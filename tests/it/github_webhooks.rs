@@ -796,3 +796,55 @@ async fn a_fork_or_a_switched_off_project_wakes_nobody(app: Application) {
 
     assert!(SessionEntry::query().get().await.unwrap().is_empty());
 }
+
+// GIVEN a deleted workspace with a GitHub installation
+// WHEN GitHub reports a pull request, and again after a restore
+// THEN only the second report records activity
+// AND an installation event still applies while the workspace is deleted
+#[laravel::test(app = configured_app)]
+async fn a_deleted_workspace_records_no_pull_requests(app: Application) {
+    let owner = a_user("owner@example.test").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    let host = code_host(workspace.id).await;
+    let project = a_project(&app, "acme", &owner, "DEN").await;
+    an_issue(&app, "acme", &project, &owner, "Retry webhooks").await;
+    let delivery = json!({
+        "action": "opened", "number": 88,
+        "installation": {"id": 101}, "repository": {"id": 201, "full_name": "acme/api"},
+        "pull_request": {"number": 88, "title": "DEN-1 Retry webhooks",
+            "user": {"login": "octocat"}, "created_at": "2026-12-19T12:00:00Z"},
+    })
+    .to_string();
+    let opened = || {
+        Activity::query()
+            .filter(Activity::kind.eq("pull_request.opened"))
+            .count()
+    };
+    app.delete("/api/workspaces/acme")
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
+
+    signed_delivery(&app, "pull_request", delivery.clone())
+        .await
+        .assert_status(202);
+    work_queue(&app).await;
+    assert_eq!(opened().await.expect("a count"), 0);
+    for action in ["suspend", "unsuspend"] {
+        let installation = json!({ "action": action, "installation": {"id": 101} });
+        signed_delivery(&app, "installation", installation.to_string())
+            .await
+            .assert_status(202);
+        let state = CodeHost::find_or_fail(host.id).await.expect("a host").state;
+        assert_eq!(state == CodeHostState::Active, action == "unsuspend");
+    }
+
+    app.post("/api/workspaces/acme/restore")
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
+    signed_delivery(&app, "pull_request", delivery).await.assert_status(202);
+    work_queue(&app).await;
+
+    assert_eq!(opened().await.expect("a count"), 1);
+}

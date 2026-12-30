@@ -28,6 +28,9 @@ use crate::options::base_url;
 use crate::runner::Account;
 use crate::text::{strip_invisible, strip_invisible_json};
 
+mod secrets;
+pub(crate) use secrets::{SecretValues, Secrets};
+
 const MAX_PARAMS_BYTES: usize = 1_048_576;
 const MAX_REPLY_BYTES: usize = 5 * 1_048_576;
 const INVALID_PARAMS: i32 = -32602;
@@ -209,6 +212,7 @@ struct External {
 
 #[derive(Clone)]
 pub struct Forwarder {
+    pub(crate) secrets: Option<Arc<Secrets>>,
     client: Client,
     account: Arc<Account>,
     external: Arc<External>,
@@ -227,6 +231,7 @@ impl Forwarder {
         };
 
         Self {
+            secrets: None,
             client: client_without_redirects().expect("a client without redirects"),
             account,
             external: Arc::new(External {
@@ -521,6 +526,12 @@ impl Forwarder {
             )));
         }
 
+        if method == "tools/call"
+            && let Some(secrets) = &self.secrets
+            && let Some(reply) = secrets.call(&params).await
+        {
+            return Ok(reply);
+        }
         let mut response = self.post(TOKEN_MIN_VALID, method, name, &body).await?;
         if response.status() == StatusCode::UNAUTHORIZED {
             response = self.post(FORCE_REFRESH, method, name, &body).await?;
@@ -538,6 +549,15 @@ impl Forwarder {
             return Ok(MessageMcpResponse::error(error));
         }
 
+        if method == "tools/list"
+            && let Some(secrets) = &self.secrets
+            && params.get("cursor").is_none()
+            && let Some(tools) = fields
+                .get_mut("result")
+                .and_then(|result| result["tools"].as_array_mut())
+        {
+            secrets.add_tools(tools).await;
+        }
         fields
             .remove("result")
             .map(MessageMcpResponse::success)

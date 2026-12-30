@@ -6,6 +6,7 @@ import { type ReactNode, Suspense, useCallback, useMemo, useState } from "react"
 import { openOverlay } from "@/commands"
 import { useProjectApps } from "@/features/apps"
 import type { ProjectData } from "@/features/projects"
+import { LateFixDialog } from "@/features/releases/LateFixDialog"
 import { useProjectReleases } from "@/features/releases/releases-data"
 import { lazyPart } from "@/lib/lazy-part"
 import { useProjectEpics } from "./epics-data"
@@ -16,19 +17,32 @@ import { useWorkspacePeople } from "./issue-people"
 import { type IssueChange, type IssueData, useProjectIssues } from "./issues-data"
 import { projectLabels, useWorkspaceLabels } from "./labels-data"
 import { useIssueRemoval } from "./use-issue-removal"
+import { useReleaseChange } from "./use-release-change"
 import { filterIssues, ISSUE_TAB_EMPTY_TITLES, type IssueViewSearch } from "./view-search"
 
 const IssueBoard = lazyPart(() => import("./IssueBoard"), "IssueBoard")
+const RELEASE_LIST_VIEW: IssueViewSearch = { hide: ["release"] }
 
 export type ProjectIssuesProps = {
     workspace: string
     project: ProjectData
     search?: IssueViewSearch
     epicId?: string
+    releaseId?: string
+    /** The issues of the whole project, when the list shows one release. */
+    otherIssues?: readonly IssueData[]
     empty?: ReactNode
 }
 
-export function ProjectIssues({ workspace, project, search, epicId, empty }: ProjectIssuesProps) {
+export function ProjectIssues({
+    workspace,
+    project,
+    search,
+    epicId,
+    releaseId,
+    otherIssues,
+    empty,
+}: ProjectIssuesProps) {
     const navigate = useNavigate()
     const {
         issues: projectIssues,
@@ -39,17 +53,18 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
         updateIssue,
         deleteIssue,
         restoreIssue,
-    } = useProjectIssues(workspace, project.project_id)
-    const scopedIssues = useMemo(
-        () => (epicId ? projectIssues.filter((issue) => issue.epic_id === epicId) : projectIssues),
-        [projectIssues, epicId],
-    )
+    } = useProjectIssues(workspace, project.project_id, releaseId)
+    const scopedIssues = useMemo(() => {
+        if (epicId) return projectIssues.filter((issue) => issue.epic_id === epicId)
+        if (releaseId) return projectIssues.filter((issue) => issue.release_id === releaseId)
+        return projectIssues
+    }, [projectIssues, epicId, releaseId])
     const issues = useMemo(
         () => (search ? filterIssues(scopedIssues, statuses, search) : scopedIssues),
         [scopedIssues, statuses, search],
     )
     const { epics } = useProjectEpics(workspace, project.project_id)
-    const { releases, isLoading: isLoadingReleases } = useProjectReleases(workspace, project.project_id)
+    const { releases, reloadRelease, isLoading: isLoadingReleases } = useProjectReleases(workspace, project.project_id)
     const { apps, isLoading: isLoadingApps } = useProjectApps(workspace, project.project_id)
     const { people, assignable, agents, isLoading: isLoadingPeople } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
@@ -59,16 +74,21 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
         (search?.groupBy === "release" && isLoadingReleases) || (search?.groupBy === "app" && isLoadingApps)
     const isMobile = useIsMobile()
 
+    const { save, lateFix } = useReleaseChange({
+        releases,
+        reloadRelease,
+        projectKey: project.key,
+        issues: projectIssues,
+        otherIssues,
+        statuses,
+    })
     const onChange = useCallback(
         (issueId: string, change: IssueChange) =>
-            updateIssue(issueId, change).then(
-                () => true,
-                (caught) => {
-                    reportIssueError(caught)
-                    return false
-                },
-            ),
-        [updateIssue],
+            save(change, (next) => updateIssue(issueId, next), issueId).catch((caught) => {
+                reportIssueError(caught)
+                return false
+            }),
+        [updateIssue, save],
     )
 
     const { remove } = useIssueRemoval({ deleteIssue, restoreIssue })
@@ -123,7 +143,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                         onPeek={peekIssue}
                         onDelete={deleteFromView}
                         empty={shownEmpty}
-                        onCreate={epicId ? undefined : () => openOverlay("createIssue", {})}
+                        onCreate={epicId || releaseId ? undefined : () => openOverlay("createIssue", {})}
                     />
                 </Suspense>
             ) : (
@@ -139,7 +159,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     epics={epics}
                     releases={releases}
                     apps={apps}
-                    search={search}
+                    search={releaseId ? RELEASE_LIST_VIEW : search}
                     isLoading={isLoading || isLoadingGroups || (search?.groupBy === "assignee" && isLoadingPeople)}
                     error={error?.message}
                     onRetry={retry}
@@ -149,18 +169,21 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     onCursorMove={followCursor}
                     onDelete={deleteFromView}
                     empty={shownEmpty}
-                    onCreate={epicId ? undefined : (statusId) => openOverlay("createIssue", { statusId })}
+                    onCreate={epicId || releaseId ? undefined : (statusId) => openOverlay("createIssue", { statusId })}
                 />
             )}
             <IssuePeek
                 workspace={workspace}
                 project={project}
+                releaseId={releaseId}
                 issueId={peekedId}
                 epics={epics}
                 releases={releases}
                 apps={apps}
+                reloadRelease={reloadRelease}
                 onClose={() => setPeekedId(undefined)}
             />
+            {lateFix && <LateFixDialog {...lateFix} />}
         </>
     )
 }

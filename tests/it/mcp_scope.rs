@@ -283,6 +283,7 @@ fn outside_calls(
     calls.extend(release_outside_calls(epic_id));
     calls.extend(environment_outside_calls(epic_id));
     calls.extend(webhook_outside_calls());
+    calls.extend(overview_outside_calls());
     calls.extend([
         ("project_get", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
         (
@@ -373,6 +374,17 @@ fn outside_calls(
     calls
 }
 
+fn overview_outside_calls() -> [(&'static str, Value, &'static str); 2] {
+    [
+        ("overview_get", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
+        (
+            "overview_write",
+            json!({ "project": "WEB", "title": "New", "blocks": [] }),
+            "Unknown project 'WEB'.",
+        ),
+    ]
+}
+
 fn webhook_outside_calls() -> Vec<(&'static str, Value, &'static str)> {
     let webhook = json!({ "webhook_id": "00000000-0000-4000-8000-000000000000" });
     let delivery = json!({
@@ -422,12 +434,17 @@ fn app_outside_calls(app_id: &str) -> [(&'static str, Value, &'static str); 5] {
     ]
 }
 
-fn release_outside_calls(release_id: &str) -> [(&'static str, Value, &'static str); 7] {
+fn release_outside_calls(release_id: &str) -> [(&'static str, Value, &'static str); 8] {
     [
         ("release_list", json!({ "project": "WEB" }), "Not found."),
         (
             "release_create",
             json!({ "project": "WEB", "version": "1.0" }),
+            "Not found.",
+        ),
+        (
+            "delivery_report",
+            json!({ "project": "WEB", "app": "web", "version": "1.0", "status": "live" }),
             "Not found.",
         ),
         ("release_get", json!({ "release_id": release_id }), "Not found."),

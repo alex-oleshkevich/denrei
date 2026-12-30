@@ -23,6 +23,7 @@ import preview from "../../../.storybook/preview"
 import { sampleIssueEnvironments } from "../environments/environments-sample"
 import type { CriterionData } from "./IssueCriteria"
 import { IssuePage } from "./IssuePage"
+import type { IssueSessionData } from "./issue-sessions-data"
 import type { IssueData } from "./issues-data"
 
 type PlayContext = StoryContext
@@ -242,6 +243,132 @@ export const WithEnvironments = meta.story({
             ),
         )
     },
+})
+
+const agentSession = (session_id: string, name: string, changes: Partial<IssueSessionData>) => ({
+    session_id,
+    status: "idle",
+    agent: { user_id: session_id, name },
+    runner: { runner_id: "runner-1", name: "laptop", is_online: true },
+    since: new Date().toISOString(),
+    question: null,
+    is_waiting: false,
+    can_run_again: false,
+    ...changes,
+})
+const withSessions = (slug: string, sessions: ReturnType<typeof agentSession>[]) => ({
+    render: issueAt(slug, "MOB-12"),
+    beforeEach({ msw }: Pick<PlayContext, "msw">) {
+        msw.use(
+            http.get("/api/workspaces/:slug/issues/:key/agents", () => HttpResponse.json(sessions)),
+            http.get("/api/workspaces/:slug/issues/:key/pull-requests", () =>
+                HttpResponse.json({ issue_id: issue.issue_id, pull_requests: [pullRequest(88, "open", "passing")] }),
+            ),
+            http.post("/api/workspaces/:slug/sessions/:sessionId/run-again", () =>
+                HttpResponse.json({ message: "There is nothing to run again." }, { status: 409 }),
+            ),
+        )
+    },
+})
+const asked = agentSession("claude", "Claude Code", {
+    question: "Should the retry also cover saved cards, or only new ones?",
+})
+
+export const WithASession = meta.story(withSessions("issue-session", [asked]))
+export const WithAFailedSession = meta.story(
+    withSessions("issue-session-failed", [
+        agentSession("claude", "Claude Code", { status: "error", can_run_again: true }),
+    ]),
+)
+export const WithTwoSessions = meta.story(
+    withSessions("issue-sessions", [asked, agentSession("codex", "Codex", { status: "running" })]),
+)
+export const WithASessionMobile = meta.story({
+    ...WithASession.input,
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})
+export const WithAFailedSessionMobile = meta.story({
+    ...WithAFailedSession.input,
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})
+
+const EVIDENCE_PULL_REQUEST = "https://github.com/acme/mobile/pull/88"
+const EVIDENCE_PREVIEW = "https://pr-88.preview.example.com"
+const EVIDENCE_IMAGE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="#6366f1"/></svg>')}`
+const evidenceCriteria: CriterionData[] = [
+    {
+        criterion_id: "evidence-pull-request",
+        text: "A failed payment is retried once",
+        status: "passed",
+        evidence_url: EVIDENCE_PULL_REQUEST,
+        evidence_note: "The new test payment_retries_once covers it.",
+    },
+    {
+        criterion_id: "evidence-preview",
+        text: "The cart keeps its items after a failed payment",
+        status: "passed",
+        evidence_url: `${EVIDENCE_PREVIEW}/cart`,
+    },
+    {
+        criterion_id: "evidence-file",
+        text: "The error message fits on a phone",
+        status: "passed",
+        evidence_reference_id: "evidence-screenshot",
+    },
+    { criterion_id: "evidence-open", text: "The support team gets a message", status: "open" },
+]
+
+export const WithEvidence = meta.story({
+    render: issueAt("issue-evidence", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/issue-evidence/projects/:projectId/issues/:issueId/criteria", () =>
+                HttpResponse.json({ issue_id: issue.issue_id, criteria: evidenceCriteria }),
+            ),
+            http.get("/api/workspaces/issue-evidence/issues/:key/pull-requests", () =>
+                HttpResponse.json({ issue_id: issue.issue_id, pull_requests: [pullRequest(88, "open", "failing")] }),
+            ),
+            http.get("/api/workspaces/issue-evidence/issues/:key/environments", () =>
+                HttpResponse.json(
+                    sampleIssueEnvironments.slice(0, 1).map((environment) => ({
+                        ...environment,
+                        url: EVIDENCE_PREVIEW,
+                        pull_request_url: EVIDENCE_PULL_REQUEST,
+                    })),
+                ),
+            ),
+            http.get("/api/workspaces/issue-evidence/projects/:projectId/issues/:issueId/references", () =>
+                HttpResponse.json({
+                    issue_id: issue.issue_id,
+                    references: [
+                        {
+                            reference_id: "evidence-screenshot",
+                            file_id: "evidence-file",
+                            url: null,
+                            name: "Checkout error, 375 px, dark.png",
+                            kind: "image",
+                            summary: "",
+                            added_by: sampleUser.user_id,
+                        },
+                    ],
+                }),
+            ),
+            http.get("/api/workspaces/issue-evidence/files/:fileId", () =>
+                HttpResponse.json({
+                    file_id: "evidence-file",
+                    name: "Checkout error, 375 px, dark.png",
+                    mime: "image/png",
+                    size: 1024,
+                    url: EVIDENCE_IMAGE,
+                }),
+            ),
+        )
+    },
+})
+
+export const WithEvidenceMobile = meta.story({
+    ...WithEvidence.input,
+    globals: { viewport: { value: "mobile1", isRotated: false } },
 })
 
 const DIAGRAM_DESCRIPTION =

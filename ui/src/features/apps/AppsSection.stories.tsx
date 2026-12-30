@@ -15,6 +15,7 @@ const meta = preview.meta({
         onNew: fn(),
         onRename: fn(),
         onSetVersion: fn(),
+        onOpenDeliveryStatuses: fn(),
         // biome-ignore lint/a11y/useAnchorContent: the block renders the anchor's text
         linkTo: (app) => <a href={`#${app.app_id}`} />,
     },

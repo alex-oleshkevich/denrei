@@ -1,6 +1,6 @@
 use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
-use laravel::http::middleware::LimitUploads;
+use laravel::http::middleware::{LimitUploads, TrimStrings};
 use laravel::{Application, model};
 
 use crate::actions::files::VIDEO_LIMIT_BYTES;
@@ -46,6 +46,7 @@ pub fn configure() -> ApplicationBuilder {
             }
 
             middleware.prepend(LimitUploads::bytes(VIDEO_LIMIT_BYTES as usize));
+            middleware.replace(TrimStrings::except(["source"]));
             middleware.append(app_url_host_only);
             middleware.append(api_requests_are_ajax);
             middleware.append(immutable_hashed_assets);

@@ -1,0 +1,21 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block head %}
+<style>.content a, .fine-print a { color: #236fea; }</style>
+{% endblock %}
+
+{% block content %}
+<h1>{{ agent_name }} stopped work on {{ issue }}</h1>
+<p>{{ "The session failed." if is_failed else "The session finished." }}</p>
+{% if excerpt %}<p>{{ excerpt }}</p>{% endif %}
+{{ mail.button("Open session", url) }}
+{% endblock %}
+
+{% block subcopy %}
+{% call mail.subcopy() %}If the button does not work, open this link: <a href="{{ url }}">{{ url }}</a>{% endcall %}
+{% endblock %}
+
+{% block footer %}
+{% call mail.footer() %}Starfront Ventures LLC &middot; You got this email because you started this session on Denrei. <a href="{{ settings_url }}">Turn these emails off in your Profile settings</a>.{% endcall %}
+{% endblock %}

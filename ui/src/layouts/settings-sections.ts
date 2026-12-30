@@ -1,4 +1,4 @@
-import { Bot, Building2, Code, Plug, Server, Tag, UserRound, Users, Webhook, Wrench } from "lucide-react"
+import { Bot, Building2, Code, Plug, Server, Tag, UserRound, Users, Vault, Webhook, Wrench } from "lucide-react"
 
 export const settingsGroups = [
     {
@@ -39,6 +39,13 @@ export const settingsGroups = [
                 label: "MCP servers",
                 icon: Wrench,
                 keywords: ["tools", "integrations", "oauth"],
+            },
+            {
+                to: "/$workspace/settings/secret-providers",
+                label: "Secret providers",
+                icon: Vault,
+                keywords: ["1password", "vault", "credentials"],
+                isManagersOnly: true,
             },
             {
                 to: "/$workspace/settings/webhooks",

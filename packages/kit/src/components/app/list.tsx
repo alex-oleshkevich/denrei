@@ -28,6 +28,7 @@ export type GroupBandProps = Omit<ComponentProps<"div">, "children"> & {
     icon?: ReactNode
     label: ReactNode
     actions?: ReactNode
+    actionsVisible?: boolean
     onToggle?: () => void
     onToggleAll?: (collapse: boolean) => void
     collapsed?: boolean
@@ -37,6 +38,7 @@ export const GroupBand = memo(function GroupBand({
     icon,
     label,
     actions,
+    actionsVisible,
     onToggle,
     onToggleAll,
     collapsed,
@@ -83,7 +85,13 @@ export const GroupBand = memo(function GroupBand({
                 heading
             )}
             {actions && (
-                <span className="ml-auto flex opacity-0 transition-opacity max-md:opacity-100 duration-150 focus-within:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 group-hover:duration-0 group-has-data-popup-open:opacity-100">
+                <span
+                    className={cn(
+                        "ml-auto flex",
+                        !actionsVisible &&
+                            "opacity-0 transition-opacity max-md:opacity-100 duration-150 focus-within:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 group-hover:duration-0 group-has-data-popup-open:opacity-100",
+                    )}
+                >
                     {actions}
                 </span>
             )}
@@ -228,7 +236,9 @@ export function List({ onKeyDown, className, ...props }: ListProps) {
                 const current = target.closest<HTMLElement>(ROW_SELECTOR)
                 if (!current) return
                 const rows = [...event.currentTarget.querySelectorAll<HTMLElement>(ROW_SELECTOR)]
-                const next = rows[rows.indexOf(current) + (event.key === "ArrowDown" ? 1 : -1)]
+                const index = rows.indexOf(current)
+                const ahead = event.key === "ArrowDown" ? rows.slice(index + 1) : rows.slice(0, index).reverse()
+                const next = ahead.find(rowFocusTarget)
                 const focus = next && rowFocusTarget(next)
                 if (!focus) return
                 event.preventDefault()

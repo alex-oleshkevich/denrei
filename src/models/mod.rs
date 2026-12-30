@@ -17,6 +17,7 @@ mod label;
 mod loop_;
 mod mcp_server;
 mod oauth;
+mod overview;
 mod page;
 mod project;
 mod pull_request;
@@ -37,7 +38,7 @@ pub use acceptance_criterion::{AcceptanceCriterion, CriterionStatus};
 pub use activity::Activity;
 pub use agent_memory::{AgentMemory, AgentMemoryKind};
 pub use agent_session::{AgentSession, SessionErrorReason, SessionStatus};
-pub use app::{App, AppVersion, NewAppVersion};
+pub use app::{App, AppVersion, DeliveryCategory, DeliveryStatus, NewAppVersion};
 pub use code_host::{CodeHost, CodeHostKind, CodeHostState};
 pub use comment::{Comment, CommentReaction};
 pub use deployment::{Deployment, DeploymentStatus};
@@ -54,6 +55,7 @@ pub use mcp_server::{
     McpServerTool,
 };
 pub use oauth::{Connection, OauthClient, OauthCode};
+pub use overview::{Overview, OverviewBlock};
 pub use page::Page;
 pub use project::{Hue, Project, VersionScheme};
 pub use pull_request::{PullRequest, PullRequestChecks, PullRequestIssue, PullRequestState};

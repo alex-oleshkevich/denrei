@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Parser, Subcommand};
 use denrei_protocol::{MAX_RUNNING, is_runner_name};
 use tokio::process::Command as Process;
 use url::{Host, Url};
@@ -60,91 +60,30 @@ pub struct RunOptions {
     #[arg(long, value_name = "DIR", default_value = ".")]
     pub workspace: PathBuf,
 
-    /// Docker isolates the agent; host gives it the runner owner's permissions and environment
-    #[arg(long, value_enum, default_value = "host")]
-    pub sandbox: SandboxMode,
-
-    /// Docker only: variable passed by name, never with its value; repeat for more
-    #[arg(long = "env", value_name = "NAME")]
-    pub env: Vec<String>,
+    /// Start a local HTTPS proxy for session secret placeholders
+    #[arg(long)]
+    pub proxy: bool,
 
     /// Sessions that may run a turn at once, 1 to 16
     #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u8).range(1..=i64::from(MAX_RUNNING)))]
     pub max_running: u8,
 
-    /// Docker only: CPUs each session container may use
-    #[arg(long, default_value = "2")]
-    pub cpus: String,
-
-    /// Docker only: memory each session container may use
-    #[arg(long, default_value = "4g")]
-    pub memory: String,
-
-    /// Docker only: sysbox-runc lets the agent use Docker and sudo in its container. The host needs Sysbox, and the
-    /// image starts with its own user and all capabilities, isolated by Sysbox
-    #[arg(long, value_enum, value_name = "NAME")]
-    pub runtime: Option<DockerRuntime>,
-
-    /// Docker only: host device each session container may use, such as /dev/kvm for an Android phone
-    #[arg(long, value_name = "PATH")]
-    pub device: Option<String>,
-
-    /// After --, pass the trusted executable (host) or image (Docker), then any arguments
+    /// After --, pass a trusted command. It inherits the runner's permissions and environment.
     #[arg(last = true, required = true, value_name = "COMMAND", allow_hyphen_values = true)]
     pub agent_command: Vec<OsString>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-pub enum SandboxMode {
-    Docker,
-    Host,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-pub enum DockerRuntime {
-    SysboxRunc,
-}
-
-impl SandboxMode {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Docker => "sandbox=docker",
-            Self::Host => "sandbox=host",
-        }
-    }
-}
-
 impl RunOptions {
-    pub fn check_sandbox(&self) -> Result<(), String> {
-        match self.sandbox {
-            SandboxMode::Docker => self.docker_image().map(drop),
-            SandboxMode::Host => {
-                if self.runtime.is_some() || self.device.is_some() {
-                    return Err("--runtime and --device need --sandbox docker".into());
-                }
-                let Some(executable) = self
-                    .agent_command
-                    .first()
-                    .filter(|command| !command.is_empty() && self.env.is_empty())
-                else {
-                    return Err("--sandbox host takes the agent command after --, and no --env".into());
-                };
-                if !executable.as_bytes().contains(&b'/')
-                    && env::var_os("PATH").is_some_and(|path| env::split_paths(&path).any(|dir| dir.is_relative()))
-                {
-                    return Err("use a path for the agent executable when PATH contains relative entries".into());
-                }
-                Ok(())
-            }
+    pub fn check_command(&self) -> Result<(), String> {
+        let Some(executable) = self.agent_command.first().filter(|command| !command.is_empty()) else {
+            return Err("pass the agent command after --".into());
+        };
+        if !executable.as_bytes().contains(&b'/')
+            && env::var_os("PATH").is_some_and(|path| env::split_paths(&path).any(|dir| dir.is_relative()))
+        {
+            return Err("use a path for the agent executable when PATH contains relative entries".into());
         }
-    }
-
-    pub(crate) fn docker_image(&self) -> Result<&str, String> {
-        self.agent_command
-            .first()
-            .and_then(|image| image.to_str())
-            .filter(|image| !image.is_empty() && !image.starts_with('-'))
-            .ok_or_else(|| "--sandbox docker takes an image after --, such as denrei-agent-claude:0.117.1".into())
+        Ok(())
     }
 
     pub fn label_map(&self) -> BTreeMap<String, String> {

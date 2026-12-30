@@ -1,7 +1,7 @@
 import type { PersonData } from "@denrei/kit/components/app/people"
 import { localDay } from "@denrei/kit/lib/dates"
 import type { AppConfig, CurrentUser, WorkspaceMembership } from "@/auth/queries"
-import type { AppVersionView, AppView } from "@/features/apps"
+import type { AppVersionView, AppView, DeliveryStatusView } from "@/features/apps"
 import {
     type ActivityData,
     type CommentData,
@@ -14,6 +14,7 @@ import {
 } from "@/features/issues"
 import type { ProjectData } from "@/features/projects"
 import type { ReleaseActivity, ReleaseDetail, ReleaseView } from "@/features/releases"
+import { releaseStatusData } from "@/features/releases/release-statuses-data"
 import type { RunnerData, WorkspaceMemberData } from "@/features/settings"
 import type { McpServer, McpTool } from "@/features/settings/mcp/mcp-servers-data"
 import { WEBHOOK_EVENT_GROUPS, type Webhook, type WebhookDelivery } from "@/features/settings/webhooks/webhooks-data"
@@ -27,6 +28,7 @@ export const sampleUser: CurrentUser = {
     user_id: "01900000-0000-7000-8000-0000000000a1",
     name: "Sample User",
     email: "sample.user@example.com",
+    email_on_agent_stop: true,
     workspaces: sampleWorkspaces,
 }
 
@@ -218,6 +220,33 @@ export const sampleApps: AppView[] = APP_SEED.map(([name, live_version, live_rel
     created_at: "2026-02-01T10:00:00Z",
     updated_at: "2026-02-01T10:00:00Z",
 }))
+
+const DELIVERY_PRESETS = {
+    web: [
+        ["Pending", "pending"],
+        ["Deploying", "active"],
+        ["Deployed", "live"],
+        ["Failed", "failed"],
+    ],
+    store: [
+        ["Pending", "pending"],
+        ["Submitted", "active"],
+        ["In review", "active"],
+        ["Approved", "active"],
+        ["Released", "live"],
+        ["Rejected", "failed"],
+    ],
+} as const
+
+export const sampleDeliveryStatuses = (app_id: string, preset: keyof typeof DELIVERY_PRESETS): DeliveryStatusView[] =>
+    DELIVERY_PRESETS[preset].map(([name, category], index) => ({
+        delivery_status_id: `${app_id}-${index}`,
+        project_id: MOB,
+        app_id,
+        name,
+        category,
+        sort_order: index + 1,
+    }))
 
 const sampleAppVersion = (
     index: number,
@@ -447,24 +476,53 @@ export const sampleRunners: RunnerData[] = [
 ]
 
 const appVersions = (version: string, ...names: string[]) =>
-    sampleApps.filter((app) => names.includes(app.name)).map((app) => ({ app_id: app.app_id, version }))
+    sampleApps
+        .filter((app) => names.includes(app.name))
+        .map((app) => ({
+            app_id: app.app_id,
+            version,
+            // The first of `sampleDeliveryStatuses`: Pending.
+            delivery_status_id: `${app.app_id}-0`,
+            delivery_url: null,
+            delivered_at: null,
+        }))
+
+const releaseStatus = (status_id: string, name: string, category: ReleaseView["stage"], sort_order: number) => ({
+    status_id,
+    project_id: MOB,
+    name,
+    category,
+    sort_order,
+})
+
+export const sampleReleaseStatuses = [
+    releaseStatus("planned", "Planned", "planning", 1),
+    releaseStatus("code-freeze", "Code freeze", "stabilizing", 1),
+    releaseStatus("staging", "Staging", "stabilizing", 2),
+    releaseStatus("released", "Released", "released", 1),
+    releaseStatus("canceled", "Canceled", "canceled", 1),
+]
+
+const statusFields = (status_id: string) => {
+    const status = releaseStatusData(sampleReleaseStatuses).find(({ id }) => id === status_id) as ReleaseView["status"]
+    return { status_id, stage: status.stage, status }
+}
 
 const sampleRelease = (
     release_id: string,
     version: string,
     name: string | null,
-    stage: ReleaseView["stage"],
+    status_id: string,
     target: number | null,
     apps: ReleaseView["apps"] = [],
 ): ReleaseView => ({
     release_id,
     project_id: MOB,
-    status_id: stage,
     version,
     name,
-    stage,
+    ...statusFields(status_id),
     target_date: target === null ? null : daysFromToday(target),
-    released_on: stage === "released" && target !== null ? daysFromToday(target) : null,
+    released_on: status_id === "released" && target !== null ? daysFromToday(target) : null,
     apps,
     created_at: "2026-02-01T10:00:00Z",
     updated_at: "2026-02-01T10:00:00Z",
@@ -472,7 +530,7 @@ const sampleRelease = (
 })
 
 export const sampleReleaseViews: ReleaseView[] = [
-    sampleRelease("r1", "3.2", "December", "in_progress", 2, appVersions("3.2", "Web", "iOS", "Android")),
+    sampleRelease("r1", "3.2", "December", "code-freeze", 2, appVersions("3.2", "Web", "iOS", "Android")),
     sampleRelease("r2", "3.3", null, "planned", 30),
     sampleRelease("r4", "3.1", "November", "released", -21, appVersions("3.1", "Web")),
     sampleRelease("r5", "3.0.1", null, "canceled", null),
@@ -493,7 +551,6 @@ const sampleReleaseIssue = (index: number, title: string, status: number, names:
 export const sampleReleaseDetail: ReleaseDetail = {
     release: {
         ...(sampleReleaseViews[0] as ReleaseView),
-        notes: "Ship offline sync before the holiday freeze.",
         release_notes: "You can now work offline.",
     },
     readiness: {
@@ -529,6 +586,27 @@ export const sampleReleaseActivity: ReleaseActivity[] = [
         kind: "release.created",
         data: {},
         created_at: "2026-02-01T10:00:00Z",
+    },
+    {
+        activity_id: "01900000-0000-7000-8000-000000000602",
+        release_id: "r1",
+        actor_id: sampleUser.user_id,
+        kind: "release.issues_added",
+        data: { issue_ids: ["i10", "i11"], count: 2 },
+        issues: [
+            { issue_id: "i10", key: "MOB-10", title: "Update the release checklist", is_trashed: false },
+            { issue_id: "i11", key: "MOB-11", title: "Fix cold start", is_trashed: false },
+        ],
+        created_at: "2026-02-02T10:00:00Z",
+    },
+    {
+        activity_id: "01900000-0000-7000-8000-000000000603",
+        release_id: "r1",
+        actor_id: sampleUser.user_id,
+        kind: "release.issues_removed",
+        data: { issue_ids: ["i12"], count: 1, to: "r2" },
+        issues: [{ issue_id: "i12", key: "MOB-12", title: "Retry backoff after reconnect", is_trashed: false }],
+        created_at: "2026-02-03T10:00:00Z",
     },
 ]
 

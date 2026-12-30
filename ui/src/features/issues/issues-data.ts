@@ -48,6 +48,8 @@ export type StatusData = {
     startedFill?: number
 }
 
+export type LateFix = { reason: string | null }
+
 export type IssueInput = {
     title: string
     type: IssueType
@@ -59,6 +61,7 @@ export type IssueInput = {
     parent_id?: string
     epic_id?: string
     release_id?: string | null
+    late_fix?: LateFix
     app_ids?: string[]
     label_ids?: string[]
 }
@@ -80,7 +83,7 @@ export type IssueChange = Partial<
         | "release_id"
         | "app_ids"
     >
->
+> & { late_fix?: LateFix }
 
 const projectPath = (slug: string, project_id: string) =>
     `/api/workspaces/${encodeURIComponent(slug)}/projects/${project_id}`
@@ -101,7 +104,11 @@ export function sendIssueChange(
     return Object.keys(fields).length ? api<IssueData>("PATCH", path, fields, getToken).then(sendLabels) : sendLabels()
 }
 
-function createIssueCollection(slug: string, project_id: string, getToken: TokenGetter) {
+// A release loads apart from its project, which holds only the newest issues.
+const issueScope = (project_id: string, release_id?: string) =>
+    release_id ? `${project_id}:${release_id}` : project_id
+
+function createIssueCollection(slug: string, project_id: string, getToken: TokenGetter, release_id?: string) {
     const { saveInOrder, isLatestSave } = createSaveQueue<IssueData>()
     const writeInOrder = async (issue_id: string, send: () => Promise<IssueData>) => {
         const save = saveInOrder(issue_id, send)
@@ -111,8 +118,11 @@ function createIssueCollection(slug: string, project_id: string, getToken: Token
     const issues: IssueCollection = createWorkspaceCollection<IssueData>({
         slug,
         model: ISSUES_MODEL,
-        scope: project_id,
-        queryFn: () => api<IssueData[]>("GET", `${projectPath(slug, project_id)}/issues`, undefined, getToken),
+        scope: issueScope(project_id, release_id),
+        queryFn: () => {
+            const filter = release_id ? `?release_id=${release_id}` : ""
+            return api<IssueData[]>("GET", `${projectPath(slug, project_id)}/issues${filter}`, undefined, getToken)
+        },
         getKey: (issue) => issue.issue_id,
         accepts: (issue) => issue.project_id === project_id,
         onUpdate: async ({ transaction }) => {
@@ -140,8 +150,10 @@ function createStatusCollection(slug: string, project_id: string, getToken: Toke
 const issueCollections = collectionCache((collections: ReturnType<typeof createIssueCollection>) => collections.issues)
 const statusCollections = collectionCache((collection: ReturnType<typeof createStatusCollection>) => collection)
 
-const issueCollectionsFor = (slug: string, project_id: string, getToken: TokenGetter) =>
-    issueCollections(`${slug}:${project_id}`, () => createIssueCollection(slug, project_id, getToken))
+const issueCollectionsFor = (slug: string, project_id: string, getToken: TokenGetter, release_id?: string) =>
+    issueCollections(`${slug}:${issueScope(project_id, release_id)}`, () =>
+        createIssueCollection(slug, project_id, getToken, release_id),
+    )
 
 const statusCollectionFor = (slug: string, project_id: string, getToken: TokenGetter) =>
     statusCollections(`${slug}:${project_id}`, () => createStatusCollection(slug, project_id, getToken))
@@ -162,13 +174,17 @@ export function listOrder(issues: readonly IssueData[], statuses: readonly Statu
     )
 }
 
-export const byCategoryThenOrder = (a: StatusData, b: StatusData) =>
+type OrderedStatus = Pick<StatusData, "status_id" | "category" | "sort_order">
+
+export const byCategoryThenOrder = (a: OrderedStatus, b: OrderedStatus) =>
     CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category) || a.sort_order - b.sort_order
 
-const queryErrorOf = (slug: string, project_id: string, model: string, failed: boolean) =>
+export const queryErrorOf = (slug: string, project_id: string, model: string, failed: boolean) =>
     failed ? queryClient.getQueryState(workspaceQueryKey(slug, model, project_id))?.error : undefined
 
-export function withStartedFill(statuses: readonly StatusData[]): StatusData[] {
+export function withStartedFill<Status extends OrderedStatus>(
+    statuses: readonly Status[],
+): (Status & { startedFill?: number })[] {
     const started = statuses.filter((status) => status.category === "started").sort(byCategoryThenOrder)
     const fills = new Map(
         started.map((status, index) => [
@@ -214,9 +230,9 @@ export function useCreateIssue(slug: string, project_id: string) {
     )
 }
 
-export function useProjectIssues(slug: string, project_id: string) {
+export function useProjectIssues(slug: string, project_id: string, release_id?: string) {
     const { getToken } = useAuthAdapter()
-    const collections = issueCollectionsFor(slug, project_id, getToken)
+    const collections = issueCollectionsFor(slug, project_id, getToken, release_id)
     const issueQuery = useLiveQuery(collections.issues)
     const {
         statuses,
@@ -230,7 +246,8 @@ export function useProjectIssues(slug: string, project_id: string) {
         const issuePath = (issue_id: string) => `${projectPath(slug, project_id)}/issues/${issue_id}`
         return {
             updateIssue: async (issue_id: string, change: IssueChange) => {
-                if ("title" in change || "description" in change) {
+                // A late fix is part of the request, never of the optimistic row.
+                if ("title" in change || "description" in change || "late_fix" in change) {
                     await writeInOrder(issue_id, () => sendIssueChange(slug, project_id, getToken, issue_id, change))
                     return
                 }
@@ -263,8 +280,12 @@ export function useProjectIssues(slug: string, project_id: string) {
         statuses,
         isLoading: issueQuery.isLoading || issueQuery.health?.reloading === true || isLoadingStatuses,
         error:
-            queryErrorOf(slug, project_id, ISSUES_MODEL, issueQuery.isSyncError || issueQuery.isLoadingError) ??
-            statusError,
+            queryErrorOf(
+                slug,
+                issueScope(project_id, release_id),
+                ISSUES_MODEL,
+                issueQuery.isSyncError || issueQuery.isLoadingError,
+            ) ?? statusError,
         retry: () => {
             retryStatuses()
             const { issues } = collections

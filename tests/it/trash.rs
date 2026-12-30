@@ -190,3 +190,76 @@ async fn other_workspace_with_label(app: &Application, slug: &str, email: &str, 
 
     workspace
 }
+
+// A trashed release that a version row names is purged, and a failed purge does not stop the next workspace.
+// GIVEN a release of "acme" that cannot be deleted, then a release of "globex" that an app version names
+// AND both trashed 31 days ago
+// WHEN the daily purge runs
+// THEN it reports the failure, and the globex release is gone
+// AND the globex version row stays without a release
+#[laravel::test]
+async fn the_purge_keeps_app_versions_and_goes_on_after_a_failure(app: Application) {
+    let mut releases = Vec::new();
+    let mut app_id = Value::Null;
+    for (slug, email, version) in [
+        ("acme", "ada@example.com", "stuck"),
+        ("globex", "bob@example.com", "1.0"),
+    ] {
+        let owner = a_user(email).await;
+        a_workspace(&owner, slug).await;
+        let project = a_project(&app, slug, &owner, "PAY").await;
+        let project_id = id_of(&project, "project_id");
+        let url = format!("/api/workspaces/{slug}/projects/{project_id}");
+        let web: Value = app
+            .post(format!("{url}/apps"))
+            .json(json!({ "name": "Web" }))
+            .acting_as(&owner)
+            .await
+            .assert_created()
+            .json();
+        let release: Value = app
+            .post(format!("{url}/releases"))
+            .json(json!({ "version": version, "apps": [{ "app_id": web["app_id"] }] }))
+            .acting_as(&owner)
+            .await
+            .assert_created()
+            .json();
+        app_id = web["app_id"].clone();
+        let release_id = id_of(&release["release"], "release_id");
+        let (web_id, owner_id) = (id_of(&web, "app_id"), owner.id);
+        db::query!(
+            "INSERT INTO app_versions (id, project_id, app_id, version, released_on, release_id, actor_id, created_at) \
+             VALUES (gen_random_uuid(), {project_id}, {web_id}, {version}, current_date, {release_id}, {owner_id}, now())"
+        )
+        .statement()
+        .await
+        .expect("a live version");
+        trash("releases", &release["release"], "release_id", EXPIRED_DAYS).await;
+        releases.push(release_id);
+    }
+    for sql in [
+        "CREATE OR REPLACE FUNCTION refuse_delete() RETURNS trigger LANGUAGE plpgsql
+         AS 'BEGIN RAISE ''refused''; END'",
+        "CREATE OR REPLACE TRIGGER refuse_delete BEFORE DELETE ON releases
+         FOR EACH ROW WHEN (OLD.version = 'stuck') EXECUTE FUNCTION refuse_delete()",
+    ] {
+        db::default_connection()
+            .expect("a connection")
+            .query(sql)
+            .unprepared()
+            .await
+            .expect("a trigger");
+    }
+
+    assert!(purge_trash().await.is_err());
+
+    let left = db::table("releases").pluck::<Uuid>("id").await.expect("the releases");
+    assert_eq!(left, vec![releases[0]]);
+    let web_id = app_id.as_str().expect("an app id").parse::<Uuid>().expect("a uuid");
+    let release_id = db::query!("SELECT release_id FROM app_versions WHERE app_id = {web_id}")
+        .scalar::<Option<Uuid>>()
+        .await
+        .expect("a query")
+        .expect("the version row stays");
+    assert_eq!(release_id, None);
+}

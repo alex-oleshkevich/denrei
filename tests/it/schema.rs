@@ -1,10 +1,20 @@
 #[path = "../../database/migrations/0001_01_01_000053_create_release_statuses.rs"]
 mod release_status_migration;
 
+#[path = "../../database/migrations/0001_01_01_000055_merge_release_notes.rs"]
+mod release_notes_migration;
+
+#[path = "../../database/migrations/0001_01_01_000056_create_delivery_statuses.rs"]
+mod delivery_status_migration;
+
+#[path = "../../database/migrations/0001_01_01_000057_add_release_comments.rs"]
+mod release_comment_migration;
+
+use app::actions::deliveries::{DeliveryPreset, create_delivery_statuses};
 use app::models::{
-    Activity, AgentMemory, AgentMemoryKind, App, CodeHost, CodeHostKind, CodeHostState, Connection, Epic, File, Hue,
-    Issue, IssueType, Label, OauthClient, OauthCode, Page, Project, Release, ReleaseStage, ReleaseStatus, Repository,
-    Runner, Status, StatusCategory, User, UserKind, Workspace, WorkspaceMember,
+    Activity, AgentMemory, AgentMemoryKind, App, CodeHost, CodeHostKind, CodeHostState, Comment, Connection, Epic,
+    File, Hue, Issue, IssueType, Label, OauthClient, OauthCode, Page, Project, Release, ReleaseStage, ReleaseStatus,
+    Repository, Runner, Status, StatusCategory, User, UserKind, Workspace, WorkspaceMember,
 };
 use laravel::db::{self, Json};
 use laravel::model::create;
@@ -1000,12 +1010,18 @@ async fn rows_stay_in_their_project(_app: Application) {
     let pay_app = an_app(&pay, "Android").await.expect("an app").id;
     let ops_app = an_app(&ops, "Android").await.expect("an app").id;
     let (pay_id, user_id) = (pay.id, user.id);
+    for (project_id, app_id) in [(pay_id, pay_app), (ops.id, ops_app)] {
+        create_delivery_statuses(project_id, app_id, DeliveryPreset::Web)
+            .await
+            .expect("delivery statuses");
+    }
 
     let issue_release = |release| format!("UPDATE issues SET release_id = '{release}' WHERE id = '{issue_id}'");
     let release_app = |release, app| {
         format!(
-            "INSERT INTO release_apps (project_id, release_id, app_id, version) \
-             VALUES ('{pay_id}', '{release}', '{app}', '1.0')"
+            "INSERT INTO release_apps (project_id, release_id, app_id, version, delivery_status_id) \
+             SELECT '{pay_id}', '{release}', '{app}', '1.0', id FROM delivery_statuses \
+             WHERE app_id = '{app}' AND category = 'pending'"
         )
     };
     let app_version = |app, release| {
@@ -1081,7 +1097,7 @@ async fn the_release_status_migration_keeps_every_release(_app: Application) {
     }
     let (workspace_id, project_id) = (project.workspace_id, project.id);
     db::query!(
-        "INSERT INTO releases (id, workspace_id, project_id, version, stage, target_date, released_on, notes,
+        "INSERT INTO releases (id, workspace_id, project_id, version, stage, target_date, released_on, release_notes,
                                created_at, updated_at, deleted_at)
          SELECT gen_random_uuid(), {workspace_id}, {project_id}, version, stage, day::date, shipped::date, version,
                 '2025-01-01Z', '2025-01-01Z', trashed::timestamptz
@@ -1098,7 +1114,7 @@ async fn the_release_status_migration_keeps_every_release(_app: Application) {
         .expect("the migration");
 
     let rows = db::query!(
-        "SELECT jsonb_agg(jsonb_build_array(r.version, r.stage, s.name, r.notes, r.target_date, r.released_on,
+        "SELECT jsonb_agg(jsonb_build_array(r.version, r.stage, s.name, r.release_notes, r.target_date, r.released_on,
                                             r.deleted_at IS NOT NULL, r.updated_at = '2025-01-01Z') ORDER BY r.version)
          FROM releases r JOIN release_statuses s ON s.id = r.status_id"
     )
@@ -1115,4 +1131,250 @@ async fn the_release_status_migration_keeps_every_release(_app: Application) {
             ["4", "canceled", "Canceled", "4", null, null, true, true],
         ])
     );
+}
+
+// Team notes move into the release notes and no character is lost.
+// GIVEN releases from before the merge with both texts, one of the two, and both at 100000 characters
+// WHEN the migration runs
+// THEN the body is the release notes, a "Team notes" heading and the team notes
+// AND a single text stays as it is
+// AND updated_at is as before
+#[laravel::test]
+async fn the_release_notes_migration_keeps_every_character(_app: Application) {
+    let project = a_project(&a_workspace("acme").await, "PAY").await;
+    for undo in [
+        "ALTER TABLE releases ADD COLUMN notes text NOT NULL DEFAULT ''",
+        "ALTER TABLE releases ADD CONSTRAINT releases_notes_check CHECK (char_length(notes) <= 100000)",
+        "ALTER TABLE releases DROP CONSTRAINT releases_release_notes_check",
+        "ALTER TABLE releases ADD CONSTRAINT releases_release_notes_check \
+         CHECK (char_length(release_notes) <= 100000)",
+    ] {
+        assert!(runs(undo.to_owned()).await, "{undo}");
+    }
+    let (public, team) = ("p".repeat(100_000), "t".repeat(100_000));
+    let cases = [
+        ("1", "Plan", "Shipped"),
+        ("2", "Plan", ""),
+        ("3", "", "Shipped"),
+        ("4", team.as_str(), public.as_str()),
+    ];
+    let status_id = a_release_status(&project, ReleaseStage::Planning)
+        .await
+        .expect("a status")
+        .id;
+    let (workspace_id, project_id) = (project.workspace_id, project.id);
+    for (version, notes, release_notes) in cases {
+        db::query!(
+            "INSERT INTO releases (id, workspace_id, project_id, version, status_id, stage, notes, release_notes,
+                                   created_at, updated_at)
+             VALUES (gen_random_uuid(), {workspace_id}, {project_id}, {version}, {status_id}, 'planning', {notes},
+                     {release_notes}, '2025-01-01Z', '2025-01-01Z')"
+        )
+        .statement()
+        .await
+        .expect("an old release");
+    }
+
+    db::transaction(async |tx| release_notes_migration::migrate(tx).await)
+        .await
+        .expect("the migration");
+
+    let rows = db::query!(
+        "SELECT jsonb_agg(jsonb_build_array(release_notes, updated_at = '2025-01-01Z') ORDER BY version)
+         FROM releases"
+    )
+    .scalar::<db::Json<Value>>()
+    .await
+    .expect("a query")
+    .expect("rows");
+    assert_eq!(
+        rows.0,
+        json!([
+            ["Shipped\n\n## Team notes\n\nPlan", true],
+            ["Plan", true],
+            ["Shipped", true],
+            [format!("{public}\n\n## Team notes\n\n{team}"), true],
+        ])
+    );
+}
+
+// Existing apps get the web preset, and a release app is live only if its version row says so.
+// GIVEN releases 1 and 2 from before delivery statuses, both with app Web
+// AND version rows for release 1 with its version, and for release 2 with another version
+// WHEN the migration runs
+// THEN Web has the four web statuses, release 1 is Deployed and release 2 is Pending
+// AND no version row is added and no release is touched
+#[laravel::test]
+async fn the_delivery_migration_marks_only_recorded_versions_live(_app: Application) {
+    let user = a_user("ada@example.com").await;
+    let project = a_project(&a_workspace("acme").await, "PAY").await;
+    let web = an_app(&project, "Web").await.expect("an app").id;
+    let (first, second) = (
+        a_release(&project, "1").await.expect("a release").id,
+        a_release(&project, "2").await.expect("a release").id,
+    );
+    for undo in [
+        "ALTER TABLE release_apps DROP COLUMN delivery_status_id, DROP COLUMN delivery_url, DROP COLUMN delivered_at",
+        "DROP TABLE delivery_statuses",
+    ] {
+        assert!(runs(undo.to_owned()).await, "{undo}");
+    }
+    let (project_id, user_id) = (project.id, user.id);
+    for sql in [
+        format!(
+            "INSERT INTO release_apps (project_id, release_id, app_id, version) \
+             VALUES ('{project_id}', '{first}', '{web}', '1.0'), ('{project_id}', '{second}', '{web}', '2.0')"
+        ),
+        format!(
+            "INSERT INTO app_versions (id, project_id, app_id, version, released_on, release_id, actor_id, created_at) \
+             VALUES (gen_random_uuid(), '{project_id}', '{web}', '1.0', current_date, '{first}', '{user_id}', now()), \
+                    (gen_random_uuid(), '{project_id}', '{web}', '1.9', current_date, '{second}', '{user_id}', now())"
+        ),
+        "UPDATE releases SET updated_at = '2025-01-01Z'".to_owned(),
+    ] {
+        assert!(runs(sql.clone()).await, "{sql}");
+    }
+
+    db::transaction(async |tx| delivery_status_migration::migrate(tx).await)
+        .await
+        .expect("the migration");
+
+    let rows = db::query!(
+        "SELECT jsonb_build_array(
+             (SELECT jsonb_agg(jsonb_build_array(name, category) ORDER BY name)
+              FROM delivery_statuses WHERE app_id = {web}),
+             (SELECT jsonb_agg(jsonb_build_array(r.version, s.name, r.updated_at = '2025-01-01Z') ORDER BY r.version)
+              FROM release_apps a JOIN releases r ON r.id = a.release_id
+              JOIN delivery_statuses s ON s.id = a.delivery_status_id),
+             (SELECT count(*) FROM app_versions))"
+    )
+    .scalar::<db::Json<Value>>()
+    .await
+    .expect("a query")
+    .expect("rows");
+    assert_eq!(
+        rows.0,
+        json!([
+            [
+                ["Deployed", "live"],
+                ["Deploying", "active"],
+                ["Failed", "failed"],
+                ["Pending", "pending"]
+            ],
+            [["1", "Deployed", true], ["2", "Pending", true]],
+            2,
+        ])
+    );
+}
+
+// A comment is on an issue or on a release, never both or neither.
+// GIVEN an issue and a release
+// WHEN comments are inserted with one of them, both and neither
+// THEN only the single-subject inserts work
+#[laravel::test]
+async fn a_comment_has_exactly_one_subject(_app: Application) {
+    let user = a_user("ada@example.com").await;
+    let project = a_project(&a_workspace("acme").await, "PAY").await;
+    let status = a_status(&project, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+    let issue_id = an_issue(&project, &status, 1, &user).await.expect("an issue").id;
+    let release_id = a_release(&project, "1").await.expect("a release").id;
+
+    for (issue_id, release_id, works) in [
+        (Some(issue_id), None, true),
+        (None, Some(release_id), true),
+        (Some(issue_id), Some(release_id), false),
+        (None, None, false),
+    ] {
+        let result = create!(Comment {
+            workspace_id: project.workspace_id,
+            issue_id,
+            release_id,
+            author_id: user.id,
+            body: "Hello"
+        })
+        .await;
+
+        assert_eq!(result.is_ok(), works, "{issue_id:?} {release_id:?}");
+    }
+}
+
+// Existing issue comments are untouched.
+// GIVEN a comment with a reply, a reaction, a file, a memory and a link from before release comments
+// WHEN the migration runs
+// THEN every one of them is as before
+#[laravel::test]
+async fn the_release_comment_migration_keeps_issue_comments(_app: Application) {
+    let user = a_user("ada@example.com").await;
+    let project = a_project(&a_workspace("acme").await, "PAY").await;
+    let status = a_status(&project, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+    let issue_id = an_issue(&project, &status, 1, &user).await.expect("an issue").id;
+    let target_id = an_issue(&project, &status, 2, &user).await.expect("an issue").id;
+    for undo in [
+        "ALTER TABLE comments DROP COLUMN release_id CASCADE",
+        "ALTER TABLE comments ALTER COLUMN issue_id SET NOT NULL",
+    ] {
+        assert!(runs(undo.to_owned()).await, "{undo}");
+    }
+    let (workspace_id, project_id, user_id) = (project.workspace_id, project.id, user.id);
+    for sql in [
+        format!(
+            "WITH parent AS (
+                 INSERT INTO comments (id, workspace_id, issue_id, author_id, body, created_at, updated_at)
+                 VALUES (gen_random_uuid(), '{workspace_id}', '{issue_id}', '{user_id}', 'First', now(), now())
+                 RETURNING id
+             )
+             INSERT INTO comments (id, workspace_id, issue_id, parent_id, author_id, body, created_at, updated_at)
+             SELECT gen_random_uuid(), '{workspace_id}', '{issue_id}', id, '{user_id}', 'Reply', now(), now()
+             FROM parent"
+        ),
+        format!(
+            "INSERT INTO comment_reactions (comment_id, user_id, emoji, created_at)
+             SELECT id, '{user_id}', 'x', now() FROM comments"
+        ),
+        format!(
+            "INSERT INTO files (id, workspace_id, comment_id, uploader_id, disk, path, name, mime, size, created_at)
+             SELECT gen_random_uuid(), '{workspace_id}', id, '{user_id}', 'local', 'files/' || id, 'a', 'text/plain', 1,
+                    now()
+             FROM comments"
+        ),
+        format!(
+            "INSERT INTO agent_memories (id, workspace_id, project_id, kind, text, is_pinned, author_id,
+                                         source_comment_id, created_at, updated_at)
+             SELECT gen_random_uuid(), '{workspace_id}', '{project_id}', 'risk', 'Kept', false, '{user_id}', id,
+                    now(), now()
+             FROM comments"
+        ),
+        format!(
+            "INSERT INTO links (workspace_id, source_comment_id, target_issue_id)
+             SELECT '{workspace_id}', id, '{target_id}' FROM comments"
+        ),
+    ] {
+        assert!(runs(sql.clone()).await, "{sql}");
+    }
+    let snapshot = async || {
+        db::query!(
+            "SELECT jsonb_build_array(
+                 (SELECT jsonb_agg(jsonb_build_array(id, issue_id, parent_id, body) ORDER BY id) FROM comments),
+                 (SELECT jsonb_agg(comment_id ORDER BY comment_id) FROM comment_reactions),
+                 (SELECT jsonb_agg(comment_id ORDER BY comment_id) FROM files),
+                 (SELECT jsonb_agg(source_comment_id ORDER BY source_comment_id) FROM agent_memories),
+                 (SELECT jsonb_agg(source_comment_id ORDER BY source_comment_id) FROM links))"
+        )
+        .scalar::<db::Json<Value>>()
+        .await
+        .expect("a query")
+        .expect("rows")
+        .0
+    };
+    let before = snapshot().await;
+
+    db::transaction(async |tx| release_comment_migration::migrate(tx).await)
+        .await
+        .expect("the migration");
+
+    assert_eq!(snapshot().await, before);
 }

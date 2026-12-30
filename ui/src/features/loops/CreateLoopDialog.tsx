@@ -109,14 +109,7 @@ export function CreateLoopDialog({
     const agentName = runsAsName(agents, agentsState, agentId)
     const hint = runsAsHint(agentsState, onRetryAgents, agents, agentId)
 
-    // Agents and the workspace time zone load after the dialog opens; a field the user has not set takes them then.
-    // Validating a field marks it touched, so this write skips it.
-    useEffect(() => {
-        for (const name of ["agent_id", "starts_on"] as const) {
-            if (!form.getFieldMeta(name)?.isTouched)
-                form.setFieldValue(name, defaults[name], { dontUpdateMeta: true, dontValidate: true })
-        }
-    }, [form, defaults])
+    useLateDefaults(form, defaults)
 
     return (
         <DialogShell
@@ -263,4 +256,22 @@ export function CreateLoopDialog({
             </form.AppForm>
         </DialogShell>
     )
+}
+
+type LateDefault = "agent_id" | "starts_on"
+
+type LateDefaultsForm = {
+    getFieldMeta(name: LateDefault): { isTouched: boolean } | undefined
+    setFieldValue(name: LateDefault, value: string, options: { dontUpdateMeta: boolean; dontValidate: boolean }): void
+}
+
+// Agents and the workspace time zone load after the dialog opens; a field the user has not set takes them then.
+// Validating a field marks it touched, so this write skips it.
+export function useLateDefaults(form: LateDefaultsForm, defaults: Record<LateDefault, string>) {
+    useEffect(() => {
+        for (const name of ["agent_id", "starts_on"] as const) {
+            if (!form.getFieldMeta(name)?.isTouched)
+                form.setFieldValue(name, defaults[name], { dontUpdateMeta: true, dontValidate: true })
+        }
+    }, [form, defaults])
 }

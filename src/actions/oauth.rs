@@ -11,6 +11,7 @@ use crate::actions::connections::{
     SECRET_LENGTH, TokenKind, constant_time_eq, format_token, hash_secret, parse_token, revoke, secret_matches,
 };
 use crate::actions::members::lock_workspace;
+use crate::actions::secrets::may_connect_runner;
 use crate::models::{Connection, OauthClient, OauthCode};
 
 const CODE_SECONDS: i64 = 60;
@@ -353,11 +354,13 @@ pub async fn exchange_code(client_id: &str, code: &str, verifier: &str, redirect
 
 async fn issue_connection(code: &OauthCode, workspace_id: Uuid, user_id: Uuid, scope: &str) -> laravel::Result<Grant> {
     if code.client_id == RUNNER_CLIENT_ID {
-        if code.granted_by.is_none() {
+        let Some(granted_by) = code.granted_by else {
             return Ok(Err(INVALID_GRANT));
-        }
+        };
         lock_workspace(workspace_id).await?;
-        if live_runner(workspace_id, user_id).await?.is_some() {
+        if live_runner(workspace_id, user_id).await?.is_some()
+            || !may_connect_runner(workspace_id, user_id, granted_by).await?
+        {
             return Ok(Err(INVALID_GRANT));
         }
     }

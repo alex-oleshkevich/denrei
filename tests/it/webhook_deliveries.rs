@@ -526,3 +526,34 @@ async fn a_rolled_back_change_sends_nothing(_app: Application) {
     assert!(deliveries().await.is_empty());
     queue.assert_nothing_pushed();
 }
+
+// GIVEN a delivery that waits, in a workspace that is then deleted
+// WHEN its job runs
+// THEN nothing is sent and the delivery is failed
+#[laravel::test(app = app_allowing_private_urls)]
+async fn a_deleted_workspace_sends_nothing(app: Application) {
+    let _queue = queue::fake();
+    let owner = a_user("owner@example.com").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    let project = a_project(&app, "acme", &owner, "PAY").await;
+    let receiver = Receiver::answering(&[]).await;
+    a_webhook(&workspace, &owner, &receiver.url, &["issue.created"]).await;
+    an_issue(&app, "acme", &project, &owner, "One").await;
+    let delivery_id = deliveries().await.pop().expect("a delivery").id;
+    app.delete("/api/workspaces/acme")
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
+
+    app.job(SendWebhook {
+        delivery_id,
+        earlier_attempts: 0,
+    })
+    .attempt(1)
+    .await
+    .assert_succeeded();
+
+    assert!(receiver.requests().is_empty());
+    let ended = deliveries().await.pop().expect("a delivery");
+    assert_eq!(ended.state, WebhookDeliveryState::Failed);
+}

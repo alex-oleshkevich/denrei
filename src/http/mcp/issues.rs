@@ -17,13 +17,13 @@ use super::{
     present, project_named, reply, resolve_titles, split_page, status_id,
 };
 use crate::actions::apps::app_rows;
-use crate::actions::comments::issue_comments;
+use crate::actions::comments::{CommentSubject, subject_comments};
 use crate::actions::criteria::{CriteriaChanges, change_criteria, criteria_view, ensure_criteria_passed};
 use crate::actions::environments::issue_environments;
 use crate::actions::epics::{EpicTrash, project_epics};
 use crate::actions::issues::{
-    IssueChange, NewIssue, create_issue, find_issue, issue_summaries, issue_summary, project_statuses, set_deleted_at,
-    update_issue,
+    IssueChange, NewIssue, create_issue, find_issue, issue_summaries, issue_summary, project_statuses, release_filter,
+    set_deleted_at, update_issue,
 };
 use crate::actions::labels::{ensure_label_cap, set_issue_labels, usable_labels};
 use crate::actions::members::{MemberView, member_views};
@@ -119,19 +119,6 @@ async fn label_filters(
 
 fn parse_epic(text: Option<&str>) -> Result<Option<Option<Uuid>>, ToolError> {
     clearable(text, |text| parse_id("epic", text))
-}
-
-fn release_filter(release_id: Option<Uuid>) -> db::Condition {
-    let has_release: db::Condition = db::raw!(
-        "EXISTS (SELECT 1 FROM releases r WHERE r.id = issues.release_id
-                  AND r.workspace_id = issues.workspace_id AND r.deleted_at IS NULL)"
-    )
-    .into();
-
-    match release_id {
-        Some(id) => Issue::release_id.eq(id) & has_release,
-        None => !has_release,
-    }
 }
 
 fn app_names(names: &[String]) -> Result<Vec<&str>, ToolError> {
@@ -553,7 +540,7 @@ impl Denrei {
         reply(json!({
             "issue": summary,
             "description": issue.description,
-            "comments": issue_comments(caller.workspace_id, issue.id).await?,
+            "comments": subject_comments(caller.workspace_id, CommentSubject::Issue(issue.id)).await?,
             "relations": relations_view(caller.workspace_id, issue.id, &caller.projects).await?,
             "criteria": criteria_view(caller.workspace_id, issue.id).await?,
             "references": linked_references(caller.workspace_id, issue.id).await?,
@@ -583,6 +570,7 @@ impl Denrei {
             parent_id: parse_parent(&caller, params.parent.as_deref()).await?.flatten(),
             epic_id: present(parse_epic(params.epic.as_deref())?),
             release_id: present(clearable(params.release.as_deref(), |text| parse_id("release", text))?),
+            late_fix: None,
             app_ids: apps,
         };
         input.validate().await?;
@@ -647,6 +635,7 @@ impl Denrei {
             parent_id: present(parse_parent(&caller, params.parent.as_deref()).await?),
             epic_id: present(parse_epic(params.epic.as_deref())?),
             release_id: present(clearable(params.release.as_deref(), |text| parse_id("release", text))?),
+            late_fix: None,
             app_ids: present(apps),
         };
         change.validate().await?;
@@ -684,6 +673,7 @@ impl Denrei {
             issue.project_id,
             issue.id,
             Some(laravel::now().into()),
+            false,
         )
         .await?;
 
@@ -693,7 +683,15 @@ impl Denrei {
     #[tool(description = "Restore an issue from the trash.")]
     async fn issue_restore(&self, Parameters(params): Parameters<IssueKeyParams>, caller: Caller) -> ToolResult {
         let issue = issue_keyed_or_trashed(&caller, &params.key).await?;
-        set_deleted_at(caller.workspace_id, caller.user_id, issue.project_id, issue.id, None).await?;
+        set_deleted_at(
+            caller.workspace_id,
+            caller.user_id,
+            issue.project_id,
+            issue.id,
+            None,
+            false,
+        )
+        .await?;
 
         issue_reply(issue.id, &caller).await
     }

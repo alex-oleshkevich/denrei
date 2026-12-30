@@ -352,7 +352,16 @@ pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession)
             started_at: &now,
         })
         .await?;
-        let entry = insert_prompt(workspace_id, &session, user_id, &input.text, &files, 0, None).await?;
+        let entry = insert_prompt(
+            workspace_id,
+            &session,
+            user_id,
+            prompt_body(&input.text, &files),
+            0,
+            None,
+        )
+        .await?;
+        attach_files_to_entry(entry.id, &files).await?;
         let changes = [
             session_change(session.id, Action::Insert),
             entry_change(entry.id, Action::Insert),
@@ -744,8 +753,7 @@ pub(crate) async fn wake_for_ci_failure(
 
     let mut held = None;
     if session.status == SessionStatus::Closed {
-        // A stop that was pending at the close never ends by itself, and it blocks dispatch.
-        clear_stop_flag(workspace_id, session.id, "is_pending").await?;
+        reopen(&mut session).await?;
         if SessionEntry::query()
             .filter(is_waiting(workspace_id, session.id))
             .exists()
@@ -762,12 +770,6 @@ pub(crate) async fn wake_for_ci_failure(
             .await?;
             held = Some(entry_change(stop.id, Action::Insert));
         }
-        update!(session {
-            status: SessionStatus::Idle,
-            error_reason: None,
-            closed_at: None,
-        })
-        .await?;
     }
 
     let issue = find_issue(workspace_id, issue_id)
@@ -803,6 +805,20 @@ pub(crate) async fn wake_for_ci_failure(
     notify_runner(tx, &key).await?;
 
     Ok(changes)
+}
+
+pub(crate) async fn reopen(session: &mut AgentSession) -> laravel::Result<()> {
+    // A stop that was pending at the close never ends by itself, and it blocks dispatch.
+    clear_stop_flag(session.workspace_id, session.id, "is_pending").await?;
+    update!(session {
+        status: SessionStatus::Idle,
+        error_reason: None,
+        closed_at: None,
+        last_activity_at: laravel::now(),
+    })
+    .await?;
+
+    Ok(())
 }
 
 fn pushable_branch(pull: &GithubPullRequest) -> Option<&str> {
@@ -970,7 +986,7 @@ async fn open_issue_session(
         started_at: &now,
     })
     .await?;
-    let entry = insert_prompt(workspace_id, &session, user_id, &prompt, &[], 0, None).await?;
+    let entry = insert_prompt(workspace_id, &session, user_id, prompt_body(&prompt, &[]), 0, None).await?;
 
     Ok(vec![
         session_change(session.id, Action::Insert),
@@ -1014,7 +1030,9 @@ async fn append_prompt(
     } else {
         (waiting.last().map_or(0, |last| last.queue_position + 1), None)
     };
-    let entry = insert_prompt(workspace_id, &session, user_id, text, files, queue_position, steer).await?;
+    let body = prompt_body(text, files);
+    let entry = insert_prompt(workspace_id, &session, user_id, body, queue_position, steer).await?;
+    attach_files_to_entry(entry.id, files).await?;
     let mut changes = vec![
         session_change(session.id, Action::Update),
         entry_change(entry.id, Action::Insert),
@@ -1032,12 +1050,11 @@ async fn append_prompt(
     Ok(changes)
 }
 
-async fn insert_prompt(
+pub(crate) async fn insert_prompt(
     workspace_id: Uuid,
     session: &AgentSession,
     user_id: Uuid,
-    text: &str,
-    files: &[File],
+    body: Value,
     queue_position: i32,
     steer: Option<SteerState>,
 ) -> laravel::Result<SessionEntry> {
@@ -1046,12 +1063,11 @@ async fn insert_prompt(
         session_id: session.id,
         kind: SessionEntryKind::Prompt,
         author_id: user_id,
-        body: prompt_body(text, files),
+        body,
         queue_position,
         steer,
     })
     .await?;
-    attach_files_to_entry(entry.id, files).await?;
 
     // Dispatch takes the workspace lock first, so it waits for the caller's commit and then sees this row.
     let key = RunnerKey {
@@ -1069,7 +1085,7 @@ fn prompt_body(text: &str, files: &[File]) -> Value {
     json!({ "text": text, "attachments": attachments })
 }
 
-fn attached_file_ids(body: &Value) -> Vec<Uuid> {
+pub(crate) fn attached_file_ids(body: &Value) -> Vec<Uuid> {
     body["attachments"]
         .as_array()
         .into_iter()
@@ -1366,7 +1382,7 @@ async fn member_refs(ids: HashSet<Uuid>) -> laravel::Result<HashMap<Uuid, Member
         .collect())
 }
 
-async fn summaries(workspace_id: Uuid, sessions: Vec<AgentSession>) -> laravel::Result<Vec<SessionSummary>> {
+pub(crate) async fn summaries(workspace_id: Uuid, sessions: Vec<AgentSession>) -> laravel::Result<Vec<SessionSummary>> {
     let people = member_refs(
         sessions
             .iter()

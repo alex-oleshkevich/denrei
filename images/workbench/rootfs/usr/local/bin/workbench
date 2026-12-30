@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The runner starts this once per session. It serves one agent as ACP on stdin and stdout, so services log to /tmp.
+# ACP uses stdin and stdout, so services log to /tmp.
 set -euo pipefail
 
 if [[ $EUID == 0 ]]; then

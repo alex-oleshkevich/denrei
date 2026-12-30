@@ -84,9 +84,7 @@ export function LoopList({
     }, [])
 
     if (error) {
-        return (
-            <ErrorState line={error} onReload={onRetry} home={<Link to="/$workspace/inbox" params={{ workspace }} />} />
-        )
+        return <ErrorState line={error} onReload={onRetry} home={<Link to="/$workspace/" params={{ workspace }} />} />
     }
 
     if (isLoading) {

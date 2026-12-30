@@ -1,5 +1,5 @@
 import { useRender } from "@base-ui/react/use-render"
-import { ChevronRight, FileQuestionMark, Inbox, RotateCw, TriangleAlert } from "lucide-react"
+import { ChevronRight, FileQuestionMark, LayoutGrid, RotateCw, TriangleAlert } from "lucide-react"
 import type { ReactElement, ReactNode } from "react"
 import { cn } from "../../lib/utils"
 import { Button, buttonVariants } from "../ui/button"
@@ -35,7 +35,7 @@ type HomeActionProps = { homeLabel?: string; homeIcon?: ReactNode }
 
 type HomeLinkProps = HomeActionProps & { home: ReactElement; variant?: "default" | "ghost" }
 
-function HomeLink({ home, homeLabel = "Go to inbox", homeIcon = <Inbox />, variant }: HomeLinkProps) {
+function HomeLink({ home, homeLabel = "Go to Overview", homeIcon = <LayoutGrid />, variant }: HomeLinkProps) {
     return useRender({
         render: home,
         props: {

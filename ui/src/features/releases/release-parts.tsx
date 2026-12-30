@@ -1,30 +1,48 @@
 import { useRender } from "@base-ui/react/use-render"
-import { CircleAlert } from "lucide-react"
+import { ShowMoreItems } from "@denrei/kit/components/app/show-more"
+import { CircleAlert, TriangleAlert } from "lucide-react"
 import type { ReactElement, ReactNode } from "react"
 import type { StatusIconData } from "@/features/issues"
+import type { StatusPickerStatus } from "@/features/issues/StatusPicker"
 
-export type ReleaseStage = "planned" | "in_progress" | "released" | "canceled"
+const MAX_SHOWN_ISSUES = 3
 
-export const RELEASE_STAGE: Record<ReleaseStage, StatusIconData> = {
-    planned: { name: "Planned", category: "unstarted" },
-    in_progress: { name: "In progress", category: "started" },
-    released: { name: "Released", category: "completed" },
-    canceled: { name: "Canceled", category: "canceled" },
+export type ReleaseStage = "planning" | "stabilizing" | "released" | "canceled"
+
+export const RELEASE_STAGE: Record<ReleaseStage, StatusIconData & { group: string }> = {
+    planning: { name: "Planning", category: "unstarted", group: "Planning" },
+    stabilizing: { name: "Stabilizing", category: "started", group: "Stabilizing" },
+    released: { name: "Released", category: "completed", group: "Done" },
+    canceled: { name: "Canceled", category: "canceled", group: "Done" },
 }
+
+export type ReleaseStatusData = StatusPickerStatus & { stage: ReleaseStage; sort_order: number }
 
 export type ReleaseData = {
     release_id: string
     version: string
     name: string | null
     stage: ReleaseStage
+    status: ReleaseStatusData
     target_date: string | null
     released_on: string | null
 }
+
+export const isOpenRelease = ({ stage }: Pick<ReleaseData, "stage">) => stage === "planning" || stage === "stabilizing"
+
+const LIST_ORDER: readonly ReleaseStage[] = ["stabilizing", "planning", "released", "canceled"]
+
+export const byStatusOrder = (a: Pick<ReleaseData, "status">, b: Pick<ReleaseData, "status">) =>
+    LIST_ORDER.indexOf(a.status.stage) - LIST_ORDER.indexOf(b.status.stage) || a.status.sort_order - b.status.sort_order
 
 export function releaseLabel({ version, name }: Pick<ReleaseData, "version" | "name">) {
     const trimmed = name?.trim()
     return trimmed ? `${version} · ${trimmed}` : version
 }
+
+// The status goes before the name, so that truncation cuts the name.
+export const releaseStatusLabel = ({ version, name, status }: Pick<ReleaseData, "version" | "name" | "status">) =>
+    releaseLabel({ version: `${version} · ${status.name}`, name })
 
 /** The day a release shipped once it is released, otherwise the day it aims for. */
 export function releaseDate({ stage, target_date, released_on }: ReleaseData) {
@@ -42,7 +60,7 @@ export type IssueRefData = {
 
 type IssueRefProps = { issue: IssueRefData }
 
-function IssueRef({ issue }: IssueRefProps) {
+export function IssueRef({ issue }: IssueRefProps) {
     const link = useRender({
         render: issue.link,
         props: {
@@ -74,6 +92,36 @@ export function IssueRefs({ issues }: IssueRefsProps) {
                 </li>
             ))}
         </ul>
+    )
+}
+
+export type ReleaseWarningProps = { title: string; children: ReactNode }
+
+export function ReleaseWarning({ title, children }: ReleaseWarningProps) {
+    return (
+        <div className="flex flex-col gap-2 rounded-lg bg-band p-3">
+            <p className="flex items-center gap-2 font-medium text-fg-primary text-ui">
+                <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-hue-amber-solid" />
+                {title}
+            </p>
+            {children}
+        </div>
+    )
+}
+
+export type UnfinishedIssuesProps = { issues: readonly IssueRefData[] }
+
+export function UnfinishedIssues({ issues }: UnfinishedIssuesProps) {
+    return (
+        <div className="mb-1 flex flex-col">
+            <ShowMoreItems items={issues} limit={MAX_SHOWN_ISSUES}>
+                {(shown) => (
+                    <div className="wrap-anywhere max-h-36 overflow-y-auto text-fg-secondary text-ui max-md:max-h-none">
+                        <IssueRefs issues={shown} />
+                    </div>
+                )}
+            </ShowMoreItems>
+        </div>
     )
 }
 
