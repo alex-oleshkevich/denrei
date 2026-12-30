@@ -449,7 +449,7 @@ pub async fn steer_prompt(workspace_id: Uuid, session_id: Uuid, entry_id: Uuid) 
         changed.push(entry.id);
         changed.extend(released);
         record_updates(tx, workspace_id, &changed).await?;
-        wake_session(&session).await
+        wake_session_executor(&session).await
     })
     .await
 }
@@ -509,7 +509,7 @@ pub async fn release_queue(workspace_id: Uuid, session_id: Uuid) -> laravel::Res
         let session = open_session(workspace_id, session_id).await?;
         let released = clear_stop_flag(workspace_id, session.id, "holds_queue").await?;
         record_updates(tx, workspace_id, &released).await?;
-        wake_session(&session).await
+        wake_session_executor(&session).await
     })
     .await
 }
@@ -1198,12 +1198,12 @@ pub(crate) async fn insert_prompt(
         steer,
     })
     .await?;
-    wake_session(session).await?;
+    wake_session_executor(session).await?;
 
     Ok(entry)
 }
 
-async fn wake_session(session: &AgentSession) -> laravel::Result<()> {
+async fn wake_session_executor(session: &AgentSession) -> laravel::Result<()> {
     if session.provider_id.is_some() {
         return RunAssistant::enqueue(session).await;
     }
