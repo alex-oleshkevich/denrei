@@ -73,6 +73,7 @@ impl CreateRun<'_> {
             release_id: self
                 .release_id
                 .map_or(Sometimes::Missing, |id| Sometimes::Present(Some(id))),
+            late_fix: None,
             app_ids: None,
         };
         let issue_id = create_issue(self.workspace_id, self.user_id, self.project_id, input, self.scope)
@@ -87,6 +88,9 @@ impl CreateRun<'_> {
                     text: text.clone(),
                     status: None,
                     position: None,
+                    evidence_url: None,
+                    evidence_reference_id: None,
+                    evidence_note: None,
                 })
                 .collect();
             let changes = CriteriaChanges {
@@ -281,7 +285,7 @@ pub async fn undo_create(
             .get()
             .await?;
         for issue in issues {
-            set_deleted_at(workspace_id, user_id, issue.project_id, issue.id, trashed_at()).await?;
+            set_deleted_at(workspace_id, user_id, issue.project_id, issue.id, trashed_at(), true).await?;
         }
         for row in &mut drafts {
             let mut body = row.body.clone();
