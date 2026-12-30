@@ -23,12 +23,17 @@ export type MockupCommandsOptions = {
     rename?: (mockup_id: string, name: string) => Promise<unknown>
     /** Shows a copy or a variant that was just made. */
     onCreated?: (mockup: Mockup) => void
+    /** Shows the screen that took over the design of its variant. */
+    onVariantChosen?: (mockup_id: string) => void
 }
 
 type OpenDialog = { kind: "rename" | "versions" | "approve"; mockup: Mockup | MockupSummary }
 
 /** The commands of a mockup for its menu and ⌘K, and the dialogs that they open. */
-export function useMockupCommands(workspace: string, { approval, rename, onCreated }: MockupCommandsOptions) {
+export function useMockupCommands(
+    workspace: string,
+    { approval, rename, onCreated, onVariantChosen }: MockupCommandsOptions,
+) {
     const openMockup = useOpenMockup(workspace)
     const actions = useMockupActions(workspace)
     const [dialog, setDialog] = useState<OpenDialog>()
@@ -49,7 +54,12 @@ export function useMockupCommands(workspace: string, { approval, rename, onCreat
                 showVersions: () => setDialog({ kind: "versions", mockup }),
                 duplicate: () => void actions.duplicate(mockup).then((copy) => copy && onCreated?.(copy)),
                 addVariant: () => void actions.addVariant(mockup).then((variant) => variant && onCreated?.(variant)),
-                chooseVariant: variant_of_id ? () => void actions.chooseVariant(mockup) : undefined,
+                chooseVariant: variant_of_id
+                    ? () =>
+                          void actions
+                              .chooseVariant(mockup)
+                              .then((replaced) => replaced && onVariantChosen?.(variant_of_id))
+                    : undefined,
                 remove: () => void actions.remove(mockup),
             }
             if (mockup.kind === "component" || !key) return { ...common, ...more }
@@ -68,7 +78,7 @@ export function useMockupCommands(workspace: string, { approval, rename, onCreat
                 ...more,
             }
         },
-        [actions, openMockup, issues, onCreated],
+        [actions, openMockup, issues, onCreated, onVariantChosen],
     )
 
     const target = dialog?.mockup

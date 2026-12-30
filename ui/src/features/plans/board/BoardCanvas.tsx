@@ -205,6 +205,7 @@ function useNewBoard({
             return mockup && editor.rename(mockup, name)
         },
         onCreated: screens.place,
+        onVariantChosen: screens.showMockup,
     })
     // Not in an effect: the toolbar and the menus read it while they are drawn.
     latest.current = { ...now, commandsFor }
