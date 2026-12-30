@@ -164,8 +164,8 @@ impl RunAssistant {
             if prompt.body["tool_write_started"].as_bool() == Some(true) {
                 return Ok(());
             }
-            prompt.body["tool_write_started"] = json!(true);
-            let body = prompt.body.clone();
+            let mut body = prompt.body.take();
+            body["tool_write_started"] = json!(true);
             update!(prompt { body }).await?;
             record_change(tx, workspace_id, &[entry_change(prompt_id, Action::Update)]).await?;
             Ok(())
