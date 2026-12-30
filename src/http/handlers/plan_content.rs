@@ -43,7 +43,7 @@ pub async fn facts(
     let workspace_id = workspace_id(&params.slug, user.id).await?;
     let plan = find_plan(workspace_id, params.plan_id, &scope, false).await?;
 
-    Ok(Json(facts_view(&plan).await?))
+    Ok(Json(facts_view(&plan, &scope).await?))
 }
 
 pub async fn store_fact(

@@ -176,7 +176,7 @@ pub(super) async fn fact_rows(plan: &Plan) -> laravel::Result<Vec<PlanItem>> {
         .await
 }
 
-pub async fn facts_view(plan: &Plan) -> laravel::Result<Vec<FactView>> {
+pub async fn facts_view(plan: &Plan, scope: &ProjectScope) -> laravel::Result<Vec<FactView>> {
     let facts: Vec<(Uuid, Timestamp, FactBody)> = fact_rows(plan)
         .await?
         .into_iter()
@@ -187,7 +187,14 @@ pub async fn facts_view(plan: &Plan) -> laravel::Result<Vec<FactView>> {
         .iter()
         .filter_map(|(_, _, fact)| fact.source.as_ref()?.entry_id)
         .collect();
-    let labels = message_labels(plan.workspace_id, entry_ids).await?;
+    // A project-limited key reads no chat, whose agent reaches further than the key does.
+    let labels = match scope {
+        ProjectScope::All => message_labels(plan.workspace_id, entry_ids).await?,
+        ProjectScope::Only(_) => entry_ids
+            .into_iter()
+            .map(|id| (id, "Chat message".to_owned()))
+            .collect(),
+    };
 
     Ok(facts
         .into_iter()
@@ -217,7 +224,7 @@ pub async fn add_fact(
         insert_fact(&plan, &input, &mut rows).await?;
         save_content(tx, &mut plan, MODEL).await?;
 
-        facts_view(&plan).await
+        facts_view(&plan, scope).await
     })
     .await
 }
@@ -278,7 +285,7 @@ pub async fn change_fact(
         update_fact(&plan, item_id, &change, &mut rows).await?;
         save_content(tx, &mut plan, MODEL).await?;
 
-        facts_view(&plan).await
+        facts_view(&plan, scope).await
     })
     .await
 }
@@ -329,7 +336,7 @@ pub async fn set_fact_deleted(
             save_content(tx, &mut plan, MODEL).await?;
         }
 
-        facts_view(&plan).await
+        facts_view(&plan, scope).await
     })
     .await
 }
