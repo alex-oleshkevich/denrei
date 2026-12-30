@@ -3,6 +3,16 @@ import type { Hotkey } from "@tanstack/react-hotkeys"
 import type { UseNavigateResult } from "@tanstack/react-router"
 import { canManageWorkspace, hasWorkspace, navigationCommands } from "./navigation"
 import { type CreateIssueEpic, openOverlay, toggleOverlay } from "./overlay-store"
+import { type PlanBoardContext, type PlanPlayContext, planBoardCommands } from "./plan-board-commands"
+import { planCommands } from "./plan-commands"
+import { type PlanDesignContext, planDesignCommands } from "./plan-design-commands"
+import { type PlanFactContext, type PlanReferencesContext, planFactsCommands } from "./plan-facts-commands"
+import {
+    type MockupCommentContext,
+    type MockupContext,
+    type MockupsPageContext,
+    planMockupCommands,
+} from "./plan-mockup-commands"
 
 export type CommandSection =
     | "Navigation"
@@ -19,6 +29,10 @@ export type CommandSection =
     | "MCP server"
     | "Webhook"
     | "Loop"
+    | "Plan"
+    | "Board"
+    | "Mockup"
+    | "Screen"
     | "App"
 export type CommandScope =
     | "global"
@@ -40,6 +54,24 @@ export type CommandScope =
     | "loop"
     | "loops"
     | "loopList"
+    | "planList"
+    | "plan"
+    | "newPlan"
+    | "planChat"
+    | "planReply"
+    | "planChange"
+    | "planRound"
+    | "planItem"
+    | "planCriterion"
+    | "planScratchpad"
+    | "planBoard"
+    | "planPlay"
+    | "planDesign"
+    | "mockup"
+    | "mockupComment"
+    | "mockupsPage"
+    | "planFact"
+    | "planReferences"
     | "release"
     | "environments"
     | "environment"
@@ -59,6 +91,8 @@ export type CommandScope =
     | "overview"
 
 export type SendMode = "queue" | "steer"
+
+export type PlanTab = "board" | "outline" | "facts" | "scratchpad"
 
 export type IssuePickerKind =
     | "status"
@@ -133,7 +167,9 @@ export type CommandContext = {
     loops?: { create(): void }
     loopsPage?: { isShown: true }
     loopList?: { moveCursor(step: 1 | -1): void; open(): void }
-    shell?: { workspaces: readonly PaletteWorkspace[]; toggleSidebar(): void }
+    plansPage?: { isShown: true }
+    planList?: { moveCursor(step: 1 | -1): void; open(): void }
+    shell?: { workspaces: readonly PaletteWorkspace[]; toggleSidebar?(): void }
     github?: { connect(): void; signIn(): void }
     codeHost?: { disconnect(): void }
     sessionList?: { isShown: true }
@@ -197,6 +233,58 @@ export type CommandContext = {
         openPicker?(kind: LoopPickerKind): void
         duplicate(): void
         remove(): void
+    }
+    plan?: {
+        plan_id: string
+        title: string
+        create?(): void
+        addEpic?(): void
+        toggleChat?(): void
+        toggleZen?(): void
+        tab?: PlanTab
+        openTab?(tab: PlanTab): void
+        rename?(): void
+        remove(): void
+    }
+    newPlan?: { startEmpty(): void; isGrilled: boolean; toggleGrill(): void }
+    planChat?: {
+        /** The chat of the plan has ended, so a new one can take its place. */
+        startNew?(): void
+        /** Opens the chat and puts the text in the message box. */
+        ask?(prompt: string): void
+    }
+    /** The newest reply of the agent whose changes to the plan can be undone, or the one a button stands on. */
+    planReply?: { undo(): void; show?(): void }
+    /** The newest change of an agent that this chat does not show. */
+    planChange?: { undo(): void }
+    /** The question that the agent asks above the message box. */
+    planRound?: { isLast: boolean; goOn?(): void; goBack?(): void; acceptAll(): void; draft(): void }
+    planBoard?: PlanBoardContext
+    planPlay?: PlanPlayContext
+    planDesign?: PlanDesignContext
+    mockup?: MockupContext
+    mockupComment?: MockupCommentContext
+    mockupsPage?: MockupsPageContext
+    planFact?: PlanFactContext
+    planReferences?: PlanReferencesContext
+    /** The criterion of a draft issue that has focus. */
+    planCriterion?: { remove(): void }
+    /** Notes of the scratchpad that an earlier visit could not save. */
+    planScratchpad?: { restore(): void; discard(): void }
+    planItem?: {
+        isFirst?: boolean
+        isLast?: boolean
+        /** Only an issue is in Now or Later. */
+        isLater?: boolean
+        /** Focus is in a field or button of the line, which takes Enter and Backspace itself. */
+        isFocusInside?: boolean
+        toggle?(): void
+        move?(offset: -1 | 1): void
+        moveToEpic?(): void
+        setLater?(is_later: boolean): void
+        pickEpic?(): void
+        dropEpic?(): void
+        remove?(): void
     }
     release?: {
         release_id: string
@@ -267,6 +355,8 @@ export type CreateCommandId =
     | "new-session"
     | "new-loop"
     | "new-release"
+    | "new-plan"
+    | "new-mockup"
     | "new-environment"
 
 export type Command = {
@@ -274,6 +364,8 @@ export type Command = {
     title: string
     section: CommandSection
     hotkey?: Hotkey
+    /** A second key for the same action, such as Delete beside Backspace. */
+    otherHotkey?: Hotkey
     hotkeyWhen?(ctx: CommandRunContext): boolean
     keywords?: readonly string[]
     scope: CommandScope
@@ -672,7 +764,8 @@ export const commands: readonly Command[] = [
         section: "General",
         keywords: ["create", "task", "bug"],
         hotkey: "C",
-        hotkeyWhen: ({ sessionList, loopsPage }) => sessionList === undefined && loopsPage === undefined,
+        hotkeyWhen: ({ sessionList, loopsPage, plansPage, mockupsPage }) =>
+            !sessionList && !loopsPage && !plansPage && !mockupsPage,
         scope: "global",
         run: ({ epic }: CommandRunContext) => openOverlay("createIssue", epic && { epic: epic.issuePreset }),
     },
@@ -742,7 +835,8 @@ export const commands: readonly Command[] = [
         section: "General",
         keywords: ["collapse", "expand", "navigation"],
         scope: "shell",
-        run: ({ shell }) => shell.toggleSidebar(),
+        when: ({ shell }) => shell?.toggleSidebar !== undefined,
+        run: ({ shell }) => shell.toggleSidebar?.(),
     },
     {
         id: "create-workspace",
@@ -1121,6 +1215,12 @@ export const commands: readonly Command[] = [
         when: canEditLoop,
         run: ({ loop }) => loop.remove(),
     },
+    // A selected part of a screen takes its keys before the board does.
+    ...planDesignCommands,
+    ...planMockupCommands,
+    ...planCommands,
+    ...planBoardCommands,
+    ...planFactsCommands,
     {
         id: "session-stop",
         title: "Stop session",
@@ -1639,7 +1739,7 @@ export const subjectLabel = (ctx: CommandContext): string | undefined => {
     if (ctx.issue) return `${ctx.issue.key} ${ctx.issue.title}`
     return (
         ctx.epic?.issuePreset.title ??
-        (ctx.release ?? ctx.environment ?? ctx.page ?? ctx.session ?? ctx.loop ?? ctx.app)?.title
+        (ctx.release ?? ctx.environment ?? ctx.page ?? ctx.plan ?? ctx.session ?? ctx.loop ?? ctx.app)?.title
     )
 }
 

@@ -80,7 +80,12 @@ workbench-image *args:
 
 [group("verify")]
 [doc("Everything CI runs: UI build, format check, types, lint, tests, for Rust and the UI")]
-verify: ui-build fmt-check lint test ui-lint
+verify: ui-build fmt-check lint test ui-lint (mockup-catalog "--check")
+
+[group("verify")]
+[doc("Write resources/mockup-catalog.json from the UI's component catalog; --check fails when it is old")]
+mockup-catalog *args:
+    pnpm --dir ui exec node scripts/mockup-catalog.mjs "$@"
 
 [group("verify")]
 [doc("Format Rust and the UI in place")]

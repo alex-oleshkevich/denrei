@@ -102,8 +102,9 @@ export default function EditorImpl({
     }))
 
     function emit() {
+        const base = lastCommitted.current
         lastCommitted.current = editor.getMarkdown()
-        onCommitRef.current?.(lastCommitted.current)
+        onCommitRef.current?.(lastCommitted.current, base)
     }
 
     function commit() {

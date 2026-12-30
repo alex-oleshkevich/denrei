@@ -1,6 +1,6 @@
 import { cn } from "@denrei/kit/lib/utils"
 import { Link, type LinkProps, useMatchRoute } from "@tanstack/react-router"
-import { BookOpen, LayoutGrid, MessagesSquare, Repeat2, Sparkles } from "lucide-react"
+import { BookOpen, LayoutGrid, LayoutTemplate, MessagesSquare, Repeat2, Sparkles, Workflow } from "lucide-react"
 
 const navBaseClass =
     "flex h-nav w-full items-center gap-2.5 rounded-[7px] px-2.5 font-medium text-fg-tertiary text-ui outline-none transition-colors duration-150 hover:bg-band hover:text-fg-secondary hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus [&_svg]:size-3.5 [&_svg]:shrink-0"
@@ -15,6 +15,8 @@ export const primaryLinks = [
     { to: "/$workspace/sessions", label: "Sessions", icon: MessagesSquare, fuzzy: true },
     { to: "/$workspace/assistant", label: "Assistant", icon: Sparkles, fuzzy: true },
     { to: "/$workspace/loops", label: "Loops", icon: Repeat2, fuzzy: true },
+    { to: "/$workspace/plans", label: "Plans", icon: Workflow, fuzzy: true },
+    { to: "/$workspace/mockups", label: "Mockups", icon: LayoutTemplate, fuzzy: true },
     { to: "/$workspace/wiki", label: "Wiki", icon: BookOpen, fuzzy: true },
 ] as const
 

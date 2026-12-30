@@ -1,9 +1,9 @@
 import { DocumentEditor, type ReferenceSource, type RenderReference } from "@denrei/editor"
 import { ProgressBar } from "@denrei/kit/components/app/progress-bar"
 import { Button } from "@denrei/kit/components/ui/button"
+import { useSavedText } from "@denrei/kit/lib/use-saved-text"
 import { Trash2 } from "lucide-react"
 import type { ReactNode } from "react"
-import { useSavedText } from "@/features/issues"
 import type { ReleaseChange, ReleaseDetail } from "./releases-data"
 
 const MAX_NAME_LENGTH = 255

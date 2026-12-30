@@ -9,6 +9,8 @@ export const FONT_SIZE_TOKENS = [
     "subtitle",
     "title",
     "doc-h1",
+    "poster",
+    "poster-lg",
     "doc-h2",
     "doc-h3",
     "doc-title",

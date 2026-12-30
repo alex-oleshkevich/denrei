@@ -9,7 +9,8 @@ use tar::{Builder, Header};
 
 pub const NAME: &str = "denrei";
 pub const DESCRIPTION: &str = "Rules and MCP tool workflow for Denrei issues, epics, releases, pages, comments and acceptance criteria. Invoke whenever a task involves Denrei, tickets assigned to you, work assigned to me, closing an issue, or a postmortem. Also covers an issue key such as ABC-12, a Denrei link, blockers, handoffs, sub-issues, ADRs, runbooks and project memory.";
-pub const FILES: [(&str, &str); 8] = [
+pub const PLANNING_GUIDE: &str = include_str!("../../resources/agent-skill/denrei/references/planning.md");
+pub const FILES: [(&str, &str); 9] = [
     ("SKILL.md", include_str!("../../resources/agent-skill/denrei/SKILL.md")),
     (
         "references/comments.md",
@@ -27,6 +28,7 @@ pub const FILES: [(&str, &str); 8] = [
         "references/pages.md",
         include_str!("../../resources/agent-skill/denrei/references/pages.md"),
     ),
+    ("references/planning.md", PLANNING_GUIDE),
     (
         "references/releases.md",
         include_str!("../../resources/agent-skill/denrei/references/releases.md"),
@@ -71,14 +73,18 @@ pub async fn archive() -> Response {
         .into_response()
 }
 
-pub async fn skill_md() -> Response {
-    FILES[0]
-        .1
+pub async fn file(request: Request) -> laravel::Result<Response> {
+    let (_, text) = FILES
+        .iter()
+        .find(|(path, _)| request.path().strip_prefix("/.well-known/agent-skills/denrei/") == Some(*path))
+        .ok_or_else(|| laravel::abort(404))?;
+
+    Ok(text
         .with_headers([
             ("content-type", "text/plain; charset=utf-8"),
             ("cache-control", "no-cache"),
         ])
-        .into_response()
+        .into_response())
 }
 
 // Built once: the CLI hashes the exact bytes it downloads, so a second gzip would change the digest.

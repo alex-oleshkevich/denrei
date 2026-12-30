@@ -19,7 +19,7 @@ import { Sidebar, type SidebarProps } from "./Sidebar"
 import { ShellDrawerProvider, useShellDrawer } from "./shell-drawer"
 
 type AppFrameProps = {
-    sidebar: ReactNode
+    sidebar?: ReactNode
     drawerSidebar: ReactNode
     bottomNav?: ReactNode
     panelClassName?: string
@@ -37,10 +37,11 @@ export function AppFrame({ sidebar, drawerSidebar, bottomNav, panelClassName, ch
                     bottomNav && "[--mobile-nav-height:calc(var(--spacing-header)+env(safe-area-inset-bottom))]",
                 )}
             >
-                <div className="hidden shrink-0 lg:flex">{sidebar}</div>
+                {sidebar && <div className="hidden shrink-0 lg:flex">{sidebar}</div>}
                 <main
                     className={cn(
-                        "relative flex min-w-0 flex-1 flex-col overflow-hidden border-line-secondary bg-panel lg:border-l",
+                        "relative flex min-w-0 flex-1 flex-col overflow-hidden border-line-secondary bg-panel",
+                        sidebar && "lg:border-l",
                         !scrollsInside && "max-md:overflow-visible",
                         panelClassName,
                     )}
@@ -59,6 +60,8 @@ type AppShellProps = Pick<SidebarProps, "workspace" | "user" | "onSignOut" | "sh
     bottomNav?: ReactNode
     sidebarNav?: ReactNode
     panelClassName?: string
+    /** The page takes the whole window, without the sidebar. */
+    isZen?: boolean
     children: ReactNode
 }
 
@@ -71,6 +74,7 @@ export function AppShell({
     bottomNav,
     sidebarNav,
     panelClassName,
+    isZen,
     children,
 }: AppShellProps) {
     const [collapsed, setCollapsed] = useState(false)
@@ -84,7 +88,7 @@ export function AppShell({
             drawerSidebar={<Sidebar {...sidebarProps} drawer />}
             bottomNav={isMobile && !hidesBottomNav && bottomNav}
             sidebar={
-                collapsed ? (
+                isZen ? undefined : collapsed ? (
                     <div className="flex w-10 shrink-0 flex-col items-center pt-3">
                         <Button
                             variant="ghost"
@@ -103,13 +107,13 @@ export function AppShell({
             }
         >
             {children}
-            <ShellCommands workspaces={workspaces} toggleCollapsed={toggleCollapsed} />
+            <ShellCommands workspaces={workspaces} toggleCollapsed={isZen ? undefined : toggleCollapsed} />
             <AppLocationRecorder />
         </AppFrame>
     )
 }
 
-type ShellCommandsProps = { workspaces: readonly PaletteWorkspace[]; toggleCollapsed: () => void }
+type ShellCommandsProps = { workspaces: readonly PaletteWorkspace[]; toggleCollapsed?: () => void }
 
 function ShellCommands({ workspaces, toggleCollapsed }: ShellCommandsProps) {
     const { toggle, isDocked } = useShellDrawer()

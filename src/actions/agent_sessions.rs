@@ -40,6 +40,8 @@ const CI_PROMPT_START: &str = "CI failed on pull request";
 const MENTION_OPEN: &str = "[[user:";
 const UUID_LENGTH: usize = 36;
 const MICRO_USD_PER_USD: f64 = 1_000_000.0;
+const MAX_SELECTED_ITEMS: usize = 200;
+const MAX_SELECTED_ID_BYTES: usize = 128;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "lowercase")]
@@ -164,10 +166,13 @@ pub struct NewSession {
     pub agent_id: Uuid,
     pub text: String,
     pub file_ids: Vec<Uuid>,
+    /// What the person selected on the board of the plan.
+    pub plan_item_ids: Vec<String>,
     pub model: Option<String>,
     pub effort: Option<String>,
     pub title: Option<String>,
     pub loop_id: Option<Uuid>,
+    pub plan_id: Option<Uuid>,
 }
 
 pub async fn find_session(workspace_id: Uuid, session_id: Uuid) -> laravel::Result<Option<AgentSession>> {
@@ -359,6 +364,7 @@ pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession)
             agent_id: input.agent_id,
             project_id: input.project_id,
             loop_id: input.loop_id,
+            plan_id: input.plan_id,
             started_by_id: user_id,
             title,
             status: SessionStatus::Idle,
@@ -376,7 +382,11 @@ pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession)
             workspace_id,
             &session,
             user_id,
-            prompt_body(&session, &input.text, &files)?,
+            with_selection(
+                &session,
+                prompt_body(&session, &input.text, &files)?,
+                &input.plan_item_ids,
+            ),
             0,
             None,
         )
@@ -402,6 +412,7 @@ pub async fn send_prompt(
     user_id: Uuid,
     text: &str,
     file_ids: &[Uuid],
+    plan_item_ids: &[String],
     mode: SendMode,
 ) -> laravel::Result<Uuid> {
     first_line(text)?;
@@ -410,7 +421,15 @@ pub async fn send_prompt(
         lock_workspace(workspace_id).await?;
         let session = open_session(workspace_id, session_id).await?;
         let files = attachable_files(workspace_id, user_id, file_ids, None).await?;
+        let body = with_selection(&session, prompt_body(&session, text, &files)?, plan_item_ids);
         let changes = append_prompt(workspace_id, session, user_id, text, &files, mode).await?;
+        if body.get(PLAN_ITEM_IDS).is_some() {
+            SessionEntry::query()
+                .filter(SessionEntry::id.eq(changes[1].id))
+                .update()
+                .body(body)
+                .await?;
+        }
 
         record_change(tx, workspace_id, &changes).await?;
 
@@ -554,6 +573,9 @@ pub async fn change_prompt(
             let mut body = prompt_body(&session, &text, &files)?;
             detach_files_from_entry(entry.id, &file_ids).await?;
             attach_files_to_entry(entry.id, &files).await?;
+            if let Some(plan_item_ids) = entry.body.get(PLAN_ITEM_IDS) {
+                body[PLAN_ITEM_IDS] = plan_item_ids.clone();
+            }
             if let Some(is_delegation) = entry.body.get("is_delegation") {
                 body["is_delegation"] = is_delegation.clone();
             }
@@ -1187,6 +1209,9 @@ pub(crate) async fn insert_prompt(
     Ok(entry)
 }
 
+/// What a message in a plan's chat is about.
+const PLAN_ITEM_IDS: &str = "plan_item_ids";
+
 async fn wake_session_executor(session: &AgentSession) -> laravel::Result<()> {
     if session.provider_id.is_some() {
         return RunAssistant::enqueue(session).await;
@@ -1209,6 +1234,19 @@ fn prompt_body(session: &AgentSession, text: &str, files: &[File]) -> laravel::R
     let attachments: Vec<AttachmentRef> = files.iter().map(AttachmentRef::from).collect();
 
     Ok(json!({ "text": text, "attachments": attachments }))
+}
+
+fn with_selection(session: &AgentSession, mut body: Value, plan_item_ids: &[String]) -> Value {
+    let selected: Vec<&String> = plan_item_ids
+        .iter()
+        .filter(|id| session.plan_id.is_some() && id.len() <= MAX_SELECTED_ID_BYTES)
+        .take(MAX_SELECTED_ITEMS)
+        .collect();
+    if !selected.is_empty() {
+        body[PLAN_ITEM_IDS] = json!(selected);
+    }
+
+    body
 }
 
 pub(crate) fn attached_file_ids(body: &Value) -> Vec<Uuid> {

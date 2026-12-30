@@ -32,6 +32,7 @@ pub struct AgentSession {
     pub project_id: Option<Uuid>,
     pub issue_id: Option<Uuid>,
     pub loop_id: Option<Uuid>,
+    pub plan_id: Option<Uuid>,
     pub started_by_id: Uuid,
     pub title: String,
     pub status: SessionStatus,

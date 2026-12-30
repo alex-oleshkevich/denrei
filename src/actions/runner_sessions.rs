@@ -14,9 +14,14 @@ use serde_json::{Value, json};
 
 use crate::actions::agent_sessions::{clear_stop_flag, entry_change, find_prompt, session_change};
 use crate::actions::members::lock_workspace;
+use crate::actions::oauth::app_url;
+use crate::actions::plans::note::{plan_note, references_note, selection_note};
+use crate::actions::references::plan_references;
 use crate::actions::runners::{refresh_state, running_count};
 use crate::jobs::email_agent_stopped::EmailAgentStopped;
-use crate::models::{AgentSession, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, SteerState};
+use crate::models::{
+    AgentSession, Reference, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, SteerState,
+};
 use crate::runner::{RunnerKey, RunnerRegistry};
 use crate::sync::{Action, Change, record_change};
 
@@ -30,6 +35,8 @@ struct QueuedPrompt {
     model: Option<String>,
     effort: Option<String>,
     project_id: Option<Uuid>,
+    plan_id: Option<Uuid>,
+    plan_title: Option<String>,
 }
 
 #[derive(db::FromRow)]
@@ -47,6 +54,8 @@ struct FailedTool {
 struct PromptBody {
     text: String,
     attachments: Vec<PromptFile>,
+    #[serde(default)]
+    plan_item_ids: Vec<String>,
 }
 
 #[derive(Default)]
@@ -73,7 +82,14 @@ pub async fn dispatch(key: &RunnerKey, generation: u64, max_running: u8) -> lara
             .map(|row| row.id)
             .chain(stop_rows.iter().map(|row| row.id))
             .collect();
-        let repositories = prompt_repositories(key.workspace_id, &prompt_rows).await?;
+        let project_ids = prompt_rows.iter().filter_map(|row| row.project_id).collect();
+        let repositories = project_repositories(key.workspace_id, project_ids).await?;
+        let plan_ids: Vec<Uuid> = steer_rows
+            .iter()
+            .chain(&prompt_rows)
+            .filter_map(|row| row.plan_id)
+            .collect();
+        let references = plan_references(&plan_ids).await?;
         let branches = prompt_branches(key.workspace_id, &prompt_rows).await?;
         let dispatched = Dispatch {
             stops: stop_rows
@@ -84,7 +100,7 @@ pub async fn dispatch(key: &RunnerKey, generation: u64, max_running: u8) -> lara
                 .collect(),
             steers: steer_rows
                 .into_iter()
-                .map(|row| into_prompt(row, Vec::new()))
+                .map(|row| into_prompt(row, Vec::new(), &references))
                 .collect::<laravel::Result<_>>()?,
             prompts: prompt_rows
                 .into_iter()
@@ -99,7 +115,7 @@ pub async fn dispatch(key: &RunnerKey, generation: u64, max_running: u8) -> lara
                     {
                         repository.branches.push(branch.clone());
                     }
-                    into_prompt(row, repositories)
+                    into_prompt(row, repositories, &references)
                 })
                 .collect::<laravel::Result<_>>()?,
         };
@@ -121,7 +137,7 @@ async fn waiting_rows(key: &RunnerKey, max_running: u8) -> laravel::Result<(Vec<
     let (workspace_id, agent_id) = (key.workspace_id, key.user_id);
 
     let steers = db::query!(
-        "SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, NULL::text AS model, NULL::text AS effort, s.project_id FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.provider_id IS NULL AND s.status = 'running' AND e.kind = 'prompt' AND e.sent_at IS NULL AND e.steer = 'requested' AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND (h.body ->> 'holds_queue' = 'true' OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id"
+        "SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, NULL::text AS model, NULL::text AS effort, s.project_id, s.plan_id, p.title AS plan_title FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id LEFT JOIN plans p ON p.id = s.plan_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.provider_id IS NULL AND s.status = 'running' AND e.kind = 'prompt' AND e.sent_at IS NULL AND e.steer = 'requested' AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND (h.body ->> 'holds_queue' = 'true' OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id"
     )
     .select_as::<QueuedPrompt>()
     .await?;
@@ -140,7 +156,7 @@ async fn waiting_rows(key: &RunnerKey, max_running: u8) -> laravel::Result<(Vec<
 
     let limit = free as i64;
     let prompts = db::query!(
-        "SELECT * FROM (SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, s.model, s.effort, s.project_id FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.provider_id IS NULL AND s.status IN ('idle', 'error') AND e.kind = 'prompt' AND e.sent_at IS NULL AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND ((h.body ->> 'holds_queue' = 'true' AND (h.body ->> 'earlier_only' IS DISTINCT FROM 'true' OR e.id < h.id)) OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id) q ORDER BY q.id LIMIT {limit}"
+        "SELECT * FROM (SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, s.model, s.effort, s.project_id, s.plan_id, p.title AS plan_title FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id LEFT JOIN plans p ON p.id = s.plan_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.provider_id IS NULL AND s.status IN ('idle', 'error') AND e.kind = 'prompt' AND e.sent_at IS NULL AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND ((h.body ->> 'holds_queue' = 'true' AND (h.body ->> 'earlier_only' IS DISTINCT FROM 'true' OR e.id < h.id)) OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id) q ORDER BY q.id LIMIT {limit}"
     )
     .select_as::<QueuedPrompt>()
     .await?;
@@ -148,11 +164,10 @@ async fn waiting_rows(key: &RunnerKey, max_running: u8) -> laravel::Result<(Vec<
     Ok((steers, prompts))
 }
 
-async fn prompt_repositories(
+pub async fn project_repositories(
     workspace_id: Uuid,
-    prompts: &[QueuedPrompt],
+    project_ids: Vec<Uuid>,
 ) -> laravel::Result<HashMap<Uuid, Vec<PromptRepository>>> {
-    let project_ids: Vec<Uuid> = prompts.iter().filter_map(|prompt| prompt.project_id).collect();
     let mut repositories: HashMap<Uuid, Vec<PromptRepository>> = HashMap::new();
     if project_ids.is_empty() {
         return Ok(repositories);
@@ -713,19 +728,54 @@ async fn insert_error(
     .await
 }
 
-fn into_prompt(queued: QueuedPrompt, repositories: Vec<PromptRepository>) -> laravel::Result<Prompt> {
+fn into_prompt(
+    queued: QueuedPrompt,
+    repositories: Vec<PromptRepository>,
+    references: &HashMap<Uuid, Vec<Reference>>,
+) -> laravel::Result<Prompt> {
+    let references = queued.plan_id.and_then(|plan_id| references.get(&plan_id));
     let body: PromptBody = serde_json::from_value(queued.body)?;
 
     Ok(Prompt {
         session_id: queued.session_id.to_string(),
         prompt_id: queued.id.to_string(),
-        text: body.text,
+        text: with_plan_note(
+            queued.plan_id.zip(queued.plan_title),
+            references.map_or(&[], Vec::as_slice),
+            &body.plan_item_ids,
+            body.text,
+        )?,
         files: body.attachments,
         model: queued.model,
         effort: queued.effort,
         project_id: queued.project_id.map(|project_id| project_id.to_string()),
         repositories,
     })
+}
+
+// Added on the way to the runner only, so the chat never shows it as the person's words.
+fn with_plan_note(
+    plan: Option<(Uuid, String)>,
+    references: &[Reference],
+    selected: &[String],
+    text: String,
+) -> laravel::Result<String> {
+    let Some((plan_id, title)) = plan else {
+        return Ok(text);
+    };
+
+    let guide = format!(
+        "Read references/planning.md of the Denrei skill ({}/.well-known/agent-skills/denrei/references/planning.md)",
+        app_url()
+    );
+    let notes = [
+        Some(plan_note(plan_id, &title, &guide)),
+        selection_note(selected),
+        references_note(references)?,
+    ];
+    let note = notes.into_iter().flatten().collect::<Vec<_>>().join("\n");
+
+    Ok(format!("{note}\n\n{text}"))
 }
 
 fn entry_kind(kind: EntryKind) -> SessionEntryKind {

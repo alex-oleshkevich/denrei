@@ -6,14 +6,14 @@ import { cn } from "../../lib/utils"
 import { HUES, type Hue, hueSolidClass } from "./initial-mark"
 
 export type HuePickerProps = {
-    value: Hue
+    value: Hue | undefined
     onChange: (hue: Hue) => void
 }
 
 export const HuePicker = memo(function HuePicker({ value, onChange }: HuePickerProps) {
     return (
         <RadioGroup
-            value={value}
+            value={value ?? null}
             onValueChange={(hue) => onChange(hue as Hue)}
             aria-label="Color"
             className="flex flex-wrap items-center gap-1.5 max-md:-ml-2.5 max-md:gap-0"
