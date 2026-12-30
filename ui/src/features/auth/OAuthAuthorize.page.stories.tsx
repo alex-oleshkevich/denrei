@@ -42,8 +42,10 @@ export const RunnerSignIn = meta.story({
     beforeEach({ msw }) {
         msw.use(
             http.get("/api/oauth/clients/client-1", () => HttpResponse.json({ name: "Denrei Runner", runner: true })),
-            http.get("/api/workspaces/acme/members", () =>
-                HttpResponse.json({ members: agentMembers, invitations: [] }),
+            http.get("/api/workspaces/acme/agent-choices", () =>
+                HttpResponse.json(
+                    agentMembers.map(({ user_id, name }) => ({ user_id, name, is_assistant: false, runner: null })),
+                ),
             ),
         )
     },

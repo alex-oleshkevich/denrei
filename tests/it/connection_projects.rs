@@ -361,6 +361,8 @@ struct Scoped {
     web_page: Value,
     web_epic: Value,
     web_comment: Value,
+    web_release: Value,
+    web_release_comment: Value,
     web_memory: Value,
     pay_epic: Value,
     write_token: String,
@@ -396,6 +398,25 @@ async fn a_scoped_site(app: &Application) -> Scoped {
         .assert_created()
         .json();
     let web_comment = a_comment(app, "acme", &web, &web_issue, &owner, json!({ "body": "Web comment" })).await;
+    let web_release_reply: Value = app
+        .post(format!("/api/workspaces/acme/projects/{}/releases", id_of(&web)))
+        .json(json!({ "version": "1.0" }))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    let web_release = web_release_reply["release"].clone();
+    let web_release_comment = app
+        .post(format!(
+            "/api/workspaces/acme/projects/{}/releases/{}/comments",
+            id_of(&web),
+            text(&web_release, "release_id")
+        ))
+        .json(json!({ "body": "Web release comment" }))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
     let web_memory = app
         .post(format!("/api/workspaces/acme/projects/{}/memories", id_of(&web)))
         .json(json!({ "kind": "risk", "text": "Web memory" }))
@@ -415,6 +436,8 @@ async fn a_scoped_site(app: &Application) -> Scoped {
         web_page,
         web_epic,
         web_comment,
+        web_release,
+        web_release_comment,
         web_memory,
         pay_epic,
         write_token: text(&write, "token"),
@@ -594,7 +617,7 @@ async fn every_token_route_is_closed_to_a_limited_key_aimed_at_another_project(a
             .replace("{other_issue_id}", &web_issue_id)
             .replace("{page_id}", &web_page_id)
             .replace("{app_id}", &fresh())
-            .replace("{release_id}", &fresh())
+            .replace("{release_id}", &text(&site.web_release, "release_id"))
             .replace("{repository_id}", &fresh())
             .replace("{environment_id}", &fresh())
             .replace("{deployment_id}", &fresh())
@@ -614,6 +637,7 @@ async fn every_token_route_is_closed_to_a_limited_key_aimed_at_another_project(a
             .replace("{user_id}", &fresh())
             .replace("{agent_id}", &fresh())
             .replace("{runner_id}", &fresh())
+            .replace("{provider_id}", &fresh())
             .replace("{invitation_id}", &fresh())
             .replace("{webhook_id}", &fresh())
             .replace("{delivery_id}", &fresh())
@@ -667,14 +691,20 @@ async fn every_project_route_is_closed_to_the_children_of_another_project(app: A
         } else {
             &site.web_epic
         };
+        let comment = if template.contains("{release_id}") {
+            &site.web_release_comment
+        } else {
+            &site.web_comment
+        };
         let uri = template
             .replace("{slug}", "acme")
             .replace("{project_id}", &id_of(&site.pay))
+            .replace("{release_id}", &text(&site.web_release, "release_id"))
             .replace("{issue_id}", &text(issue, "issue_id"))
             .replace("{other_issue_id}", &text(&site.web_issue, "issue_id"))
             .replace("{epic_id}", &text(epic, "epic_id"))
             .replace("{page_id}", &text(&site.web_page, "page_id"))
-            .replace("{comment_id}", &text(&site.web_comment, "comment_id"))
+            .replace("{comment_id}", &text(comment, "comment_id"))
             .replace("{memory_id}", &text(&site.web_memory, "memory_id"))
             .replace("{kind}", "blocks")
             .replace("{emoji}", THUMBS_UP)

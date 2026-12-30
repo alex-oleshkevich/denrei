@@ -13,9 +13,9 @@ use crate::models::User;
 
 #[derive(Deserialize)]
 pub struct AppParams {
-    slug: SlugParam,
-    project_id: Uuid,
-    app_id: Uuid,
+    pub(super) slug: SlugParam,
+    pub(super) project_id: Uuid,
+    pub(super) app_id: Uuid,
 }
 
 pub(super) async fn workspace_id(slug: &SlugParam, user_id: Uuid) -> laravel::Result<Uuid> {

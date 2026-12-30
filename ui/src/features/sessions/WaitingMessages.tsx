@@ -19,6 +19,7 @@ const CLAMPED_LINES = 3
 export type WaitingMessagesProps = {
     messages: readonly PromptEntry[]
     runner: RunnerRef | null
+    isAssistant?: boolean
     agentName: string
     workspace: string
     editingId: string | undefined
@@ -119,6 +120,7 @@ const MenuRow = withContextMenu(WaitingRow, ({ message, getActions }) => getActi
 export const WaitingMessages = memo(function WaitingMessages({
     messages,
     runner,
+    isAssistant,
     agentName,
     workspace,
     editingId,
@@ -163,7 +165,7 @@ export const WaitingMessages = memo(function WaitingMessages({
                     </Button>
                 </div>
             )}
-            {!isClosed && !isRunnerOnline(runner) && (
+            {!isClosed && !isAssistant && !isRunnerOnline(runner) && (
                 <p className="text-right text-fg-secondary text-ui">{`Waiting for ${agentName}'s runner.`}</p>
             )}
         </div>

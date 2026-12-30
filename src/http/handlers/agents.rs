@@ -1,21 +1,26 @@
+use denrei_client::guarded::check_url;
 use laravel::db;
-use laravel::http::Created;
-use laravel::model::update;
+use laravel::http::client::reqwest::Url;
+use laravel::http::{Created, NoContent};
+use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use laravel::validation::InvalidInput;
+use laravel::validation::{InvalidInput, invalid};
 use serde::{Deserialize, Serialize};
 
-use crate::actions::agents::{MAX_AGENTS_PER_WORKSPACE, create_agent, find_active_agent};
+use crate::actions::agents::{MAX_AGENTS_PER_WORKSPACE, agent_setting, create_agent, find_active_agent};
 use crate::actions::connections::{close_runners, revoke};
+use crate::actions::mcp_oauth::allow_private_urls;
 use crate::actions::members::{lock_workspace, manager};
 use crate::actions::oauth::RUNNER_CLIENT_ID;
 use crate::actions::runners::{active_agents, delete_agent_runners};
 use crate::actions::secrets::revoke_agent;
 use crate::http::handlers::workspaces::{SlugParam, human_workspace};
-use crate::models::{Connection, User, WorkspaceMember};
+use crate::models::{AgentSession, AgentSetting, AiProvider, Connection, User, WorkspaceMember};
 use crate::runner::RunnerKey;
 use crate::sync::{Action, Change, record_change};
+
+const MAX_PROVIDERS_PER_WORKSPACE: u64 = 50;
 
 #[derive(Serialize)]
 pub struct AgentRemoved {
@@ -34,6 +39,12 @@ pub struct AgentCreated {
 pub struct NewAgent {
     #[validate(required, max_length(64))]
     name: String,
+    provider_id: Option<Uuid>,
+    #[validate(min_length(1), max_length(100))]
+    model: Option<String>,
+    #[validate(min_length(1), max_length(100))]
+    effort: Option<String>,
+    can_read_code: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -48,6 +59,13 @@ pub async fn store(
     Valid(input): Valid<NewAgent>,
 ) -> laravel::Result<Created<AgentCreated>> {
     let workspace = human_workspace(&user, &slug).await?;
+    let has_settings = input.provider_id.is_some()
+        || input.model.is_some()
+        || input.effort.is_some()
+        || input.can_read_code.unwrap_or_default();
+    if has_settings {
+        manager(&user, &slug).await?;
+    }
 
     let created = db::transaction(async |tx| {
         lock_workspace(workspace.id).await?;
@@ -60,6 +78,17 @@ pub async fn store(
                 .into());
         }
         let (agent, sync_id) = create_agent(tx, workspace.id, &input.name).await?;
+        if has_settings {
+            save_settings(
+                workspace.id,
+                agent.id,
+                input.provider_id,
+                input.model,
+                input.effort,
+                input.can_read_code.unwrap_or_default(),
+            )
+            .await?;
+        }
 
         Ok(AgentCreated {
             user_id: agent.id,
@@ -97,6 +126,10 @@ pub async fn destroy(
             id: agent_id,
             action: Action::Update,
         }];
+        AgentSetting::query()
+            .filter(AgentSetting::workspace_id.eq(workspace.id) & AgentSetting::agent_id.eq(agent_id))
+            .delete()
+            .await?;
         changes.extend(delete_agent_runners(tx, workspace.id, agent_id).await?);
         changes.extend(revoke_agent(tx, workspace.id, agent_id).await?);
         revoke(
@@ -117,4 +150,265 @@ pub async fn destroy(
     .await?;
 
     Ok(Json(removed))
+}
+
+#[derive(Serialize, db::FromRow)]
+pub struct AgentSettingsView {
+    agent_id: Uuid,
+    provider_id: Option<Uuid>,
+    model: Option<String>,
+    effort: Option<String>,
+    can_read_code: bool,
+}
+
+pub async fn settings(
+    Authenticated(user): Authenticated<User>,
+    Params(SlugParam(slug)): Params<SlugParam>,
+) -> laravel::Result<Json<Vec<AgentSettingsView>>> {
+    let (workspace, _) = manager(&user, &slug).await?;
+    let workspace_id = workspace.id;
+    let rows = db::query!("SELECT s.agent_id, s.provider_id, s.model, s.effort, s.can_read_code FROM agent_settings s JOIN workspace_members m ON m.workspace_id = s.workspace_id AND m.user_id = s.agent_id WHERE s.workspace_id = {workspace_id} AND m.removed_at IS NULL")
+        .select_as::<AgentSettingsView>().await?;
+    Ok(Json(rows))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct AgentSettingsInput {
+    provider_id: Option<Uuid>,
+    #[validate(min_length(1), max_length(100))]
+    model: Option<String>,
+    #[validate(min_length(1), max_length(100))]
+    effort: Option<String>,
+    can_read_code: Option<bool>,
+}
+
+pub async fn set_settings(
+    Authenticated(user): Authenticated<User>,
+    Params(AgentParams {
+        slug: SlugParam(slug),
+        agent_id,
+    }): Params<AgentParams>,
+    Valid(input): Valid<AgentSettingsInput>,
+) -> laravel::Result<NoContent> {
+    let (workspace, _) = manager(&user, &slug).await?;
+    db::transaction(async |tx| {
+        lock_workspace(workspace.id).await?;
+        find_active_agent(workspace.id, agent_id)
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        let current = agent_setting(workspace.id, agent_id).await?;
+        if current.and_then(|s| s.provider_id).is_some() != input.provider_id.is_some() {
+            invalid!(provider_id => "You cannot change the agent type.");
+        }
+        save_settings(
+            workspace.id,
+            agent_id,
+            input.provider_id,
+            input.model,
+            input.effort,
+            input.can_read_code.unwrap_or_default(),
+        )
+        .await?;
+        record_change(
+            tx,
+            workspace.id,
+            &[Change {
+                model: "agent_settings",
+                id: agent_id,
+                action: Action::Update,
+            }],
+        )
+        .await
+    })
+    .await?;
+    Ok(NoContent)
+}
+
+async fn save_settings(
+    workspace_id: Uuid,
+    agent_id: Uuid,
+    provider_id: Option<Uuid>,
+    model: Option<String>,
+    effort: Option<String>,
+    can_read_code: bool,
+) -> laravel::Result<()> {
+    if let Some(id) = provider_id {
+        if model.is_none() {
+            invalid!(model => "Choose a model.");
+        }
+        if !AiProvider::query()
+            .filter(AiProvider::workspace_id.eq(workspace_id) & AiProvider::id.eq(id))
+            .exists()
+            .await?
+        {
+            invalid!(provider_id => "Choose a provider in this workspace.");
+        }
+    } else if can_read_code {
+        invalid!(can_read_code => "Only assistants can use this setting.");
+    }
+    db::query!(
+        "INSERT INTO agent_settings (workspace_id, agent_id, provider_id, model, effort, can_read_code)
+                VALUES ({workspace_id}, {agent_id}, {provider_id}, {model}, {effort}, {can_read_code})
+                ON CONFLICT (workspace_id, agent_id) DO UPDATE SET provider_id = excluded.provider_id,
+                model = excluded.model, effort = excluded.effort, can_read_code = excluded.can_read_code"
+    )
+    .statement()
+    .await?;
+    Ok(())
+}
+
+#[derive(Serialize, db::FromRow)]
+pub struct AiProviderView {
+    provider_id: Uuid,
+    name: String,
+    kind: String,
+    base_url: Option<String>,
+}
+
+pub async fn providers(
+    Authenticated(user): Authenticated<User>,
+    Params(SlugParam(slug)): Params<SlugParam>,
+) -> laravel::Result<Json<Vec<AiProviderView>>> {
+    let (workspace, _) = manager(&user, &slug).await?;
+    let workspace_id = workspace.id;
+    let rows = db::query!("SELECT id AS provider_id, name, kind, base_url FROM ai_providers WHERE workspace_id = {workspace_id} ORDER BY name")
+        .select_as::<AiProviderView>().await?;
+    Ok(Json(rows))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewAiProvider {
+    #[validate(required, max_length(64))]
+    name: String,
+    #[validate(
+        required,
+        one_of("openai", "anthropic", "openrouter", "openai_compatible", "anthropic_compatible")
+    )]
+    kind: String,
+    #[validate(max_length(2048))]
+    base_url: Option<String>,
+    #[validate(required, max_length(4096))]
+    api_key: String,
+}
+
+pub async fn add_provider(
+    Authenticated(user): Authenticated<User>,
+    Params(SlugParam(slug)): Params<SlugParam>,
+    Valid(input): Valid<NewAiProvider>,
+) -> laravel::Result<Created<AiProviderView>> {
+    let (workspace, _) = manager(&user, &slug).await?;
+    if input.kind.ends_with("_compatible") != input.base_url.is_some() {
+        invalid!(base_url => "Set a base URL only for a compatible provider.");
+    }
+    if let Some(url) = &input.base_url
+        && (check_url(url, allow_private_urls()).is_err()
+            || !Url::parse(url).is_ok_and(|url| {
+                url.username().is_empty()
+                    && url.password().is_none()
+                    && url.query().is_none()
+                    && url.fragment().is_none()
+            }))
+    {
+        invalid!(base_url => "Use a public HTTPS URL without credentials, a query or a fragment.");
+    }
+    let provider = db::transaction(async |_| {
+        lock_workspace(workspace.id).await?;
+        let providers = AiProvider::query().filter(AiProvider::workspace_id.eq(workspace.id));
+        if providers.count().await? >= MAX_PROVIDERS_PER_WORKSPACE {
+            invalid!(name => "This workspace has reached its provider limit.");
+        }
+        if providers
+            .filter(AiProvider::name.eq(input.name.as_str()))
+            .exists()
+            .await?
+        {
+            invalid!(name => "A provider with this name already exists.");
+        }
+        create!(AiProvider {
+            workspace_id: workspace.id,
+            name: input.name,
+            kind: input.kind,
+            base_url: input.base_url,
+            encrypted_api_key: input.api_key,
+        })
+        .await
+    })
+    .await?;
+    Ok(Created(AiProviderView {
+        provider_id: provider.id,
+        name: provider.name,
+        kind: provider.kind,
+        base_url: provider.base_url,
+    }))
+}
+
+#[derive(Deserialize)]
+pub struct AiProviderParams {
+    slug: SlugParam,
+    provider_id: Uuid,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct ProviderKey {
+    #[validate(required, max_length(4096))]
+    api_key: String,
+}
+
+pub async fn replace_provider_key(
+    Authenticated(user): Authenticated<User>,
+    Params(AiProviderParams {
+        slug: SlugParam(slug),
+        provider_id,
+    }): Params<AiProviderParams>,
+    Valid(input): Valid<ProviderKey>,
+) -> laravel::Result<NoContent> {
+    let (workspace, _) = manager(&user, &slug).await?;
+    let mut provider =
+        AiProvider::first_where(AiProvider::workspace_id.eq(workspace.id) & AiProvider::id.eq(provider_id))
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+    update!(provider {
+        encrypted_api_key: input.api_key
+    })
+    .await?;
+    Ok(NoContent)
+}
+
+pub async fn delete_provider(
+    Authenticated(user): Authenticated<User>,
+    Params(AiProviderParams {
+        slug: SlugParam(slug),
+        provider_id,
+    }): Params<AiProviderParams>,
+) -> laravel::Result<NoContent> {
+    let (workspace, _) = manager(&user, &slug).await?;
+    db::transaction(async |_| {
+        lock_workspace(workspace.id).await?;
+        let provider =
+            AiProvider::query().filter(AiProvider::workspace_id.eq(workspace.id) & AiProvider::id.eq(provider_id));
+        if !provider.clone().lock_for_update().exists().await? {
+            return Err(laravel::abort(404));
+        }
+        if AgentSetting::query()
+            .filter(AgentSetting::workspace_id.eq(workspace.id) & AgentSetting::provider_id.eq(provider_id))
+            .exists()
+            .await?
+            || AgentSession::query()
+                .filter(AgentSession::workspace_id.eq(workspace.id) & AgentSession::provider_id.eq(provider_id))
+                .exists()
+                .await?
+        {
+            return Err(laravel::abort_with(
+                409,
+                "An agent or session still uses this provider.",
+            ));
+        }
+        provider.delete().await?;
+        Ok(())
+    })
+    .await?;
+    Ok(NoContent)
 }

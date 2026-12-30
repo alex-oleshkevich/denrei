@@ -35,6 +35,17 @@ export const Empty = meta.story({
     args: { open: true },
 })
 
+export const Assistant = meta.story({
+    args: {
+        open: true,
+        providers: [{ provider_id: "p", name: "Team", kind: "openai", base_url: null }],
+        agent: {
+            name: "Reviewer",
+            settings: { provider_id: "p", model: "review", effort: "high", can_read_code: true },
+        },
+    },
+})
+
 export const KeysRightAfterOpen = meta.story({})
 
 export const ReopenAfterEscape = meta.story({

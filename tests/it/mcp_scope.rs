@@ -434,12 +434,17 @@ fn app_outside_calls(app_id: &str) -> [(&'static str, Value, &'static str); 5] {
     ]
 }
 
-fn release_outside_calls(release_id: &str) -> [(&'static str, Value, &'static str); 7] {
+fn release_outside_calls(release_id: &str) -> [(&'static str, Value, &'static str); 8] {
     [
         ("release_list", json!({ "project": "WEB" }), "Not found."),
         (
             "release_create",
             json!({ "project": "WEB", "version": "1.0" }),
+            "Not found.",
+        ),
+        (
+            "delivery_report",
+            json!({ "project": "WEB", "app": "web", "version": "1.0", "status": "live" }),
             "Not found.",
         ),
         ("release_get", json!({ "release_id": release_id }), "Not found."),

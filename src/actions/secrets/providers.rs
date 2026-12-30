@@ -16,7 +16,7 @@ use tokio::process::Command;
 use tokio::sync::{Mutex, OnceCell};
 use tokio::time::{Instant, timeout};
 
-use super::{MAX_VALUE, Match, invalid, saved_action};
+use super::{MAX_VALUE, Match, check_placeholder, invalid, saved_action};
 use crate::actions::mcp_servers::check_url;
 use crate::actions::members::lock_workspace;
 use crate::config::secrets::Secrets;
@@ -221,6 +221,7 @@ impl Match {
     pub(super) async fn value(&self, workspace_id: Uuid, use_cache: bool) -> laravel::Result<String> {
         let source: String = crypt::decrypt(self.source.as_deref().ok_or_else(|| laravel::abort(404))?)?;
         let Some(id) = self.provider_id else { return Ok(source) };
+        check_placeholder(&source, &self.scope, self.pattern.as_deref())?;
         let provider = provider(workspace_id, id).await?;
         let reference = if source.contains("{environment}") {
             let name = self

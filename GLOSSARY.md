@@ -66,7 +66,11 @@ only. A new term goes here before a schema or code uses it.
 
 **Release stage**
 : The category of a release status: Planning, Stabilizing, Released or Canceled. A released or
-  canceled release is frozen: no issue joins it, and its apps and versions do not change.
+  canceled release is frozen: no issue joins it, and its apps and versions do not change. A
+  Stabilizing release is locked: only a person adds to it or changes its version and apps.
+
+**Late fix**
+: An issue that a person adds to a locked release after confirming it, with an optional reason.
 
 **Environment**
 : A place where the code of a project runs, such as Staging. A **preview** is an environment for
@@ -90,9 +94,14 @@ only. A new term goes here before a schema or code uses it.
   deploy. It is not a delivery: it never changes the version of an app in a release.
   _Avoid_: deploy (as a noun), rollout
 
+**Delivery status**
+: Where one app of a release stands, with a name each app owns. Its category is Pending, Active,
+  Live or Failed. A new app has the web preset or the app store preset. Releasing a release moves
+  its apps to Live, and a changed app version returns that app to Pending.
+
 **Live version**
 : The version of an app that is live now: the version row with the latest release date, then the
-  latest creation time. Each release that is released adds one for each app it covers.
+  latest creation time. An app that goes live in a release, by a report or by releasing, adds one.
   _Avoid_: current version, shipped version
 
 **Version scheme**
@@ -122,7 +131,7 @@ only. A new term goes here before a schema or code uses it.
 
 **Repository**
 : A Git repository on a connected code host. Its path is the current owner and repository name.
-  It belongs to at most one project, whose agents can clone it and push to it.
+  It belongs to at most one project, whose Builders can clone it and push to it.
 
 **Runner copy**
 : The bare Git repository that a Runner keeps for one session and one repository. The agent clones from
@@ -166,7 +175,7 @@ only. A new term goes here before a schema or code uses it.
   _Avoid_: proof, attachment
 
 **Comment**
-: A message on an issue, with one level of replies.
+: A message on an issue or a release, with one level of replies.
 
 **Reaction**
 : An emoji a user puts on a comment. A user gives each emoji once per comment.
@@ -213,12 +222,20 @@ only. A new term goes here before a schema or code uses it.
   _Avoid_: action, menu item
 
 **Agent**
-: A workspace member of kind agent, worked by an external program through MCP. It takes delegated
-  issues; the person who connected it is accountable. It is created by a member in Settings → Agents and has
-  at most one Runner.
+: A workspace member that takes delegated issues. A member creates an Assistant or a Builder
+  in Settings → Agents and is accountable for its work.
+
+**Assistant**
+: An agent that Denrei runs on the server through an AI provider. It needs no Runner.
+
+**AI provider**
+: A workspace connection to a service that runs a model for an Assistant.
+
+**Builder**
+: An agent that works on code through a Runner. It can have at most one Runner.
 
 **Runner**
-: A program on a person's machine that signs in as one agent of one workspace through OAuth,
+: A program on a person's machine that signs in as one Builder of one workspace through OAuth,
   speaks Denrei's runner protocol over one outbound connection, and starts the agent with the
   runner's permissions and environment. To isolate the runner and its sessions from the host,
   run the whole runner in a container or VM. Sessions on the same runner share access to its files.
@@ -229,13 +246,12 @@ only. A new term goes here before a schema or code uses it.
   Agents shows each agent's labels, taken from its runners.
 
 **Agent state**
-: What an agent does now: `starting`, `idle`, `working`, `asking` or `disconnected`. The state
-  comes from the runner's connection and its sessions' states, and the server keeps it in memory
-  only. An agent with several runners shows the most active state of its runners.
+: What an agent does now: `starting`, `idle`, `working`, `asking` or `disconnected`. The server
+  derives a Builder's state from its runner's connection and sessions and keeps it in memory only.
   _Avoid_: status (a runner row's `status` is only online or disconnected)
 
 **Agent options**
-: The models and efforts the runner reports in `runner/options`, kept in memory while the runner
+: The models and efforts a Builder's runner reports in `runner/options`, kept in memory while the runner
   is connected. The runner default has the efforts of the agent's default model. The list of an
   open session replaces the default for that session.
   _Avoid_: capabilities (ACP's word for protocol features)
@@ -267,12 +283,11 @@ only. A new term goes here before a schema or code uses it.
   maximum.
 
 **Session**
-: A chat between the workspace's members and one agent, run on the agent's one runner. It
-  works in a private folder under `DIR/sessions/<uuid>` in the runner's working directory.
-  The agent clones its project's repositories inside this folder as needed. Its agent is fixed; its model and
-  effort can change. Every member can read it, prompt, answer and
+: A chat between the workspace's members and one agent. It keeps the agent, model and effort
+  it started with. A Builder clones its project's repositories as needed in a private folder
+  under `DIR/sessions/<uuid>` in the runner's working directory. Every member can read it, prompt, answer and
   stop it. It closes after the workspace's inactivity limit (3 days by default), except
-  while its first prompt still waits for a runner; a closed session is read-only.
+  while a message waits for a runner; a closed session is read-only.
   _Avoid_: run, job, thread, conversation
 
 **Session status**
@@ -311,7 +326,7 @@ only. A new term goes here before a schema or code uses it.
   it in the session.
   _Avoid_: permission request
 
-**Assistant**
+**Assistant page**
 : The chat page at `/assistant`. Each chat starts an ordinary session with the chosen agent and
   shows in Sessions.
   _Avoid_: bot, copilot
