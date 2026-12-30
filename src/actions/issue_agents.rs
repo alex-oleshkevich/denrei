@@ -120,21 +120,27 @@ pub async fn run_again(workspace_id: Uuid, session_id: Uuid, user_id: Uuid) -> l
             return Err(laravel::abort_with(409, "There is nothing to run again."));
         }
         let prompts = unanswered_prompts(&session, facts.answered_at).await?;
+        let file_ids: Vec<Uuid> = prompts
+            .iter()
+            .flat_map(|prompt| attached_file_ids(&prompt.body))
+            .collect();
+        let mut files = File::query()
+            .filter(File::workspace_id.eq(workspace_id) & File::id.is_in(file_ids))
+            .get()
+            .await?;
 
         reopen(&mut session).await?;
         let mut changes = vec![session_change(session.id, Action::Update)];
         for (queue_position, prompt) in (0..).zip(prompts) {
-            let files = File::query()
-                .filter(File::workspace_id.eq(workspace_id) & File::id.is_in(attached_file_ids(&prompt.body)))
-                .get()
-                .await?;
+            let file_ids = attached_file_ids(&prompt.body);
+            let attached: Vec<File> = files.extract_if(.., |file| file_ids.contains(&file.id)).collect();
             let mut body = prompt.body;
             if let Value::Object(fields) = &mut body {
                 fields.remove("usage_recorded");
             }
             // A new row, because the runner refuses a prompt id it has seen.
             let entry = insert_prompt(workspace_id, &session, user_id, body, queue_position, None).await?;
-            attach_files_to_entry(entry.id, &files).await?;
+            attach_files_to_entry(entry.id, &attached).await?;
             changes.push(entry_change(entry.id, Action::Insert));
         }
         record_change(tx, workspace_id, &changes).await?;
