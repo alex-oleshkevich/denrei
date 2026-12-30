@@ -5,18 +5,31 @@ import { Person } from "@denrei/kit/components/app/people"
 import { PillList } from "@denrei/kit/components/app/pills"
 import { type AgentState, PresenceLabel } from "@denrei/kit/components/app/presence"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
-import { SettingsBox, SettingsRow, SettingsToolbar } from "@denrei/kit/components/app/settings/layout"
+import { SettingsBox, SettingsGroup, SettingsRow, SettingsToolbar } from "@denrei/kit/components/app/settings/layout"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
+import { toast } from "@denrei/kit/components/ui/toast"
 import { Bot, Plus } from "lucide-react"
 import { useEffect, useState } from "react"
 import { closeOverlay, useOverlayRequest, usePageCommandContext } from "@/commands"
+import type { RunnerChoice } from "@/features/sessions"
+import { apiErrorMessage } from "@/lib/api"
+import type { AgentSettings, Provider, ProviderInput } from "./agents-data"
 import { NewAgentDialog } from "./NewAgentDialog"
+import { ProviderDialog } from "./ProviderDialog"
 
 const SKELETON_ROW_IDS = ["first", "second"]
 const AVATAR_SIZE = 20
 
-export type AgentData = { user_id: string; name: string; labels: readonly string[]; state?: AgentState }
+export type AgentData = {
+    user_id: string
+    name: string
+    labels: readonly string[]
+    state?: AgentState
+    is_assistant?: boolean
+    runner?: RunnerChoice | null
+    settings?: AgentSettings
+}
 
 export type AgentsSectionProps = {
     agents: readonly AgentData[]
@@ -24,10 +37,30 @@ export type AgentsSectionProps = {
     isLoading?: boolean
     error?: string
     onRemove: (user_id: string) => void
-    onCreate: (name: string) => Promise<unknown>
+    providers: readonly Provider[]
+    onAddProvider: (input: ProviderInput) => Promise<unknown>
+    onReplaceKey: (id: string, key: string) => Promise<unknown>
+    onDeleteProvider: (id: string) => Promise<void>
+    onEdit: (id: string, settings: AgentSettings) => Promise<unknown>
+    onCreate: (name: string, input: AgentSettings) => Promise<unknown>
 }
 
-export function AgentsSection({ agents, canManage, isLoading = false, error, onRemove, onCreate }: AgentsSectionProps) {
+export function AgentsSection({
+    agents,
+    canManage,
+    isLoading = false,
+    error,
+    onRemove,
+    onCreate,
+    providers,
+    onAddProvider,
+    onReplaceKey,
+    onDeleteProvider,
+    onEdit,
+}: AgentsSectionProps) {
+    const [editing, setEditing] = useState<AgentData>()
+    const [providerDialog, setProviderDialog] = useState<"new" | Provider>()
+    const [deleting, setDeleting] = useState<Provider>()
     const [removing, setRemoving] = useState<AgentData>()
     const [isCreating, setCreating] = useState(false)
     usePageCommandContext({ agents: { create: () => setCreating(true) } })
@@ -68,7 +101,7 @@ export function AgentsSection({ agents, canManage, isLoading = false, error, onR
                 <EmptyState
                     icon={<Bot />}
                     title="No agents yet"
-                    description="Add an agent, then sign a runner in as it."
+                    description="Use a provider for an Assistant or connect a runner for a Builder."
                     action={
                         <Button onClick={() => setCreating(true)}>
                             <Plus /> New agent
@@ -101,12 +134,28 @@ export function AgentsSection({ agents, canManage, isLoading = false, error, onR
                                     />
                                 )
                             }
-                            meta={agent.state && <PresenceLabel state={agent.state} />}
+                            meta={
+                                agent.is_assistant ? (
+                                    "Assistant"
+                                ) : agent.state ? (
+                                    <PresenceLabel state={agent.state} />
+                                ) : (
+                                    "Builder"
+                                )
+                            }
                             menu={
-                                canManage && (
+                                canManage &&
+                                !isLoading &&
+                                !error && (
                                     <RowMenu
                                         label={`Actions for ${agent.name}`}
                                         getActions={() => [
+                                            {
+                                                id: "edit",
+                                                label: "Edit settings",
+                                                disabled: agent.is_assistant && !agent.settings?.provider_id,
+                                                onSelect: () => setEditing(agent),
+                                            },
                                             {
                                                 id: "remove",
                                                 label: "Remove",
@@ -121,7 +170,86 @@ export function AgentsSection({ agents, canManage, isLoading = false, error, onR
                     ))}
                 </SettingsBox>
             )}
-            <NewAgentDialog open={isCreating} onOpenChange={setCreating} onCreate={onCreate} />
+            {canManage && (
+                <SettingsGroup
+                    title="Providers"
+                    actions={
+                        <Button variant="outline" onClick={() => setProviderDialog("new")}>
+                            <Plus />
+                            Add provider
+                        </Button>
+                    }
+                >
+                    {providers.length > 0 && (
+                        <SettingsBox>
+                            {providers.map((provider) => (
+                                <SettingsRow
+                                    key={provider.provider_id}
+                                    title={provider.name}
+                                    description={provider.base_url ?? provider.kind}
+                                    menu={
+                                        <RowMenu
+                                            label={`Actions for ${provider.name}`}
+                                            getActions={() => [
+                                                {
+                                                    id: "replace-key",
+                                                    label: "Replace API key",
+                                                    onSelect: () => setProviderDialog(provider),
+                                                },
+                                                {
+                                                    id: "remove",
+                                                    label: "Remove",
+                                                    destructive: true,
+                                                    onSelect: () => setDeleting(provider),
+                                                },
+                                            ]}
+                                        />
+                                    }
+                                />
+                            ))}
+                        </SettingsBox>
+                    )}
+                </SettingsGroup>
+            )}
+            {providerDialog && (
+                <ProviderDialog
+                    onClose={() => setProviderDialog(undefined)}
+                    provider={providerDialog === "new" ? undefined : providerDialog}
+                    onAdd={
+                        providerDialog === "new"
+                            ? onAddProvider
+                            : ({ api_key }) => onReplaceKey(providerDialog.provider_id, api_key)
+                    }
+                />
+            )}
+            <ConfirmDialog
+                open={Boolean(deleting)}
+                onOpenChange={(open) => !open && setDeleting(undefined)}
+                title={`Remove ${deleting?.name}?`}
+                description="This deletes the saved API key."
+                confirmLabel="Remove"
+                onConfirm={() =>
+                    deleting &&
+                    void onDeleteProvider(deleting.provider_id).catch((error) =>
+                        toast.add({ type: "error", title: apiErrorMessage(error, "provider_id") }),
+                    )
+                }
+            />
+            <NewAgentDialog
+                open={isCreating}
+                providers={canManage ? providers : undefined}
+                onOpenChange={setCreating}
+                onCreate={onCreate}
+            />
+            {editing && (
+                <NewAgentDialog
+                    open
+                    agent={editing}
+                    providers={providers}
+                    onOpenChange={(open) => !open && setEditing(undefined)}
+                    onCreate={(_, input) => onEdit(editing.user_id, input)}
+                />
+            )}
             <ConfirmDialog
                 open={Boolean(removing)}
                 onOpenChange={(next) => !next && setRemoving(undefined)}

@@ -15,6 +15,7 @@ trap 'trap - EXIT INT TERM; kill 0' EXIT INT TERM
 
 cargo run -- serve &
 cargo run -- queue:work --queue=default,webhooks &
+cargo run -- queue:work --queue=assistant --concurrency=4 &
 cargo run -- schedule:work &
 pnpm --dir ui dev &
 

@@ -7,19 +7,27 @@ use crate::common::agents;
 use app::actions::agent_sessions::close_idle_sessions;
 use app::actions::files::{MAX_ATTACHMENTS_PER_MESSAGE, SESSION_IMAGE_LIMIT_BYTES, TEXT_LIMIT_BYTES, sweep_files};
 use app::actions::runners::delete_runner;
+use app::jobs::assistant::{RunAssistant, recover_interrupted_turns};
 use app::models::{
-    AgentSession, File, Reference, ReferenceKind, SessionEntry, SessionEntryKind, SessionStatus, SteerState, User,
-    UserKind, Workspace,
+    AgentMemory, AgentSession, File, Reference, ReferenceKind, SessionEntry, SessionEntryKind, SessionStatus,
+    SteerState, User, UserKind, Workspace,
 };
 use app::runner::{AgentChoice, AgentOptions, RunnerKey, RunnerRegistry};
-use http::{a_project, an_issue, an_uploaded_file, confirm, issue_url, put_bytes, request_upload};
+use axum::http::StatusCode;
+use axum::routing::post;
+use axum::{Json, Router};
+use http::{
+    a_project, an_issue, an_uploaded_file, app_allowing_private_urls, confirm, issue_url, put_bytes, request_upload,
+};
 use laravel::db;
 use laravel::model::create;
+use laravel::queue;
 use laravel::str::{Uuid, uuid};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use roster::{a_user, a_workspace, join, last_sync_id};
 use serde_json::{Value, json};
+use tokio::net::TcpListener;
 
 fn sessions_url(slug: &str) -> String {
     format!("/api/workspaces/{slug}/sessions")
@@ -85,6 +93,178 @@ async fn session_row(session: &Value) -> AgentSession {
     )
     .await
     .expect("a session")
+}
+
+async fn an_assistant(app: &Application, owner: &User, base: &str) -> Value {
+    let provider = app
+        .post("/api/workspaces/acme/ai-providers")
+        .acting_as(owner)
+        .json(json!({"name":"Local","kind":"openai_compatible","base_url":base,"api_key":uuid().to_string()}))
+        .await
+        .assert_created()
+        .json();
+    app.post("/api/workspaces/acme/agents")
+        .acting_as(owner)
+        .json(json!({"name":"Analyst","provider_id":provider["provider_id"],"model":"analyst","effort":"low"}))
+        .await
+        .assert_created()
+        .json()
+}
+
+#[laravel::test]
+async fn an_interrupted_assistant_turn_fails_without_replaying_the_prompt(app: Application) {
+    let _queue = queue::fake();
+    let ada = a_user("ada@example.com").await;
+    a_workspace(&ada, "acme").await;
+    let agent = an_assistant(&app, &ada, "https://example.com/v1").await;
+    let session = app
+        .post(sessions_url("acme"))
+        .acting_as(&ada)
+        .json(json!({"text":"Create an issue","file_ids":[],"agent_id":agent["user_id"]}))
+        .await
+        .assert_created()
+        .json();
+    let session_id = session_row(&session).await.id;
+    db::query!("UPDATE agent_sessions SET status = 'running' WHERE id = {session_id}")
+        .statement()
+        .await
+        .expect("a running session");
+    db::query!("UPDATE session_entries SET sent_at = now() - interval '6 minutes' WHERE session_id = {session_id}")
+        .statement()
+        .await
+        .expect("an interrupted turn");
+
+    recover_interrupted_turns().await.expect("recovery");
+    let detail = app
+        .get(session_target(&session))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(detail["status"], "error");
+    assert_eq!(detail["entries"][0]["is_queued"], false);
+    assert_eq!(detail["entries"][1]["provider_error"], "interrupted");
+}
+
+#[laravel::test(app = app_allowing_private_urls)]
+async fn an_assistant_cannot_run_again_after_attempting_a_write(app: Application) {
+    let _queue = queue::fake();
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    a_project(&app, "acme", &ada, "PAY").await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
+    let base = format!("http://{}/v1", listener.local_addr().expect("an address"));
+    let handler = |Json(request): Json<Value>| async move {
+        let messages = request["messages"].as_array().expect("messages");
+        if messages.iter().filter(|message| message["role"] == "user").count() == 1
+            || messages.last().expect("a message")["role"] == "tool"
+        {
+            return (StatusCode::BAD_GATEWAY, String::new());
+        }
+        let args = json!({"project":"PAY","text":"Use euros.","kind":"decision"});
+        let call = json!({"index":0,"id":"call_1","type":"function","function":{"name":"memory_record","arguments":args.to_string()}});
+        let event = json!({"choices":[{"delta":{"tool_calls":[call]}}]});
+        (StatusCode::OK, format!("data: {event}\n\ndata: [DONE]\n\n"))
+    };
+    let server = Router::new().route("/v1/chat/completions", post(handler));
+    tokio::spawn(async move { axum::serve(listener, server).await });
+
+    let agent = an_assistant(&app, &ada, &base).await;
+    let session = app
+        .post(sessions_url("acme"))
+        .acting_as(&ada)
+        .json(json!({"text":"Remember the currency","file_ids":[],"agent_id":agent["user_id"]}))
+        .await
+        .assert_created()
+        .json();
+    let session_id = session_row(&session).await.id;
+    let run = || RunAssistant {
+        workspace_id: acme.id,
+        session_id,
+    };
+    let retry = format!("{}/run-again", session_target(&session));
+    run().handle().await.expect("fail before writing");
+    app.post(&retry).acting_as(&ada).await.assert_no_content();
+    run().handle().await.expect("fail after writing");
+
+    assert_eq!(session_row(&session).await.status, SessionStatus::Error);
+    assert_eq!(AgentMemory::query().count().await.expect("memories"), 1);
+    app.post(&retry).acting_as(&ada).await.assert_status(409);
+}
+
+// GIVEN an Assistant with an OpenAI-compatible provider and no runner
+// WHEN the provider calls issue_list and streams a reply based on the result
+// THEN the ordinary session shows the complete reply with the agent's model and effort
+#[laravel::test(app = app_allowing_private_urls)]
+async fn an_assistant_uses_workspace_tools_and_replies_without_a_runner(app: Application) {
+    let queue = queue::fake();
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let project = a_project(&app, "acme", &ada, "PAY").await;
+    an_issue(&app, "acme", &project, &ada, "Fix the login").await;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
+    let base = format!("http://{}/v1", listener.local_addr().expect("an address"));
+    let handler = |Json(request): Json<Value>| async move {
+        assert_eq!(request["model"], "analyst");
+        assert_eq!(request["reasoning_effort"], "low");
+        let last = request["messages"]
+            .as_array()
+            .and_then(|messages| messages.last())
+            .expect("a message");
+        if last["role"] == "tool" {
+            assert_eq!(last["tool_call_id"], "call_1");
+            assert!(
+                last["content"]
+                    .as_str()
+                    .expect("a tool result")
+                    .contains("Fix the login")
+            );
+            return "data: {\"choices\":[{\"delta\":{\"content\":\"Fix the \"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"login\"}}]}\n\ndata: [DONE]\n\n".to_owned();
+        }
+        let call = json!({"index":0,"id":"call_1","type":"function","function":{"name":"issue_list","arguments":"{}"}});
+        let event = json!({"choices":[{"delta":{"tool_calls":[call]}}]});
+        format!("data: {event}\n\ndata: [DONE]\n\n")
+    };
+    let server = Router::new().route("/v1/chat/completions", post(handler));
+    tokio::spawn(async move { axum::serve(listener, server).await });
+
+    let agent = an_assistant(&app, &ada, &base).await;
+    let task = app
+        .post("/api/workspaces/acme/loops")
+        .acting_as(&ada)
+        .json(json!({"title":"Triage","instructions":"List issues","agent_id":agent["user_id"]}))
+        .await
+        .assert_created()
+        .json();
+    let loop_id = task["loop_id"].as_str().expect("a loop");
+    let session = app
+        .post(format!("/api/workspaces/acme/loops/{loop_id}/runs"))
+        .acting_as(&ada)
+        .await
+        .assert_created()
+        .json();
+    let session_id = session_row(&session).await.id;
+    queue.assert_pushed_where::<RunAssistant>(|job| job.session_id == session_id);
+    RunAssistant {
+        workspace_id: acme.id,
+        session_id,
+    }
+    .handle()
+    .await
+    .expect("the assistant turn");
+
+    let detail = app
+        .get(session_target(&session))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(detail["status"], "idle");
+    assert_eq!(detail["loop_id"], loop_id);
+    assert_eq!(detail["is_assistant"], true);
+    assert_eq!(detail["entries"][1]["kind"], "reply");
+    assert_eq!(detail["entries"][1]["text"], "Fix the login");
 }
 
 // GIVEN an agent with a runner that is offline
@@ -615,6 +795,51 @@ async fn delegating_an_issue_opens_an_idle_session_with_a_queued_prompt(app: App
                 .starts_with(title)
         );
     }
+}
+
+// GIVEN an Assistant without a runner
+// WHEN Ada mentions it twice on PAY-1
+// THEN both comments queue prompts in the same issue session
+#[laravel::test]
+async fn mentions_start_and_continue_an_assistant_session(app: Application) {
+    let queue = queue::fake();
+    let ada = a_user("ada@example.com").await;
+    a_workspace(&ada, "acme").await;
+    let project = a_project(&app, "acme", &ada, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &ada, "Fix the login").await;
+    let agent = an_assistant(&app, &ada, "https://example.com/v1").await;
+    let agent_id = agent["user_id"].as_str().expect("an agent");
+
+    for text in ["Review the issue", "Suggest a fix"] {
+        let body = format!("[[user:{agent_id}]] {text}");
+        http::a_comment(&app, "acme", &project, &issue, &ada, json!({ "body": body })).await;
+    }
+
+    let sessions = AgentSession::query().get().await.expect("sessions");
+    assert_eq!(sessions.len(), 1);
+    let session = &sessions[0];
+    assert_eq!(json!(session.issue_id), issue["issue_id"]);
+    assert!(session.provider_id.is_some());
+    queue.assert_pushed_where::<RunAssistant>(|job| job.session_id == session.id);
+    app.delete("/api/workspaces/acme")
+        .acting_as(&ada)
+        .await
+        .assert_no_content();
+    RunAssistant {
+        workspace_id: session.workspace_id,
+        session_id: session.id,
+    }
+    .handle()
+    .await
+    .expect("skip a deleted workspace");
+    assert_eq!(
+        SessionEntry::query()
+            .filter(SessionEntry::session_id.eq(session.id) & SessionEntry::sent_at.is_null())
+            .count()
+            .await
+            .expect("prompts"),
+        2
+    );
 }
 
 // GIVEN an issue delegated to an agent, whose first session is closed and whose second is open

@@ -10,6 +10,7 @@ use crate::actions::oauth::sweep_oauth;
 use crate::actions::pages::{discard_blank_pages, purge_trashed_pages};
 use crate::actions::trash::purge_trash;
 use crate::actions::webhook_deliveries::{delete_old_deliveries, requeue_lost_deliveries};
+use crate::jobs::assistant::recover_interrupted_turns;
 
 pub mod serve;
 mod user_password;
@@ -28,6 +29,7 @@ fn schedule(schedule: &mut Schedule) {
     schedule.call(discard_blank_pages).hourly();
     schedule.call(sweep_oauth).hourly();
     schedule.call(close_idle_sessions).every_ten_minutes();
+    schedule.call(recover_interrupted_turns).every_minute();
     schedule.call(run_due_loops).every_minute();
     schedule.call(requeue_lost_deliveries).every_minute();
 }
