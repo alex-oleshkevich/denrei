@@ -81,6 +81,7 @@ export function createBoardScreens(board: Board, actions: MockupActions) {
         const box = board.boxOf(id)
         const item = board.itemOf(id)
         if (!item) return box ? [box] : []
+        if (item.kind === "page") return []
         const ends = [item.from_id, item.to_id].flatMap((end) => (end ? boxesOf(end) : []))
         return ends.length > 0 ? ends : [{ ...(box ?? item), x: item.x, y: item.y }]
     }

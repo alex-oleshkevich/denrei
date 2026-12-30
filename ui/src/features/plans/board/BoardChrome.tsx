@@ -128,7 +128,7 @@ export function BoardChrome({ plan, items, view, toolbar }: BoardChromeProps) {
                         action={
                             <div className="flex flex-wrap justify-center gap-2">
                                 <Button onClick={planBoard.addTemplate}>Start with a flow</Button>
-                                <Button variant="outline" onClick={() => planBoard.pickTool("sticky")}>
+                                <Button variant="outline" onClick={planBoard.addNote}>
                                     Add a sticky note
                                 </Button>
                                 <Button variant="outline" onClick={planBoard.addScreen}>
