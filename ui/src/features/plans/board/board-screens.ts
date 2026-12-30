@@ -49,7 +49,10 @@ export function createBoardScreens(board: Board, actions: MockupActions) {
 
     const show = (id: string) => {
         board.focus(id)
-        requestAnimationFrame(() => board.reveal(id))
+        requestAnimationFrame(() => {
+            const box = board.boxOf(id)
+            if (box) board.revealReadable(box)
+        })
     }
 
     const openComponent = (component: Mockup) => {
