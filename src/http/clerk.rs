@@ -172,7 +172,10 @@ pub async fn is_user_deleted(external_id: &str, clerk: &Clerk) -> laravel::Resul
         .timeout(CLERK_TIMEOUT_SECONDS.seconds())
         .await?;
 
-    if response.status() == StatusCode::NOT_FOUND {
+    // A wrong API address answers 404 too, and an erased account cannot come back.
+    if response.status() == StatusCode::NOT_FOUND
+        && response.json::<serde_json::Value>()?["errors"][0]["code"] == "resource_not_found"
+    {
         return Ok(true);
     }
     response.ensure_successful()?;

@@ -263,7 +263,12 @@ async fn deletion_event(app: &Application) -> laravel::testing::TestResponse {
 #[laravel::test(app = app_in_clerk_mode)]
 async fn a_user_deleted_at_clerk_is_erased(app: Application) {
     let http = client::fake()
-        .with("api.clerk.com/v1/users/*", 404)
+        .with(
+            "api.clerk.com/v1/users/*",
+            client::response()
+                .status(404)
+                .json(json!({ "errors": [{ "code": "resource_not_found" }] })),
+        )
         .prevent_stray_requests();
     let user = linked_user().await;
 
@@ -275,21 +280,22 @@ async fn a_user_deleted_at_clerk_is_erased(app: Application) {
     http.assert_sent_count(1);
 }
 
-// GIVEN a linked user Clerk still knows, then a Clerk that answers 500
+// GIVEN a linked user Clerk still knows, then a Clerk that answers 500, then a wrong address that answers 404
 // WHEN a user.deleted event arrives for each
-// THEN the first is 202 and the second a server error
+// THEN the first is 202 and the others are server errors
 // AND the account is unchanged
 #[laravel::test(app = app_in_clerk_mode)]
 async fn a_deletion_clerk_does_not_confirm_changes_nothing(app: Application) {
     let _http = client::fake()
         .with(
             "api.clerk.com/v1/users/*",
-            client::sequence().push(clerk_user()).push(500),
+            client::sequence().push(clerk_user()).push(500).push(404),
         )
         .prevent_stray_requests();
     let user = linked_user().await;
 
     deletion_event(&app).await.assert_status(202);
+    deletion_event(&app).await.assert_server_error();
     deletion_event(&app).await.assert_server_error();
 
     let kept = User::find(user.id).await.expect("a query").expect("the user");
