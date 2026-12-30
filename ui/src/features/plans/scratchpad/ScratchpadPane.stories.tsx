@@ -3,11 +3,13 @@ import { delay, HttpResponse, http } from "msw"
 import { useState } from "react"
 import { fn } from "storybook/test"
 import { mockPlanFacts } from "@/test/plan-facts-handlers"
+import { sampleUser } from "@/test/sample-data"
 import { ScreenAt } from "@/test/screen-story"
 import preview from "../../../../.storybook/preview"
 import type { PlanPaneProps } from "../plan-pane"
 import { emptyPlan, samplePlan } from "../plans-sample"
 import ScratchpadPane from "./ScratchpadPane"
+import { scratchpadDraftKey } from "./scratchpad-data"
 import { almostFullScratchpad, longWordScratchpad } from "./scratchpad-sample"
 
 const SCRATCHPAD_URL = "/api/workspaces/:slug/plans/:plan_id/scratchpad"
@@ -47,7 +49,10 @@ const meta = preview.meta({
         </Toaster>
     ),
     beforeEach({ msw }) {
-        msw.use(...mockPlanFacts())
+        msw.use(
+            ...mockPlanFacts(),
+            http.get("/api/me", () => HttpResponse.json(sampleUser)),
+        )
     },
 })
 
@@ -70,6 +75,14 @@ export const LongText = meta.story({
 export const SavesFail = meta.story({
     beforeEach({ msw }) {
         msw.use(...mockPlanFacts({ failsToSave: true }))
+    },
+})
+
+export const UnsavedFromEarlier = meta.story({
+    beforeEach() {
+        const key = scratchpadDraftKey(sampleUser.user_id, "acme", samplePlan.plan_id)
+        localStorage.setItem(key, JSON.stringify({ text: "Ask the depot how long a shift is.", base: "" }))
+        return () => localStorage.removeItem(key)
     },
 })
 

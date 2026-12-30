@@ -591,7 +591,7 @@ pub async fn delete_orphan_reference(reference: &Reference, cutoff: Timestamp) -
                         & File::session_entry_id.is_null()
                         & File::deleted_at.is_null()
                         & !is_referenced()
-                        & !is_named_by_a_plan(),
+                        & !is_named_by_another_body(),
                 )
                 .update()
                 .deleted_at(Some(laravel::now().timestamp()))
@@ -653,7 +653,22 @@ pub async fn purge_file(file: File, cutoff: Timestamp) -> laravel::Result<()> {
             .filter(File::id.eq(file.id) & File::deleted_at.lt(cutoff))
             .exists()
             .await?;
-        if is_still_deleted {
+        if !is_still_deleted {
+            return Ok(());
+        }
+
+        // Its owner let it go, such as with a deleted project, but a text or a reference that stays can name it.
+        let is_named = File::query()
+            .filter(File::id.eq(file.id) & (is_referenced() | is_named_by_another_body()))
+            .exists()
+            .await?;
+        if is_named {
+            File::query()
+                .filter(File::id.eq(file.id))
+                .update()
+                .deleted_at(None::<Timestamp>)
+                .await?;
+        } else {
             storage::disk(&file.disk)?.delete(&file.path).await?;
             File::query().filter(File::id.eq(file.id)).delete().await?;
         }

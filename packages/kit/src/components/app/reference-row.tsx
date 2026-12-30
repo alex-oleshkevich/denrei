@@ -5,6 +5,8 @@ import { RowMenu, type RowMenuAction } from "./row-menu"
 
 export type ReferenceRowKind = "image" | "pdf" | "video" | "html" | "link" | "file"
 
+export type ReferenceRowActions = { rename?: () => void; remove?: () => void }
+
 export type ReferenceRowProps = {
     name: string
     kind: ReferenceRowKind
@@ -15,6 +17,8 @@ export type ReferenceRowProps = {
     onNameChange?: (name: string) => void
     onSummaryChange?: (summary: string) => void
     onRemove?: () => void
+    /** The row has focus: a host offers its actions elsewhere too, such as in a command palette. */
+    onActive?: (actions: ReferenceRowActions) => void
 }
 
 const KIND_ICONS = { pdf: FileText, video: Film, link: Link2, html: FileIcon, file: FileIcon, image: FileIcon }
@@ -99,6 +103,7 @@ export const ReferenceRow = memo(function ReferenceRow({
     onNameChange,
     onSummaryChange,
     onRemove,
+    onActive,
 }: ReferenceRowProps) {
     const [isRenaming, setRenaming] = useState(false)
     const Icon = KIND_ICONS[kind]
@@ -144,7 +149,12 @@ export const ReferenceRow = memo(function ReferenceRow({
     }
 
     return (
-        <li className="flex items-start gap-3 py-2">
+        <li
+            className="flex items-start gap-3 py-2"
+            onFocus={
+                onActive && (() => onActive({ rename: onNameChange && (() => setRenaming(true)), remove: onRemove }))
+            }
+        >
             {isPreviewed ? (
                 <button
                     type="button"

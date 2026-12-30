@@ -2,6 +2,7 @@ import { AddLinkDialog } from "@denrei/kit/components/app/add-link-dialog"
 import { BlockState } from "@denrei/kit/components/app/block-state"
 import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
 import { ReferenceList } from "@denrei/kit/components/app/reference-list"
+import type { ReferenceRowActions } from "@denrei/kit/components/app/reference-row"
 import { Button } from "@denrei/kit/components/ui/button"
 import { cn } from "@denrei/kit/lib/utils"
 import { Link2, Upload as UploadIcon } from "lucide-react"
@@ -28,6 +29,8 @@ export type ReferencesDialogProps = {
     onNameChange: (reference_id: string, name: string) => void
     onSummaryChange: (reference_id: string, summary: string) => void
     onRemove: (reference: ReferenceData, onUndo: () => void) => void
+    /** The actions of the plan's own reference that has focus. */
+    onActive: (actions: ReferenceRowActions | undefined) => void
 }
 
 export function ReferencesDialog({
@@ -48,6 +51,7 @@ export function ReferencesDialog({
     onNameChange,
     onSummaryChange,
     onRemove,
+    onActive,
 }: ReferencesDialogProps) {
     const addFile = useRef<HTMLButtonElement>(null)
     const { isDragging, dropProps } = useFileDrop(onAddFiles)
@@ -80,10 +84,21 @@ export function ReferencesDialog({
                 )}
             >
                 <div className="flex flex-wrap gap-2">
-                    <Button ref={addFile} variant="outline" size="sm" onClick={onPickFiles}>
+                    <Button
+                        ref={addFile}
+                        variant="outline"
+                        size="sm"
+                        onFocus={() => onActive(undefined)}
+                        onClick={onPickFiles}
+                    >
                         <UploadIcon /> Add files
                     </Button>
-                    <Button variant="outline" size="sm" onClick={() => onAddingLinkChange(true)}>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onFocus={() => onActive(undefined)}
+                        onClick={() => onAddingLinkChange(true)}
+                    >
                         <Link2 /> Add link
                     </Button>
                 </div>
@@ -118,6 +133,7 @@ export function ReferencesDialog({
                             items={own}
                             onNameChange={onNameChange}
                             onSummaryChange={onSummaryChange}
+                            onItemActive={onActive}
                             onRemove={(reference) => {
                                 // The open menu makes the dialog inert, so focus waits until it closes.
                                 if (own.length === 1) setTimeout(() => addFile.current?.focus())

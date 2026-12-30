@@ -6,7 +6,7 @@ use serde::Deserialize;
 use super::apps::workspace_id;
 use super::workspaces::{SlugParam, human_workspace};
 use crate::actions::agent_sessions::NewSession;
-use crate::actions::plans::create::{create_from_plan, undo_create};
+use crate::actions::plans::create::{CreateChoices, CreatedPlan, UndoneCreate, create_from_plan, undo_create};
 use crate::actions::plans::items::{NewPlanItem, PlanItemChange, add_item, change_item, remove_item, restore_item};
 use crate::actions::plans::replies::{UndoneReply, undo_reply, undoable_replies};
 use crate::actions::plans::{
@@ -70,6 +70,14 @@ pub struct CreateFromPlanInput {
     #[validate(required)]
     project_id: Uuid,
     release_id: Option<Uuid>,
+    memory_fact_ids: Option<Vec<Uuid>>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UndoCreateInput {
+    #[validate(required)]
+    batch: i64,
 }
 
 // A chat's agent reaches more than a project-limited key does, so such a key starts none, as on /sessions.
@@ -256,19 +264,16 @@ pub async fn create(
     Params(params): Params<PlanParams>,
     scope: ProjectScope,
     Valid(input): Valid<CreateFromPlanInput>,
-) -> laravel::Result<Json<PlanView>> {
+) -> laravel::Result<Json<CreatedPlan>> {
     let workspace = human_workspace(&user, &params.slug.0).await?;
+    let choices = CreateChoices {
+        project_id: input.project_id,
+        release_id: input.release_id,
+        memory_fact_ids: input.memory_fact_ids.unwrap_or_default(),
+    };
 
     Ok(Json(
-        create_from_plan(
-            workspace.id,
-            user.id,
-            params.plan_id,
-            input.project_id,
-            input.release_id,
-            &scope,
-        )
-        .await?,
+        create_from_plan(workspace.id, user.id, params.plan_id, choices, &scope).await?,
     ))
 }
 
@@ -276,10 +281,13 @@ pub async fn undo(
     Authenticated(user): Authenticated<User>,
     Params(params): Params<PlanParams>,
     scope: ProjectScope,
-) -> laravel::Result<Json<PlanView>> {
+    Valid(input): Valid<UndoCreateInput>,
+) -> laravel::Result<Json<UndoneCreate>> {
     let workspace = human_workspace(&user, &params.slug.0).await?;
 
-    Ok(Json(undo_create(workspace.id, user.id, params.plan_id, &scope).await?))
+    Ok(Json(
+        undo_create(workspace.id, user.id, params.plan_id, input.batch, &scope).await?,
+    ))
 }
 
 pub async fn replies(

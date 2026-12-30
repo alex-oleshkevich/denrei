@@ -2,8 +2,11 @@ use crate::common::roster;
 
 use crate::common::http;
 
-use app::models::User;
-use http::{a_project, issues_url};
+use app::actions::trash::purge_trash;
+use app::models::{File, SessionEntry, SessionEntryKind, User};
+use http::{a_project, an_issue, an_uploaded_file, fake_default_disk, file_with_id, issue_url, issues_url};
+use laravel::db;
+use laravel::model::create;
 use laravel::str::{Uuid, uuid};
 use laravel::testing::prelude::*;
 use roster::{a_user, a_workspace};
@@ -143,6 +146,10 @@ async fn a_plan_is_invisible_without_access(app: Application) {
     assert_eq!(seen, json!([]));
 }
 
+async fn undo(app: &Application, plan: &Plan, batch: &Value) -> Value {
+    send(app, plan, "/create/undo", json!({ "batch": batch })).await
+}
+
 // Create makes each thing once, and Undo takes back exactly that.
 // GIVEN a draft epic with issue "Map" blocked by issue "Export"
 // WHEN I press Create twice, then Undo, then Create
@@ -163,14 +170,15 @@ async fn create_is_made_once_and_undone_whole(app: Application) {
     .await;
     let body = json!({ "project_id": plan.project["project_id"] });
 
-    send(&app, &plan, "/create", body.clone()).await;
+    let first = send(&app, &plan, "/create", body.clone()).await;
     let made = send(&app, &plan, "/create", body.clone()).await;
 
+    assert_eq!(made["batch"], Value::Null);
     assert_eq!(made["is_created"], true);
     assert_real(&app, &plan, 1, 2).await;
     assert_blocked_with_criterion(&app, &plan, &made["issues"][1]["issue"]).await;
 
-    let undone = send(&app, &plan, "/create/undo", json!({})).await;
+    let undone = undo(&app, &plan, &first["batch"]).await;
 
     assert_eq!(undone["is_created"], false);
     assert_eq!(undone["epics"][0]["epic"], Value::Null);
@@ -204,14 +212,14 @@ async fn a_picked_epic_survives_undo(app: Application) {
     add(&app, &plan, "issue", "Export", Some(epic)).await;
     change(&app, &plan, epic, json!({ "epic_id": real["epic_id"] })).await;
 
-    send(
+    let made = send(
         &app,
         &plan,
         "/create",
         json!({ "project_id": plan.project["project_id"] }),
     )
     .await;
-    let undone = send(&app, &plan, "/create/undo", json!({})).await;
+    let undone = undo(&app, &plan, &made["batch"]).await;
 
     assert_eq!(undone["epics"][0]["epic"]["epic_id"], real["epic_id"]);
     assert_eq!(undone["epics"][0]["title"], "Planned work");
@@ -370,4 +378,261 @@ async fn a_restored_epic_brings_back_its_issues(app: Application) {
         .collect();
     assert_eq!(titles, ["First", "Last"]);
     assert_eq!(restored["issues"][1]["blocked_by"], json!([first]));
+}
+
+/// A plan with the draft epic "Offline", created with its one issue "Map" and that issue's criterion.
+async fn a_created_plan(app: &Application) -> (Plan, Uuid, Value) {
+    let plan = a_plan(app).await;
+    let epic = add(app, &plan, "epic", "Offline", None).await;
+    let map = add(app, &plan, "issue", "Map", Some(epic)).await;
+    change(app, &plan, map, json!({ "criteria": ["Shows a map"] })).await;
+    let made = send(
+        app,
+        &plan,
+        "/create",
+        json!({ "project_id": plan.project["project_id"] }),
+    )
+    .await;
+
+    (plan, map, made)
+}
+
+// Undo never takes away what somebody worked on since Create.
+// GIVEN a created issue "Map" that I renamed to "Route map"
+// WHEN I press Undo, and Undo again
+// THEN the reply names the issue and its epic as kept
+// AND both stay
+#[laravel::test]
+async fn undo_keeps_what_somebody_changed(app: Application) {
+    let (plan, _, made) = a_created_plan(&app).await;
+    let issue = &made["issues"][0]["issue"];
+    app.patch(issue_url("acme", &plan.project, issue))
+        .json(json!({ "title": "Route map" }))
+        .acting_as(&plan.owner)
+        .await
+        .assert_ok();
+
+    let undone = undo(&app, &plan, &made["batch"]).await;
+    undo(&app, &plan, &made["batch"]).await;
+
+    assert_eq!(undone["kept"], json!([issue["key"], "the epic “Offline”"]));
+    assert_eq!(undone["issues"][0]["title"], "Route map");
+    assert_real(&app, &plan, 1, 1).await;
+}
+
+// A created row is edited in the tracker only, and a stale criterion edit changes nothing.
+// GIVEN a created issue "Map" and a draft issue "Export" with the criterion "Writes a file"
+// WHEN I rename the created row, and edit a criterion of "Export" that it no longer has
+// THEN both replies are 422
+// AND the criterion is unchanged
+#[laravel::test]
+async fn refused_edits_of_a_row_change_nothing(app: Application) {
+    let (plan, map, made) = a_created_plan(&app).await;
+    let export = add(
+        &app,
+        &plan,
+        "issue",
+        "Export",
+        made["epics"][0]["plan_item_id"].as_str().and_then(|id| id.parse().ok()),
+    )
+    .await;
+    change(&app, &plan, export, json!({ "criteria": ["Writes a file"] })).await;
+    let refuse = async |item: Uuid, body: Value| {
+        app.patch(format!("{}/items/{item}", plan.url))
+            .json(body)
+            .acting_as(&plan.owner)
+            .await
+            .assert_unprocessable();
+    };
+
+    refuse(map, json!({ "title": "Mine" })).await;
+    refuse(
+        export,
+        json!({ "criterion": { "was": "Writes two files", "text": "Mine" } }),
+    )
+    .await;
+
+    let seen = read(&app, &plan, plan.url.clone()).await;
+    assert_eq!(seen["issues"][1]["criteria"], json!(["Writes a file"]));
+}
+
+// Create carries what was learned, and Undo forgets the memory it saved.
+// GIVEN a decision, and an open question of the draft issue "Export"
+// WHEN I press Create with the decision ticked, then Undo
+// THEN the epic holds the decision, the issue asks the question, and a memory is saved
+// AND after Undo there is no memory
+#[laravel::test]
+async fn create_carries_the_facts_of_the_plan(app: Application) {
+    let plan = a_plan(&app).await;
+    let epic = add(&app, &plan, "epic", "Offline", None).await;
+    let export = add(&app, &plan, "issue", "Export", Some(epic)).await;
+    let decision = uuid();
+    send(
+        &app,
+        &plan,
+        "/facts",
+        json!({ "plan_item_id": decision, "kind": "decision", "text": "Keep a whole shift" }),
+    )
+    .await;
+    send(
+        &app,
+        &plan,
+        "/facts",
+        json!({ "plan_item_id": uuid(), "kind": "question", "text": "How long?", "issue_item_ids": [export] }),
+    )
+    .await;
+    let body = json!({ "project_id": plan.project["project_id"], "memory_fact_ids": [decision] });
+
+    let made = send(&app, &plan, "/create", body).await;
+
+    let epic_text = db::query!("SELECT description FROM epics")
+        .scalar::<String>()
+        .await
+        .expect("a query")
+        .expect("an epic");
+    let issue_text = db::query!("SELECT description FROM issues")
+        .scalar::<String>()
+        .await
+        .expect("a query")
+        .expect("an issue");
+    assert!(epic_text.contains("- Decision: Keep a whole shift"));
+    assert!(issue_text.contains("Ask before you build this: How long?"));
+    app.assert_database_count("agent_memories", 1).await;
+
+    undo(&app, &plan, &made["batch"]).await;
+
+    app.assert_database_count("agent_memories", 0).await;
+}
+
+// A limited key reads facts, not the chat, and no source leads to a script.
+// GIVEN a fact whose source is a message of the plan's chat
+// WHEN the owner and a key limited to the plan's project read the facts
+// THEN only the owner sees the words of the message
+// AND a "javascript:" source is refused
+#[laravel::test]
+async fn a_fact_source_shows_a_limited_key_no_chat(app: Application) {
+    let plan = a_plan(&app).await;
+    let session_id = uuid();
+    let owner_id = plan.owner.id;
+    let plan_id: Uuid = plan
+        .url
+        .rsplit('/')
+        .next()
+        .and_then(|id| id.parse().ok())
+        .expect("a plan id");
+    db::query!(
+        "INSERT INTO agent_sessions (id, workspace_id, agent_id, plan_id, started_by_id, title, status, last_activity_at, started_at) \
+         SELECT {session_id}, workspace_id, {owner_id}, id, {owner_id}, 'Chat', 'running', now(), now() FROM plans WHERE id = {plan_id}"
+    )
+    .statement()
+    .await
+    .expect("a session");
+    let workspace_id = db::query!("SELECT workspace_id FROM plans WHERE id = {plan_id}")
+        .scalar::<Uuid>()
+        .await
+        .expect("a query")
+        .expect("a plan");
+    let prompt = create!(SessionEntry {
+        workspace_id,
+        session_id,
+        kind: SessionEntryKind::Prompt,
+        author_id: owner_id,
+        body: json!({ "text": "The salary list" }),
+        sent_at: laravel::now(),
+    })
+    .await
+    .expect("a prompt");
+    let key: Value = app
+        .post("/api/workspaces/acme/connections")
+        .json(json!({ "name": "CI", "scope": "write", "project_ids": [plan.project["project_id"]] }))
+        .acting_as(&plan.owner)
+        .await
+        .assert_created()
+        .json();
+    let fact =
+        json!({ "plan_item_id": uuid(), "kind": "decision", "text": "Keep it", "source": { "entry_id": prompt.id } });
+    let seen = send(&app, &plan, "/facts", fact).await;
+
+    let limited: Value = app
+        .get(format!("{}/facts", plan.url))
+        .header("Authorization", format!("Bearer {}", text(&key, "token")))
+        .await
+        .assert_ok()
+        .json();
+    app.post(format!("{}/facts", plan.url))
+        .json(
+            json!({ "plan_item_id": uuid(), "kind": "risk", "text": "x", "source": { "url": "javascript:alert(1)" } }),
+        )
+        .acting_as(&plan.owner)
+        .await
+        .assert_unprocessable();
+
+    assert!(
+        seen[0]["source"]["label"]
+            .as_str()
+            .is_some_and(|label| label.ends_with("The salary list"))
+    );
+    assert_eq!(limited[0]["source"]["label"], "Chat message");
+}
+
+// Deleting a project keeps a file that a plan's notes still show.
+// GIVEN a file of an issue of project "API" that the scratchpad of a plan names too
+// WHEN the project "API" is deleted
+// THEN the file stays
+#[laravel::test]
+async fn a_deleted_project_leaves_the_files_of_a_plan(app: Application) {
+    let _disk = fake_default_disk();
+    let plan = a_plan(&app).await;
+    let other = a_project(&app, "acme", &plan.owner, "API").await;
+    let file = an_uploaded_file(&app, &plan.owner, "a.png", "image/png", 10).await;
+    let markdown = format!("![a](file:{})", text(&file, "file_id"));
+    let issue = an_issue(&app, "acme", &other, &plan.owner, "Upload").await;
+    app.patch(issue_url("acme", &other, &issue))
+        .json(json!({ "description": markdown }))
+        .acting_as(&plan.owner)
+        .await
+        .assert_ok();
+    app.put(format!("{}/scratchpad", plan.url))
+        .json(json!({ "text": markdown, "base": "" }))
+        .acting_as(&plan.owner)
+        .await
+        .assert_no_content();
+
+    app.delete(format!("/api/workspaces/acme/projects/{}", text(&other, "project_id")))
+        .acting_as(&plan.owner)
+        .await
+        .assert_no_content();
+
+    let kept: File = file_with_id(&file).await;
+    assert!(kept.deleted_at.is_none());
+}
+
+// Purging an epic keeps the drafts that the plan still holds for it.
+// GIVEN a draft issue "Export" under a picked epic that was deleted 31 days ago
+// WHEN the trash is purged
+// THEN the plan still has "Export", under a draft epic with the same title
+#[laravel::test]
+async fn a_purged_epic_leaves_the_drafts_of_a_plan(app: Application) {
+    let plan = a_plan(&app).await;
+    let (offline, real) = picked(&app, &plan).await;
+    add(&app, &plan, "issue", "Export", Some(offline)).await;
+    app.delete(format!(
+        "/api/workspaces/acme/projects/{}/epics/{}",
+        text(&plan.project, "project_id"),
+        text(&real, "epic_id")
+    ))
+    .acting_as(&plan.owner)
+    .await
+    .assert_no_content();
+    db::query!("UPDATE epics SET deleted_at = now() - interval '31 days'")
+        .statement()
+        .await
+        .expect("an old deletion");
+
+    purge_trash().await.expect("a purge");
+
+    let seen = read(&app, &plan, plan.url.clone()).await;
+    assert_eq!(seen["issues"][0]["title"], "Export");
+    assert_eq!(seen["epics"][0]["title"], "Planned work");
+    assert_eq!(seen["epics"][0]["epic"], Value::Null);
 }

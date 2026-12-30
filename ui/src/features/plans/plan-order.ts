@@ -1,4 +1,4 @@
-import type { PlanIssue, PlanItemChange, PlanView } from "./plans-data"
+import type { CriterionEdit, PlanIssue, PlanItemChange, PlanView } from "./plans-data"
 
 type Item = { plan_item_id: string }
 
@@ -15,10 +15,20 @@ function place<Row extends Item>(rows: readonly Row[], row: Row, isPeer: (other:
     return [...others.slice(0, index), row, ...others.slice(index)]
 }
 
-export function changeItem(plan: PlanView, plan_item_id: string, { position, ...fields }: PlanItemChange): PlanView {
+/** A changed text waits for the server, so its field keeps what the person typed if the server refuses. */
+function withCriterion(criteria: string[], { was, text }: CriterionEdit) {
+    if (was === undefined) return text === undefined ? criteria : [...criteria, text]
+    if (text !== undefined) return criteria
+    const at = criteria.indexOf(was)
+    return criteria.filter((_, index) => index !== at)
+}
+
+export function changeItem(plan: PlanView, plan_item_id: string, change: PlanItemChange): PlanView {
+    const { position, criterion, ...fields } = change
     const issue = plan.issues.find((item) => item.plan_item_id === plan_item_id)
     if (issue) {
         const next = { ...issue, ...fields }
+        if (criterion) next.criteria = withCriterion(issue.criteria, criterion)
         const isPeer = (other: PlanIssue) =>
             other.epic_item_id === next.epic_item_id && other.is_later === next.is_later
         const end = isPeer(issue) ? undefined : plan.issues.length
