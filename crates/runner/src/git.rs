@@ -64,6 +64,7 @@ find_pushed() {
 }
 printf '%s\n' "$updates" | grep -Evq '^[0-9a-f]{40} [0-9a-f]{40} refs/heads/[^[:space:]:]+$' &&
   refuse "only branches can be pushed"
+[ "$(printf '%s\n' "$updates" | wc -l)" -eq 1 ] || refuse "push one branch at a time"
 printf '%s\n' "$updates" | while read -r old new ref; do
   [ "$new" = $zero ] && refuse "branches cannot be deleted"
   { [ "$ref" = refs/heads/main ] || [ "$ref" = "$(git symbolic-ref HEAD)" ]; } &&
@@ -397,6 +398,12 @@ impl Session {
         } else if !is_push {
             fetch(&copy, url).await?;
         }
+        // A copy can outlive the runner that wrote its hook.
+        if is_push {
+            write_executable(&copy.join("hooks/pre-receive"), PRE_RECEIVE)
+                .await
+                .map_err(text)?;
+        }
 
         Ok(copy)
     }
@@ -411,16 +418,12 @@ impl Session {
         let _lock = lock_file(cache.with_extension("git.lock")).await.map_err(text)?;
         refresh_cache(&cache, url).await?;
 
-        // Not earlier: a release deletes the session's folder once `copies` exists.
         if let Some(parent) = copy.parent() {
             create_private_dir(parent, true).await.map_err(text)?;
         }
         let partial = clone_bare(cache.as_os_str(), copy, &COPY_CONFIG).await?;
         let hooks = partial.join("hooks");
         create_private_dir(&hooks, false).await.map_err(text)?;
-        write_executable(&hooks.join("pre-receive"), PRE_RECEIVE)
-            .await
-            .map_err(text)?;
         fs::write(partial.join("denrei-branches"), "").await.map_err(text)?;
         fs::rename(partial, copy).await.map_err(text)
     }
