@@ -211,11 +211,13 @@ async fn purge_workspace(workspace_id: Uuid) -> laravel::Result<()> {
             return Ok(());
         }
 
-        // The secret access log has no foreign key, so no cascade reaches it.
-        db::table("secret_access")
-            .filter(col("workspace_id").eq(workspace_id))
-            .delete()
-            .await?;
+        // The secret access log has no foreign key, and the other two block the delete of their AI provider.
+        for table in ["secret_access", "agent_sessions", "agent_settings"] {
+            db::table(table)
+                .filter(col("workspace_id").eq(workspace_id))
+                .delete()
+                .await?;
+        }
         Workspace::query()
             .filter(Workspace::id.eq(workspace_id))
             .delete()
