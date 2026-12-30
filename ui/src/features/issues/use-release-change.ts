@@ -11,6 +11,8 @@ export type ReleaseChangeContext = {
     reloadRelease: (release_id: string) => Promise<ReleaseView | undefined>
     projectKey: string
     issues: readonly IssueData[]
+    /** Project issues that `issues` leaves out, such as sub-issues outside the shown release. */
+    otherIssues?: readonly IssueData[]
     statuses: readonly StatusData[]
 }
 
@@ -52,7 +54,8 @@ export function useReleaseChange(context: ReleaseChangeContext) {
                     if (release?.stage !== "stabilizing") throw failure
                 }
             }
-            const { issues, statuses, projectKey } = latest.current
+            const { statuses, projectKey } = latest.current
+            const issues = [...latest.current.issues, ...(latest.current.otherIssues ?? [])]
             const issue = issues.find((candidate) => candidate.issue_id === issue_id)
             const closed = new Set(
                 statuses.filter((status) => CLOSED_CATEGORIES.includes(status.category)).map((s) => s.status_id),

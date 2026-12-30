@@ -29,10 +29,20 @@ export type ProjectIssuesProps = {
     search?: IssueViewSearch
     epicId?: string
     releaseId?: string
+    /** The issues of the whole project, when the list shows one release. */
+    otherIssues?: readonly IssueData[]
     empty?: ReactNode
 }
 
-export function ProjectIssues({ workspace, project, search, epicId, releaseId, empty }: ProjectIssuesProps) {
+export function ProjectIssues({
+    workspace,
+    project,
+    search,
+    epicId,
+    releaseId,
+    otherIssues,
+    empty,
+}: ProjectIssuesProps) {
     const navigate = useNavigate()
     const {
         issues: projectIssues,
@@ -44,7 +54,6 @@ export function ProjectIssues({ workspace, project, search, epicId, releaseId, e
         deleteIssue,
         restoreIssue,
     } = useProjectIssues(workspace, project.project_id, releaseId)
-    const { issues: referableIssues } = useProjectIssues(workspace, project.project_id)
     const scopedIssues = useMemo(() => {
         if (epicId) return projectIssues.filter((issue) => issue.epic_id === epicId)
         if (releaseId) return projectIssues.filter((issue) => issue.release_id === releaseId)
@@ -69,7 +78,8 @@ export function ProjectIssues({ workspace, project, search, epicId, releaseId, e
         releases,
         reloadRelease,
         projectKey: project.key,
-        issues: [...projectIssues, ...referableIssues],
+        issues: projectIssues,
+        otherIssues,
         statuses,
     })
     const onChange = useCallback(

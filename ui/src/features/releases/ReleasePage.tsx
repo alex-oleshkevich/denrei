@@ -246,6 +246,7 @@ function ReleaseBody({ workspace, project, detail, viewer, wrapStatus, onRestore
                                     workspace={workspace}
                                     project={project}
                                     releaseId={release_id}
+                                    otherIssues={projectIssues.issues}
                                     empty={
                                         <EmptyState
                                             icon={<CircleDot />}

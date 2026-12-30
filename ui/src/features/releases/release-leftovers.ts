@@ -22,8 +22,8 @@ export function useReleaseLeftovers(workspace: string, project_id: string, relea
     const isChecking = isLoading || projectReleases.isLoading || issueStatuses.isLoading
 
     return {
-        reasons: detail?.readiness?.reasons ?? [],
-        unfinished: isChecking ? [] : unfinished.map((issue) => toIssueRef(workspace, issue)),
+        reasons: isChecking ? [] : (detail?.readiness?.reasons ?? []),
+        unfinished: isChecking || projectReleases.error ? [] : unfinished.map((issue) => toIssueRef(workspace, issue)),
         nextRelease: next && { release_id: next.release_id, label: releaseLabel(next) },
         isChecking,
         error: error ?? projectReleases.error ?? issueStatuses.error,

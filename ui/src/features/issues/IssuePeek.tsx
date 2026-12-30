@@ -62,7 +62,8 @@ export function IssuePeek({
         releases,
         reloadRelease,
         projectKey: project.key,
-        issues: [...issues, ...referableIssues],
+        issues,
+        otherIssues: referableIssues,
         statuses,
     })
     const onChange = useCallback(
