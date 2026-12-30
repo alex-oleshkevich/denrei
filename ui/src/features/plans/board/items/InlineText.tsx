@@ -1,5 +1,5 @@
 import { cn } from "@denrei/kit/lib/utils"
-import { type KeyboardEvent, useEffect, useRef } from "react"
+import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react"
 import { useBoard, useBoardUi } from "../board-ui"
 
 const MAX_LENGTH = 2000
@@ -40,7 +40,25 @@ function TextField({
 }: Omit<InlineTextProps, "emptyText">) {
     const board = useBoard()
     const isCanceled = useRef(false)
+    const [before] = useState(text)
+    /** What is not saved yet. */
+    const typed = useRef<string>(undefined)
     useEffect(() => board.revealText(id), [board, id])
+
+    const commit = useCallback(
+        (value: string) => {
+            typed.current = undefined
+            board.commitText(id, value, before)
+        },
+        [board, id, before],
+    )
+    useEffect(
+        () => () => {
+            // The browser tells nobody that the field went away with its page or its tab.
+            if (typed.current !== undefined) commit(typed.current)
+        },
+        [commit],
+    )
 
     const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
         // The keys of the board would act on the item that is being edited.
@@ -66,7 +84,12 @@ function TextField({
             maxLength={maxLength}
             rows={1}
             onFocus={(event) => event.currentTarget.select()}
-            onBlur={(event) => board.commitText(id, isCanceled.current ? text : event.currentTarget.value)}
+            onChange={({ currentTarget: { value } }) => {
+                typed.current = value === before ? undefined : value
+                if (board.ui.get().isTextChanged !== (value !== before))
+                    board.ui.set({ isTextChanged: value !== before })
+            }}
+            onBlur={(event) => commit(isCanceled.current ? before : event.currentTarget.value)}
             onKeyDown={onKeyDown}
             className={cn(
                 "nodrag nopan nowheel field-sizing-content block w-full resize-none bg-transparent outline-none placeholder:text-fg-tertiary",

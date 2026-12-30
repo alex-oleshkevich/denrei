@@ -4,9 +4,9 @@ import { type BoardTool, boardToolTitles } from "@/commands/plan-board-commands"
 import { DEVICE_SIZE, type Mockup } from "../design/design-types"
 import type { PlanEpic, PlanIssue, PlanView } from "../plans-data"
 import type { BoardItem, Point } from "./board-data"
-import { blockerArrowId } from "./board-edits"
+import { blockerArrowId, heldFrames } from "./board-edits"
 import { sizeOfScreen } from "./board-items"
-import { type Box, CARD_SIZE, roomOf } from "./geometry"
+import { type Box, CARD_SIZE, centerOf, roomOf } from "./geometry"
 import type { IssuePlaces } from "./layout"
 
 const FRAME_LAYER = -1000
@@ -69,7 +69,7 @@ function screenNode(item: BoardItem, mockup: Mockup, isTwin: boolean): ScreenNod
     }
 }
 
-function nodesOfItem(item: BoardItem): BoardNode[] {
+function nodesOfItem(item: BoardItem, isHeld: boolean): BoardNode[] {
     const { plan_item_id: id, kind, body, x, y, w, h, z } = item
     if (kind === "issue" || kind === "screen") return []
     if (kind === "arrow")
@@ -106,7 +106,7 @@ function nodesOfItem(item: BoardItem): BoardNode[] {
             // What is in a frame stays reachable: only the head and the border of the frame take the pointer.
             ...(kind === "frame" && { style: { pointerEvents: "none" }, dragHandle: ".frame-grip" }),
             zIndex: kind === "frame" ? FRAME_LAYER + z : z,
-            draggable: body.is_locked ? false : undefined,
+            draggable: body.is_locked || isHeld ? false : undefined,
             ariaLabel: `${kindLabel(item)}: ${labelOf(item)}${body.is_locked ? ", locked" : ""}`,
         },
     ]
@@ -150,7 +150,8 @@ export function buildNodes({ plan, items, mockups, twinId }: ShownBoard, places:
             },
         ]
     })
-    return [...items.flatMap(nodesOfItem), ...screens, ...issueNodes]
+    const held = heldFrames(items)
+    return [...items.flatMap((item) => nodesOfItem(item, held.has(item.plan_item_id))), ...screens, ...issueNodes]
 }
 
 const isSameData = (a: BoardNode["data"], b: BoardNode["data"]) =>
@@ -158,25 +159,43 @@ const isSameData = (a: BoardNode["data"], b: BoardNode["data"]) =>
         ([name, value]) => name === "widths" || Object.is(value, (b as Record<string, unknown>)[name]),
     )
 
-/** Nodes that did not change stay the same objects, so they do not render again. One that is dragged stays under the pointer. */
-export function mergeNodes(built: BoardNode[], shown: BoardNode[], select?: ReadonlySet<string>): BoardNode[] {
+/**
+ * Nodes that did not change stay the same objects, so they do not render again. One that a person moves or resizes, or
+ * that is in `moving`, keeps the place and the size that are not saved yet.
+ */
+export function mergeNodes(
+    built: BoardNode[],
+    shown: BoardNode[],
+    select?: ReadonlySet<string>,
+    moving?: ReadonlySet<string>,
+): BoardNode[] {
     const known = new Map(shown.map((node) => [node.id, node]))
-    return built.map((node) => {
-        const old = known.get(node.id)
+    return built.map((next) => {
+        const old = known.get(next.id)
+        const isHeld = old && (old.dragging || old.resizing || moving?.has(old.id))
+        const node = isHeld
+            ? { ...next, position: old.position, width: old.width, height: old.height, style: old.style }
+            : next
         const selected = select ? select.has(itemIdOf(node.id)) : (old?.selected ?? false)
-        if (!old) return selected ? { ...node, selected } : node
+        if (!old) return selected ? { ...next, selected } : next
 
-        const position = old.dragging ? old.position : node.position
         const isSame =
             isSameData(node.data, old.data) &&
-            position.x === old.position.x &&
-            position.y === old.position.y &&
+            node.position.x === old.position.x &&
+            node.position.y === old.position.y &&
             node.width === old.width &&
             node.height === old.height &&
+            node.draggable === old.draggable &&
             selected === (old.selected ?? false)
         return isSame
             ? old
-            : ({ ...node, position, selected, measured: old.measured, dragging: old.dragging } as BoardNode)
+            : ({
+                  ...node,
+                  selected,
+                  measured: old.measured,
+                  dragging: old.dragging,
+                  resizing: old.resizing,
+              } as BoardNode)
     })
 }
 
@@ -184,7 +203,6 @@ const marker = (color: string) => ({ type: MarkerType.ArrowClosed, width: MARKER
 
 export function buildEdges({ plan: { issues }, items, showsBlockers, twinId }: ShownBoard): ArrowEdge[] {
     if (twinId) return []
-    const issueIds = new Set(issues.map(({ plan_item_id }) => plan_item_id))
     const arrows = items
         .filter(({ kind }) => kind === "arrow")
         .map((item): ArrowEdge => {
@@ -204,23 +222,27 @@ export function buildEdges({ plan: { issues }, items, showsBlockers, twinId }: S
         })
     if (!showsBlockers) return arrows
 
-    const titleOf = new Map(issues.map(({ plan_item_id, title }) => [plan_item_id, title]))
+    const issueOf = new Map(issues.map((issue) => [issue.plan_item_id, issue]))
     const blockers = issues.flatMap(({ plan_item_id: to, title, blocked_by, issue }) =>
-        blocked_by
-            .filter((from) => issueIds.has(from))
-            .map(
-                (from): ArrowEdge => ({
-                    id: blockerArrowId(from, to),
+        blocked_by.flatMap((id): ArrowEdge[] => {
+            const from = issueOf.get(id)
+            if (!from) return []
+            // Between two created issues it is their real relation, which changes on the issues.
+            const canEdit = !issue || !from.issue
+            return [
+                {
+                    id: blockerArrowId(id, to),
                     type: "arrow",
-                    source: from,
+                    source: id,
                     target: to,
                     data: {},
                     markerEnd: marker("var(--fg-tertiary)"),
-                    selectable: issue === null,
-                    focusable: issue === null,
-                    ariaLabel: `“${titleOf.get(from)}” blocks “${title}”`,
-                }),
-            ),
+                    selectable: canEdit,
+                    focusable: canEdit,
+                    ariaLabel: `“${from.title}” blocks “${title}”`,
+                },
+            ]
+        }),
     )
     return [...arrows, ...blockers]
 }
@@ -246,3 +268,9 @@ export function boxOfNode({ position, measured, width, height, initialHeight }: 
 
 /** What an item takes up on the board, which for a screen includes its name. */
 export const roomOfNode = (node: BoardNode): Box => roomOf(node.type === "screen" ? "screen" : "text", boxOfNode(node))
+
+/** What an arrow is drawn from or to. A loose end is a point. */
+export function endBoxOf(node: BoardNode): Box {
+    const room = roomOfNode(node)
+    return node.type === "end" ? { ...centerOf(room), w: 0, h: 0 } : room
+}

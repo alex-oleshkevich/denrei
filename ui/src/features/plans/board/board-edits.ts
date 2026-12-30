@@ -39,6 +39,9 @@ export const isShape = (tool: string): tool is BoardShape => (SHAPES as readonly
 export const isItemTool = (tool: BoardTool): tool is ItemTool =>
     tool === "sticky" || tool === "text" || tool === "frame" || isShape(tool)
 
+/** A press or Enter puts one of these on the board. */
+export const isPlaceTool = (tool: BoardTool) => tool === "issue" || isItemTool(tool)
+
 export const topOf = (items: readonly BoardItem[]) => Math.max(0, ...items.map(({ z }) => z)) + 1
 const bottomOf = (items: readonly BoardItem[]) => Math.min(0, ...items.map(({ z }) => z)) - 1
 
@@ -131,6 +134,10 @@ export function removeItems(items: readonly BoardItem[], ids: ReadonlySet<string
             .map((item) => ({ ...item, frame_id: null })),
     }
 }
+
+/** The frames with something locked in them. They stay where they are, because what is in a frame moves along. */
+export const heldFrames = (items: readonly BoardItem[]): ReadonlySet<string> =>
+    new Set(items.flatMap(({ body, frame_id }) => (body.is_locked && frame_id) || []))
 
 export function reorderItems(items: readonly BoardItem[], ids: ReadonlySet<string>, toFront: boolean): BoardChange {
     const moved = items.filter(({ plan_item_id }) => ids.has(plan_item_id)).sort((a, b) => a.z - b.z)

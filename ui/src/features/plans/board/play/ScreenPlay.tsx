@@ -25,7 +25,9 @@ export type ScreenPlayProps = {
 /** The screens over the whole window, one at a time, as if they were the app. */
 export function ScreenPlay(props: ScreenPlayProps) {
     const { screens, startId } = props
-    const [trail, setTrail] = useState<readonly string[]>([startId])
+    const [opened, setTrail] = useState<readonly string[]>([startId])
+    // Someone can delete a screen meanwhile.
+    const trail = opened.filter((id) => screens.some(({ mockup_id }) => mockup_id === id))
     const first = screens[0]
     const screen = screens.find(({ mockup_id }) => mockup_id === trail.at(-1)) ?? first
     if (!screen || !first) return null

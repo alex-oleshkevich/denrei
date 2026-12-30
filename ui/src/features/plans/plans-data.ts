@@ -72,8 +72,11 @@ export type CreateFromPlanInput = { project_id: string; release_id: string | nul
 export type UndoneReply = { kept: string[]; has_kept_changes: boolean; has_kept_created: boolean }
 
 // One request at a time per plan, so the server gets the changes in the order the person made them.
-const planRequests = createSaveQueue<unknown>()
-const queueKey = (slug: string, planId: string) => `${slug}:${planId}`
+export const planRequests = createSaveQueue<unknown>()
+export const queueKey = (slug: string, planId: string) => `${slug}:${planId}`
+
+// The board saves through the same queue, and its replies say nothing about the plan.
+const latestSaves = new Map<string, Promise<PlanView>>()
 
 const plansPath = (slug: string) => `/api/workspaces/${encodeURIComponent(slug)}/plans`
 export const planPath = (slug: string, planId: string) => `${plansPath(slug)}/${encodeURIComponent(planId)}`
@@ -188,13 +191,14 @@ export function usePlanActions(slug: string) {
             const queryKey = planKeyOf(slug, planId)
             const before = queryClient.getQueryData<PlanView>(queryKey)
             const saving = planRequests.saveInOrder(queueKey(slug, planId), request)
+            latestSaves.set(queryKey.join(), saving)
             void queryClient.cancelQueries({ queryKey, exact: true })
             if (before) showPlan(expected(before))
             const shown = queryClient.getQueryData<PlanView>(queryKey)
 
             try {
                 const plan = await saving
-                if (planRequests.isLatestSave(queueKey(slug, planId), saving)) showPlan(plan)
+                if (latestSaves.get(queryKey.join()) === saving) showPlan(plan)
                 return true
             } catch (failure) {
                 if (before && queryClient.getQueryData(queryKey) === shown) showPlan(before)

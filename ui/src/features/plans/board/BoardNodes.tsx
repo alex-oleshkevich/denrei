@@ -5,13 +5,13 @@ import { memo, useCallback } from "react"
 import { zoomOf } from "../design/editor/FrameOverlay"
 import { Anchor } from "./Anchor"
 import type { BoardItem } from "./board-data"
-import { useBoard, useBoardUi } from "./board-ui"
+import { useBoard, useBoardMarks, useBoardUi } from "./board-ui"
 import type { ArrowEndNode, IssueNode, ItemNode } from "./flow-nodes"
 import { ImageItem } from "./items/ImageItem"
 import { IssueCard } from "./items/IssueCard"
 import { FrameItem, InkItem, LinkCard } from "./items/OtherItems"
 import { ShapeItem, TextItem } from "./items/ShapeItem"
-import { StickyNote } from "./items/StickyNote"
+import { type BoardItemProps, StickyNote } from "./items/StickyNote"
 import { ScreenNodeView } from "./ScreenNode"
 
 const MIN_FRAME = { minWidth: 160, minHeight: 96 }
@@ -46,8 +46,7 @@ function Resizer({ item: { plan_item_id, kind, w } }: { item: BoardItem }) {
     )
 }
 
-function ItemBody({ item, isSelected }: { item: BoardItem; isSelected: boolean }) {
-    const isDropTarget = useBoardUi((ui) => ui.dropFrameId === item.plan_item_id)
+function ItemBody({ item, isSelected }: BoardItemProps) {
     const props = { item, isSelected }
     switch (item.kind) {
         case "sticky":
@@ -63,10 +62,15 @@ function ItemBody({ item, isSelected }: { item: BoardItem; isSelected: boolean }
         case "card":
             return <LinkCard {...props} />
         case "frame":
-            return <FrameItem {...props} isDropTarget={isDropTarget} />
+            return <Frame {...props} />
         default:
             return null
     }
+}
+
+function Frame(props: BoardItemProps) {
+    const isDropTarget = useBoardMarks((marks) => marks.dropFrameId === props.item.plan_item_id)
+    return <FrameItem {...props} isDropTarget={isDropTarget} />
 }
 
 const ItemNodeView = memo(function ItemNodeView({ data: { item }, selected }: NodeProps<ItemNode>) {

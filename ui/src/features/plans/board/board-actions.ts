@@ -45,6 +45,18 @@ export type BoardSelection = {
 
 const idsOf = (items: readonly { plan_item_id: string }[]) => new Set(items.map(({ plan_item_id }) => plan_item_id))
 
+/** The first line becomes the title. What does not fit into one goes to the description. */
+function issueTextOf(text: string) {
+    const [line = "", ...rest] = text.trim().split("\n")
+    const isLong = line.length > PLAN_TITLE_MAX_LENGTH
+    const end = isLong ? line.lastIndexOf(" ", PLAN_TITLE_MAX_LENGTH) : line.length
+    const cut = end > 0 ? end : PLAN_TITLE_MAX_LENGTH
+    return {
+        title: line.slice(0, cut).trim(),
+        description: [line.slice(cut).trim(), ...rest].join("\n").trim(),
+    }
+}
+
 /** What the menus, the keys and the bar do with the selection and with the whole board. */
 export function createBoardActions(board: Board, screens: BoardScreens) {
     const { ui, items, plan } = board
@@ -92,12 +104,33 @@ export function createBoardActions(board: Board, screens: BoardScreens) {
         board.focus()
     }
 
-    /** The selection without the components, and without the arrows to what is not in it. */
+    /** The selection without the components. An arrow to what is not in it gets a loose end where it is drawn. */
     const copyable = () => {
         const isComponent = ({ mockup_id }: BoardItem) => screens.mockupOf(mockup_id)?.kind === "component"
         const copied = withContents(items(), new Set(selection().ids)).filter((item) => !isComponent(item))
         const ids = idsOf(copied)
-        return copied.filter(({ from_id, to_id }) => [from_id, to_id].every((id) => !id || ids.has(id)))
+        const isLeft = (id: string | null) => id !== null && !ids.has(id)
+        return copied.map((item) => {
+            const { from_id, to_id } = item
+            if (!isLeft(from_id) && !isLeft(to_id)) return item
+            const { from, to } = board.lineOf(item)
+            return {
+                ...item,
+                ...from,
+                w: to.x - from.x,
+                h: to.y - from.y,
+                from_id: isLeft(from_id) ? null : from_id,
+                to_id: isLeft(to_id) ? null : to_id,
+            }
+        })
+    }
+
+    /** Only when all that would go is also on the clipboard. */
+    const canCut = () => {
+        const { free, issues, blockers } = selection()
+        const ids = idsOf(copyable())
+        const isCopied = ({ plan_item_id, kind }: BoardItem) => ids.has(plan_item_id) && kind !== "screen"
+        return free.length > 0 && free.every(isCopied) && blockers.length === 0 && !issues.some(isDraft)
     }
 
     /** `spotFor` gets the place of the copied items once the screens are made, and gives the one of the copies. */
@@ -116,14 +149,15 @@ export function createBoardActions(board: Board, screens: BoardScreens) {
         if (step) requestAnimationFrame(() => screens.show(step.id))
     }
 
-    const copyText = (copied: readonly BoardItem[]) =>
-        copied
-            .filter(({ kind }) => kind !== "arrow")
+    const copyText = (copied: readonly BoardItem[]) => {
+        const things = copied.filter(({ kind }) => kind !== "arrow")
+        return (things.length > 0 ? things : copied)
             .map(
                 (item) =>
                     item.body.text || item.body.target?.title || (item.mockup_id ? nameOf(item) : kindLabel(item)),
             )
             .join("\n")
+    }
 
     const copy = () => {
         const copied = copyable()
@@ -173,12 +207,10 @@ export function createBoardActions(board: Board, screens: BoardScreens) {
             )
             const issueIds = new Map(notes.map((note, index) => [note.plan_item_id, places[index]?.plan_item_id ?? ""]))
             const issues = notes.map((note): PlanIssue => {
-                const [title = "", ...rest] = (note.body.text ?? "").split("\n")
                 return {
                     plan_item_id: issueIds.get(note.plan_item_id) ?? "",
                     epic_item_id,
-                    title: title.slice(0, PLAN_TITLE_MAX_LENGTH),
-                    description: rest.join("\n").trim(),
+                    ...issueTextOf(note.body.text ?? ""),
                     criteria: [],
                     is_later: false,
                     blocked_by: [],
@@ -186,25 +218,35 @@ export function createBoardActions(board: Board, screens: BoardScreens) {
                 }
             })
 
-            // An arrow between two of the notes becomes the blocker. One to anything else stays an arrow.
+            // An arrow that now ties two issues becomes the blocker. One to anything else stays an arrow.
+            const all = [...plan().issues.map((issue) => ({ ...issue, blocked_by: [...issue.blocked_by] })), ...issues]
+            const blockedIds = new Set<string>()
             const kept: BoardItem[] = []
             for (const arrow of items().filter(({ kind }) => kind === "arrow")) {
-                const from = arrow.from_id && issueIds.get(arrow.from_id)
-                const to = arrow.to_id && issueIds.get(arrow.to_id)
-                const blocked = issues.find(({ plan_item_id }) => plan_item_id === to)
-                if (from && blocked) {
-                    if (!waitingFor(issues, blocked.plan_item_id).has(from)) blocked.blocked_by.push(from)
-                } else if (from || to) {
-                    kept.push({ ...arrow, from_id: from || arrow.from_id, to_id: to || arrow.to_id })
+                const from = issueIds.get(arrow.from_id ?? "")
+                const to = issueIds.get(arrow.to_id ?? "")
+                if (!from && !to) continue
+                const [from_id, to_id] = [from ?? arrow.from_id, to ?? arrow.to_id]
+                const blocker = all.find(({ plan_item_id }) => plan_item_id === from_id)
+                const blocked = all.find(({ plan_item_id }) => plan_item_id === to_id)
+                if (!blocker || !blocked) kept.push({ ...arrow, from_id, to_id })
+                else if (!waitingFor(all, blocked.plan_item_id).has(blocker.plan_item_id)) {
+                    if (!blocked.blocked_by.includes(blocker.plan_item_id))
+                        blocked.blocked_by.push(blocker.plan_item_id)
+                    blockedIds.add(blocked.plan_item_id)
                 }
             }
 
-            const steps = issues.flatMap(({ plan_item_id, description, blocked_by }): PlanStep[] => {
-                const change = { ...(description && { description }), ...(blocked_by.length > 0 && { blocked_by }) }
+            const newIds = idsOf(issues)
+            const steps = all.flatMap(({ plan_item_id, description, blocked_by }): PlanStep[] => {
+                const change = {
+                    ...(newIds.has(plan_item_id) && description && { description }),
+                    ...(blockedIds.has(plan_item_id) && { blocked_by }),
+                }
                 return Object.keys(change).length > 0 ? [board.changeStep(plan_item_id, change)] : []
             })
-            const added = issues.map(({ plan_item_id, title }) =>
-                board.addStep({ kind: "issue", plan_item_id, title, epic_item_id }),
+            const added = issues.map(({ plan_item_id, title, description }) =>
+                board.addStep({ kind: "issue", plan_item_id, title, epic_item_id }, description),
             )
             const gone = removeItems(items(), idsOf(notes))
             const keptIds = idsOf(kept)
@@ -219,6 +261,7 @@ export function createBoardActions(board: Board, screens: BoardScreens) {
     return {
         selection,
         canCopy: () => copyable().length > 0,
+        canCut,
         setBody,
         remove,
         copy,

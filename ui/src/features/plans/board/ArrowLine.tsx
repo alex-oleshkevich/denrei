@@ -13,8 +13,8 @@ import {
 import { memo, type PointerEvent } from "react"
 import type { LineStyle, Point } from "./board-data"
 import { useBoard, useBoardUi } from "./board-ui"
-import { type ArrowEdge, type BoardNode, roomOfNode } from "./flow-nodes"
-import { centerOf, facingSides, pointOnSide } from "./geometry"
+import { type ArrowEdge, type BoardNode, endBoxOf } from "./flow-nodes"
+import { arrowEnds } from "./geometry"
 import { trackArrow } from "./gestures"
 import { InlineText } from "./items/InlineText"
 
@@ -27,10 +27,7 @@ const TOUCH_WIDTH = 24
 const LABEL_MAX_LENGTH = 120
 
 function linePath(source: InternalNode<BoardNode>, target: InternalNode<BoardNode>, line: LineStyle) {
-    const boxes = { from: roomOfNode(source.internals.userNode), to: roomOfNode(target.internals.userNode) }
-    const sides = facingSides(boxes.from, boxes.to)
-    const from = source.type === "end" ? centerOf(boxes.from) : pointOnSide(boxes.from, sides.from)
-    const to = target.type === "end" ? centerOf(boxes.to) : pointOnSide(boxes.to, sides.to)
+    const { sides, from, to } = arrowEnds(endBoxOf(source.internals.userNode), endBoxOf(target.internals.userNode))
     const isSideways = sides.from === "left" || sides.from === "right"
     const isLevel = Math.abs(isSideways ? from.y - to.y : from.x - to.x) <= LEVEL_PX
     const points = {

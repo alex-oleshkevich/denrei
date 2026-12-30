@@ -3,7 +3,7 @@ import { newItem, withContents } from "../board-edits"
 import { type Box, boundsOf, freeSpot, roomOf } from "../geometry"
 
 /** A plan without pages has one all the same. */
-const ONLY_PAGE = "first"
+export const ONLY_PAGE = "first"
 const NO_BOX = { x: 0, y: 0, w: 0, h: 0 }
 
 export type BoardPage = { page_id: string; name: string; sort_order: number }

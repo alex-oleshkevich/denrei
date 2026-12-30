@@ -7,9 +7,12 @@ import type { BoardShape } from "@/commands/plan-board-commands"
 import type { StatusIconData } from "@/features/issues"
 import { api, apiErrorMessage } from "@/lib/api"
 import { markOwnSync, useLiveFetch } from "@/lib/live"
-import { createSaveQueue } from "@/lib/live/save-queue"
 import { workspaceQueryKey } from "@/lib/live/sync"
-import { planPath } from "../plans-data"
+import { planPath, planRequests, queueKey } from "../plans-data"
+import { applySave } from "./board-merge"
+
+/** A browser sends no larger request while its page closes. */
+const MAX_KEEPALIVE_LENGTH = 60_000
 
 export type TextSize = "small" | "medium" | "large" | "title" | "display"
 export type TextAlign = "left" | "center" | "right"
@@ -81,6 +84,20 @@ export type BoardItem = {
 
 export type BoardChange = { upsert: BoardItem[]; remove: string[] }
 
+export type BoardSave = BoardChange & {
+    /** The items as they were known before the change. For Undo, as the change that it takes back left them. */
+    was: BoardItem[]
+    is_undo: boolean
+}
+
+export type BoardSaved = {
+    sync_id: number
+    /** What was left because someone changed it. */
+    kept: string[]
+    /** Everything that went, also what this browser did not know of. */
+    removed: BoardItem[]
+}
+
 export const NO_CHANGE: BoardChange = { upsert: [], remove: [] }
 
 export const isEmptyChange = ({ upsert, remove }: BoardChange) => upsert.length === 0 && remove.length === 0
@@ -108,19 +125,31 @@ export function invertChange(items: readonly BoardItem[], { upsert, remove }: Bo
     }
 }
 
-const boardSaves = createSaveQueue<void>()
+const idsOf = (items: readonly BoardItem[]) => items.map(({ plan_item_id }) => plan_item_id)
 const boardKeyOf = (slug: string, planId: string) => workspaceQueryKey(slug, "plan_items", `board/${planId}`)
 const boardPath = (slug: string, planId: string) => `${planPath(slug, planId)}/board`
 
 export function useBoardItems(slug: string, planId: string) {
     const { getToken } = useAuthAdapter()
-    const ownSaves = () => boardSaves.settled(boardPath(slug, planId))
+    const queryClient = useQueryClient()
+    const isOnCard = (target_id: string) =>
+        queryClient
+            .getQueryData<BoardItem[]>(boardKeyOf(slug, planId))
+            ?.some(({ body }) => body.target?.target_id === target_id)
     const query = useLiveFetch(
         slug,
-        "plan_items",
+        ["plan_items", "mockups", "issues", "epics", "releases"],
         `board/${planId}`,
         () => api<BoardItem[]>("GET", boardPath(slug, planId), undefined, getToken),
-        { ownSaves },
+        {
+            ownSaves: () => planRequests.settled(queueKey(slug, planId)),
+            ignores: (model, changes) => {
+                if (model === "plan_items") return false
+                // A screen that comes back from the trash has its place again.
+                if (model === "mockups") return !changes.some(({ action }) => action === "I")
+                return !changes.some(({ id }) => isOnCard(id))
+            },
+        },
     )
 
     return {
@@ -140,31 +169,35 @@ export function useSaveBoard(slug: string, planId: string) {
         const queryKey = boardKeyOf(slug, planId)
         const path = boardPath(slug, planId)
         const items = () => queryClient.getQueryData<BoardItem[]>(queryKey) ?? []
-        const show = (change: BoardChange) => queryClient.setQueryData(queryKey, applyChange(items(), change))
+        const show = (shown: BoardItem[]) => queryClient.setQueryData(queryKey, shown)
+        const reload = () => void queryClient.invalidateQueries({ queryKey, exact: true })
 
-        /** Shows the change at once and puts it back when it, or the save it waits for, fails. */
-        const save = async (change: BoardChange, planSaved: Promise<boolean>) => {
-            if (isEmptyChange(change)) return planSaved
-            const back = invertChange(items(), change)
+        /** Shows the change at once. Puts it back and resolves to nothing when it, or the save it waits for, fails. */
+        const save = async (change: BoardSave, planSaved: Promise<boolean>): Promise<BoardSaved | undefined> => {
+            if (isEmptyChange(change)) return (await planSaved) ? { sync_id: 0, kept: [], removed: [] } : undefined
+            const before = items()
+            const expected = applySave(before, change)
+            const back = invertChange(before, { ...change, remove: idsOf(expected.removed) })
             void queryClient.cancelQueries({ queryKey, exact: true })
-            show(change)
+            show(expected.items)
 
-            let isPlanSaved = true
+            let saved: BoardSaved | undefined
             try {
-                await boardSaves.saveInOrder(path, async () => {
-                    isPlanSaved = await planSaved
-                    if (!isPlanSaved) return
-                    const { sync_id } = await api<{ sync_id: number }>("PATCH", path, change, getToken)
-                    markOwnSync(slug, sync_id)
+                saved = await planRequests.saveInOrder(queueKey(slug, planId), async () => {
+                    if (!(await planSaved)) return undefined
+                    const isClosing = document.visibilityState === "hidden"
+                    const keepalive = isClosing && JSON.stringify(change).length < MAX_KEEPALIVE_LENGTH
+                    const reply = await api<BoardSaved>("PATCH", path, change, getToken, { keepalive })
+                    markOwnSync(slug, reply.sync_id)
+                    return reply
                 })
-                if (isPlanSaved) return true
             } catch (failure) {
                 toast.add({ title: apiErrorMessage(failure), type: "error" })
             }
-            show(back)
-            // A later change may be on its way, and only the server knows what it made of both.
-            void queryClient.invalidateQueries({ queryKey, exact: true })
-            return false
+            if (!saved) show(applyChange(items(), back))
+            // Only the server knows what it made of this change and of the ones on their way.
+            if (!saved || saved.kept.length + expected.kept.length > 0) reload()
+            return saved
         }
 
         return { items, save }

@@ -90,32 +90,39 @@ export function freeSpot(box: Box, others: readonly Box[], side: "right" | "bott
 
 type Line = { start: number; middle: number; end: number }
 
-const across = ({ x, w }: Box): Line => ({ start: x, middle: x + w / 2, end: x + w })
-const down = ({ y, h }: Box): Line => ({ start: y, middle: y + h / 2, end: y + h })
+type Axis = "across" | "down"
+/** Where the edges and the center of a box are. */
+export type BoxLines = Record<Axis, Line>
 
-function nearestShift(moved: Line, others: readonly Line[], tolerance: number) {
+export const linesOf = ({ x, y, w, h }: Box): BoxLines => ({
+    across: { start: x, middle: x + w / 2, end: x + w },
+    down: { start: y, middle: y + h / 2, end: y + h },
+})
+
+function nearestShift(box: BoxLines, others: readonly BoxLines[], axis: Axis, tolerance: number) {
+    const moved = box[axis]
     let best: number | undefined
-    for (const other of others)
+    for (const { [axis]: other } of others) {
+        if (other.end < moved.start - tolerance || other.start > moved.end + tolerance) continue
         for (const from of [moved.start, moved.middle, moved.end])
             for (const to of [other.start, other.middle, other.end]) {
                 const shift = to - from
                 if (Math.abs(shift) <= tolerance && (best === undefined || Math.abs(shift) < Math.abs(best)))
                     best = shift
             }
+    }
     return best
 }
 
-type LineOf = (box: Box) => Line
-
 /** The lines of `box` that others share, each one time, from the first to the last of them. */
-function sharedLines(box: Box, others: readonly Box[], lineOf: LineOf, alongOf: LineOf) {
-    const { start, middle, end } = lineOf(box)
+function sharedLines(box: BoxLines, others: readonly BoxLines[], axis: Axis, alongAxis: Axis) {
+    const isOn = (line: number, { start, middle, end }: Line) =>
+        Math.min(Math.abs(start - line), Math.abs(middle - line), Math.abs(end - line)) < SAME_LINE
+    const { start, middle, end } = box[axis]
     return [start, middle, end].flatMap((line) => {
-        const near = others.filter((other) =>
-            Object.values(lineOf(other)).some((place) => Math.abs(place - line) < SAME_LINE),
-        )
+        const near = others.filter((other) => isOn(line, other[axis]))
         if (near.length === 0) return []
-        const along = [box, ...near].map(alongOf)
+        const along = [box, ...near].map((lines) => lines[alongAxis])
         return {
             line,
             start: Math.min(...along.map((part) => part.start)) - GUIDE_OVERHANG,
@@ -125,16 +132,17 @@ function sharedLines(box: Box, others: readonly Box[], lineOf: LineOf, alongOf: 
 }
 
 /** Lines the box up with an edge or the center of another one that is near, or else with the grid. */
-export function alignBox(box: Box, others: readonly Box[], tolerance: number): { at: Point; guides: Guide[] } {
-    const shiftX = nearestShift(across(box), others.map(across), tolerance)
-    const shiftY = nearestShift(down(box), others.map(down), tolerance)
+export function alignBox(box: Box, others: readonly BoxLines[], tolerance: number): { at: Point; guides: Guide[] } {
+    const lines = linesOf(box)
+    const shiftX = nearestShift(lines, others, "across", tolerance)
+    const shiftY = nearestShift(lines, others, "down", tolerance)
     const at = {
         x: shiftX === undefined ? snap(box.x) : box.x + shiftX,
         y: shiftY === undefined ? snap(box.y) : box.y + shiftY,
     }
-    const placed = { ...box, ...at }
-    const upright = shiftX === undefined ? [] : sharedLines(placed, others, across, down)
-    const level = shiftY === undefined ? [] : sharedLines(placed, others, down, across)
+    const placed = linesOf({ ...box, ...at })
+    const upright = shiftX === undefined ? [] : sharedLines(placed, others, "across", "down")
+    const level = shiftY === undefined ? [] : sharedLines(placed, others, "down", "across")
     const guides: Guide[] = [
         ...upright.map(({ line, start, end }) => ({ from: { x: line, y: start }, to: { x: line, y: end } })),
         ...level.map(({ line, start, end }) => ({ from: { x: start, y: line }, to: { x: end, y: line } })),
@@ -143,7 +151,7 @@ export function alignBox(box: Box, others: readonly Box[], tolerance: number): {
 }
 
 /** The sides of two boxes that look at each other. */
-export function facingSides(from: Box, to: Box): { from: Side; to: Side } {
+function facingSides(from: Box, to: Box): { from: Side; to: Side } {
     const a = centerOf(from)
     const b = centerOf(to)
     const isSideways = Math.abs(b.x - a.x) * SIDEWAYS >= Math.abs(b.y - a.y)
@@ -151,9 +159,15 @@ export function facingSides(from: Box, to: Box): { from: Side; to: Side } {
     return b.y >= a.y ? { from: "bottom", to: "top" } : { from: "top", to: "bottom" }
 }
 
-export function pointOnSide({ x, y, w, h }: Box, side: Side): Point {
+function pointOnSide({ x, y, w, h }: Box, side: Side): Point {
     if (side === "left" || side === "right") return { x: side === "left" ? x : x + w, y: y + h / 2 }
     return { x: x + w / 2, y: side === "top" ? y : y + h }
+}
+
+/** Where an arrow between two boxes starts and ends, and the sides it does so on. */
+export function arrowEnds(from: Box, to: Box) {
+    const sides = facingSides(from, to)
+    return { sides, from: pointOnSide(from, sides.from), to: pointOnSide(to, sides.to) }
 }
 
 /** A smooth line through the points of a drawing. */

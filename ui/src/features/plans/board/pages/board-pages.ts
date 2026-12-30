@@ -1,7 +1,7 @@
 import type { PlanPagesContext } from "@/commands/plan-board-commands"
 import type { Board } from "../board"
 import type { BoardChange } from "../board-data"
-import { newItem } from "../board-edits"
+import { heldFrames, newItem } from "../board-edits"
 import type { BoardScreens } from "../board-screens"
 import { CARD_SIZE, roomOf } from "../geometry"
 import { type BoardPage, movePage, moveToPage, newPage, savedPages, savePages } from "./page-items"
@@ -52,7 +52,8 @@ export function createBoardPages(board: Board, screens: BoardScreens) {
 
     const moveSelection = (target: string) => {
         const { selectedIds } = ui.get()
-        const free = new Set(selectedIds.filter((id) => !board.itemOf(id)?.body.is_locked))
+        const held = heldFrames(board.items())
+        const free = new Set(selectedIds.filter((id) => !board.itemOf(id)?.body.is_locked && !held.has(id)))
         // An issue that stands in its column gets a place of its own.
         const unplaced = selectedIds.flatMap((id) => {
             const box = board.issueOf(id) && !board.itemOf(id) ? board.boxOf(id) : undefined
