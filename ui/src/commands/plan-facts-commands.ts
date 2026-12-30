@@ -1,3 +1,4 @@
+import type { ReferenceRowActions } from "@denrei/kit/components/app/reference-row"
 import type { Command } from "./registry"
 
 export type PlanFactContext = {
@@ -21,7 +22,13 @@ export type PlanFactContext = {
     }
 }
 
-export type PlanReferencesContext = { open(): void; addFile(): void; addLink(): void }
+export type PlanReferencesContext = {
+    open(): void
+    addFile(): void
+    addLink(): void
+    /** The reference that has focus in the open dialog. */
+    reference?: ReferenceRowActions
+}
 
 export const planFactsCommands: readonly Command[] = [
     {
@@ -170,5 +177,26 @@ export const planFactsCommands: readonly Command[] = [
         keywords: ["url", "web"],
         scope: "planReferences",
         run: ({ planReferences }) => planReferences.addLink(),
+    },
+    {
+        id: "plan-reference-rename",
+        title: "Rename reference",
+        section: "Plan",
+        keywords: ["file", "link", "name"],
+        scope: "planReferences",
+        movesFocus: true,
+        when: ({ planReferences }) => planReferences?.reference?.rename !== undefined,
+        run: ({ planReferences }) => planReferences.reference?.rename?.(),
+    },
+    {
+        id: "plan-reference-remove",
+        title: "Remove reference",
+        section: "Plan",
+        keywords: ["file", "link", "delete"],
+        destructive: true,
+        scope: "planReferences",
+        movesFocus: true,
+        when: ({ planReferences }) => planReferences?.reference?.remove !== undefined,
+        run: ({ planReferences }) => planReferences.reference?.remove?.(),
     },
 ]
