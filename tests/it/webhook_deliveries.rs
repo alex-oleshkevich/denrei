@@ -252,6 +252,60 @@ async fn moved_pages_and_linked_issues_stay_in_scope(app: Application) {
     assert_eq!(requests[0].0["denrei-event"], "issue.created");
 }
 
+// GIVEN a webhook for every event of PAY
+// WHEN an issue is created and a preview starts in PAY, and PAY leaves the webhook before the preview is removed
+// THEN the receiver gets the issue and the start, and the removal is never sent
+#[laravel::test(app = app_allowing_private_urls)]
+async fn a_webhook_for_all_events_gets_them_while_it_covers_the_project(app: Application) {
+    let _queue = queue::fake();
+    let (workspace, member) = a_workspace_with_member().await;
+    let pay = a_project(&app, "acme", &member, "PAY").await;
+    let receiver = Receiver::answering(&[]).await;
+    let mut webhook = a_webhook(&workspace, &member, &receiver.url, &["*"]).await;
+    update!(webhook { all_projects: false }).await.unwrap();
+    let project_id: Uuid = pay["project_id"].as_str().unwrap().parse().unwrap();
+    webhook.projects().sync([project_id].as_slice()).await.unwrap();
+    let report = async |status: &str| {
+        app.post(format!("/api/workspaces/acme/projects/{project_id}/deployments"))
+            .json(json!({
+                "environment": "pr-97", "pull_request": "https://github.com/acme/shop/pull/97", "status": status,
+            }))
+            .acting_as(&member)
+            .await
+            .assert_successful();
+    };
+    let send_all = async || {
+        for delivery in deliveries().await {
+            app.job(SendWebhook {
+                delivery_id: delivery.id,
+                earlier_attempts: 0,
+            })
+            .attempt(1)
+            .await
+            .assert_succeeded();
+        }
+    };
+
+    an_issue(&app, "acme", &pay, &member, "Ours").await;
+    report("running").await;
+    send_all().await;
+    report("removed").await;
+    webhook.projects().sync([].as_slice() as &[Uuid]).await.unwrap();
+    send_all().await;
+
+    let events: Vec<String> = receiver
+        .requests()
+        .iter()
+        .map(|(headers, _)| headers["denrei-event"].to_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(events, ["issue.created", "deployment.started"]);
+    let removed = deliveries().await.pop().unwrap();
+    assert_eq!(
+        (removed.event.as_str(), removed.state),
+        ("environment.deleted", WebhookDeliveryState::Failed)
+    );
+}
+
 async fn a_second_webhook(workspace: &Workspace, user: &User, events: &[&str]) -> Webhook {
     create!(Webhook {
         workspace_id: workspace.id,
