@@ -19,7 +19,8 @@ use self::rows::ItemUndo;
 use self::screens::take_back_screens;
 use crate::actions::agent_sessions::MemberRef;
 use crate::actions::members::lock_workspace;
-use crate::actions::plans::find_plan;
+use crate::actions::plans::items::shown_blockers;
+use crate::actions::plans::{find_plan, plan_rows};
 use crate::actions::projects::ProjectScope;
 use crate::models::{Epic, Plan, PlanChange, PlanChanges, User};
 use crate::sync::{Action, Change, record_change};
@@ -423,7 +424,12 @@ async fn take_back_items(
         }
     }
     let epic_ids = linkable_epics(plan, items.restored_epic_ids()).await?;
-    items.mend(&epic_ids, reply);
+    let shown = shown_blockers(&plan_rows(plan).await?).await?;
+    let shown: Vec<(Uuid, Uuid)> = shown
+        .into_iter()
+        .flat_map(|(to_id, blockers)| blockers.into_iter().map(move |from_id| (from_id, to_id)))
+        .collect();
+    items.mend(&epic_ids, &shown, reply);
     for key in &changes.kept {
         if let Some(row) = key.strip_prefix("item:").and_then(|item_id| items.row(item_id)) {
             reply.keep(row);
@@ -469,8 +475,15 @@ async fn rebase_newer(undone: &PlanChange) -> laravel::Result<()> {
                 *start = rebased(start, end, before, after);
             }
         }
+        changes.rows.retain(|_, (start, end)| start != end);
         if changes != row.changes.0 {
-            update!(row { changes: Json(changes) }).await?;
+            // A reply with nothing left to take back offers no Undo.
+            let undone_at: Option<Timestamp> = changes.rows.is_empty().then(|| laravel::now().into());
+            update!(row {
+                changes: Json(changes),
+                undone_at,
+            })
+            .await?;
         }
     }
 

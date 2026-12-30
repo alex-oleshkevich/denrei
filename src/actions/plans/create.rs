@@ -19,8 +19,8 @@ use crate::actions::plans::{PlanView, find_plan, linked_issues, move_plan, plan_
 use crate::actions::projects::{ProjectScope, find_project};
 use crate::actions::relations::{RequestedKind, add_relation};
 use crate::models::{
-    Activity, AgentMemory, AgentMemoryKind, Epic, FactKind, Hue, Issue, IssueType, Plan, PlanItem, PlanItemKind,
-    SavedMemory,
+    AcceptanceCriterion, Activity, AgentMemory, AgentMemoryKind, Epic, FactKind, Hue, Issue, IssueType, Plan, PlanItem,
+    PlanItemKind, SavedMemory,
 };
 use crate::sync::Action;
 
@@ -371,11 +371,16 @@ pub async fn create_from_plan(
     .await
 }
 
-/// The issues that somebody changed, commented on or added to since. Every such change writes activity.
+/// The issues that somebody changed, commented on or added to since.
 async fn changed_issues(issue_ids: Vec<Uuid>, since: Timestamp) -> laravel::Result<HashSet<Uuid>> {
     let active = Activity::query()
         .filter(Activity::issue_id.is_in(issue_ids.clone()) & Activity::created_at.gt(since))
         .pluck(Activity::issue_id)
+        .await?;
+    // Reordering criteria writes no activity.
+    let reordered = AcceptanceCriterion::query()
+        .filter(AcceptanceCriterion::issue_id.is_in(issue_ids.clone()) & AcceptanceCriterion::updated_at.gt(since))
+        .pluck(AcceptanceCriterion::issue_id)
         .await?;
     // A new sub-issue writes its activity on itself.
     let parents = Issue::query()
@@ -383,7 +388,7 @@ async fn changed_issues(issue_ids: Vec<Uuid>, since: Timestamp) -> laravel::Resu
         .pluck(Issue::parent_id)
         .await?;
 
-    Ok(active.into_iter().chain(parents).flatten().collect())
+    Ok(active.into_iter().chain(parents).flatten().chain(reordered).collect())
 }
 
 /// An epic that somebody changed, commented on or put other work into since.

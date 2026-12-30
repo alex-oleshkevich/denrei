@@ -9,6 +9,7 @@ import { ExternalLink, MessageSquare, Pin } from "lucide-react"
 import { type ComponentProps, memo, useState } from "react"
 import { type CommandContext, commandActions, commandIdsOf } from "@/commands"
 import { withContextMenu } from "@/hoc/withContextMenu"
+import type { PlanPaneProps } from "../plan-pane"
 import { FACT_MAX_LENGTH, type FactChange, type FactSource, type PlanFact, sourceUrl } from "./facts-data"
 
 const FACT_COMMAND_IDS = commandIdsOf("planFact")
@@ -35,7 +36,7 @@ const FactHead = withContextMenu(
 
 const focusHead = (control: HTMLElement) => control.closest<HTMLElement>("[data-fact-id]")?.focus()
 
-type SourceProps = { source: FactSource; onShowMessage: ((entry_id: string) => void) | undefined }
+type SourceProps = { source: FactSource; onShowMessage: PlanPaneProps["onShowMessage"] }
 
 const SOURCE_CLASS = cn(buttonVariants({ variant: "ghost", size: "sm" }), "text-fg-tertiary max-md:min-w-touch")
 
@@ -50,7 +51,7 @@ function Source({ source, onShowMessage }: SourceProps) {
             <button
                 type="button"
                 title={`Show in chat: ${name}`}
-                onClick={() => onShowMessage(source.entry_id)}
+                onClick={() => onShowMessage(source.entry_id, source.session_id)}
                 className={SOURCE_CLASS}
             >
                 <MessageSquare /> {label}
@@ -118,7 +119,7 @@ export type FactRowProps = {
     onChange: (plan_item_id: string, change: FactChange) => void
     onAnswer: (fact: PlanFact, answer: string) => void
     onAnswerCancel: (plan_item_id: string) => void
-    onShowMessage: ((entry_id: string) => void) | undefined
+    onShowMessage: PlanPaneProps["onShowMessage"]
     getCommands: GetFactCommands
 }
 

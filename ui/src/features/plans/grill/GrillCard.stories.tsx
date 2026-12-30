@@ -9,13 +9,13 @@ function Stateful({ questions: initial, onEnd }: GrillCardProps) {
     return (
         <GrillCard
             questions={questions}
-            onAnswer={async (id, answer) =>
+            onAnswer={async ({ plan_item_id }, answer) =>
                 setQuestions((current) =>
-                    current.map((question) => (question.plan_item_id === id ? { ...question, answer } : question)),
+                    current.map((other) => (other.plan_item_id === plan_item_id ? { ...other, answer } : other)),
                 )
             }
-            onEnd={async (how) => {
-                await onEnd(how)
+            onEnd={async (how, shown) => {
+                await onEnd(how, shown)
                 setQuestions([])
             }}
         />

@@ -189,7 +189,7 @@ async fn ensure_not_created(workspace_id: Uuid, row: &PlanItem) -> laravel::Resu
 }
 
 /// The blockers of each issue as the plan shows them.
-async fn shown_blockers(rows: &[PlanItem]) -> laravel::Result<HashMap<Uuid, Vec<Uuid>>> {
+pub(super) async fn shown_blockers(rows: &[PlanItem]) -> laravel::Result<HashMap<Uuid, Vec<Uuid>>> {
     let live: Vec<&PlanItem> = rows.iter().filter(|row| row.deleted_at.is_none()).collect();
     let issue_ids: Vec<Uuid> = live.iter().filter_map(|row| row.issue_id).collect();
     let live_issue_ids: HashSet<Uuid> = if issue_ids.is_empty() {
@@ -214,9 +214,9 @@ async fn edited_blockers(rows: &[PlanItem], item_id: Uuid, edit: &BlockersEdit) 
     Ok(blockers)
 }
 
+/// The issue itself and everything that waits for it, so none of these can be its blocker.
 /// `links` are pairs of a blocker and the issue it blocks.
-fn ensure_no_cycle(rows: &[PlanItem], links: &[(Uuid, Uuid)], item_id: Uuid, added: &[Uuid]) -> laravel::Result<()> {
-    // The issue itself and everything that waits for it, so none of these can be its blocker.
+pub(super) fn waiting_for(links: &[(Uuid, Uuid)], item_id: Uuid) -> HashSet<Uuid> {
     let mut waiting = vec![item_id];
     let mut seen = HashSet::from([item_id]);
     let mut next = 0;
@@ -228,6 +228,13 @@ fn ensure_no_cycle(rows: &[PlanItem], links: &[(Uuid, Uuid)], item_id: Uuid, add
             }
         }
     }
+
+    seen
+}
+
+/// `links` are pairs of a blocker and the issue it blocks.
+fn ensure_no_cycle(rows: &[PlanItem], links: &[(Uuid, Uuid)], item_id: Uuid, added: &[Uuid]) -> laravel::Result<()> {
+    let seen = waiting_for(links, item_id);
     if let Some(blocker) = added.iter().find(|id| seen.contains(id)) {
         let title = |id: Uuid| rows.iter().find(|row| row.id == id).map_or("", |row| &row.body.title);
         invalid!(blocked_by => format!("“{}” already waits for “{}”", title(*blocker), title(item_id)));

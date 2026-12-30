@@ -38,21 +38,29 @@ export function usePlanRound(slug: string, planId: string) {
             await queryClient.cancelQueries({ queryKey, exact: true })
             queryClient.setQueryData(queryKey, questions)
         }
+        /** After a refusal the round on the server is another one, so it shows. */
+        const orShowNew = async (send: () => Promise<void>) => {
+            try {
+                await send()
+            } catch (error) {
+                void queryClient.invalidateQueries({ queryKey, exact: true })
+                throw error
+            }
+        }
 
         return {
-            answer: async (plan_item_id: string, answer: string) =>
-                show(
-                    await api<RoundQuestion[]>(
-                        "POST",
-                        `${path}/${encodeURIComponent(plan_item_id)}`,
-                        { answer },
-                        getToken,
-                    ),
-                ),
-            end: async (end: RoundEnd) => {
-                await api<void>("POST", path, { end }, getToken)
-                await show([])
+            answer: ({ plan_item_id, question }: RoundQuestion, answer: string) => {
+                const url = `${path}/${encodeURIComponent(plan_item_id)}`
+                return orShowNew(async () =>
+                    show(await api<RoundQuestion[]>("POST", url, { answer, question }, getToken)),
+                )
             },
+            /** `questions` is the round that the person saw. The server refuses another one. */
+            end: (end: RoundEnd, questions: readonly RoundQuestion[]) =>
+                orShowNew(async () => {
+                    await api<void>("POST", path, { end, questions }, getToken)
+                    await show([])
+                }),
         }
     }, [slug, planId, path, getToken, queryClient])
 

@@ -7,7 +7,7 @@ use crate::common::mcp;
 use app::actions::connections::{SECRET_LENGTH, TokenKind, format_token, hash_secret};
 use app::actions::oauth::RUNNER_CLIENT_ID;
 use app::jobs::assistant::RunAssistant;
-use app::models::{Connection, SessionEntry, SessionEntryKind, User, Workspace};
+use app::models::{Connection, Epic, Issue, SessionEntry, SessionEntryKind, User, Workspace};
 use axum::routing::post;
 use axum::{Json, Router};
 use http::{a_project, an_api_key, app_allowing_private_urls};
@@ -325,19 +325,30 @@ async fn undo_keeps_what_a_person_changed_between_two_calls(app: Application) {
 }
 
 // Two undos in the wrong order leave nothing of either reply.
-// GIVEN a reply that renames an issue, and a second reply that renames it again
+// GIVEN a reply that renames an issue and adds a sticky, and a second reply that renames it again and removes the sticky
 // WHEN the person undoes the first and then the second
-// THEN the issue has the title from before both
+// THEN the issue has the title from before both, and the board is empty
 #[laravel::test]
 async fn undoing_the_older_reply_first_brings_nothing_back(app: Application) {
     let chat = a_chat(app).await;
     let issue = uuid();
     chat.a_draft(&[(issue, "Keep an action")]).await;
-    for title in ["Queue", "Queue of actions"] {
-        chat.ask().await;
-        chat.agent("plan_write", json!({ "issues": [{ "id": issue, "title": title }] }))
-            .await;
-    }
+    chat.agent("plan_write", json!({ "issues": [{ "id": issue, "title": "Queue" }] }))
+        .await;
+    let drawn = chat
+        .agent(
+            "plan_draw",
+            json!({ "items": [{ "id": "note", "kind": "sticky", "text": "Later" }] }),
+        )
+        .await;
+    chat.ask().await;
+    chat.agent(
+        "plan_write",
+        json!({ "issues": [{ "id": issue, "title": "Queue of actions" }] }),
+    )
+    .await;
+    chat.agent("plan_draw", json!({ "remove": [drawn["ids"]["note"]] }))
+        .await;
     chat.set_status("idle").await;
     let offered = chat.read("/replies").await;
 
@@ -345,6 +356,15 @@ async fn undoing_the_older_reply_first_brings_nothing_back(app: Application) {
     chat.undo_change(&offered[0]).await;
 
     assert_eq!(titles(&chat.read("").await, "issues"), ["Keep an action"]);
+    let board = chat.read("/board").await;
+    assert!(
+        !board
+            .as_array()
+            .expect("items")
+            .iter()
+            .any(|item| item["kind"] == "sticky"),
+        "{board}"
+    );
 }
 
 // Undo brings back no blocker that a normal edit refuses, and still takes back the rest.
@@ -475,6 +495,8 @@ async fn a_terminal_call_is_a_change_of_its_own(app: Application) {
 // GIVEN a round of two questions with options that the agent asked in the chat
 // WHEN a terminal asks a question of its own with options
 // THEN it is refused, because the person would send its words to the agent
+// WHEN a person answers a question that reads differently, or ends a round that lacks the newest answer
+// THEN the reply is 409 and nothing is sent
 // WHEN a person answers the first with words of their own, and ends the round twice with "draft"
 // THEN the first is a decision and the second is still an open question
 // AND the agent gets one message with the answer, the open question and the request to draft
@@ -500,18 +522,31 @@ async fn a_round_of_questions_ends_in_decisions_and_one_message(app: Application
     .await;
     let asked = chat.read("/round").await;
 
+    let answer_url = format!("{round_url}/{}", text(&written["ids"]["keep"]));
+    chat.app
+        .post(&answer_url)
+        .json(json!({ "answer": "Two days", "question": "Do we keep it?" }))
+        .acting_as(&chat.owner)
+        .await
+        .assert_status(409);
     let answered: Value = chat
         .app
-        .post(format!("{round_url}/{}", text(&written["ids"]["keep"])))
-        .json(json!({ "answer": "Two days" }))
+        .post(&answer_url)
+        .json(json!({ "answer": "Two days", "question": "How long do we keep it?" }))
         .acting_as(&chat.owner)
         .await
         .assert_ok()
         .json();
+    chat.app
+        .post(&round_url)
+        .json(json!({ "end": "recommended", "questions": asked }))
+        .acting_as(&chat.owner)
+        .await
+        .assert_status(409);
     for _ in 0..2 {
         chat.app
             .post(&round_url)
-            .json(json!({ "end": "draft" }))
+            .json(json!({ "end": "draft", "questions": answered }))
             .acting_as(&chat.owner)
             .await
             .assert_no_content();
@@ -539,17 +574,54 @@ async fn a_round_of_questions_ends_in_decisions_and_one_message(app: Application
     );
 }
 
+// Only a person answers and ends a round, because it goes out as their message.
+// GIVEN a round that the agent asked
+// WHEN the agent answers it and ends it with its own token
+// THEN both are 403 and the question stays open
+#[laravel::test]
+async fn an_agent_does_not_answer_a_round(app: Application) {
+    let chat = a_chat(app).await;
+    let question = json!({
+        "id": "keep", "kind": "question", "text": "Do we keep it?",
+        "options": [{ "label": "Yes" }, { "label": "No" }], "recommended": 0,
+    });
+    let written = chat.agent("plan_write", json!({ "facts": [question] })).await;
+    let asked = chat.read("/round").await;
+    let round_url = format!("{}/round", chat.plan_url);
+    let bearer = format!("Bearer {}", chat.token);
+
+    let requests = [
+        (
+            format!("{round_url}/{}", text(&written["ids"]["keep"])),
+            json!({ "answer": "Yes", "question": "Do we keep it?" }),
+        ),
+        (round_url, json!({ "end": "recommended", "questions": asked })),
+    ];
+    for (url, body) in requests {
+        chat.app
+            .post(url)
+            .header("Authorization", &bearer)
+            .json(body)
+            .await
+            .assert_forbidden();
+    }
+
+    assert_eq!(chat.read("/round").await, asked);
+}
+
 // An assistant without a runner plans in the chat of its own plan only.
-// GIVEN a plan with a screen and a selected item, a second plan, and an assistant whose provider calls plan_write on
-// both, each time naming its own screen too
+// GIVEN a plan with a selected item, a second plan, and an assistant whose provider calls plan_write on
+// both, and then issue_create and epic_create
 // WHEN a person starts a chat with it
 // THEN it gets the planning guide, the plan tools and the selection
 // AND only its own plan has the epic, as a change of that prompt
+// AND no real issue or epic exists, and neither tool was offered
 #[laravel::test(app = app_allowing_private_urls)]
 async fn an_assistant_plans_in_its_own_plan(app: Application) {
     let _queue = queue::fake();
     let owner = a_user("owner@example.com").await;
     let workspace = a_workspace(&owner, "acme").await;
+    a_project(&app, "acme", &owner, "PAY").await;
     let mut plan_ids = Vec::new();
     for _ in 0..2 {
         let plan: Value = app
@@ -561,18 +633,11 @@ async fn an_assistant_plans_in_its_own_plan(app: Application) {
             .json();
         plan_ids.push(text(&plan["plan_id"]));
     }
-    let screen: Value = app
-        .post(format!("{PLANS}/{}/mockups", plan_ids[0]))
-        .json(json!({ "kind": "screen", "name": "Inbox", "device": "phone", "content": { "parts": {} } }))
-        .acting_as(&owner)
-        .await
-        .assert_created()
-        .json();
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
     let base = format!("http://{}/v1", listener.local_addr().expect("an address"));
-    let (targets, own_screen) = (plan_ids.clone(), screen["mockup_id"].clone());
+    let targets = plan_ids.clone();
     let handler = move |Json(request): Json<Value>| {
-        let (targets, own_screen) = (targets.clone(), own_screen.clone());
+        let targets = targets.clone();
         async move {
             let messages = request["messages"].as_array().expect("messages");
             if messages.last().expect("a message")["role"] == "tool" {
@@ -581,16 +646,24 @@ async fn an_assistant_plans_in_its_own_plan(app: Application) {
             assert!(text(&messages[0]["content"]).contains("# Planning a feature with a person"));
             assert!(text(&messages[1]["content"]).contains("[\"item-1\"]"));
             let tools = request["tools"].as_array().expect("tools");
-            assert!(tools.iter().any(|tool| tool["function"]["name"] == "plan_write"));
-            let calls: Vec<Value> = targets
+            let is_offered = |name: &str| tools.iter().any(|tool| tool["function"]["name"] == name);
+            assert!(is_offered("plan_write") && !is_offered("issue_create") && !is_offered("epic_create"));
+            let epics = json!([{ "id": "e", "title": "Offline" }]);
+            let mut wanted: Vec<(&str, Value)> = targets
                 .iter()
+                .map(|plan| ("plan_write", json!({ "plan": plan, "epics": epics })))
+                .collect();
+            wanted.push((
+                "issue_create",
+                json!({ "project": "PAY", "title": "Queue", "type": "task" }),
+            ));
+            wanted.push(("epic_create", json!({ "project": "PAY", "title": "Offline" })));
+            let calls: Vec<Value> = wanted
+                .into_iter()
                 .enumerate()
-                .map(|(index, plan)| {
-                    let epics = json!([{ "id": "e", "title": "Offline" }]);
-                    let arguments = json!({ "plan": plan, "mockup": own_screen, "epics": epics });
-
+                .map(|(index, (name, arguments))| {
                     json!({ "index": index, "id": format!("call_{index}"), "type": "function",
-                        "function": { "name": "plan_write", "arguments": arguments.to_string() } })
+                        "function": { "name": name, "arguments": arguments.to_string() } })
                 })
                 .collect();
             let event = json!({ "choices": [{ "delta": { "tool_calls": calls } }] });
@@ -647,6 +720,8 @@ async fn an_assistant_plans_in_its_own_plan(app: Application) {
         .assert_ok()
         .json();
     assert_eq!(epics, [1, 0]);
+    assert_eq!(Issue::query().count().await.expect("a count"), 0);
+    assert_eq!(Epic::query().count().await.expect("a count"), 0);
     assert!(offered[0]["prompt_entry_id"].is_string(), "{offered}");
 }
 

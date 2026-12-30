@@ -63,7 +63,7 @@ pub struct PlanItemBody {
     pub mockup_ids: Vec<Uuid>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AnswerOption {
     pub label: String,

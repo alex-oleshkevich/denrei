@@ -25,7 +25,7 @@ function Section({ title, children }: SectionProps) {
 }
 
 /** A field with text that is not saved yet. `text` is what the person saw when they started to type. */
-type Held = { text: string; at: number; isSaving: boolean }
+type Held = { text: string; at: number }
 
 type CriteriaProps = { criteria: readonly string[]; onChange: (criterion: CriterionEdit) => unknown }
 
@@ -34,17 +34,10 @@ function Criteria({ criteria, onChange }: CriteriaProps) {
     const [focused, setFocused] = useState<string>()
 
     const hold = (text: string, at: number) =>
-        setHeld((current) =>
-            current.some((other) => other.text === text) ? current : [...current, { text, at, isSaving: false }],
-        )
+        setHeld((current) => (current.some((other) => other.text === text) ? current : [...current, { text, at }]))
     const release = (text: string) => setHeld((current) => current.filter((other) => other.text !== text))
-    const setSaving = (text: string, isSaving: boolean) =>
-        setHeld((current) => current.map((other) => (other.text === text ? { ...other, isSaving } : other)))
-
     const save = async (was: string, text: string) => {
-        setSaving(was, true)
-        if ((await onChange({ was, text })) === false) setSaving(was, false)
-        else release(was)
+        if ((await onChange({ was, text })) !== false) release(was)
     }
     const remove = (was: string) => {
         setFocused(undefined)
@@ -63,7 +56,7 @@ function Criteria({ criteria, onChange }: CriteriaProps) {
 
     // A criterion that somebody else changed while the person types stays, with their text in its field.
     const rows = [...criteria]
-    for (const { text, at, isSaving } of held) if (!isSaving && !rows.includes(text)) rows.splice(at, 0, text)
+    for (const { text, at } of held) if (!rows.includes(text)) rows.splice(at, 0, text)
     const seen = new Map<string, number>()
 
     return (

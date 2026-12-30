@@ -61,8 +61,15 @@ pub struct FactView {
 #[derive(Serialize)]
 #[serde(untagged)]
 enum SourceView {
-    Message { entry_id: Uuid, label: String },
-    Page { url: String, title: String },
+    Message {
+        entry_id: Uuid,
+        session_id: Uuid,
+        label: String,
+    },
+    Page {
+        url: String,
+        title: String,
+    },
 }
 
 /// The drafts a question names, which must be drafts of this plan.
@@ -114,8 +121,8 @@ async fn checked_source(plan: &Plan, source: &FactSource) -> laravel::Result<Fac
     Ok(source.clone())
 }
 
-/// What the chip of each chat message says: who wrote it and how it starts.
-async fn message_labels(workspace_id: Uuid, entry_ids: Vec<Uuid>) -> laravel::Result<HashMap<Uuid, String>> {
+/// The session of each chat message, and what its chip says: who wrote it and how it starts.
+async fn chat_messages(workspace_id: Uuid, entry_ids: Vec<Uuid>) -> laravel::Result<HashMap<Uuid, (Uuid, String)>> {
     if entry_ids.is_empty() {
         return Ok(HashMap::new());
     }
@@ -145,16 +152,20 @@ async fn message_labels(workspace_id: Uuid, entry_ids: Vec<Uuid>) -> laravel::Re
                 .collect();
             let start: String = words.join(" ").chars().take(SOURCE_TITLE_CHARS).collect();
 
-            (entry.id, format!("{author}: {start}"))
+            (entry.id, (entry.session_id, format!("{author}: {start}")))
         })
         .collect())
 }
 
 /// A source whose message is gone is left out.
-fn source_view(source: FactSource, labels: &HashMap<Uuid, String>) -> Option<SourceView> {
+fn source_view(source: FactSource, messages: &HashMap<Uuid, (Uuid, String)>) -> Option<SourceView> {
     if let Some(entry_id) = source.entry_id {
-        let label = labels.get(&entry_id)?.clone();
-        return Some(SourceView::Message { entry_id, label });
+        let (session_id, label) = messages.get(&entry_id)?.clone();
+        return Some(SourceView::Message {
+            entry_id,
+            session_id,
+            label,
+        });
     }
     let url = source.url?;
     let address = url.split_once("://").map_or(url.as_str(), |(_, address)| address);
@@ -187,14 +198,13 @@ pub async fn facts_view(plan: &Plan, scope: &ProjectScope) -> laravel::Result<Ve
         .iter()
         .filter_map(|(_, _, fact)| fact.source.as_ref()?.entry_id)
         .collect();
+    let mut messages = chat_messages(plan.workspace_id, entry_ids).await?;
     // A project-limited key reads no chat, whose agent reaches further than the key does.
-    let labels = match scope {
-        ProjectScope::All => message_labels(plan.workspace_id, entry_ids).await?,
-        ProjectScope::Only(_) => entry_ids
-            .into_iter()
-            .map(|id| (id, "Chat message".to_owned()))
-            .collect(),
-    };
+    if matches!(scope, ProjectScope::Only(_)) {
+        for (_, label) in messages.values_mut() {
+            "Chat message".clone_into(label);
+        }
+    }
 
     Ok(facts
         .into_iter()
@@ -203,7 +213,7 @@ pub async fn facts_view(plan: &Plan, scope: &ProjectScope) -> laravel::Result<Ve
             kind: fact.kind,
             text: fact.text,
             is_pinned: fact.is_pinned,
-            source: fact.source.and_then(|source| source_view(source, &labels)),
+            source: fact.source.and_then(|source| source_view(source, &messages)),
             issue_item_ids: fact.issue_item_ids,
             is_saved_as_memory: fact.memory.is_some(),
             created_at,

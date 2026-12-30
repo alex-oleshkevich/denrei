@@ -20,8 +20,11 @@ fn is_plan_tool(name: &str) -> bool {
     )
 }
 
-/// The plan tools only in the chat of a plan.
+/// The plan tools only in the chat of a plan, where a person makes the issues and epics with Create.
 fn allowed(session: &AgentSession, name: &str) -> bool {
+    if matches!(name, "issue_create" | "epic_create") {
+        return session.plan_id.is_none();
+    }
     if is_plan_tool(name) {
         return session.plan_id.is_some();
     }
@@ -70,7 +73,6 @@ pub(crate) fn tools(session: &AgentSession) -> laravel::Result<Vec<Value>> {
 /// The plan tools reach the chat's own plan and nothing else, also while it has no project.
 async fn plan_scope(session: &AgentSession, plan_id: Uuid, arguments: &Value) -> laravel::Result<ProjectScope> {
     let plan = find_plan(session.workspace_id, plan_id, &ProjectScope::All, false).await?;
-    // Each one alone: a tool ignores the arguments that it does not know.
     let is_own_plan = match &arguments["plan"] {
         Value::Null => !arguments["mockup"].is_null() || arguments["project"].is_null(),
         id => id.as_str() == Some(plan.id.to_string().as_str()),

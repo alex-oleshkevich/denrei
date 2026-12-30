@@ -137,7 +137,9 @@ export const FactList = memo(function FactList({
                 changeKind: () => setChangingKindId(plan_item_id),
                 setPinned: (is_pinned) => changeAndFocus(plan_item_id, { is_pinned }),
                 showMessage:
-                    source && "entry_id" in source && onShowMessage ? () => onShowMessage(source.entry_id) : undefined,
+                    source && "entry_id" in source && onShowMessage
+                        ? () => onShowMessage(source.entry_id, source.session_id)
+                        : undefined,
                 openPage: url ? () => window.open(url, "_blank", "noopener,noreferrer") : undefined,
                 ask: onAsk && (() => onAsk(`About the ${FACT_KIND[kind].name.toLowerCase()} “${text}”: `)),
                 remove: () => {
