@@ -189,6 +189,22 @@ async fn a_project(workspace: &Workspace) -> Project {
     .expect("a project")
 }
 
+async fn a_running_session(project: &Project, agent: &User, starter: &User) -> AgentSession {
+    let now = laravel::now();
+    create!(AgentSession {
+        workspace_id: project.workspace_id,
+        agent_id: agent.id,
+        project_id: project.id,
+        started_by_id: starter.id,
+        title: "Deploy",
+        status: SessionStatus::Running,
+        last_activity_at: &now,
+        started_at: &now
+    })
+    .await
+    .expect("a running session")
+}
+
 #[laravel::test]
 async fn proxy_secrets_require_an_agent_grant_and_an_allowed_host(app: Application) {
     let Acme {
@@ -206,19 +222,7 @@ async fn proxy_secrets_require_an_agent_grant_and_an_allowed_host(app: Applicati
     })
     .await
     .expect("a preview");
-    let now = laravel::now();
-    let session = create!(AgentSession {
-        workspace_id: workspace.id,
-        agent_id: builder.id,
-        project_id: project.id,
-        started_by_id: owner.id,
-        title: "Deploy",
-        status: SessionStatus::Running,
-        last_activity_at: &now,
-        started_at: &now
-    })
-    .await
-    .expect("a running session");
+    let session = a_running_session(&project, &builder, &owner).await;
     let path = format!("/api/workspaces/acme/projects/{}/secrets", project.id);
     let value = "long-token".repeat(100);
     let input = json!({"name":"TOKEN","description":"Preview credential","scope":"pattern","pattern":"preview-*",
@@ -315,6 +319,50 @@ async fn only_a_manager_connects_the_runner_of_an_agent_with_secrets(app: Applic
     assert_refused(by_device, "Ask an owner or admin").await;
     exchange(&app, &approved_before).await.assert_status(400);
     device_tokens(&app, &owner, &builder).await;
+}
+
+#[laravel::test]
+async fn a_runner_that_a_member_connected_cannot_read_secrets_granted_later(app: Application) {
+    let Acme {
+        owner,
+        workspace,
+        builder,
+    } = acme().await;
+    let member = a_person("Mia", "mia@example.com").await;
+    join(&workspace, &member, "member").await;
+    let project = a_project(&workspace).await;
+    let session = a_running_session(&project, &builder, &owner).await;
+    let token = text(&device_tokens(&app, &member, &builder).await, "access_token");
+    let input = json!({"name":"LOCAL","description":"","scope":"project","mode":"direct","hosts":[],"source":"direct-test","agent_ids":[builder.id]});
+    app.post(format!("/api/workspaces/acme/projects/{}/secrets", project.id))
+        .acting_as(&owner)
+        .json(input)
+        .await
+        .assert_ok();
+
+    app.post(format!("/runner/sessions/{}/secrets/get", session.id))
+        .token(&token)
+        .json(json!({"name":"LOCAL"}))
+        .await
+        .assert_forbidden();
+}
+
+#[laravel::test]
+async fn an_open_scope_cannot_put_the_environment_name_in_a_reference(app: Application) {
+    let Acme { owner, workspace, .. } = acme().await;
+    let project = a_project(&workspace).await;
+    let path = format!("/api/workspaces/acme/projects/{}/secrets", project.id);
+    let input = json!({"name":"TOKEN","description":"","mode":"direct","hosts":[],"agent_ids":[],
+        "provider_id":project.id,"source":"op://{environment}/api/token"});
+
+    for scope in [json!({"scope":"previews"}), json!({"scope":"pattern","pattern":"*"})] {
+        app.post(&path)
+            .acting_as(&owner)
+            .json(with(input.clone(), scope))
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["scope"]);
+    }
 }
 
 #[laravel::test]

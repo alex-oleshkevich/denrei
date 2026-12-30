@@ -130,6 +130,18 @@ fn validate(input: &SecretInput) -> laravel::Result<()> {
     Ok(())
 }
 
+// An agent names its previews, so an open scope would let it choose what {environment} reads.
+fn check_placeholder(reference: &str, scope: &str, pattern: Option<&str>) -> laravel::Result<()> {
+    let is_limited = scope == "exact" || pattern.is_some_and(|s| s.chars().any(|c| c != '*'));
+    if reference.contains("{environment}") && !is_limited {
+        return Err(invalid(
+            "scope",
+            "Use {environment} with one environment or a name pattern such as preview-*.",
+        ));
+    }
+    Ok(())
+}
+
 pub async fn save(
     workspace_id: Uuid,
     project_id: Uuid,
@@ -177,9 +189,7 @@ pub async fn save(
             }
         };
         if let Some(provider_id) = provider_id {
-            if scope == "project" && raw.contains("{environment}") {
-                return Err(invalid("scope", "Choose an environment scope for this reference."));
-            }
+            check_placeholder(&raw, &scope, pattern.as_deref())?;
             let kind = db::query!(
                 "SELECT kind FROM secret_providers WHERE id={provider_id} AND workspace_id={workspace_id}"
             )
@@ -320,6 +330,8 @@ struct Match {
     id: Uuid,
     name: String,
     environment: Option<String>,
+    scope: String,
+    pattern: Option<String>,
     description: String,
     mode: String,
     hosts: db::Json<Vec<String>>,
@@ -362,7 +374,7 @@ async fn matching_secrets(workspace_id: Uuid, project_id: Uuid, lookup: Lookup<'
             SELECT *,rank() OVER (PARTITION BY name ORDER BY priority) AS position,
                    count(*) OVER (PARTITION BY name,priority) AS ties FROM candidates
         )
-        SELECT r.id,r.name,r.environment,s.description,s.mode,to_jsonb(s.hosts) AS hosts,s.provider_id,
+        SELECT r.id,r.name,r.environment,s.scope,s.pattern,s.description,s.mode,to_jsonb(s.hosts) AS hosts,s.provider_id,
                CASE WHEN {wanted}::text IS NOT NULL OR {check_id}::uuid IS NOT NULL THEN s.source END AS source
         FROM ranked r JOIN project_secrets s ON s.id=r.id
         WHERE r.position=1 AND r.ties=1 AND (s.id={check_id}
