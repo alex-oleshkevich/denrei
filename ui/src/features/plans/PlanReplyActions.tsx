@@ -1,4 +1,5 @@
 import { Button } from "@denrei/kit/components/ui/button"
+import { Undo2 } from "lucide-react"
 import { commandActions, commandIdsOf } from "@/commands"
 
 const REPLY_COMMAND_IDS = commandIdsOf("planReply")
@@ -24,6 +25,7 @@ export function PlanReplyActions({ onUndo, onShow }: PlanReplyActionsProps) {
                             className="max-md:h-touch"
                             onClick={action.onSelect}
                         >
+                            {action.id === "plan-reply-undo" && <Undo2 />}
                             {action.label}
                         </Button>
                     ),

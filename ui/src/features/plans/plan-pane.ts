@@ -18,6 +18,9 @@ export type PlanPaneProps = PlanEdits & {
     /** The open page of the board. Nothing for the first. */
     page?: string
     onPageChange?: (page: string | undefined) => void
+    /** What the board brings into view, once. */
+    reveal?: readonly string[]
+    onRevealed?: () => void
     onSelect: (selection: readonly PlanSelection[]) => void
     /** Opens the chat and puts the text in the message box. Without a chat there is nobody to ask. */
     onAsk?: (text: string) => void

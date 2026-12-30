@@ -24,7 +24,14 @@ import { PlanDock } from "./PlanDock"
 import { PlanToolbar } from "./PlanToolbar"
 import { createBlockerOf } from "./plan-order"
 import type { PlanPaneProps, PlanSelection } from "./plan-pane"
-import { type NewPlanItem, type PlanItemChange, type PlanView, usePlan, usePlanActions } from "./plans-data"
+import {
+    type NewPlanItem,
+    type PlanItemChange,
+    type PlanReply,
+    type PlanView,
+    usePlan,
+    usePlanActions,
+} from "./plans-data"
 import { PlanReferencesButton } from "./references/PlanReferencesButton"
 import { type PlanCommands, planMenuActions, usePlanRemoval } from "./use-plan-commands"
 
@@ -103,11 +110,13 @@ function PlanScreen({ workspace, plan, tab, onTabChange, page, onPageChange, isZ
     const [isChatSheetOpen, setChatSheetOpen] = useState(false)
     const [toolbar, setToolbar] = useState<HTMLElement | null>(null)
     const [selection, setSelection] = useState<readonly PlanSelection[]>([])
+    const [reveal, setReveal] = useState<readonly string[]>()
     const [focusField, setFocusField] = useState<OutlineField>()
     const chat = useRef<SidePaneHandle>(null)
     const conversation = useRef<SessionConversationHandle>(null)
     const createBlocker = createBlockerOf(plan)
     const clearFocusField = useCallback(() => setFocusField(undefined), [])
+    const clearReveal = useCallback(() => setReveal(undefined), [])
 
     const edits = useMemo(
         () => ({
@@ -134,6 +143,13 @@ function PlanScreen({ workspace, plan, tab, onTabChange, page, onPageChange, isZ
     const editOutline = (field: OutlineField) => {
         if (tab !== "outline") changeTab("outline")
         setFocusField(field)
+    }
+
+    const showReply = ({ board_item_ids, has_facts }: PlanReply) => {
+        setChatSheetOpen(false)
+        const next = board_item_ids.length > 0 ? "board" : has_facts ? "facts" : "outline"
+        if (tab !== next) changeTab(next)
+        setReveal(board_item_ids)
     }
 
     const commands: PlanCommands = {
@@ -207,6 +223,8 @@ function PlanScreen({ workspace, plan, tab, onTabChange, page, onPageChange, isZ
                         sessionId={session_id}
                         projectId={project?.project_id}
                         onStart={(input) => actions.startSession(plan_id, input)}
+                        onOpen={() => chat.current?.open()}
+                        onShow={isChatSheetOpen ? showReply : undefined}
                     />
                 }
             >
@@ -238,6 +256,8 @@ function PlanScreen({ workspace, plan, tab, onTabChange, page, onPageChange, isZ
                                 toolbar={toolbar}
                                 page={page}
                                 onPageChange={onPageChange}
+                                reveal={reveal}
+                                onRevealed={clearReveal}
                                 onSelect={setSelection}
                                 onAsk={
                                     session_id

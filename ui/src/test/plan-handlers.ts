@@ -12,12 +12,13 @@ import {
     type PlanView,
     withItem,
 } from "@/features/plans/plans-data"
-import { samplePlanSession } from "@/features/plans/plans-sample"
+import { samplePlanReply, samplePlanSession } from "@/features/plans/plans-sample"
 import type { NewSessionInput } from "@/features/sessions"
 import { mockPlanBoard } from "./plan-board-handlers"
 import { mockPlanDesign } from "./plan-design-handlers"
 import { mockPlanFacts } from "./plan-facts-handlers"
 import { mockPlanReplies } from "./plan-reply-handlers"
+import { mockPlanRound } from "./plan-round-handlers"
 import { sampleEpics, sampleProjects, sampleUser } from "./sample-data"
 import { mockAgentChoices, mockSession } from "./session-handlers"
 
@@ -255,7 +256,8 @@ export function mockPlans(initial: readonly PlanView[], { failsToSave, createErr
         ...mockPlanFacts(),
         ...mockPlanBoard(),
         ...mockPlanDesign(),
-        ...mockPlanReplies(["plan-1"]),
+        ...mockPlanReplies([samplePlanReply]),
+        ...mockPlanRound(),
         ...mockSession(samplePlanSession),
         ...mockAgentChoices(),
     ]
