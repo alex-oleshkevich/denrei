@@ -35,7 +35,7 @@ export type PageDocumentState = {
     isSynced: boolean
     isOffline: boolean
     isTooLong: boolean
-    hasUnsent: boolean
+    hasUnsent: () => boolean
     ending?: PageDocumentEnding
     isBlank: () => boolean
     isUploading: () => boolean
@@ -97,18 +97,20 @@ export function openPageDocument({ url, getToken, onSessionEnded, onChange }: Pa
     let updates: Uint8Array[] = []
     let cursors: Uint8Array[] = []
     let frameId: number | undefined
-    let hasSentSinceAnswer = false
-    let isProbing = false
+    let hasUnsent = false
+    let editedSinceProbe = false
+    let probeTimer: ReturnType<typeof setTimeout> | undefined
     let state = start(new Doc())
     const tracker = createOfflineTracker((isOffline) => update({ isOffline }))
 
     function start(doc: Doc): PageDocumentState {
         const awareness = new Awareness(doc)
         doc.on("update", (change: Uint8Array, origin: unknown) => {
-            if (origin === SERVER) return
+            if (origin === SERVER || doc !== state.doc) return
             hasTyped ||= !isEmpty(doc)
-            if (send(frame([MESSAGE_SYNC, SYNC_UPDATE], change))) hasSentSinceAnswer = true
-            else if (doc === state.doc) update({ hasUnsent: true })
+            hasUnsent = true
+            editedSinceProbe = true
+            if (send(frame([MESSAGE_SYNC, SYNC_UPDATE], change))) probe()
         })
         awareness.on("update", (_: unknown, origin: unknown) => {
             if (origin === "local" && awareness === state.awareness) sendCursor()
@@ -142,7 +144,7 @@ export function openPageDocument({ url, getToken, onSessionEnded, onChange }: Pa
             isSynced: false,
             isOffline: false,
             isTooLong: false,
-            hasUnsent: false,
+            hasUnsent: () => hasUnsent,
             isBlank,
             isUploading,
             dropUploads,
@@ -183,18 +185,12 @@ export function openPageDocument({ url, getToken, onSessionEnded, onChange }: Pa
 
         // A new document starts from the saved text, so what this tab could not send would be lost.
         if (documentId !== undefined && message.document_id !== documentId) {
-            if (state.hasUnsent) return stop("failed")
+            if (hasUnsent) return stop("failed")
             replaceDocument()
             onChange(state)
         }
         documentId = message.document_id
-        isReady = true
-        hasSentSinceAnswer = false
-        isProbing = false
-        tracker.update("open")
         update({ isTooLong: false })
-        send(frame([MESSAGE_SYNC, SYNC_STEP_1], encodeStateVector(state.doc)))
-        sendCursor()
     }
 
     // Other people's changes land once per frame: one editor pass draws every letter that arrived meanwhile.
@@ -212,18 +208,21 @@ export function openPageDocument({ url, getToken, onSessionEnded, onChange }: Pa
         else {
             const step = bytes[1]
             const payload = payloadAt(bytes, 2)
-            // The answer holds everything the server lacks, so what was typed offline is on its way.
             if (step === SYNC_STEP_1) {
-                if (send(frame([MESSAGE_SYNC, SYNC_STEP_2], encodeStateAsUpdate(state.doc, payload)))) {
-                    hasSentSinceAnswer = true
-                    update({ hasUnsent: false })
-                }
+                isReady = true
+                tracker.update("open")
+                send(frame([MESSAGE_SYNC, SYNC_STEP_2], encodeStateAsUpdate(state.doc, payload)))
+                probe()
+                sendCursor()
                 return
             }
             updates.push(payload)
             if (step === SYNC_STEP_2) {
-                isProbing = false
+                clearTimeout(probeTimer)
+                probeTimer = undefined
                 applyArrived()
+                if (editedSinceProbe) probe()
+                else hasUnsent = false
                 if (!state.isSynced) update({ isSynced: true })
                 return
             }
@@ -240,20 +239,13 @@ export function openPageDocument({ url, getToken, onSessionEnded, onChange }: Pa
         for (const clientId of others) awareness.meta.delete(clientId)
     }
 
-    // A connection can die without closing. The server answers a SyncStep1, so no answer by the next probe means
-    // what was sent since may be lost: count it as unsent and connect again.
+    // The server answers a SyncStep1 after applying the updates sent before it.
     function probe() {
-        if (!isReady) return
-        if (isProbing) {
-            update({ hasUnsent: true })
-            return reconnect()
-        }
-        if (!hasSentSinceAnswer) return
-        hasSentSinceAnswer = false
-        isProbing = send(frame([MESSAGE_SYNC, SYNC_STEP_1], encodeStateVector(state.doc)))
+        if (probeTimer !== undefined || !send(frame([MESSAGE_SYNC, SYNC_STEP_1], encodeStateVector(state.doc)))) return
+        editedSinceProbe = false
+        probeTimer = setTimeout(() => reconnect(), PROBE_MS)
     }
 
-    const prober = setInterval(probe, PROBE_MS)
     const { close, reconnect } = openLiveSocket({
         url,
         getToken,
@@ -269,6 +261,8 @@ export function openPageDocument({ url, getToken, onSessionEnded, onChange }: Pa
             if (socketState === "forbidden") return stop("no_access")
             if (socketState !== "closed") return
             isReady = false
+            clearTimeout(probeTimer)
+            probeTimer = undefined
             tracker.update("closed")
             dropOthers()
         },
@@ -281,7 +275,7 @@ export function openPageDocument({ url, getToken, onSessionEnded, onChange }: Pa
 
     function stop(ending?: PageDocumentEnding) {
         if (frameId !== undefined) cancelAnimationFrame(frameId)
-        clearInterval(prober)
+        clearTimeout(probeTimer)
         close()
         tracker.stop()
         dropOthers()

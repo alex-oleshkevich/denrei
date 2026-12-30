@@ -201,7 +201,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
     latestShared.current = shared
     const runCommandById = useRunCommand()
     const isUnsafeToLeave = () =>
-        latestShared.current?.hasUnsent === true || latestShared.current?.isUploading() === true
+        latestShared.current?.hasUnsent() === true || latestShared.current?.isUploading() === true
     const leaving = useBlocker({
         // A rename changes the address of this same page, which is no leaving.
         shouldBlockFn: ({ next }) => isUnsafeToLeave() && !next.pathname.includes(latest.current.page_id),

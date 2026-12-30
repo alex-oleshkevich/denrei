@@ -3,6 +3,7 @@ use crate::common;
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use app::actions::pages::{MAX_BODY_CHARS, discard_blank_pages, open_page_document, stored_page_document};
 use app::models::User;
 use app::page_rooms::Rooms;
 use common::committing;
@@ -18,7 +19,10 @@ use tokio_tungstenite::tungstenite::{Error, Message as Frame};
 use yrs::sync::{Message, SyncMessage};
 use yrs::updates::decoder::Decode;
 use yrs::updates::encoder::Encode;
-use yrs::{Doc, GetString, ReadTxn, Text, Transact, Update, XmlFragment, XmlFragmentRef, XmlOut, XmlTextRef};
+use yrs::{
+    Doc, GetString, ReadTxn, Text, Transact, Update, XmlElementPrelim, XmlFragment, XmlFragmentRef, XmlOut,
+    XmlTextPrelim, XmlTextRef,
+};
 
 const WAIT: Duration = Duration::from_secs(20);
 const POLL_EVERY: Duration = Duration::from_millis(50);
@@ -49,6 +53,65 @@ async fn a_page(app: &Application, owner: &User) -> Uuid {
 
 fn page_path(page_id: Uuid) -> String {
     format!("/api/workspaces/acme/pages/{page_id}/ws")
+}
+
+#[laravel::test(app = app_in_none_mode)]
+async fn cleanup_keeps_a_blank_pages_oversized_first_paste(app: Application) {
+    let owner = a_user("owner@localhost").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    let page: Value = app
+        .post("/api/workspaces/acme/pages")
+        .json(json!({}))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    let page_id: Uuid = page["page_id"].as_str().expect("an id").parse().expect("a uuid");
+    let rooms = laravel::resolve::<Rooms>().await.expect("rooms");
+    let seat = rooms
+        .join(workspace.id, page_id)
+        .await
+        .expect("a join")
+        .expect("a room");
+    let doc = Doc::new();
+    let fragment = doc.get_or_insert_xml_fragment("default");
+    let bytes = {
+        let mut txn = doc.transact_mut();
+        let paragraph = fragment.push_back(&mut txn, XmlElementPrelim::empty("paragraph"));
+        paragraph.push_back(&mut txn, XmlTextPrelim::new("x".repeat(MAX_BODY_CHARS + 1)));
+        Message::Sync(SyncMessage::Update(txn.encode_update_v1())).encode_v1()
+    };
+    assert!(seat.room.receive(seat.socket_id, owner.id, &bytes).is_some());
+    rooms.leave(seat).await;
+    db::query!("UPDATE pages SET created_at = now() - interval '2 hours' WHERE id = {page_id}")
+        .statement()
+        .await
+        .expect("an old page");
+    discard_blank_pages().await.expect("a cleanup");
+
+    let stored = open_page_document(workspace.id, page_id)
+        .await
+        .expect("a lookup")
+        .expect("a retained document");
+    assert!(stored.state.len() > MAX_BODY_CHARS);
+}
+
+#[laravel::test(app = app_in_none_mode)]
+async fn document_refresh_requires_the_pages_workspace(app: Application) {
+    let owner = a_user("owner@localhost").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    let other = a_workspace(&owner, "other").await;
+    let page_id = a_page(&app, &owner).await;
+    let document = open_page_document(workspace.id, page_id)
+        .await
+        .expect("a lookup")
+        .expect("a document");
+
+    let own = stored_page_document(workspace.id, page_id).await.expect("a lookup");
+    let foreign = stored_page_document(other.id, page_id).await.expect("a lookup");
+
+    assert_eq!(own.map(|(stored, _)| stored.id), Some(document.id));
+    assert!(foreign.is_none());
 }
 
 // The fragment is taken before the transaction: asking the document for it inside one never returns.

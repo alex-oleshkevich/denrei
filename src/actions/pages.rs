@@ -173,7 +173,11 @@ fn is_blank(page: &Page) -> bool {
 
 /// A page enters the activity log when it first gets a title, icon or body.
 async fn is_unannounced(page: &Page) -> laravel::Result<bool> {
-    Ok(is_blank(page) && !Activity::query().filter(Activity::page_id.eq(page.id)).exists().await?)
+    Ok(is_blank(page)
+        && !Activity::query()
+            .filter(Activity::workspace_id.eq(page.workspace_id) & Activity::page_id.eq(page.id))
+            .exists()
+            .await?)
 }
 
 fn page_edits(before: &Page, after: &Page) -> Vec<(&'static str, Value)> {
@@ -302,12 +306,17 @@ fn new_state(document: &Block, stored: Option<&[u8]>) -> laravel::Result<Vec<u8>
     Ok(doc.transact().encode_state_as_update_v1(&StateVector::default()))
 }
 
-async fn write_state(tx: &mut Transaction<'_>, page_id: Uuid, state: Vec<u8>) -> laravel::Result<i64> {
+async fn write_state(
+    tx: &mut Transaction<'_>,
+    workspace_id: Uuid,
+    page_id: Uuid,
+    state: Vec<u8>,
+) -> laravel::Result<i64> {
     let now = laravel::now().timestamp();
     let revision = db::query!(
         tx,
         "UPDATE page_documents SET state = {state}, revision = revision + 1, updated_at = {now} \
-         WHERE page_id = {page_id} \
+         WHERE workspace_id = {workspace_id} AND page_id = {page_id} \
          RETURNING revision"
     )
     .scalar::<i64>()
@@ -322,23 +331,33 @@ async fn write_state(tx: &mut Transaction<'_>, page_id: Uuid, state: Vec<u8>) ->
     Ok(revision)
 }
 
-async fn lock_document(tx: &mut Transaction<'_>, page_id: Uuid) -> laravel::Result<Option<StoredDocument>> {
+async fn lock_document(
+    tx: &mut Transaction<'_>,
+    workspace_id: Uuid,
+    page_id: Uuid,
+) -> laravel::Result<Option<StoredDocument>> {
     db::query!(
         tx,
-        "SELECT id, state, revision FROM page_documents WHERE page_id = {page_id} FOR UPDATE"
+        "SELECT id, state, revision FROM page_documents \
+         WHERE workspace_id = {workspace_id} AND page_id = {page_id} FOR UPDATE"
     )
     .select_one_as::<StoredDocument>()
     .await
 }
 
 /// Applies a new body to the stored document, so that what people typed since its last save merges.
-async fn apply_to_document(tx: &mut Transaction<'_>, page_id: Uuid, body: &str) -> laravel::Result<()> {
+async fn apply_to_document(
+    tx: &mut Transaction<'_>,
+    workspace_id: Uuid,
+    page_id: Uuid,
+    body: &str,
+) -> laravel::Result<()> {
     let document = read_markdown(body.to_owned()).await?;
-    let Some(stored) = lock_document(tx, page_id).await? else {
+    let Some(stored) = lock_document(tx, workspace_id, page_id).await? else {
         return Ok(());
     };
     let state = task::spawn_blocking(move || new_state(&document, Some(&stored.state))).await??;
-    write_state(tx, page_id, state).await?;
+    write_state(tx, workspace_id, page_id, state).await?;
 
     Ok(())
 }
@@ -357,7 +376,8 @@ pub async fn open_page_document(workspace_id: Uuid, page_id: Uuid) -> laravel::R
         let now = laravel::now().timestamp();
         let stored = db::query!(
             tx,
-            "UPDATE page_documents SET updated_at = {now} WHERE page_id = {page_id} RETURNING id, state, revision"
+            "UPDATE page_documents SET updated_at = {now} \
+             WHERE workspace_id = {workspace_id} AND page_id = {page_id} RETURNING id, state, revision"
         )
         .select_one_as::<StoredDocument>()
         .await?;
@@ -387,13 +407,19 @@ pub async fn open_page_document(workspace_id: Uuid, page_id: Uuid) -> laravel::R
     .await
 }
 
-pub async fn stored_page_document(page_id: Uuid) -> laravel::Result<Option<(StoredDocument, bool)>> {
-    let is_trashed = db::query!("SELECT deleted_at IS NOT NULL FROM pages WHERE id = {page_id}")
-        .scalar::<bool>()
-        .await?;
-    let stored = db::query!("SELECT id, state, revision FROM page_documents WHERE page_id = {page_id}")
-        .select_one_as::<StoredDocument>()
-        .await?;
+pub async fn stored_page_document(
+    workspace_id: Uuid,
+    page_id: Uuid,
+) -> laravel::Result<Option<(StoredDocument, bool)>> {
+    let is_trashed =
+        db::query!("SELECT deleted_at IS NOT NULL FROM pages WHERE workspace_id = {workspace_id} AND id = {page_id}")
+            .scalar::<bool>()
+            .await?;
+    let stored = db::query!(
+        "SELECT id, state, revision FROM page_documents WHERE workspace_id = {workspace_id} AND page_id = {page_id}"
+    )
+    .select_one_as::<StoredDocument>()
+    .await?;
 
     Ok(stored.zip(is_trashed))
 }
@@ -414,7 +440,7 @@ pub async fn save_page_document(room: &Arc<Room>, editor_ids: &[Uuid]) -> larave
 
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
-        let Some(stored) = lock_document(tx, page_id)
+        let Some(stored) = lock_document(tx, workspace_id, page_id)
             .await?
             .filter(|stored| stored.id == room.document_id)
         else {
@@ -431,22 +457,26 @@ pub async fn save_page_document(room: &Arc<Room>, editor_ids: &[Uuid]) -> larave
         let revision = if is_state_too_long {
             stored.revision
         } else {
-            write_state(tx, page_id, state).await?
+            write_state(tx, workspace_id, page_id, state).await?
         };
         let is_trashed = page.deleted_at.is_some();
 
+        let scoped_page = Page::query().filter(Page::workspace_id.eq(workspace_id) & Page::id.eq(page_id));
         if !is_too_long && body != page.body {
             let was_unannounced = is_unannounced(&page).await?;
             let before = page.clone();
-            let version = page.version + 1;
-            update!(page {
-                body,
-                version,
-                discardable: false
-            })
-            .await?;
+            page.body = body;
+            page.version += 1;
+            scoped_page
+                .update()
+                .body(page.body.clone())
+                .version(page.version)
+                .discardable(false)
+                .await?;
             record_body(workspace_id, editor_ids, &page).await?;
             record_page_edits(tx, editor_ids, was_unannounced, &before, &page).await?;
+        } else if !is_state_too_long && page.discardable && !body.is_empty() {
+            scoped_page.update().discardable(false).await?;
         }
 
         Ok(Some(PageSave {
@@ -1025,7 +1055,7 @@ pub async fn update_page(
                 let body = linked_body(workspace_id, &body, scope).await?;
                 if body != page.body {
                     version += 1;
-                    apply_to_document(tx, page.id, &body).await?;
+                    apply_to_document(tx, workspace_id, page.id, &body).await?;
                 }
                 body
             }
@@ -1124,7 +1154,7 @@ pub async fn trash_page(workspace_id: Uuid, actor_id: Uuid, page_id: Uuid) -> la
             tx,
             "SELECT pg_notify('page_document', json_build_object('page_id', d.page_id)::text) \
              FROM page_documents d JOIN pages p ON p.id = d.page_id \
-             WHERE p.workspace_id = {workspace_id} AND p.deleted_at = {deleted_at}"
+             WHERE d.workspace_id = {workspace_id} AND p.workspace_id = {workspace_id} AND p.deleted_at = {deleted_at}"
         )
         .statement()
         .await?;

@@ -18,7 +18,7 @@ use yrs::updates::encoder::Encode;
 use yrs::{Doc, ReadTxn, StateVector, Transact, TransactionMut, Update, XmlFragmentRef};
 
 use crate::actions::pages::{
-    MAX_BODY_CHARS, StoredDocument, open_page_document, save_page_document, stored_page_document,
+    MAX_BODY_CHARS, MAX_STATE_BYTES, StoredDocument, open_page_document, save_page_document, stored_page_document,
 };
 use crate::hub::lock;
 
@@ -183,10 +183,21 @@ impl Room {
     }
 
     fn apply(&self, socket_id: u64, user_id: Uuid, update: &[u8]) -> Option<()> {
-        let update = Update::decode_v1(update).ok()?;
         let bytes = {
+            let incoming = Update::decode_v1(update).ok()?;
             let mut txn = self.doc.transact_mut();
-            txn.apply_update(update).ok()?;
+            let snapshot = txn.encode_state_as_update_v1(&StateVector::default());
+            let (candidate, fragment) = yrs_document(&snapshot).ok()?;
+            candidate.transact_mut().apply_update(incoming).ok()?;
+            let candidate = candidate.transact();
+            if candidate.has_missing_updates()
+                || candidate.encode_state_as_update_v1(&StateVector::default()).len() > MAX_STATE_BYTES
+                || write(&load(&fragment, &candidate)).contains('\0')
+            {
+                return None;
+            }
+
+            txn.apply_update(Update::decode_v1(update).ok()?).ok()?;
             has_changes(&txn).then(|| txn.encode_update_v1())
         };
         let Some(bytes) = bytes else {
@@ -490,7 +501,7 @@ impl Rooms {
             return Ok(());
         }
 
-        match stored_page_document(page_id).await? {
+        match stored_page_document(room.workspace_id, page_id).await? {
             Some((stored, is_trashed)) if stored.id == room.document_id => {
                 if stored.revision != room.revision() {
                     room.merge(stored.state, stored.revision).await?;

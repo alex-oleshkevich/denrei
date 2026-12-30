@@ -464,7 +464,8 @@ pub async fn claim_page_files(workspace_id: Uuid, editor_id: Uuid, page: &Page) 
         .await?;
     File::query()
         .filter(
-            File::page_id.eq(page.id)
+            File::workspace_id.eq(workspace_id)
+                & File::page_id.eq(page.id)
                 & File::id.is_not_in(&file_ids)
                 & File::deleted_at.is_null()
                 & !is_referenced()
