@@ -11,6 +11,7 @@ type WorkspaceRoute =
     | "/$workspace/settings/workspace"
     | "/$workspace/settings/members"
     | "/$workspace/settings/mcp-servers"
+    | "/$workspace/settings/secret-providers"
     | "/$workspace/settings/webhooks"
 
 type ProjectSection = "overview" | "issues" | "epics" | "releases" | "environments" | "pages" | "sessions"
@@ -144,7 +145,7 @@ export const navigationCommands: readonly Command[] = [
         id: "go-project-overview",
         title: "Go to project overview",
         section: "Navigation",
-        hotkey: ["G", "V"],
+        hotkey: ["G", "I"],
         keywords: ["briefing", "summary"],
         scope: "global",
         when: hasProject,
@@ -190,6 +191,23 @@ export const navigationCommands: readonly Command[] = [
         scope: "global",
         when: hasWorkspace,
         run: goTo("/$workspace/settings/members"),
+    },
+    {
+        id: "go-secret-providers",
+        title: "Go to secret providers",
+        section: "Navigation",
+        scope: "global",
+        when: canManageWorkspace,
+        run: goTo("/$workspace/settings/secret-providers"),
+    },
+    {
+        id: "go-project-secrets",
+        title: "Go to project secrets",
+        section: "Navigation",
+        scope: "global",
+        when: (ctx) => canManageWorkspace(ctx) && hasProject(ctx),
+        run: ({ navigate, workspace, projectKey }) =>
+            navigate({ to: "/$workspace/settings/projects/$key/secrets", params: { workspace, key: projectKey } }),
     },
     {
         id: "go-mcp-servers",

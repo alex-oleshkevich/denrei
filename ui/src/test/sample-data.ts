@@ -27,6 +27,7 @@ export const sampleUser: CurrentUser = {
     user_id: "01900000-0000-7000-8000-0000000000a1",
     name: "Sample User",
     email: "sample.user@example.com",
+    email_on_agent_stop: true,
     workspaces: sampleWorkspaces,
 }
 

@@ -9,6 +9,7 @@ use crate::actions::activity::record_activity;
 use crate::actions::issues::find_live_issue_in_project;
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
+use crate::actions::references::find_reference;
 use crate::models::{AcceptanceCriterion, CriterionStatus, Status, StatusCategory};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
@@ -28,6 +29,9 @@ pub struct CriterionView {
     criterion_id: Uuid,
     text: String,
     status: CriterionStatus,
+    evidence_url: Option<String>,
+    evidence_reference_id: Option<Uuid>,
+    evidence_note: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -44,6 +48,11 @@ pub struct NewCriterion {
     pub status: Option<CriterionStatus>,
     #[validate(min_value(0))]
     pub position: Option<i32>,
+    #[validate(max_length(2048), url)]
+    pub evidence_url: Option<String>,
+    pub evidence_reference_id: Option<Uuid>,
+    #[validate(max_length(500), NoHiddenCharacters)]
+    pub evidence_note: Option<String>,
 }
 
 #[laravel::input]
@@ -54,6 +63,11 @@ pub struct CriterionChange {
     pub status: Sometimes<CriterionStatus>,
     #[validate(min_value(0))]
     pub position: Sometimes<i32>,
+    #[validate(max_length(2048), url)]
+    pub evidence_url: Option<String>,
+    pub evidence_reference_id: Option<Uuid>,
+    #[validate(max_length(500), NoHiddenCharacters)]
+    pub evidence_note: Option<String>,
 }
 
 impl CriterionChange {
@@ -62,6 +76,9 @@ impl CriterionChange {
             text: Sometimes::Missing,
             status: Sometimes::Present(status),
             position: Sometimes::Missing,
+            evidence_url: None,
+            evidence_reference_id: None,
+            evidence_note: None,
         }
     }
 
@@ -70,8 +87,21 @@ impl CriterionChange {
             text: Sometimes::Present(text),
             status: Sometimes::Missing,
             position: Sometimes::Missing,
+            evidence_url: None,
+            evidence_reference_id: None,
+            evidence_note: None,
         }
     }
+}
+
+#[derive(Clone, Default, PartialEq, Serialize)]
+struct Evidence {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    evidence_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    evidence_reference_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    evidence_note: Option<String>,
 }
 
 #[derive(Default)]
@@ -87,6 +117,9 @@ impl From<&AcceptanceCriterion> for CriterionView {
             criterion_id: row.id,
             text: row.text.clone(),
             status: row.status,
+            evidence_url: row.evidence_url.clone(),
+            evidence_reference_id: row.evidence_reference_id,
+            evidence_note: row.evidence_note.clone(),
         }
     }
 }
@@ -162,6 +195,112 @@ pub async fn ensure_criteria_passed(
         .into())
 }
 
+impl From<&AcceptanceCriterion> for Evidence {
+    fn from(row: &AcceptanceCriterion) -> Self {
+        Self {
+            evidence_url: row.evidence_url.clone(),
+            evidence_reference_id: row.evidence_reference_id,
+            evidence_note: row.evidence_note.clone(),
+        }
+    }
+}
+
+async fn ensure_evidence_allowed(
+    workspace_id: Uuid,
+    issue_id: Uuid,
+    status: CriterionStatus,
+    evidence: &Evidence,
+) -> laravel::Result<()> {
+    if *evidence == Evidence::default() {
+        return Ok(());
+    }
+    if status != CriterionStatus::Passed {
+        return Err(InvalidInput::new()
+            .with("status", "Only a passed criterion takes evidence.")
+            .into());
+    }
+    if evidence.evidence_url.is_some() && evidence.evidence_reference_id.is_some() {
+        return Err(InvalidInput::new()
+            .with(
+                "evidence_url",
+                "Send an evidence_url or an evidence_reference_id, not both.",
+            )
+            .into());
+    }
+    if let Some(reference_id) = evidence.evidence_reference_id
+        && find_reference(workspace_id, issue_id, reference_id).await?.is_none()
+    {
+        return Err(InvalidInput::new()
+            .with("evidence_reference_id", "Choose a reference of this issue.")
+            .into());
+    }
+
+    Ok(())
+}
+
+async fn mark(
+    workspace_id: Uuid,
+    row: &mut AcceptanceCriterion,
+    status: CriterionStatus,
+    sent: Evidence,
+) -> laravel::Result<Option<serde_json::Value>> {
+    ensure_evidence_allowed(workspace_id, row.issue_id, status, &sent).await?;
+
+    let stored = Evidence::from(&*row);
+    // New evidence replaces all three fields; a status that is not passed keeps none.
+    let evidence = if sent != Evidence::default() || status != CriterionStatus::Passed {
+        sent
+    } else {
+        stored.clone()
+    };
+    if status == row.status && evidence == stored {
+        return Ok(None);
+    }
+
+    let mut data = json!(evidence);
+    data["criterion_id"] = json!(row.id);
+    data["text"] = json!(row.text);
+    data["from"] = json!(row.status);
+    data["to"] = json!(status);
+    // One write: the row checks tie the status to the evidence.
+    update!(row {
+        status,
+        evidence_url: evidence.evidence_url,
+        evidence_reference_id: evidence.evidence_reference_id,
+        evidence_note: evidence.evidence_note,
+    })
+    .await?;
+
+    Ok(Some(data))
+}
+
+async fn create_criterion(
+    workspace_id: Uuid,
+    issue_id: Uuid,
+    position: usize,
+    new: NewCriterion,
+) -> laravel::Result<AcceptanceCriterion> {
+    let status = new.status.unwrap_or(CriterionStatus::Open);
+    let evidence = Evidence {
+        evidence_url: new.evidence_url,
+        evidence_reference_id: new.evidence_reference_id,
+        evidence_note: new.evidence_note,
+    };
+    ensure_evidence_allowed(workspace_id, issue_id, status, &evidence).await?;
+
+    create!(AcceptanceCriterion {
+        workspace_id,
+        issue_id,
+        position: position as i32,
+        text: new.text,
+        status,
+        evidence_url: evidence.evidence_url,
+        evidence_reference_id: evidence.evidence_reference_id,
+        evidence_note: evidence.evidence_note,
+    })
+    .await
+}
+
 pub async fn change_criteria(
     workspace_id: Uuid,
     actor_id: Uuid,
@@ -212,7 +351,6 @@ pub async fn change_criteria(
                 .ok_or_else(|| laravel::abort(404))?;
             let row = &mut rows[index];
             let text = change.text.present().filter(|text| **text != row.text).cloned();
-            let status = change.status.present().copied().filter(|status| *status != row.status);
             if let Some(text) = text {
                 notes.push((
                     "criterion.edited",
@@ -221,12 +359,14 @@ pub async fn change_criteria(
                 update!(row { text }).await?;
                 wrote = true;
             }
-            if let Some(status) = status {
-                notes.push((
-                    "criterion.marked",
-                    json!({ "criterion_id": row.id, "text": row.text, "from": row.status, "to": status }),
-                ));
-                update!(row { status }).await?;
+            let status = change.status.present().copied().unwrap_or(row.status);
+            let sent = Evidence {
+                evidence_url: change.evidence_url,
+                evidence_reference_id: change.evidence_reference_id,
+                evidence_note: change.evidence_note,
+            };
+            if let Some(data) = mark(workspace_id, row, status, sent).await? {
+                notes.push(("criterion.marked", data));
                 wrote = true;
             }
             if let Some(position) = change.position.present() {
@@ -239,15 +379,11 @@ pub async fn change_criteria(
             let position = new.position.map_or(rows.len(), |position| {
                 usize::try_from(position).unwrap_or(0).min(rows.len())
             });
-            let row = create!(AcceptanceCriterion {
-                workspace_id,
-                issue_id: issue.id,
-                position: position as i32,
-                text: new.text,
-                status: new.status.unwrap_or(CriterionStatus::Open),
-            })
-            .await?;
-            notes.push(("criterion.added", json!({ "criterion_id": row.id, "text": row.text })));
+            let row = create_criterion(workspace_id, issue.id, position, new).await?;
+            let mut data = json!(Evidence::from(&row));
+            data["criterion_id"] = json!(row.id);
+            data["text"] = json!(row.text);
+            notes.push(("criterion.added", data));
             rows.insert(position, row);
             wrote = true;
         }

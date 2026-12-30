@@ -16,6 +16,7 @@ use crate::actions::oauth::{
     start_device,
 };
 use crate::actions::projects::checked_project_ids;
+use crate::actions::secrets::may_connect_runner;
 use crate::http::handlers::spa;
 use crate::http::handlers::workspaces::active_membership;
 use crate::http::principal::ensure_human;
@@ -135,7 +136,7 @@ fn check_scope(scope: &str, asked: Option<&str>) -> laravel::Result<()> {
         .into())
 }
 
-async fn runner_agent(workspace_id: Uuid, agent_id: Option<Uuid>) -> laravel::Result<User> {
+async fn runner_agent(workspace_id: Uuid, person_id: Uuid, agent_id: Option<Uuid>) -> laravel::Result<User> {
     let agent = match agent_id {
         Some(agent_id) => find_active_agent(workspace_id, agent_id).await?,
         None => None,
@@ -144,6 +145,14 @@ async fn runner_agent(workspace_id: Uuid, agent_id: Option<Uuid>) -> laravel::Re
     if let Some(live) = live_runner(workspace_id, agent.id).await? {
         return Err(InvalidInput::new()
             .with("agent_id", runner_refusal(&agent.name, &live))
+            .into());
+    }
+    if !may_connect_runner(workspace_id, agent.id, person_id).await? {
+        return Err(InvalidInput::new()
+            .with(
+                "agent_id",
+                "This agent uses project secrets. Ask an owner or admin to connect its runner.",
+            )
             .into());
     }
 
@@ -319,7 +328,7 @@ pub async fn device_decision(
         .ok_or_else(|| laravel::abort(404))?;
     let (user_id, granted_by, scope, project_ids) = if client.id == RUNNER_CLIENT_ID {
         let agent_id = if body.allow {
-            runner_agent(workspace.id, body.agent_id).await?.id
+            runner_agent(workspace.id, user.id, body.agent_id).await?.id
         } else {
             user.id
         };
@@ -388,7 +397,7 @@ pub async fn consent(
     let redirect_url = if let Some(error) = params.error() {
         params.redirect(&[("error", error)])
     } else if consent.allow && is_runner {
-        let agent = runner_agent(workspace.id, consent.agent_id).await?;
+        let agent = runner_agent(workspace.id, user.id, consent.agent_id).await?;
         let code = params
             .issue_code(workspace.id, agent.id, Some(user.id), "write", None)
             .await?;

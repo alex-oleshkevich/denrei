@@ -6,5 +6,6 @@ pub mod github;
 mod logging;
 pub mod mcp;
 pub mod proxies;
+pub mod secrets;
 pub mod services;
 pub mod webhooks;

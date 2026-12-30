@@ -60,6 +60,10 @@ pub struct RunOptions {
     #[arg(long, value_name = "DIR", default_value = ".")]
     pub workspace: PathBuf,
 
+    /// Start a local HTTPS proxy for session secret placeholders
+    #[arg(long)]
+    pub proxy: bool,
+
     /// Sessions that may run a turn at once, 1 to 16
     #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u8).range(1..=i64::from(MAX_RUNNING)))]
     pub max_running: u8,

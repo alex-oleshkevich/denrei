@@ -73,6 +73,18 @@ only. A new term goes here before a schema or code uses it.
   one pull request.
   _Avoid_: stage, target
 
+**Secret**
+: A named credential owned by one project. Its optional environment scope can select one exact
+  environment, match environments by a wildcard, or cover all previews. The scope applies to the
+  Secret. A Runner or session is never bound to an environment.
+
+**Secret provider**
+: A workspace connection to a service that supplies values for project Secrets.
+
+**Secret delivery mode**
+: Direct gives the session the Secret value. Proxy gives the session a placeholder that the proxy
+  replaces with the Secret value in outbound HTTPS headers only for allowed hosts.
+
 **Deployment**
 : One attempt to put a commit in an environment. Denrei records what it is told; it does not
   deploy. It is not a delivery: it never changes the version of an app in a release.
@@ -147,6 +159,11 @@ only. A new term goes here before a schema or code uses it.
   the issue to In Review or a completed status, unless the project turns that off. People, the
   REST API and a pull request merge are not blocked. An API key cannot change that switch.
   _Avoid_: requirement, AC item
+
+**Evidence**
+: The proof on a passed acceptance criterion: a link or a reference of the same issue, and a short
+  note. It goes away when the criterion leaves passed; a note can stand alone.
+  _Avoid_: proof, attachment
 
 **Comment**
 : A message on an issue, with one level of replies.

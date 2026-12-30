@@ -4,11 +4,13 @@ use crate::common::http;
 
 use crate::common::mcp;
 
+use app::models::User;
 use http::{a_project, an_api_key, an_issue, issue_url};
+use laravel::db;
 use laravel::testing::prelude::*;
 use mcp::{LEGACY_VERSION, failure_text, rpc, tool, tool_names};
 use roster::{a_user, a_workspace};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 const CRITERIA_PER_ISSUE: usize = 50;
 
@@ -30,6 +32,18 @@ fn texts(criteria: &[Value]) -> Vec<&str> {
 
 fn id_of(criterion: &Value) -> &str {
     criterion["criterion_id"].as_str().expect("an id")
+}
+
+async fn a_reference(app: &Application, user: &User, project: &Value, issue: &Value) -> String {
+    let reference: Value = app
+        .post(format!("{}/references", issue_url("acme", project, issue)))
+        .json(json!({ "url": "https://example.com/report", "name": "Report" }))
+        .acting_as(user)
+        .await
+        .assert_created()
+        .json();
+
+    reference["reference_id"].as_str().expect("an id").to_owned()
 }
 
 // AC-20
@@ -277,4 +291,146 @@ async fn a_switched_off_project_moves_with_open_criteria(app: Application) {
     .await;
 
     assert_eq!(moved["structuredContent"]["issue"]["status"], "Done");
+}
+
+// Evidence is stored with a passed criterion, replaced as a whole, and dropped when it leaves passed.
+// GIVEN criterion A of DEN-1 and a link reference on DEN-1
+// WHEN it is marked passed with a link and a note, then with that reference, then with only a note, then failed
+// THEN each reply holds only the newest evidence, and none after failed
+// AND each call records one criterion.marked whose data has only the evidence keys that are set
+// AND when the reference is removed from the issue, only the note stays
+#[laravel::test]
+async fn evidence_is_stored_replaced_and_cleared(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let project = a_project(&app, "acme", &owner, "DEN").await;
+    let issue = an_issue(&app, "acme", &project, &owner, "First").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let reference = a_reference(&app, &owner, &project, &issue).await;
+    tool(&app, &token, "criteria_update", json!({ "key": "DEN-1", "add": ["A"] })).await;
+    let criteria = criteria_of(&app, &token, "DEN-1").await;
+    let id = id_of(&criteria[0]);
+    let link = "https://ci.example.com/run/1";
+    let calls = [
+        ("passed", json!({ "evidence_url": link, "evidence_note": " Ran it " })),
+        ("passed", json!({ "evidence_reference_id": reference })),
+        ("passed", json!({ "evidence_note": "Seen" })),
+        ("failed", json!({})),
+    ];
+    let expected = [
+        json!({ "evidence_url": link, "evidence_reference_id": null, "evidence_note": "Ran it" }),
+        json!({ "evidence_url": null, "evidence_reference_id": reference, "evidence_note": null }),
+        json!({ "evidence_url": null, "evidence_reference_id": null, "evidence_note": "Seen" }),
+        json!({ "evidence_url": null, "evidence_reference_id": null, "evidence_note": null }),
+    ];
+
+    for ((status, mut mark), expected) in calls.into_iter().zip(expected) {
+        mark["criterion_id"] = json!(id);
+        mark["status"] = json!(status);
+        let marked = tool(
+            &app,
+            &token,
+            "criteria_update",
+            json!({ "key": "DEN-1", "mark": [mark] }),
+        )
+        .await;
+
+        let criterion = &marked["structuredContent"]["criteria"]["criteria"][0];
+        for field in ["evidence_url", "evidence_reference_id", "evidence_note"] {
+            assert_eq!(criterion[field], expected[field], "{field}");
+        }
+    }
+
+    let data = db::query!("SELECT jsonb_agg(data ORDER BY created_at) FROM activity WHERE kind = 'criterion.marked'")
+        .scalar::<Value>()
+        .await
+        .expect("the activity");
+    let marked = |from: &str, to: &str| json!({ "criterion_id": id, "text": "A", "from": from, "to": to });
+    let mut first = marked("open", "passed");
+    first["evidence_url"] = json!(link);
+    first["evidence_note"] = json!("Ran it");
+    let mut second = marked("passed", "passed");
+    second["evidence_reference_id"] = json!(reference);
+    let mut third = marked("passed", "passed");
+    third["evidence_note"] = json!("Seen");
+    assert_eq!(data, Some(json!([first, second, third, marked("passed", "failed")])));
+
+    let mark =
+        json!({ "criterion_id": id, "status": "passed", "evidence_reference_id": reference, "evidence_note": "Seen" });
+    tool(
+        &app,
+        &token,
+        "criteria_update",
+        json!({ "key": "DEN-1", "mark": [mark] }),
+    )
+    .await;
+    app.delete(format!(
+        "{}/references/{reference}",
+        issue_url("acme", &project, &issue)
+    ))
+    .acting_as(&owner)
+    .await
+    .assert_no_content();
+    let left = criteria_of(&app, &token, "DEN-1").await;
+    assert_eq!(left[0]["evidence_note"], "Seen");
+    assert!(left[0]["evidence_reference_id"].is_null());
+}
+
+// Evidence must belong to a passed criterion and point at this issue or a safe link.
+// GIVEN open criterion A of DEN-1 and a link reference on DEN-2
+// WHEN A is marked with that reference, a javascript: link, a link and a reference, or evidence on failed
+// THEN each call is refused and A stays open with no activity
+#[laravel::test]
+async fn unfit_evidence_is_refused(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let project = a_project(&app, "acme", &owner, "DEN").await;
+    let issue = an_issue(&app, "acme", &project, &owner, "First").await;
+    let other = an_issue(&app, "acme", &project, &owner, "Second").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let own = a_reference(&app, &owner, &project, &issue).await;
+    let foreign = a_reference(&app, &owner, &project, &other).await;
+    tool(&app, &token, "criteria_update", json!({ "key": "DEN-1", "add": ["A"] })).await;
+    let criteria = criteria_of(&app, &token, "DEN-1").await;
+    let id = id_of(&criteria[0]);
+    let link = "https://ci.example.com/run/1";
+    let cases = [
+        (
+            "passed",
+            json!({ "evidence_reference_id": foreign }),
+            "evidence_reference_id:",
+        ),
+        (
+            "passed",
+            json!({ "evidence_url": "javascript:alert(1)" }),
+            "evidence_url:",
+        ),
+        (
+            "passed",
+            json!({ "evidence_url": link, "evidence_reference_id": own }),
+            "evidence_url:",
+        ),
+        ("failed", json!({ "evidence_note": "Seen" }), "status:"),
+    ];
+
+    for (status, mut mark, field) in cases {
+        mark["criterion_id"] = json!(id);
+        mark["status"] = json!(status);
+        let refused = tool(
+            &app,
+            &token,
+            "criteria_update",
+            json!({ "key": "DEN-1", "mark": [mark] }),
+        )
+        .await;
+
+        assert!(failure_text(&refused).starts_with(field), "{}", failure_text(&refused));
+    }
+
+    assert_eq!(criteria_of(&app, &token, "DEN-1").await, criteria);
+    let marks = db::query!("SELECT count(*) FROM activity WHERE kind = 'criterion.marked'")
+        .scalar::<i64>()
+        .await
+        .expect("a count");
+    assert_eq!(marks, Some(0));
 }

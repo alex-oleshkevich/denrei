@@ -3,9 +3,11 @@ use std::time::Duration;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::response::Response;
 use laravel::auth::RequestGuard;
+use laravel::cache;
 use laravel::context::Context;
 use laravel::db;
 use laravel::prelude::*;
+use laravel::str::Uuid;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::time::{Instant, interval_at, sleep, timeout};
@@ -21,6 +23,8 @@ use crate::models::User;
 const MAX_CLIENT_FRAME_BYTES: usize = 4096;
 const AUTH_FRAME_WAIT: Duration = Duration::from_secs(5);
 const PING_EVERY: Duration = Duration::from_secs(25);
+const PRESENCE_EVERY: Duration = Duration::from_secs(25);
+const PRESENCE_SECONDS: i64 = 60;
 const MAX_SOCKET_AGE: Duration = Duration::from_secs(15 * 60);
 const PROTOCOL_VERSION: u8 = 1;
 
@@ -92,6 +96,8 @@ async fn run(socket: &mut WebSocket, slug: &str, user: Option<User>) -> Result<(
     let mut ping = interval_at(Instant::now() + PING_EVERY, PING_EVERY);
     let expired = sleep(MAX_SOCKET_AGE);
     tokio::pin!(expired);
+    let mut marked_at = None;
+    mark_present(user.id, &mut marked_at).await;
 
     loop {
         tokio::select! {
@@ -112,12 +118,26 @@ async fn run(socket: &mut WebSocket, slug: &str, user: Option<User>) -> Result<(
             },
             frame = socket.recv() => match frame {
                 Some(Ok(Message::Close(_)) | Err(_)) | None => return Ok(()),
-                Some(Ok(_)) => {}
+                Some(Ok(_)) => mark_present(user.id, &mut marked_at).await,
             },
             _ = ping.tick() => socket.send(Message::Ping(Vec::new().into())).await.map_err(|_| Close(CLOSE_NORMAL, "gone"))?,
             () = &mut expired => return Err(Close(CLOSE_NORMAL, "session expired")),
         }
     }
+}
+
+pub fn presence_key(user_id: Uuid) -> String {
+    format!("presence:{user_id}")
+}
+
+async fn mark_present(user_id: Uuid, marked_at: &mut Option<Instant>) {
+    if marked_at.is_some_and(|at| at.elapsed() < PRESENCE_EVERY) {
+        return;
+    }
+    if let Err(error) = cache::put(&presence_key(user_id), true, PRESENCE_SECONDS.seconds()).await {
+        tracing::warn!(error = %format_args!("{error:#}"), "could not store presence");
+    }
+    *marked_at = Some(Instant::now());
 }
 
 async fn user_from_auth_frame(socket: &mut WebSocket) -> Result<User, Close> {
@@ -140,7 +160,7 @@ async fn user_from_auth_frame(socket: &mut WebSocket) -> Result<User, Close> {
     }
 }
 
-fn revokes(change: &crate::hub::Change, user_id: laravel::str::Uuid) -> bool {
+fn revokes(change: &crate::hub::Change, user_id: Uuid) -> bool {
     (change.model == "workspaces" && change.action == "D")
         || (change.model == "workspace_members"
             && change.id == user_id

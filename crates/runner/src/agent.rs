@@ -1,3 +1,4 @@
+use std::env;
 use std::ffi::OsString;
 use std::future::{Future, pending};
 use std::io;
@@ -17,6 +18,7 @@ use tokio::time::{sleep, timeout};
 use tracing::{info, warn};
 
 use crate::git;
+use crate::mcp::{SecretValues, Secrets};
 use crate::workspace::{check_session_id, check_workspace_path};
 
 const STOP_SECONDS: u32 = 10;
@@ -181,11 +183,39 @@ pub struct AgentProcess {
 }
 
 pub fn start(spec: &AgentSpec) -> io::Result<AgentProcess> {
+    start_session(spec, None)
+}
+
+pub(crate) fn start_session(spec: &AgentSpec, secrets: Option<&Secrets>) -> io::Result<AgentProcess> {
     check_session_id(&spec.session_id)?;
     check_workspace_path(&spec.work_dir)?;
-    let mut child = spec
-        .host
-        .command(spec)
+    let mut command = spec.host.command(spec);
+    if let Some(url) = secrets.and_then(Secrets::proxy_url) {
+        let bundle = spec
+            .git_run_dir
+            .as_ref()
+            .ok_or_else(|| io::Error::other("missing run directory"))?
+            .join("proxy-ca.pem");
+        command.env("HTTPS_PROXY", url).env("https_proxy", url);
+        for (key, fallback) in [("NO_PROXY", "no_proxy"), ("no_proxy", "NO_PROXY")] {
+            let mut bypass = env::var_os(key).or_else(|| env::var_os(fallback)).unwrap_or_default();
+            if !bypass.is_empty() {
+                bypass.push(",");
+            }
+            bypass.push("localhost,127.0.0.1,::1");
+            command.env(key, bypass);
+        }
+        for key in [
+            "SSL_CERT_FILE",
+            "CURL_CA_BUNDLE",
+            "REQUESTS_CA_BUNDLE",
+            "NODE_EXTRA_CA_CERTS",
+            "GIT_SSL_CAINFO",
+        ] {
+            command.env(key, &bundle);
+        }
+    }
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -196,12 +226,13 @@ pub fn start(spec: &AgentSpec) -> io::Result<AgentProcess> {
     else {
         return Err(io::Error::other("the agent process did not open its pipes"));
     };
-    tokio::spawn(log_stderr(spec.session_id.clone(), stderr));
+    let values = secrets.map(|secrets| Arc::clone(&secrets.values));
+    tokio::spawn(log_stderr(spec.session_id.clone(), stderr, values));
 
     Ok(AgentProcess { child, stdin, stdout })
 }
 
-async fn log_stderr(session_id: String, stderr: ChildStderr) {
+async fn log_stderr(session_id: String, stderr: ChildStderr, values: Option<Arc<SecretValues>>) {
     let mut logged = BufReader::new(stderr.take(MAX_STDERR_BYTES));
     let mut line = Vec::new();
 
@@ -210,7 +241,10 @@ async fn log_stderr(session_id: String, stderr: ChildStderr) {
         match logged.read_until(b'\n', &mut line).await {
             Ok(0) | Err(_) => break,
             Ok(_) => {
-                let text = String::from_utf8_lossy(&line);
+                let mut text = String::from_utf8_lossy(&line).into_owned();
+                if let Some(values) = &values {
+                    values.mask(&mut text);
+                }
                 info!(%session_id, line = ?text.trim_end(), "agent stderr");
             }
         }

@@ -189,6 +189,36 @@ fn release_routes(route: &mut Router) {
     );
 }
 
+fn secret_routes(route: &mut Router) {
+    use crate::http::handlers::secrets;
+
+    let providers = "/workspaces/{slug}/secret-providers";
+    let provider = "/workspaces/{slug}/secret-providers/{id}";
+    route.get(providers, secrets::providers);
+    route.post(providers, secrets::save_provider);
+    route.patch(provider, secrets::save_provider);
+    route.delete(provider, secrets::delete_provider);
+    route.post(
+        "/workspaces/{slug}/secret-providers/{id}/check",
+        secrets::check_provider,
+    );
+
+    let secrets = "/workspaces/{slug}/projects/{project_id}/secrets";
+    let secret = "/workspaces/{slug}/projects/{project_id}/secrets/{id}";
+    route.get(secrets, secrets::index);
+    route.post(secrets, secrets::save);
+    route.patch(secret, secrets::save);
+    route.delete(secret, secrets::destroy);
+    route.post(
+        "/workspaces/{slug}/projects/{project_id}/secrets/{id}/check",
+        secrets::check,
+    );
+    route.get(
+        "/workspaces/{slug}/projects/{project_id}/secret-access",
+        secrets::access,
+    );
+}
+
 fn environment_routes(route: &mut Router) {
     use crate::http::handlers::{deployments, environments};
 
@@ -231,6 +261,7 @@ fn page_routes(route: &mut Router) {
 fn issue_link_routes(route: &mut Router) {
     route.get("/workspaces/{slug}/issues/{key}/pull-requests", issues::pull_requests);
     route.get("/workspaces/{slug}/issues/{key}/environments", issues::environments);
+    route.get("/workspaces/{slug}/issues/{key}/agents", issues::agents);
     let path = "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/relations/{kind}/{other_issue_id}";
     route.put(path, issue_relations::update);
     route.delete(path, issue_relations::destroy);
@@ -333,6 +364,10 @@ fn session_routes(route: &mut Router) {
         "/workspaces/{slug}/sessions/{session_id}/messages/{entry_id}/steer",
         agent_sessions::steer_message,
     );
+    route.post(
+        "/workspaces/{slug}/sessions/{session_id}/run-again",
+        agent_sessions::run_again,
+    );
     route.get("/workspaces/{slug}/agent-choices", agent_sessions::choices);
 }
 
@@ -422,6 +457,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                 connection_routes(route);
                 github_routes(route);
                 mcp_server_routes(route);
+                secret_routes(route);
                 consent_routes(route);
             });
 
@@ -431,6 +467,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                 .middleware(Authenticate::via::<AppGuard>())
                 .group(|route| {
                     route.get("/me", me::show);
+                    route.patch("/me", me::update);
                     route.post("/workspaces", workspaces::store);
                     workspace_routes(route);
                     session_routes(route);

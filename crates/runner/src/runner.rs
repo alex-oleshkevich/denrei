@@ -187,6 +187,7 @@ async fn agent_identity(account: &Account) -> Result<(String, String), LoginErro
 
 #[derive(Clone)]
 struct Launch {
+    proxy: bool,
     account: Arc<Account>,
     workspace: PathBuf,
     host: Arc<Host>,
@@ -198,7 +199,7 @@ struct Launch {
 
 impl Launch {
     async fn run(
-        self,
+        mut self,
         session_id: String,
         turns: mpsc::UnboundedReceiver<Prompt>,
         steers: mpsc::UnboundedReceiver<Steer>,
@@ -207,7 +208,10 @@ impl Launch {
         mut released: oneshot::Receiver<()>,
     ) {
         let _folder = self.lock_folder(&session_id).await;
-        let Some(prepared) = self.host.until_shutdown(self.prepare(&session_id, repositories)).await else {
+        let Some(prepared) = Arc::clone(&self.host)
+            .until_shutdown(self.prepare(&session_id, repositories))
+            .await
+        else {
             return;
         };
         match prepared {
@@ -240,7 +244,7 @@ impl Launch {
 
     // Without git no push rule applies, and a host agent would push with the owner's login. So it does not start.
     async fn prepare(
-        &self,
+        &mut self,
         session_id: &str,
         repositories: watch::Receiver<Vec<String>>,
     ) -> Result<(AgentSpec, git::Service), String> {
@@ -249,6 +253,10 @@ impl Launch {
             .await
             .map_err(|error| format!("cannot start git: {error}"))?;
         spec.git_run_dir = Some(git.run_dir.clone());
+        self.forwarder
+            .bind_session(session_id, &git.run_dir, self.proxy)
+            .await
+            .map_err(|error| format!("cannot prepare secrets: {error}"))?;
 
         Ok((spec, git))
     }
@@ -932,6 +940,7 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
         tasks: JoinSet::new(),
         launch: Launch {
             forwarder: Forwarder::new(Arc::clone(&account), outbound.clone(), mcp::guarded),
+            proxy: options.proxy,
             account: Arc::clone(&account),
             workspace: options.workspace.clone(),
             host,

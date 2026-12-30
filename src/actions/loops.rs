@@ -61,7 +61,7 @@ pub struct LoopView {
     enabled: bool,
     next_run_at: Option<Timestamp>,
     upcoming_runs: Vec<Timestamp>,
-    agent: Option<MemberRef>,
+    pub(super) agent: Option<MemberRef>,
     project: Option<ProjectView>,
     owner: MemberRef,
     last_run: Option<LastRun>,
@@ -548,7 +548,9 @@ async fn loop_rows(workspace_id: Uuid, loop_id: Option<Uuid>) -> laravel::Result
                 {IN_FLIGHT} AS is_in_flight \
          FROM loops l \
          JOIN users owner ON owner.id = l.owner_id \
-         LEFT JOIN users agent ON agent.id = l.agent_id \
+         LEFT JOIN users agent ON agent.id = l.agent_id AND EXISTS ( \
+             SELECT 1 FROM workspace_members m \
+             WHERE m.workspace_id = l.workspace_id AND m.user_id = l.agent_id AND m.removed_at IS NULL) \
          LEFT JOIN LATERAL ( \
              SELECT s.id, s.status, s.started_at, s.agent_id FROM agent_sessions s \
              WHERE s.loop_id = l.id ORDER BY s.started_at DESC, s.id DESC LIMIT 1 \

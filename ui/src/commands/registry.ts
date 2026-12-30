@@ -48,6 +48,8 @@ export type CommandScope =
     | "labels"
     | "mcpServers"
     | "mcpServer"
+    | "secretEntry"
+    | "secretAccess"
     | "webhook"
     | "webhookDelivery"
     | "shell"
@@ -105,6 +107,8 @@ export type CommandContext = {
     labels?: { create(): void }
     overview?: { canEdit: boolean; canWrite: boolean; write(): void; chooseWriter(): void }
     mcpServers?: { create(): void }
+    secretEntry?: { edit(): void; check(): void; remove(): void }
+    secretAccess?: { refresh(): void }
     mcpServer?: {
         allTools: boolean
         canReconnect: boolean
@@ -245,6 +249,7 @@ export type CommandEnv = {
     toggleTheme(): void
     installApp?(): void
     signOut?(): void
+    emailOnAgentStop?: { isOn: boolean; toggle(): void }
 }
 
 export type CommandRunContext = CommandEnv & CommandContext
@@ -602,6 +607,24 @@ export const commands: readonly Command[] = [
         run: ({ toggleTheme }) => toggleTheme(),
     },
     {
+        id: "turn-on-agent-stop-email",
+        title: "Turn on agent stop emails",
+        section: "General",
+        keywords: ["notifications", "mail", "profile"],
+        scope: "global",
+        when: ({ emailOnAgentStop }) => emailOnAgentStop?.isOn === false,
+        run: ({ emailOnAgentStop }) => emailOnAgentStop.toggle(),
+    },
+    {
+        id: "turn-off-agent-stop-email",
+        title: "Turn off agent stop emails",
+        section: "General",
+        keywords: ["notifications", "mail", "profile"],
+        scope: "global",
+        when: ({ emailOnAgentStop }) => emailOnAgentStop?.isOn === true,
+        run: ({ emailOnAgentStop }) => emailOnAgentStop.toggle(),
+    },
+    {
         id: "show-shortcuts",
         hiddenOnPhone: true,
         title: "Show keyboard shortcuts",
@@ -741,6 +764,58 @@ export const commands: readonly Command[] = [
         scope: "overview",
         when: ({ overview }) => overview?.canEdit === true,
         run: ({ overview }) => overview.chooseWriter(),
+    },
+    {
+        id: "add-secret-provider",
+        title: "Add secret provider",
+        section: "General",
+        scope: "global",
+        when: canManageWorkspace,
+        run: ({ navigate, workspace }) =>
+            navigate({ to: "/$workspace/settings/secret-providers", params: { workspace }, search: { add: true } }),
+    },
+    {
+        id: "add-secret",
+        title: "Add project secret",
+        section: "General",
+        scope: "global",
+        when: (ctx) => canManageWorkspace(ctx) && !!ctx.projectKey,
+        run: ({ navigate, workspace, projectKey }) =>
+            navigate({
+                to: "/$workspace/settings/projects/$key/secrets",
+                params: { workspace, key: projectKey },
+                search: { add: true },
+            }),
+    },
+    {
+        id: "secret-edit",
+        title: "Edit",
+        section: "General",
+        scope: "secretEntry",
+        run: ({ secretEntry }) => secretEntry.edit(),
+    },
+    {
+        id: "secret-check",
+        title: "Check connection",
+        section: "General",
+        scope: "secretEntry",
+        run: ({ secretEntry }) => secretEntry.check(),
+    },
+    {
+        id: "secret-remove",
+        title: "Delete",
+        section: "General",
+        scope: "secretEntry",
+        destructive: true,
+        run: ({ secretEntry }) => secretEntry.remove(),
+    },
+    {
+        id: "secret-access-refresh",
+        title: "Refresh access log",
+        section: "General",
+        keywords: ["reload", "secrets", "audit"],
+        scope: "secretAccess",
+        run: ({ secretAccess }) => secretAccess.refresh(),
     },
     {
         id: "add-mcp-server",
