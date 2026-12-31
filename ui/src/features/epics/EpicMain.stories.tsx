@@ -6,7 +6,7 @@ import { useLinkSearchSource } from "@/features/issues"
 import { queryClient } from "@/lib/query-client"
 import preview from "../../../.storybook/preview"
 import { EpicMain, type EpicMainProps } from "./EpicMain"
-import { sampleEpic } from "./epics-sample"
+import { noCounts, sampleEpic } from "./epics-sample"
 
 const epic = sampleEpic({
     epic_id: "e1",
@@ -33,13 +33,21 @@ export const Loaded = meta.story({})
 
 export const NoIssues = meta.story({
     args: {
-        epic: { ...epic, state: "planned", counted_issues: 0, completed_issues: 0 },
+        epic: { ...epic, state: "planned", counted_issues: 0, completed_issues: 0, category_counts: noCounts },
         children: <p className="mt-6 text-fg-tertiary text-ui">No issues in this epic</p>,
     },
 })
 
 export const AllDone = meta.story({
-    args: { epic: { ...epic, state: "done", counted_issues: 6, completed_issues: 6 } },
+    args: {
+        epic: {
+            ...epic,
+            state: "done",
+            counted_issues: 6,
+            completed_issues: 6,
+            category_counts: { ...noCounts, completed: 6 },
+        },
+    },
 })
 
 export const LongTitleAndDescription = meta.story({

@@ -9,16 +9,18 @@ import {
 } from "@denrei/kit/components/app/pickers"
 import { HueDot } from "@denrei/kit/components/app/pills"
 import { PropGroup, PropRow } from "@denrei/kit/components/app/properties"
+import { localToday } from "@denrei/kit/lib/dates"
 import { CalendarDays, CalendarRange } from "lucide-react"
 import { memo } from "react"
 import type { EpicPickerKind } from "@/commands"
 import { EPIC_STATE_LABEL, type EpicChange, type EpicData, EpicStateIcon } from "@/features/issues"
 import { formatDate } from "@/lib/dates"
 
-const dayLabel = (name: string, iso: string | null) =>
+const dayLabel = (name: string, iso: string | null, dateClassName?: string) =>
     iso ? (
         <>
-            <span className="text-fg-tertiary">{name}</span> {formatDate(`${iso}T00:00:00`)}
+            <span className="text-fg-tertiary">{name}</span>{" "}
+            <span className={dateClassName}>{formatDate(`${iso}T00:00:00`)}</span>
         </>
     ) : (
         <span className="text-fg-tertiary">{name} date</span>
@@ -48,6 +50,8 @@ export const EpicProperties = memo(function EpicProperties({
     })
     const huePicker = pickerProps("hue")
     const [isHueOpen, setHueOpen] = useControllablePickerOpen(huePicker.open, huePicker.onOpenChange)
+    const isOverdue = epic.state !== "done" && epic.target_date !== null && epic.target_date < localToday()
+    const targetClassName = isOverdue ? "text-error" : undefined
 
     return (
         <PropGroup title={<span className="@max-5xl/panel:sr-only">Properties</span>}>
@@ -87,7 +91,9 @@ export const EpicProperties = memo(function EpicProperties({
                 {...pickerProps("target_date")}
                 onChange={(date) => onChange({ target_date: date ?? null })}
             >
-                <PropRow icon={<CalendarDays />}>{dayLabel("Target", epic.target_date)}</PropRow>
+                <PropRow icon={<CalendarDays className={targetClassName} />}>
+                    {dayLabel("Target", epic.target_date, targetClassName)}
+                </PropRow>
             </DatePicker>
             <PickerPopover
                 trigger={

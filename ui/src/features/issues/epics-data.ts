@@ -8,10 +8,13 @@ import { collectionCache, createWorkspaceCollection, deleteSynced, useLiveFetch 
 import { createSaveQueue } from "@/lib/live/save-queue"
 import { workspaceQueryKey } from "@/lib/live/sync"
 import { queryClient } from "@/lib/query-client"
+import type { StatusCategory } from "./issues-data"
 
 const EPICS_MODEL = "epics"
 
 export type EpicState = "planned" | "in_progress" | "done"
+
+export type CategoryCounts = Readonly<Record<StatusCategory, number>>
 
 export type EpicData = {
     epic_id: string
@@ -25,6 +28,7 @@ export type EpicData = {
     state: EpicState
     counted_issues: number
     completed_issues: number
+    category_counts: CategoryCounts
     created_at: string
     updated_at: string
     deleted_at?: string | null
