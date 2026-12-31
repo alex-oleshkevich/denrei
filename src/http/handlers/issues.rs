@@ -5,6 +5,7 @@ use serde::Deserialize;
 
 use crate::actions::environments::{IssueEnvironment, issue_environments};
 use crate::actions::issue_agents::{IssueAgent, issue_agents};
+use crate::actions::issue_spend::{IssueSpend, issue_spend};
 use crate::actions::issues::{
     IssueChange, IssueView, NewIssue, StatusView, create_issue, find_issue_by_key, issue_view, issue_views,
     project_statuses, release_filter, set_deleted_at, update_issue,
@@ -160,6 +161,15 @@ pub async fn agents(
 ) -> laravel::Result<Json<Vec<IssueAgent>>> {
     let issue = issue_by_key(user.id, params, &scope).await?;
     Ok(Json(issue_agents(issue.workspace_id, &issue).await?))
+}
+
+pub async fn spend(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<KeyParams>,
+    scope: ProjectScope,
+) -> laravel::Result<Json<Option<IssueSpend>>> {
+    let issue = issue_by_key(user.id, params, &scope).await?;
+    Ok(Json(issue_spend(issue.workspace_id, issue.id).await?))
 }
 
 pub async fn mockups(

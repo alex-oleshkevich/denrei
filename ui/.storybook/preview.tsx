@@ -85,6 +85,7 @@ export default definePreview({
             http.get("/api/workspaces/:slug/issues/:key/environments", () => HttpResponse.json([])),
             http.get("/api/workspaces/:slug/issues/:key/mockups", () => HttpResponse.json([])),
             http.get("/api/workspaces/:slug/issues/:key/agents", () => HttpResponse.json([])),
+            http.get("/api/workspaces/:slug/issues/:key/spend", () => HttpResponse.json(null)),
             http.get("/api/workspaces/:slug/pages/:pageId/linked-from", () =>
                 HttpResponse.json({ pages: [], issues: [], epics: [] }),
             ),

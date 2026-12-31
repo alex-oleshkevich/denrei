@@ -287,6 +287,7 @@ fn issue_link_routes(route: &mut Router) {
     route.get("/workspaces/{slug}/issues/{key}/environments", issues::environments);
     route.get("/workspaces/{slug}/issues/{key}/mockups", issues::mockups);
     route.get("/workspaces/{slug}/issues/{key}/agents", issues::agents);
+    route.get("/workspaces/{slug}/issues/{key}/spend", issues::spend);
     let path = "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/relations/{kind}/{other_issue_id}";
     route.put(path, issue_relations::update);
     route.delete(path, issue_relations::destroy);
