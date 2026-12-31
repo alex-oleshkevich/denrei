@@ -1,17 +1,15 @@
-import { EmptyState, Toolbar } from "@denrei/kit/components/app/chrome"
 import { Person } from "@denrei/kit/components/app/people"
 import { PropGroup } from "@denrei/kit/components/app/properties"
-import { CollapsibleLabel, ResponsiveTabs, SplitView, type TabItem } from "@denrei/kit/components/app/responsive"
+import { CollapsibleLabel, SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
-import { Link, useLocation, useNavigate } from "@tanstack/react-router"
-import { CircleDot, ListPlus, Plus } from "lucide-react"
+import { Link, useNavigate } from "@tanstack/react-router"
+import { ListPlus, Plus } from "lucide-react"
 import { memo, useState } from "react"
 import {
-    CommandButton,
     type CommandContext,
     commandActions,
     commandIdsOf,
@@ -24,7 +22,6 @@ import {
     EpicStateIcon,
     type IssuePageViewer,
     type PickerStore,
-    ProjectIssues,
     usePickerOpen,
     useProjectEpics,
     useProjectIssues,
@@ -33,31 +30,20 @@ import {
     useWorkspacePeople,
 } from "@/features/issues"
 import { AddIssuesPicker, type AddIssuesPickerProps } from "@/features/issues/AddIssuesPicker"
-import { useEpicPages } from "@/features/pages"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { formatDate } from "@/lib/dates"
-import { MANAGER_ROLES } from "@/lib/roles"
 import { CategoryLegend } from "./CategoryBar"
 import { DeleteEpicDialog } from "./DeleteEpicDialog"
-import { EpicActivity, type EpicActivityProps } from "./EpicActivity"
 import { EpicMain } from "./EpicMain"
 import { EpicPages } from "./EpicPages"
 import { EpicProperties, type EpicPropertiesProps } from "./EpicProperties"
-import type { EpicDetailSearch } from "./epic-detail-search"
-import { useEpicFeed } from "./epic-feed-data"
+import { EpicTabs } from "./EpicTabs"
 import { visibleEpics } from "./epics-search"
 
 const EPIC_COMMAND_IDS = commandIdsOf("epic")
 const PHONE_EPIC_COMMAND_IDS = ["new-issue", ...EPIC_COMMAND_IDS]
-
-type EpicTab = "issues" | "activity"
-
-const EPIC_TAB_ITEMS: readonly TabItem<EpicTab>[] = [
-    { value: "issues", label: "Issues" },
-    { value: "activity", label: "Activity" },
-]
 
 const reportFailure = (failure: unknown) =>
     toast.add({ title: failure instanceof Error ? failure.message : "Could not save the change", type: "error" })
@@ -67,8 +53,6 @@ export type EpicPageProps = {
     projectKey: string
     epic_id: string
     viewer: IssuePageViewer
-    search: EpicDetailSearch
-    onSearchChange: (next: EpicDetailSearch) => void
 }
 
 export function EpicPage({ workspace, projectKey, ...props }: EpicPageProps) {
@@ -91,14 +75,8 @@ function EpicNotFound({ workspace }: { workspace: string }) {
 
 type ProjectEpicPageProps = Omit<EpicPageProps, "projectKey"> & { project: ProjectData }
 
-function ProjectEpicPage({ workspace, project, epic_id, viewer, search, onSearchChange }: ProjectEpicPageProps) {
+function ProjectEpicPage({ workspace, project, epic_id, viewer }: ProjectEpicPageProps) {
     const navigate = useNavigate()
-    const linkedCommentId = useLocation({ select: ({ hash }) => /^comment-(.+)$/.exec(hash)?.[1] })
-    // A link to a comment opens the tab that shows it.
-    const tab = search.tab ?? (linkedCommentId ? "activity" : "issues")
-    // Once opened, the feed stays mounted behind the Issues tab, so unsent text survives a tab switch.
-    const [feedEpicId, setFeedEpicId] = useState<string>()
-    if (tab === "activity" && feedEpicId !== epic_id) setFeedEpicId(epic_id)
     const { epics, isLoading, error, retry, updateEpic, deleteEpic } = useProjectEpics(workspace, project.project_id)
     const { people, assignable } = useWorkspacePeople(workspace)
     const [isConfirmingDelete, setConfirmingDelete] = useState(false)
@@ -240,63 +218,14 @@ function ProjectEpicPage({ workspace, project, epic_id, viewer, search, onSearch
                             })
                         }
                     >
-                        <div className="-mx-4 mt-4">
-                            <Toolbar
-                                left={
-                                    <ResponsiveTabs
-                                        items={EPIC_TAB_ITEMS}
-                                        value={tab}
-                                        onChange={(next) =>
-                                            onSearchChange(next === "activity" ? { tab: "activity" } : {})
-                                        }
-                                        aria-label="Epic sections"
-                                    />
-                                }
-                            />
-                        </div>
-                        {feedEpicId === epic_id && (
-                            <div hidden={tab !== "activity"}>
-                                <EpicFeed
-                                    key={epic_id}
-                                    workspace={workspace}
-                                    projectId={project.project_id}
-                                    epicId={epic_id}
-                                    viewer={viewer}
-                                    people={people}
-                                    renderReference={renderLinkedReference}
-                                    linkedCommentId={linkedCommentId}
-                                />
-                            </div>
-                        )}
-                        {tab === "issues" && (
-                            <div className="mt-2 flex max-h-[70vh] min-h-0 flex-col max-md:-mx-4">
-                                <ProjectIssues
-                                    key={project.project_id}
-                                    workspace={workspace}
-                                    project={project}
-                                    epicId={epic_id}
-                                    empty={
-                                        <EmptyState
-                                            icon={<CircleDot />}
-                                            title="No issues in this epic"
-                                            description="Add issues to plan the work of this epic."
-                                            action={
-                                                <div className="flex flex-wrap justify-center gap-2">
-                                                    <CommandButton commandId="new-issue" variant="outline">
-                                                        New issue
-                                                    </CommandButton>
-                                                    {isMobile && (
-                                                        <CommandButton commandId="epic-add-issues" variant="outline">
-                                                            Add issues
-                                                        </CommandButton>
-                                                    )}
-                                                </div>
-                                            }
-                                        />
-                                    }
-                                />
-                            </div>
-                        )}
+                        <EpicTabs
+                            workspace={workspace}
+                            project={project}
+                            epicId={epic_id}
+                            viewer={viewer}
+                            people={people}
+                            renderReference={renderLinkedReference}
+                        />
                     </EpicMain>
                 }
                 aside={
@@ -313,34 +242,6 @@ function ProjectEpicPage({ workspace, project, epic_id, viewer, search, onSearch
             />
             <DeleteEpicDialog open={isConfirmingDelete} onOpenChange={setConfirmingDelete} onConfirm={remove} />
         </>
-    )
-}
-
-type EpicFeedProps = Pick<EpicActivityProps, "people" | "renderReference" | "linkedCommentId"> & {
-    workspace: string
-    projectId: string
-    epicId: string
-    viewer: IssuePageViewer
-}
-
-function EpicFeed({ workspace, projectId, epicId, viewer, ...props }: EpicFeedProps) {
-    const { comments, activity, isLoading, hasError, retry, post, remove } = useEpicFeed(workspace, projectId, epicId)
-    const { pages } = useEpicPages(workspace, projectId, epicId)
-
-    return (
-        <EpicActivity
-            {...props}
-            comments={comments}
-            activity={activity}
-            pages={pages ?? []}
-            isLoading={isLoading}
-            hasError={hasError}
-            onRetry={retry}
-            currentUserId={viewer.user_id}
-            canManage={MANAGER_ROLES.includes(viewer.role)}
-            onPost={post}
-            onDelete={(commentId) => remove(commentId).catch(reportFailure)}
-        />
     )
 }
 

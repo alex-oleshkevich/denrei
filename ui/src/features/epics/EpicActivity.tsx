@@ -91,7 +91,7 @@ function StatusUpdateBox({ onPost, renderReference }: StatusUpdateBoxProps) {
     }
 
     return (
-        <div className="flex flex-col gap-2">
+        <div className="mb-3 flex flex-col gap-2">
             <h2 className="font-medium text-body text-fg-primary">Status update</h2>
             <div className="rounded-card border border-line-secondary bg-card p-card text-fg-primary shadow-card focus-within:ring-2 focus-within:ring-focus">
                 <CommentEditor

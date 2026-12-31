@@ -13,8 +13,6 @@ function EpicRoute() {
     const { workspace, key: routeKey, epic_id } = Route.useParams()
     const key = routeKey.toUpperCase()
     const { user, workspace: membership } = Route.useRouteContext()
-    const search = Route.useSearch()
-    const navigate = Route.useNavigate()
     const { projects } = useWorkspaceProjects(workspace)
     const project = projects.find((candidate) => candidate.key === key)
     return (
@@ -34,8 +32,6 @@ function EpicRoute() {
                 projectKey={key}
                 epic_id={epic_id}
                 viewer={{ user_id: user.user_id, role: membership.role }}
-                search={search}
-                onSearchChange={(next) => navigate({ to: ".", search: next, replace: true, resetScroll: false })}
             />
         </>
     )
