@@ -141,9 +141,17 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
     const closedStatusIds = new Set(
         statuses.filter((status) => CLOSED_CATEGORIES.includes(status.category)).map((status) => status.status_id),
     )
-    const openParentIds = new Set(
-        issues.filter((issue) => !closedStatusIds.has(issue.status_id)).map((issue) => issue.parent_id),
-    )
+    const parentIds = new Map(issues.map((issue) => [issue.issue_id, issue.parent_id]))
+    const openParentIds = new Set<string>()
+    for (const issue of issues) {
+        if (closedStatusIds.has(issue.status_id)) continue
+        let parentId = issue.parent_id
+        while (parentId && !openParentIds.has(parentId)) {
+            openParentIds.add(parentId)
+            parentId = parentIds.get(parentId) ?? null
+        }
+    }
+
     const pickIssue = async (issue_id: string, nextReleaseId: string | null) => {
         const next = nextReleaseId ? releasesById.get(nextReleaseId) : undefined
         const target =
