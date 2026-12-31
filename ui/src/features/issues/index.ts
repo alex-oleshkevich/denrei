@@ -3,10 +3,17 @@ export { CreateIssueHost, type CreateIssueHostProps } from "./CreateIssueHost"
 export { DisplayOptions } from "./DisplayOptions"
 export { epicOptions } from "./EpicPicker"
 export { EPIC_STATE_LABEL, EpicStateIcon } from "./epic-icons"
-export { type EpicChange, type EpicData, type EpicInput, useEpicsOfProjects, useProjectEpics } from "./epics-data"
+export {
+    type CategoryCounts,
+    type EpicChange,
+    type EpicData,
+    type EpicInput,
+    useEpicsOfProjects,
+    useProjectEpics,
+} from "./epics-data"
 export type { CriterionData } from "./IssueCriteria"
 export { IssueListLoading } from "./IssueList"
-export { IssuePage } from "./IssuePage"
+export { IssuePage, type IssuePageViewer } from "./IssuePage"
 export { useFileDrop, useFilePicker } from "./IssueReferences"
 export { IssueRow } from "./IssueRow"
 export { IssueToolbar } from "./IssueToolbar"
@@ -19,6 +26,7 @@ export {
     CLOSED_CATEGORIES,
     type IssueData,
     type IssueType,
+    type StatusCategory,
     type StatusData,
     useProjectIssues,
     useProjectStatuses,

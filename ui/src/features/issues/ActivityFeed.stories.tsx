@@ -37,3 +37,13 @@ const meta = preview.meta({
 export const Default = meta.story({})
 export const ReadOnly = meta.story({ args: { isReadOnly: true } })
 export const Empty = meta.story({ args: { activity: [], comments: [] } })
+export const Flat = meta.story({
+    args: {
+        isFlat: true,
+        onReact: undefined,
+        heading: <p className="mb-2 text-fg-secondary text-ui">Content from the caller</p>,
+        comments: sampleComments
+            .filter((comment) => !comment.parent_id)
+            .map((comment) => ({ ...comment, reactions: {} })),
+    },
+})

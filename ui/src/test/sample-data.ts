@@ -335,6 +335,7 @@ const sampleEpic = (epic_id: string, title: string, hue: EpicData["hue"], state:
     state,
     counted_issues: 0,
     completed_issues: 0,
+    category_counts: { backlog: 0, unstarted: 0, started: 0, completed: 0, canceled: 0, duplicate: 0 },
     created_at: "2026-02-01T10:00:00Z",
     updated_at: "2026-02-01T10:00:00Z",
 })

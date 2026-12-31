@@ -76,6 +76,20 @@ struct EpicRow {
     open_count: i64,
     started_count: i64,
     completed_count: i64,
+    backlog_count: i64,
+    unstarted_count: i64,
+    canceled_count: i64,
+    duplicate_count: i64,
+}
+
+#[derive(Serialize)]
+pub struct CategoryCounts {
+    backlog: i64,
+    unstarted: i64,
+    started: i64,
+    completed: i64,
+    canceled: i64,
+    duplicate: i64,
 }
 
 #[derive(Serialize)]
@@ -93,6 +107,7 @@ pub struct EpicView {
     state: EpicState,
     counted_issues: i64,
     completed_issues: i64,
+    category_counts: CategoryCounts,
     created_at: Timestamp,
     updated_at: Timestamp,
     deleted_at: Option<Timestamp>,
@@ -120,6 +135,14 @@ impl From<EpicRow> for EpicView {
             state: epic_state(&counts),
             counted_issues: row.open_count + row.completed_count,
             completed_issues: row.completed_count,
+            category_counts: CategoryCounts {
+                backlog: row.backlog_count,
+                unstarted: row.unstarted_count,
+                started: row.started_count,
+                completed: row.completed_count,
+                canceled: row.canceled_count,
+                duplicate: row.duplicate_count,
+            },
             created_at: row.created_at,
             updated_at: row.updated_at,
             deleted_at: row.deleted_at,
@@ -197,7 +220,11 @@ async fn epic_rows(
                 count(i.id) AS issue_count, \
                 count(i.id) FILTER (WHERE s.category IN ({...OPEN_ISSUE_CATEGORIES})) AS open_count, \
                 count(i.id) FILTER (WHERE s.category = 'started') AS started_count, \
-                count(i.id) FILTER (WHERE s.category = 'completed') AS completed_count \
+                count(i.id) FILTER (WHERE s.category = 'completed') AS completed_count, \
+                count(i.id) FILTER (WHERE s.category = 'backlog') AS backlog_count, \
+                count(i.id) FILTER (WHERE s.category = 'unstarted') AS unstarted_count, \
+                count(i.id) FILTER (WHERE s.category = 'canceled') AS canceled_count, \
+                count(i.id) FILTER (WHERE s.category = 'duplicate') AS duplicate_count \
          FROM epics e \
          JOIN projects p ON p.id = e.project_id \
          LEFT JOIN issues i ON i.epic_id = e.id AND i.deleted_at IS NULL \

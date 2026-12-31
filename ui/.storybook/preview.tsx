@@ -61,6 +61,8 @@ export default definePreview({
             http.get("/api/workspaces/:slug/projects", () => HttpResponse.json(sampleProjects)),
             http.get("/api/workspaces/:slug/projects/:projectId/issues", () => HttpResponse.json(sampleIssues)),
             http.get("/api/workspaces/:slug/projects/:projectId/epics", () => HttpResponse.json([])),
+            http.get("/api/workspaces/:slug/projects/:projectId/epics/:epicId/comments", () => HttpResponse.json([])),
+            http.get("/api/workspaces/:slug/projects/:projectId/epics/:epicId/activity", () => HttpResponse.json([])),
             http.get("/api/workspaces/:slug/projects/:projectId/statuses", () => HttpResponse.json(sampleStatuses)),
             http.get("/api/workspaces/:slug/projects/:projectId/pull-requests", () =>
                 HttpResponse.json(sampleProjectPullRequests),

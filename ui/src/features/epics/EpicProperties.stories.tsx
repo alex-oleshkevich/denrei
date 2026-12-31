@@ -8,7 +8,7 @@ const epic = sampleEpic({
     title: "Offline sync",
     hue: "indigo",
     start_date: "2026-11-03",
-    target_date: "2026-12-05",
+    target_date: "2030-12-05",
 })
 
 const meta = preview.meta({
@@ -35,6 +35,10 @@ export const LeadLeftTheWorkspace = meta.story({
 })
 
 export const Done = meta.story({ args: { epic: { ...epic, state: "done" } } })
+
+export const Overdue = meta.story({ args: { epic: { ...epic, target_date: "2026-12-05" } } })
+
+export const OverdueDone = meta.story({ args: { epic: { ...epic, target_date: "2026-12-05", state: "done" } } })
 
 export const ChangesLead = meta.story({})
 
