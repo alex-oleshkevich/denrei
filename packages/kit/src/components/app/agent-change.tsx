@@ -1,4 +1,3 @@
-// What an agent just changed: rows and values move once, tinted, with the agent's avatar.
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { cn } from "../../lib/utils"
 import { Person, type PersonData } from "./people"
@@ -8,26 +7,28 @@ export type AgentChange = { agent: PersonData; at: number; isRemoval?: boolean }
 
 export const CHANGE_SHOWN_MS = 2000
 export const LEAVE_MS = 350
-// What mounts later than this after a change was not added by it.
-const ARRIVAL_WINDOW_MS = 500
+/** A badge on the top edge, for chips and rows whose text reaches the right side. */
+export const CORNER_BADGE = "top-0 -right-1"
+// The data of a change renders right after its mark, so what happens later than this was not altered by it.
+const ALTERED_WINDOW_MS = 500
 
-const justMadeBy = (change: AgentChange | undefined) =>
-    change && performance.now() - change.at < ARRIVAL_WINDOW_MS ? change : undefined
+const justMade = (change: AgentChange | undefined) =>
+    change && performance.now() - change.at < ALTERED_WINDOW_MS ? change : undefined
 
 /**
- * The motion of one row. It rises in when the change mounted it, and is tinted with the agent's avatar when
- * `value` changed while it was on screen. Give `className` to the row (positioned) and put `badge` inside it.
+ * The motion of one row or value: tinted with the agent's avatar when a change altered `value` or mounted it,
+ * rising in in the second case. Give `className` to the element (positioned) and put `badge` inside it.
  */
 export function useAgentMotion(value: unknown, change: AgentChange | undefined, badgeClassName?: string) {
-    const [arrival] = useState(() => justMadeBy(change))
-    const [seen, setSeen] = useState<{ value: unknown; by?: AgentChange }>({ value })
-    if (seen.value !== value) setSeen({ value, by: change })
-    else if (seen.by && !change) setSeen({ value })
+    const [arrival] = useState(() => justMade(change))
+    const [altered, setAltered] = useState({ value, by: arrival })
+    if (altered.value !== value) setAltered({ value, by: justMade(change) })
+    else if (altered.by && !change) setAltered({ value, by: undefined })
 
-    const isChanged = Boolean(seen.value === value ? seen.by : change)
-    const shown = change && (change.isRemoval || isChanged || change === arrival) ? change : undefined
+    // A later change of the same record leaves `altered.by` as it is, so nothing here plays again.
+    const shown = change?.isRemoval ? change : change && altered.by
     return {
-        className: cn(arrival && "change-in", shown && (shown.isRemoval ? "change-out" : "change-tint")),
+        className: shown && (shown.isRemoval ? "change-out" : cn("change-tint", shown === arrival && "change-in")),
         badge: shown && !shown.isRemoval && (
             <span
                 key={shown.at}
@@ -45,23 +46,23 @@ export function useAgentMotion(value: unknown, change: AgentChange | undefined, 
 
 export type ValueSwapProps = {
     value: unknown
-    /** Whether a new `value` slides in. Without it the content swaps at once. */
-    isLive: boolean
+    /** A new `value` slides in when this change brought it. Otherwise the content swaps at once. */
+    change?: AgentChange
     truncates?: boolean
     children: ReactNode
 }
 
 /** Slides the old content out and the new one in when `value` changes. */
-export function ValueSwap({ value, isLive, truncates, children }: ValueSwapProps) {
+export function ValueSwap({ value, change, truncates, children }: ValueSwapProps) {
     const previous = useRef({ value, children })
     const [old, setOld] = useState<{ children: ReactNode }>()
     useLayoutEffect(() => {
         const last = previous.current
         previous.current = { value, children }
-        if (last.value !== value && isLive) setOld(last)
+        if (last.value !== value && justMade(change)) setOld(last)
     })
     // Rows that no agent is changing stay as they are, with no wrapper.
-    if (!isLive && !old) return children
+    if (!change && !old) return children
     const cell = cn("col-start-1 row-start-1 min-w-0", truncates && "truncate")
 
     return (
@@ -82,24 +83,25 @@ export type ChangeItemProps = { change?: AgentChange; isLeaving?: boolean; child
 
 /** A small part of a value, such as a label: it scales in when the change added it and fades out when leaving. */
 export function ChangeItem({ change, isLeaving, children }: ChangeItemProps) {
-    const [arrival] = useState(() => justMadeBy(change))
+    const [arrival] = useState(() => justMade(change))
+    const isArriving = arrival !== undefined && arrival === change
     return (
-        <span className={cn("inline-flex min-w-0", isLeaving ? "change-out" : arrival && "change-pop")}>
+        <span className={cn("inline-flex min-w-0", isLeaving ? "change-out" : isArriving && "change-pop")}>
             {children}
         </span>
     )
 }
 
 /** Keeps what an agent took out of a list in its place for the fade out. `keyOf` must be stable. */
-export function useLeaving<T>(items: readonly T[], keyOf: (item: T) => string, isLive: boolean) {
+export function useLeaving<T>(items: readonly T[], keyOf: (item: T) => string, change: AgentChange | undefined) {
     const previous = useRef(items)
     const [removed, setRemoved] = useState<readonly { item: T; index: number }[]>([])
     useLayoutEffect(() => {
         const keys = new Set(items.map(keyOf))
         const gone = previous.current.flatMap((item, index) => (keys.has(keyOf(item)) ? [] : [{ item, index }]))
         previous.current = items
-        if (isLive && gone.length) setRemoved(gone)
-    }, [items, keyOf, isLive])
+        if (gone.length && justMade(change)) setRemoved(gone)
+    }, [items, keyOf, change])
     useEffect(() => {
         if (!removed.length) return
         const timer = setTimeout(() => setRemoved([]), LEAVE_MS)

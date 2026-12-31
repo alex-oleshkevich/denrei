@@ -3,7 +3,7 @@ import { type QueryCollectionConfig, queryCollectionOptions } from "@tanstack/qu
 import { createCollection } from "@tanstack/react-db"
 import { queryClient } from "@/lib/query-client"
 import { isAgentRemoval } from "./agent-changes"
-import type { Change } from "./frames"
+import { type Change, hasEffect, isRemoval } from "./frames"
 import { liveSync, workspaceQueryKey } from "./sync"
 
 type WorkspaceCollectionOptions<T extends object> = {
@@ -62,6 +62,13 @@ export function createWorkspaceCollection<T extends object>({
         }),
     )
 
+    const removals = new Map<string, ReturnType<typeof setTimeout>>()
+    const write = ({ action, id, data }: Change) => {
+        if (action === "D") {
+            if (isSynced(collection, id)) collection.utils.writeDelete(id)
+        } else if (data && (accepts?.(data as Partial<T>) ?? true)) collection.utils.writeUpsert(data as Partial<T>)
+    }
+
     const unregister = liveSync.register(
         slug,
         model,
@@ -69,28 +76,28 @@ export function createWorkspaceCollection<T extends object>({
             queryKey,
             apply: async (changes) => {
                 // TanStack DB rejects the whole batch on a duplicate key or a delete of a row it does not hold
-                const effective = lastChangePerId(changes).filter(
-                    ({ action, id }) => action !== "D" || isSynced(collection, id),
-                )
-                // A row an agent removed stays for its fade out.
-                const leaving = effective.filter(({ action, id }) => action === "D" && isAgentRemoval(id))
+                const effective = lastChangePerId(changes.filter(hasEffect))
                 collection.utils.writeBatch(() => {
-                    for (const { action, id, data } of effective) {
-                        if (action === "D") {
-                            if (!isAgentRemoval(id)) collection.utils.writeDelete(id)
-                        } else if (data && (accepts?.(data as Partial<T>) ?? true))
-                            collection.utils.writeUpsert(data as Partial<T>)
+                    for (const change of effective) {
+                        const { id } = change
+                        // Only a later change with an effect on this row takes the place of a waiting removal.
+                        clearTimeout(removals.get(id))
+                        // A row an agent removed stays for its fade out.
+                        if (isRemoval(change) && isAgentRemoval(id) && isSynced(collection, id))
+                            removals.set(
+                                id,
+                                setTimeout(() => write(change), LEAVE_MS),
+                            )
+                        else write(change)
                     }
                 })
-                if (leaving.length === 0) return
-                // A row restored in the meantime is no longer marked as removed, so it stays.
-                setTimeout(() => {
-                    deleteSynced(collection, leaving.map(({ id }) => id).filter(isAgentRemoval))
-                }, LEAVE_MS)
             },
         },
         scope,
     )
-    collection.on("status:cleaned-up", unregister)
+    collection.on("status:cleaned-up", () => {
+        unregister()
+        for (const timer of removals.values()) clearTimeout(timer)
+    })
     return collection
 }

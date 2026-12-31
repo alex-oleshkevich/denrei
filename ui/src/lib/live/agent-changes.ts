@@ -1,7 +1,7 @@
 import { type AgentChange, CHANGE_SHOWN_MS } from "@denrei/kit/components/app/agent-change"
 import { hueFor } from "@denrei/kit/components/app/initial-mark"
 import { type ReactNode, useSyncExternalStore } from "react"
-import type { AgentWriter, Change } from "./frames"
+import { type AgentWriter, type Change, hasEffect, isRemoval } from "./frames"
 
 const marks = new Map<string, AgentChange>()
 const listeners = new Set<() => void>()
@@ -16,7 +16,8 @@ function notify() {
 }
 
 /** Records who wrote the records of one delta. A delta by no agent takes an earlier mark away. */
-export function markAgentChanges(changes: readonly Change[], writer: AgentWriter | null) {
+export function markAgentChanges(delta: readonly Change[], writer: AgentWriter | null) {
+    const changes = delta.filter(hasEffect)
     if (!writer) {
         let isCleared = false
         for (const { id } of changes) isCleared = marks.delete(id) || isCleared
@@ -26,7 +27,7 @@ export function markAgentChanges(changes: readonly Change[], writer: AgentWriter
 
     const agent = { name: writer.name, hue: hueFor(writer.user_id), agent: true }
     const at = performance.now()
-    const removedIds = new Set(changes.filter(({ action }) => action === "D").map(({ id }) => id))
+    const removedIds = new Set(changes.filter(isRemoval).map(({ id }) => id))
     for (const { id } of changes) marks.set(id, { agent, at, isRemoval: removedIds.has(id) })
     notify()
 

@@ -155,7 +155,6 @@ export const IssueRow = memo(function IssueRow({
     ...props
 }: IssueRowProps) {
     const motion = useAgentMotion(changeValue, change, "right-auto left-0")
-    const isLive = Boolean(change)
     const priorityLabel = PRIORITY_LABELS[priority] ?? PRIORITY_LABELS[0]
     const assigneeMark = (
         <>
@@ -184,7 +183,7 @@ export const IssueRow = memo(function IssueRow({
                 "priority",
                 `Priority: ${priorityLabel}`,
                 "-m-1 grid shrink-0 place-items-center p-1 max-md:hidden",
-                <ValueSwap value={priority} isLive={isLive}>
+                <ValueSwap value={priority} change={change}>
                     <PriorityIcon priority={priority} />
                 </ValueSwap>,
             )}
@@ -194,7 +193,7 @@ export const IssueRow = memo(function IssueRow({
                 "status",
                 `Status: ${status?.name ?? "None"}`,
                 "-m-1 grid shrink-0 place-items-center p-1 max-md:hidden",
-                <ValueSwap value={status?.name} isLive={isLive}>
+                <ValueSwap value={status?.name} change={change}>
                     <StatusIcon status={status} />
                 </ValueSwap>,
             )}
@@ -270,7 +269,7 @@ export const IssueRow = memo(function IssueRow({
                             "assignee",
                             `Assignee: ${assignee?.name ?? "Unassigned"}`,
                             "flex rounded-full p-0.5",
-                            <ValueSwap value={assignee?.name} isLive={isLive}>
+                            <ValueSwap value={assignee?.name} change={change}>
                                 <Person person={assignee} />
                             </ValueSwap>,
                         )}

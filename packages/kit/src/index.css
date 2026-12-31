@@ -354,9 +354,6 @@
     .change-tint {
         animation: change-tint 1.5s ease-in;
     }
-    .change-in {
-        animation: change-in 350ms ease;
-    }
     .change-in.change-tint {
         animation:
             change-in 350ms ease,
@@ -383,11 +380,11 @@
         background-color: var(--change-tint);
     }
 }
+/* No `scale` on a row: a virtual list measures the row while it rises and would store a short height. */
 @keyframes change-in {
     from {
         opacity: 0;
         translate: 0 6px;
-        scale: 0.96;
     }
 }
 @keyframes change-pop {
@@ -399,7 +396,6 @@
 @keyframes change-out {
     to {
         opacity: 0;
-        scale: 0.96;
     }
 }
 @keyframes change-swap-in {
