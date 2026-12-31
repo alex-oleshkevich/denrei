@@ -66,8 +66,6 @@ const meta = preview.meta({
         projectKey: "MOB",
         epic_id: "e1",
         viewer: { user_id: sampleUser.user_id, role: "owner" },
-        search: {},
-        onSearchChange: fn(),
     },
     parameters: screen,
     render: epicPage(),

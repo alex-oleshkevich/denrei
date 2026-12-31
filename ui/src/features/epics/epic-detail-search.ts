@@ -1,4 +1,6 @@
 export type EpicDetailSearch = { tab?: "activity" }
 
-export const parseEpicDetailSearch = (search: Record<string, unknown>): EpicDetailSearch =>
-    search.tab === "activity" ? { tab: "activity" } : {}
+// The key stays when the value is unknown: without it the router keeps the unknown value.
+export const parseEpicDetailSearch = (search: Record<string, unknown>): EpicDetailSearch => ({
+    tab: search.tab === "activity" ? "activity" : undefined,
+})
