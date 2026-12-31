@@ -5,9 +5,8 @@ import { Link } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
 import { memo } from "react"
 import { navActiveClass, navBaseClass } from "@/layouts/sidebar-nav"
-import { useProjectSectionId } from "./project-sections"
+import { useAddressedProject } from "./project-sections"
 import type { ProjectData } from "./projects-data"
-import { useRouteProjectKey } from "./use-leave-deleted-project"
 
 export type SidebarProjectsProps = {
     workspace: string
@@ -20,8 +19,7 @@ export const SidebarProjects = memo(function SidebarProjects({
     projects,
     onNewProject,
 }: SidebarProjectsProps) {
-    const sectionId = useProjectSectionId()
-    const routeProjectKey = useRouteProjectKey()
+    const { projectKey, sectionId } = useAddressedProject()
 
     return (
         <section aria-label="Projects" className="mt-4 flex flex-col gap-px">
@@ -39,7 +37,7 @@ export const SidebarProjects = memo(function SidebarProjects({
                 </Button>
             </div>
             {projects.map((project) => {
-                const isCurrent = project.key === routeProjectKey
+                const isCurrent = project.key === projectKey
                 return (
                     <Link
                         key={project.project_id}

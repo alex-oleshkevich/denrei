@@ -3,11 +3,12 @@ import { buttonVariants } from "@denrei/kit/components/ui/button"
 import { Link } from "@tanstack/react-router"
 import { Settings } from "lucide-react"
 import { memo } from "react"
-import { projectSections } from "./project-sections"
+import { projectSections, useAddressedProject } from "./project-sections"
 
 export type ProjectTabsProps = { workspace: string; projectKey: string; sectionId: string }
 
 export const ProjectTabs = memo(function ProjectTabs({ workspace, projectKey, sectionId }: ProjectTabsProps) {
+    const currentId = useAddressedProject().sectionId ?? sectionId
     return (
         <NavTabs
             aria-label="Project sections"
@@ -15,7 +16,7 @@ export const ProjectTabs = memo(function ProjectTabs({ workspace, projectKey, se
                 id: section.id,
                 label: section.label,
                 icon: <section.icon />,
-                isCurrent: section.id === sectionId,
+                isCurrent: section.id === currentId,
                 render: (
                     <Link
                         to="/$workspace/projects/$key/$section"

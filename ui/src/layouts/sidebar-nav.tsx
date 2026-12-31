@@ -1,5 +1,5 @@
 import { cn } from "@denrei/kit/lib/utils"
-import { Link, type LinkProps, useMatchRoute } from "@tanstack/react-router"
+import { Link, type LinkProps } from "@tanstack/react-router"
 import { BookOpen, LayoutGrid, LayoutTemplate, MessagesSquare, Repeat2, Sparkles, Workflow } from "lucide-react"
 
 export const navBaseClass =
@@ -23,16 +23,8 @@ export const primaryLinks = [
 type NavLinkProps = Pick<LinkProps, "to" | "params" | "children"> & { className?: string; fuzzy?: boolean }
 
 export function NavLink({ to, params, className, fuzzy = true, children }: NavLinkProps) {
-    const isActive = Boolean(useMatchRoute()({ to, params, fuzzy }))
-
     return (
-        <Link
-            to={to}
-            params={params}
-            activeOptions={{ exact: !fuzzy }}
-            aria-current={isActive ? "page" : undefined}
-            className={cn(navBaseClass, isActive && navActiveClass, className)}
-        >
+        <Link to={to} params={params} activeOptions={{ exact: !fuzzy }} className={cn(navItemClass, className)}>
             {children}
         </Link>
     )
