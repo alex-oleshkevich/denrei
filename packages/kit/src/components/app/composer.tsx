@@ -142,7 +142,7 @@ function SendButton({ label, showsLabel, isDisabled, onSend, getMenu, onStop }: 
             <DropdownMenuTrigger render={button} />
             {menu.isRendered && (
                 <DropdownMenuContent align="end" side="top" className="w-auto min-w-56 max-w-80">
-                    <RowMenuItems actions={getMenu()} onChoose={IGNORE_CHOICE} />
+                    <RowMenuItems actions={getMenu()} isClosing={!menu.isOpen} onChoose={IGNORE_CHOICE} />
                 </DropdownMenuContent>
             )}
         </DropdownMenu>
