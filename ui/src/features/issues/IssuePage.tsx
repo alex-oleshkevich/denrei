@@ -43,6 +43,7 @@ import { IssueProperties, type IssuePropertiesProps } from "./IssueProperties"
 import { IssueReferences, useFilePicker } from "./IssueReferences"
 import { IssueRelationsSection } from "./IssueRelationsConnected"
 import { IssueSessions, type IssueSessionsProps } from "./IssueSessions"
+import { IssueSpend } from "./IssueSpend"
 import { IssueSubIssues } from "./IssueSubIssues"
 import { useIssueFeed } from "./issue-feed-data"
 import { issueKey as formatIssueKey, issueErrorMessage, reportIssueError } from "./issue-format"
@@ -50,6 +51,7 @@ import { PriorityIcon, StatusIcon } from "./issue-icons"
 import { useWorkspacePeople } from "./issue-people"
 import { useReferenceChips, useReferenceSources } from "./issue-references"
 import { useIssueSessions } from "./issue-sessions-data"
+import { useIssueSpend } from "./issue-spend-data"
 import {
     AVATAR_SIZE,
     type IssueChange,
@@ -431,6 +433,12 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                                     delegateId={issue.delegate_id}
                                     isLoading={false}
                                 />
+                                <IssueSpendGroup
+                                    workspace={workspace}
+                                    issueKey={key}
+                                    issueId={issue.issue_id}
+                                    withLoading={false}
+                                />
                                 <IssuePullRequests
                                     workspace={workspace}
                                     issueKey={key}
@@ -504,6 +512,11 @@ const IssueAside = memo(function IssueAside({ pickers, sessions, withRelated, ..
             {withRelated && (
                 <>
                     <IssueSessions {...sessions} workspace={props.workspace} delegateId={props.issue.delegate_id} />
+                    <IssueSpendGroup
+                        workspace={props.workspace}
+                        issueKey={formatIssueKey({ key: props.projectKey }, props.issue)}
+                        issueId={props.issue.issue_id}
+                    />
                     <IssuePullRequests
                         workspace={props.workspace}
                         issueKey={formatIssueKey({ key: props.projectKey }, props.issue)}
@@ -535,6 +548,16 @@ const IssuePullRequests = memo(function IssuePullRequests({
 }: IssuePullRequestsProps) {
     const group = useIssuePullRequests(workspace, issueKey, issueId)
     return <PullRequestsGroup {...group} isLoading={withLoading && group.isLoading} />
+})
+
+const IssueSpendGroup = memo(function IssueSpendGroup({
+    workspace,
+    issueKey,
+    issueId,
+    withLoading = true,
+}: IssuePullRequestsProps) {
+    const spend = useIssueSpend(workspace, issueKey, issueId)
+    return <IssueSpend {...spend} isLoading={withLoading && spend.isLoading} />
 })
 
 const IssueEnvironmentsGroup = memo(function IssueEnvironmentsGroup({

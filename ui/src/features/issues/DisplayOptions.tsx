@@ -32,6 +32,7 @@ const propertyLabel: Record<DisplayProperty, string> = {
     release: "Release",
     app: "App",
     pull_request: "Pull request",
+    spend: "Spend",
     updated: "Updated",
 }
 
