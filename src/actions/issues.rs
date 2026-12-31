@@ -1164,6 +1164,31 @@ pub async fn create_issue(
     .await
 }
 
+/// Checks only the people an update newly sets, so someone who has since left stays on the issue.
+async fn ensure_new_people(
+    issue: &Issue,
+    assignee_id: Option<Uuid>,
+    new_delegate_id: Option<Uuid>,
+    reporter_id: Uuid,
+) -> laravel::Result<()> {
+    let workspace_id = issue.workspace_id;
+    if assignee_id != issue.assignee_id
+        && let Some(assignee_id) = assignee_id
+    {
+        ensure_active_member(workspace_id, assignee_id, "assignee_id").await?;
+        ensure_user_kind(assignee_id, UserKind::Human, "assignee_id").await?;
+    }
+    if let Some(delegate_id) = new_delegate_id {
+        ensure_active_member(workspace_id, delegate_id, "delegate_id").await?;
+        ensure_user_kind(delegate_id, UserKind::Agent, "delegate_id").await?;
+    }
+    if reporter_id != issue.reporter_id {
+        ensure_active_member(workspace_id, reporter_id, "reporter_id").await?;
+    }
+
+    Ok(())
+}
+
 pub async fn update_issue(
     workspace_id: Uuid,
     user_id: Uuid,
@@ -1198,19 +1223,7 @@ pub async fn update_issue(
         if status_id != issue.status_id {
             ensure_status_in_project(issue.project_id, status_id).await?;
         }
-        if assignee_id != issue.assignee_id
-            && let Some(assignee_id) = assignee_id
-        {
-            ensure_active_member(workspace_id, assignee_id, "assignee_id").await?;
-            ensure_user_kind(assignee_id, UserKind::Human, "assignee_id").await?;
-        }
-        if let Some(delegate_id) = new_delegate_id {
-            ensure_active_member(workspace_id, delegate_id, "delegate_id").await?;
-            ensure_user_kind(delegate_id, UserKind::Agent, "delegate_id").await?;
-        }
-        if reporter_id != issue.reporter_id {
-            ensure_active_member(workspace_id, reporter_id, "reporter_id").await?;
-        }
+        ensure_new_people(&issue, assignee_id, new_delegate_id, reporter_id).await?;
         let parent_id = change.parent_id.present().copied().unwrap_or(issue.parent_id);
         if parent_id != issue.parent_id
             && let Some(parent_id) = parent_id
