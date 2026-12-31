@@ -51,6 +51,7 @@ use crate::actions::projects::{ProjectScope, find_project_by_key};
 use crate::http::middleware::authority;
 use crate::http::principal::Principal;
 use crate::models::{Issue, IssueType, Label, MemberPolicy, Project, Status, User, UserKind, WorkspaceMember};
+use crate::sync::written_by;
 
 const DEFAULT_PAGE_LIMIT: u64 = 50;
 const MAX_PAGE_LIMIT: u64 = 100;
@@ -456,9 +457,14 @@ impl ServerHandler for Denrei {
             }
         }
 
+        // A tool may run on a task of its own, so it takes the writer from here, not from the request.
+        let writer_id = match assistant(&context) {
+            Some(caller) => caller.user_id,
+            None => principal(&context)?.user.id,
+        };
         let call = self.tool_router.call(ToolCallContext::new(self, request, context));
 
-        self.context.clone().scope(call).await
+        self.context.clone().scope(written_by(writer_id, call)).await
     }
 }
 
