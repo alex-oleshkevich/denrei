@@ -713,9 +713,6 @@ async fn a_project_lists_one_pull_request_per_issue(app: Application) {
 // GIVEN an open socket on a workspace with an issue
 // WHEN an activity row done by the owner on behalf of another user is committed with its change
 // THEN the delta names model "activity" and carries the full row
-// AND the delta names no agent, because a person wrote it
-// AND once the writer is an agent, the next delta names that agent
-// AND so does a delta written for that agent that carries no activity row
 #[laravel::test(app = app_in_none_mode)]
 async fn activity_deltas_carry_the_full_row(app: Application) {
     let (connection, url) = committing().await;
@@ -745,7 +742,6 @@ async fn activity_deltas_carry_the_full_row(app: Application) {
         .expect("a commit");
 
     let frame = next_json(&mut socket).await;
-    assert!(frame["agent"].is_null());
     assert_eq!(frame["changes"][0]["model"], "activity");
     let row = &frame["changes"][0]["data"];
     assert_eq!(row["activity_id"], activity_id.to_string());
@@ -754,27 +750,49 @@ async fn activity_deltas_carry_the_full_row(app: Application) {
     assert_eq!(row["on_behalf_of"], on_behalf_of.to_string());
     assert_eq!(row["kind"], "issue.changed");
     assert_eq!(row["data"], json!({ "field": "priority", "from": 0, "to": 3 }));
+}
 
-    connection
-        .transaction(async |tx| {
-            db::query!(tx, "UPDATE users SET kind = 'agent' WHERE id = {actor_id}")
-                .statement()
-                .await?;
-            record_change(tx, workspace_id, &[a_change("activity", activity_id, Action::Update)]).await
-        })
+// A live delta names the agent that wrote it.
+// GIVEN an open socket on a workspace with an issue
+// WHEN a request of a person changes the issue
+// THEN the delta names no agent
+// AND once that user is an agent, the delta of the same request names them, with no activity row
+// AND so does the delta of their activity row written outside a request
+#[laravel::test(app = app_in_none_mode)]
+async fn a_delta_names_the_agent_that_wrote_it(app: Application) {
+    let (connection, url) = committing().await;
+    let workspace = a_committed_workspace(&connection, &url).await;
+    let owner = owner_in_workspaces(&connection, &url, &[&workspace]).await;
+    let project = a_project(&connection, &url, &workspace, "PAY").await;
+    let issue = an_issue(&connection, &url, &workspace, &project, owner.id).await;
+    let address = serving(app).await;
+    let mut socket = connect(address, &slug_for(workspace.id)).await;
+    hello(&mut socket).await;
+    let (activity_id, workspace_id, issue_id, actor_id) = (uuid(), workspace.id, issue.id, owner.id);
+    let _activity = CommittedRow::new(activity_id, "activity", &url);
+    let issue_change = || vec![a_change("issues", issue_id, Action::Update)];
+
+    written_by(actor_id, record(&connection, workspace_id, issue_change())).await;
+    assert!(next_json(&mut socket).await["agent"].is_null());
+
+    db::query!(&connection, "UPDATE users SET kind = 'agent' WHERE id = {actor_id}")
+        .statement()
         .await
-        .expect("a commit");
-
-    let frame = next_json(&mut socket).await;
+        .expect("an agent");
+    written_by(actor_id, record(&connection, workspace_id, issue_change())).await;
     let agent = json!({ "user_id": actor_id.to_string(), "name": "Member" });
-    assert_eq!(frame["agent"], agent);
+    assert_eq!(next_json(&mut socket).await["agent"], agent);
 
-    let issue_change = a_change("issues", issue_id, Action::Update);
-    written_by(actor_id, record(&connection, workspace_id, vec![issue_change])).await;
-
-    let frame = next_json(&mut socket).await;
-    assert_eq!(frame["changes"][0]["model"], "issues");
-    assert_eq!(frame["agent"], agent);
+    db::query!(
+        &connection,
+        "INSERT INTO activity (id, workspace_id, issue_id, actor_id, kind, data, created_at) VALUES ({activity_id}, {workspace_id}, {issue_id}, {actor_id}, 'issue.changed', jsonb_build_object('field', 'priority', 'from', 0, 'to', 3), now())"
+    )
+    .statement()
+    .await
+    .expect("an inserted activity");
+    let activity_change = a_change("activity", activity_id, Action::Insert);
+    record(&connection, workspace_id, vec![activity_change]).await;
+    assert_eq!(next_json(&mut socket).await["agent"], agent);
 }
 
 // GIVEN an open socket on a workspace with an issue and a committed comment holding a thumbs up
