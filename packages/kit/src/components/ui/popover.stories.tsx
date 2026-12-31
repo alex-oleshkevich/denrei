@@ -2,6 +2,8 @@ import preview from "../../../.storybook/preview"
 import { Button } from "./button"
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "./popover"
 
+const changes = Array.from({ length: 40 }, (_, index) => `Change ${index + 1}`)
+
 const meta = preview.meta({
     component: Popover,
     title: "Primitives/Popover",
@@ -26,4 +28,20 @@ export const OpenMobile = meta.story({
     args: { defaultOpen: true },
     parameters: { layout: "fullscreen" },
     globals: { viewport: { value: "mobile1", isRotated: false } },
+})
+
+export const LongMobile = meta.story({
+    parameters: { layout: "fullscreen" },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    render: () => (
+        <Popover defaultOpen>
+            <PopoverTrigger render={<Button variant="outline" />}>History</PopoverTrigger>
+            <PopoverContent aria-label="History">
+                <input aria-label="Search history" placeholder="Search" />
+                {changes.map((change) => (
+                    <p key={change}>{change}</p>
+                ))}
+            </PopoverContent>
+        </Popover>
+    ),
 })

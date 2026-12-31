@@ -47,3 +47,23 @@ export const Dark = meta.story({ globals: { ...phone, theme: "dark" } })
 export const LongTitle = meta.story({
     args: { title: "A very long sheet title that has to truncate on one line instead of wrapping to a second" },
 })
+
+const versions = Array.from({ length: 40 }, (_, index) => `Version ${index + 1}`)
+
+function LongSheet({ title }: { title: string }) {
+    const [open, setOpen] = useState(true)
+    return (
+        <div className="p-4">
+            <Button onClick={() => setOpen(true)}>Open sheet</Button>
+            <BottomSheet open={open} onOpenChange={setOpen} title={title}>
+                {versions.map((version) => (
+                    <p key={version} className="px-2 py-2">
+                        {version}
+                    </p>
+                ))}
+            </BottomSheet>
+        </div>
+    )
+}
+
+export const LongList = meta.story({ render: ({ title }) => <LongSheet title={title} /> })
