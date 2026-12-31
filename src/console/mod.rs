@@ -11,6 +11,7 @@ use crate::actions::pages::{discard_blank_pages, purge_trashed_pages};
 use crate::actions::plans::replies::purge_plan_changes;
 use crate::actions::trash::purge_trash;
 use crate::actions::webhook_deliveries::{delete_old_deliveries, requeue_lost_deliveries};
+use crate::actions::workspaces::purge_deleted_workspaces;
 use crate::jobs::assistant::recover_interrupted_turns;
 
 pub mod serve;
@@ -23,6 +24,7 @@ fn schedule(schedule: &mut Schedule) {
     schedule.call(purge_deleted_issues).daily();
     schedule.call(purge_trashed_pages).daily();
     schedule.call(purge_trash).daily();
+    schedule.call(purge_deleted_workspaces).daily();
     schedule.call(purge_plan_changes).daily();
     schedule.call(queue_mcp_server_listings).daily();
     schedule.call(delete_old_deliveries).daily();

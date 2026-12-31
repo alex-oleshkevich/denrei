@@ -1,11 +1,16 @@
-use crate::common::http::an_api_key;
+use crate::common::agents::an_agent_with_runner;
+use crate::common::http::{
+    a_comment, a_file_row, a_project, an_api_key, an_issue, an_uploaded_file, fake_default_disk, file_with_id,
+    issue_url,
+};
 use crate::common::roster::{an_agent, invite, join};
 
 use app::actions::connections::hash_secret;
 use app::actions::oauth::RUNNER_CLIENT_ID;
-use app::actions::workspaces::create_with_owner;
-use app::models::{Connection, User, Workspace, WorkspaceMember};
+use app::actions::workspaces::{create_with_owner, purge_deleted_workspaces};
+use app::models::{Connection, File, User, Workspace, WorkspaceMember};
 use app::runner::{RunnerKey, RunnerRegistry};
+use laravel::db::{self, col};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::time::ToSpan;
@@ -266,4 +271,165 @@ async fn the_owner_restores_a_deleted_workspace_for_30_days(app: Application) {
         .assert_not_found();
     let me = app.get("/api/me").acting_as(&owner).await.assert_ok().json();
     assert_eq!(me["deleted_workspaces"], json!([]));
+}
+
+async fn rows_of(workspace: &Workspace) -> Vec<String> {
+    let tables = db::query!(
+        "SELECT DISTINCT table_name::text FROM information_schema.columns \
+        WHERE table_schema = current_schema() AND column_name = 'workspace_id'"
+    )
+    .select_as::<String>()
+    .await
+    .expect("table names");
+
+    let mut filled = Vec::new();
+    for table in tables {
+        let has_rows = db::table(table.as_str())
+            .filter(col("workspace_id").eq(workspace.id))
+            .exists()
+            .await
+            .expect("a query");
+        if has_rows {
+            filled.push(table);
+        }
+    }
+
+    filled
+}
+
+async fn files_everywhere(app: &Application, owner: &User, agent: &User) -> Vec<String> {
+    let project = a_project(app, "acme", owner, "PAY").await;
+    let issue = an_issue(app, "acme", &project, owner, "Pay").await;
+    let mut files = Vec::new();
+    for name in ["issue.png", "comment.png", "page.png", "session.png"] {
+        files.push(an_uploaded_file(app, owner, name, "image/png", 10).await);
+    }
+    let link = |file: &Value| format!("![x](file:{})", file["file_id"].as_str().expect("an id"));
+    app.patch(issue_url("acme", &project, &issue))
+        .json(json!({ "description": link(&files[0]) }))
+        .acting_as(owner)
+        .await
+        .assert_ok();
+    a_comment(app, "acme", &project, &issue, owner, json!({ "body": link(&files[1]) })).await;
+    app.post("/api/workspaces/acme/pages")
+        .json(json!({ "title": "Notes", "body": link(&files[2]) }))
+        .acting_as(owner)
+        .await
+        .assert_created();
+    app.post("/api/workspaces/acme/sessions")
+        .json(json!({ "text": "Look", "file_ids": [files[3]["file_id"]], "agent_id": agent.id }))
+        .acting_as(owner)
+        .await
+        .assert_created();
+    let plan: Value = app
+        .post("/api/workspaces/acme/plans")
+        .json(json!({ "project_id": project["project_id"] }))
+        .acting_as(owner)
+        .await
+        .assert_created()
+        .json();
+    let image = json!({
+        "plan_item_id": laravel::str::uuid7(), "kind": "image", "body": {}, "file_id": files[0]["file_id"],
+        "x": 8.0, "y": 16.0, "w": 240.0, "h": 96.0, "z": 1.0,
+        "frame_id": null, "from_id": null, "to_id": null, "mockup_id": null, "page_id": null, "sort_order": null,
+    });
+    app.patch(format!(
+        "/api/workspaces/acme/plans/{}/board",
+        plan["plan_id"].as_str().expect("an id")
+    ))
+    .json(json!({ "upsert": [image], "remove": [] }))
+    .acting_as(owner)
+    .await
+    .assert_ok();
+
+    let mut paths = Vec::new();
+    for file in &files {
+        paths.push(file_with_id(file).await.path);
+    }
+
+    paths
+}
+
+// A deleted workspace leaves nothing behind after 30 days.
+// GIVEN a deleted workspace with files in an issue, a comment, a page and a session, one of them also on a plan's board, a secret access log and an AI provider in use
+// WHEN the purge runs on day 29 and on day 31
+// THEN day 29 keeps everything, and day 31 leaves no row and no stored file of it
+// AND the other workspace and the owner's account stay
+#[laravel::test]
+async fn a_deleted_workspace_is_purged_after_30_days(app: Application) {
+    let disk = fake_default_disk();
+    let owner = a_user("owner@example.com").await;
+    let workspace = a_member(&owner, "acme").await;
+    let other = a_member(&owner, "beta").await;
+    let kept = a_file_row(&other, &owner, "kept.png", "image/png").await;
+    let agent = an_agent_with_runner(&workspace, "Builder", "disconnected").await;
+    let paths = files_everywhere(&app, &owner, &agent).await;
+    db::query!(
+        "WITH log AS (INSERT INTO secret_access (workspace_id, project_id, agent_id, session_id, operation, result) \
+            VALUES ({workspace.id}, gen_random_uuid(), {agent.id}, gen_random_uuid(), 'read', 'allowed')), \
+        provider AS (INSERT INTO ai_providers (id, workspace_id, name, kind, encrypted_api_key, created_at, updated_at) \
+            VALUES (gen_random_uuid(), {workspace.id}, 'Main', 'openai', 'x', now(), now()) RETURNING id), \
+        settings AS (INSERT INTO agent_settings (workspace_id, agent_id, provider_id, model) \
+            SELECT {workspace.id}, {agent.id}, id, 'mock' FROM provider) \
+        UPDATE agent_sessions SET provider_id = provider.id FROM provider WHERE workspace_id = {workspace.id}"
+    )
+    .statement()
+    .await
+    .expect("a log row and an AI provider in use");
+    app.delete("/api/workspaces/acme")
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
+
+    app.travel(29.days());
+    purge_deleted_workspaces().await.expect("a purge");
+    for path in &paths {
+        disk.assert_exists(path).await;
+    }
+
+    app.travel(2.days());
+    purge_deleted_workspaces().await.expect("a purge");
+
+    for path in &paths {
+        disk.assert_missing(path).await;
+    }
+    assert_eq!(rows_of(&workspace).await, Vec::<String>::new());
+    assert!(Workspace::find(workspace.id).await.expect("a query").is_none());
+    assert!(Workspace::find(other.id).await.expect("a query").is_some());
+    assert!(File::find(kept.id).await.expect("a query").is_some());
+    assert!(User::find(owner.id).await.expect("a query").is_some());
+}
+
+// A stored file is never left without its record.
+// GIVEN a workspace past its 30 days with one file on a disk that does not answer
+// WHEN the purge runs, and runs again after the disk is back
+// THEN the first run keeps the workspace and that file's row, and the second removes both
+#[laravel::test]
+async fn a_file_that_cannot_be_deleted_keeps_the_workspace_for_the_next_purge(app: Application) {
+    let disk = fake_default_disk();
+    let owner = a_user("owner@example.com").await;
+    let workspace = a_member(&owner, "acme").await;
+    let file = file_with_id(&an_uploaded_file(&app, &owner, "a.png", "image/png", 10).await).await;
+    let move_to = async |disk: &str| {
+        db::query!("UPDATE files SET disk = {disk} WHERE id = {file.id}")
+            .statement()
+            .await
+            .expect("an update");
+    };
+    app.delete("/api/workspaces/acme")
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
+    app.travel(31.days());
+
+    move_to("unreachable").await;
+    purge_deleted_workspaces().await.expect("a purge");
+    assert!(Workspace::find(workspace.id).await.expect("a query").is_some());
+    assert!(File::find(file.id).await.expect("a query").is_some());
+
+    move_to(&file.disk).await;
+    purge_deleted_workspaces().await.expect("a purge");
+    assert!(Workspace::find(workspace.id).await.expect("a query").is_none());
+    assert!(File::find(file.id).await.expect("a query").is_none());
+    disk.assert_missing(&file.path).await;
 }
