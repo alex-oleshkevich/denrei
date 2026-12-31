@@ -240,6 +240,14 @@ only. A new term goes here before a schema or code uses it.
 **AI provider**
 : A workspace connection to a service that runs a model for an Assistant.
 
+**Search provider**
+: A workspace connection to a paid web search service (Exa or Brave Search). Owners and admins
+  add one; one is the default.
+
+**Web search**
+: One search that an agent runs through the default search provider, recorded with the caller and
+  the cost, never the query.
+
 **Builder**
 : An agent that works on code through a Runner. It can have at most one Runner.
 

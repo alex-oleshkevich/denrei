@@ -1,0 +1,361 @@
+use crate::common::roster;
+
+use crate::common::http;
+
+use crate::common::mcp;
+
+use app::actions::connections::create_api_key;
+use app::jobs::assistant::RunAssistant;
+use app::models::{SearchProvider, SearchProviderKind, User, WebSearch, Workspace};
+use axum::routing::post;
+use axum::{Json, Router};
+use http::{an_api_key, app_allowing_private_urls};
+use laravel::db;
+use laravel::http::client;
+use laravel::queue;
+use laravel::str::Uuid;
+use laravel::testing::prelude::*;
+use mcp::{LEGACY_VERSION, failure_text, rpc, tool, tool_names};
+use roster::{a_user, a_workspace, an_agent, join};
+use serde_json::{Value, json};
+use tokio::net::TcpListener;
+
+const PROVIDERS: &str = "/api/workspaces/acme/search-providers";
+const EXA: &str = "api.exa.ai/search";
+const BRAVE: &str = "api.search.brave.com/res/v1/web/search*";
+
+fn exa_reply() -> Value {
+    json!({
+        "results": [
+            {
+                "title": "Rust\nbook",
+                "url": "https://doc.rust-lang.org/book",
+                "highlights": ["Owner\u{200b}ship", "Borrowing"],
+                "publishedDate": "2026-01-01T00:00:00.000Z",
+            },
+            { "title": "Trap", "url": "javascript:alert(1)", "highlights": [] },
+        ],
+        "costDollars": { "total": 0.007 },
+    })
+}
+
+async fn add_provider(app: &Application, owner: &User, input: Value) -> Value {
+    app.post(PROVIDERS)
+        .acting_as(owner)
+        .json(input)
+        .await
+        .assert_created()
+        .json()
+}
+
+async fn providers(app: &Application, owner: &User) -> Value {
+    app.get(PROVIDERS).acting_as(owner).await.assert_ok().json()
+}
+
+async fn search(app: &Application, token: &str) -> Value {
+    tool(app, token, "web_search", json!({ "query": "rust ownership" })).await
+}
+
+async fn agent_key(app: &Application) -> (User, String) {
+    let owner = a_user("owner@example.com").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    let agent = an_agent(&workspace, "Builder").await;
+    let (_, token) = create_api_key(workspace.id, agent.id, "runner", "write", None, None)
+        .await
+        .expect("a key");
+    let _providers = client::fake().with(EXA, exa_reply());
+    add_provider(app, &owner, json!({ "kind": "exa", "api_key": "exa-secret" })).await;
+
+    (owner, token)
+}
+
+// An agent searches with the workspace's default provider and the cost is kept.
+// GIVEN Exa as the default and Brave at 3000 micro-dollars, and an agent with a write key
+// WHEN the agent searches, and searches again after Brave becomes the default
+// THEN each reply has the title, link and text of the web results, as one line each
+// AND the rows hold the agent, the provider and the cost: Exa's 7000 and Brave's saved 3000
+#[laravel::test]
+async fn an_agent_searches_through_exa_and_brave_and_each_search_is_recorded(app: Application) {
+    let (owner, token) = agent_key(&app).await;
+    let providers_fake = client::fake().prevent_stray_requests().with(EXA, exa_reply()).with(
+        BRAVE,
+        json!({ "web": { "results": [{
+                "title": "Tokio",
+                "url": "https://tokio.rs/",
+                "description": "An async runtime.",
+                "extra_snippets": ["Reliable."],
+            }] } }),
+    );
+    let brave = add_provider(
+        &app,
+        &owner,
+        json!({ "kind": "brave", "api_key": "brave-secret", "price_micro_usd": 3000 }),
+    )
+    .await;
+
+    let through_exa = search(&app, &token).await;
+    let brave_url = format!("{PROVIDERS}/{}", brave["search_provider_id"].as_str().expect("an id"));
+    app.patch(brave_url)
+        .acting_as(&owner)
+        .json(json!({ "is_default": true }))
+        .await
+        .assert_no_content();
+    let through_brave = search(&app, &token).await;
+
+    assert_eq!(
+        through_exa["structuredContent"],
+        json!({ "provider": "exa", "results": [{
+            "title": "Rust book",
+            "url": "https://doc.rust-lang.org/book",
+            "text": "Ownership Borrowing",
+            "published_at": "2026-01-01T00:00:00.000Z",
+        }] })
+    );
+    assert_eq!(
+        through_brave["structuredContent"],
+        json!({ "provider": "brave", "results": [{
+            "title": "Tokio",
+            "url": "https://tokio.rs/",
+            "text": "An async runtime. Reliable.",
+            "published_at": null,
+        }] })
+    );
+    providers_fake.assert_sent(|request| request.has_header("x-api-key", "exa-secret"));
+    providers_fake.assert_sent(|request| request.has_header("x-subscription-token", "brave-secret"));
+    let rows: Vec<_> = WebSearch::query()
+        .order_by(WebSearch::id.asc())
+        .get()
+        .await
+        .expect("searches")
+        .into_iter()
+        .map(|row| (row.provider_kind, row.cost_micro_usd, row.session_id))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (SearchProviderKind::Exa, Some(7000), None),
+            (SearchProviderKind::Brave, Some(3000), None),
+        ]
+    );
+}
+
+// A key that the provider refuses is not saved.
+// GIVEN a workspace without a provider
+// WHEN its owner adds Brave with a refused key, then adds Exa and replaces its key with a refused one
+// THEN each refusal is a validation error on api_key that names the provider
+// AND only Exa is saved, with its first key
+#[laravel::test]
+async fn a_refused_key_saves_nothing(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let _providers = client::fake()
+        .with(EXA, client::sequence().push(exa_reply()).push(401))
+        .with(
+            BRAVE,
+            client::response()
+                .status(422)
+                .body(r#"{"error":{"code":"SUBSCRIPTION_TOKEN_INVALID"}}"#),
+        );
+
+    let refused_add = app
+        .post(PROVIDERS)
+        .acting_as(&owner)
+        .json(json!({ "kind": "brave", "api_key": "wrong" }))
+        .await;
+    let exa = add_provider(&app, &owner, json!({ "kind": "exa", "api_key": "exa-secret" })).await;
+    let exa_id = exa["search_provider_id"].as_str().expect("an id");
+    let refused_replacement = app
+        .put(format!("{PROVIDERS}/{exa_id}/key"))
+        .acting_as(&owner)
+        .json(json!({ "api_key": "wrong" }))
+        .await;
+
+    for (reply, message) in [
+        (refused_add, "Brave Search rejected this key."),
+        (refused_replacement, "Exa rejected this key."),
+    ] {
+        let reply = reply.assert_unprocessable().assert_invalid(&["api_key"]).json();
+        assert_eq!(reply["errors"]["api_key"][0], message);
+    }
+    app.assert_database_count("search_providers", 1).await;
+    app.assert_database_count("web_searches", 0).await;
+    let api_key = SearchProvider::query()
+        .first()
+        .await
+        .expect("a query")
+        .expect("Exa")
+        .encrypted_api_key;
+    assert_eq!(api_key.as_str(), "exa-secret");
+}
+
+// A key that stops working shows on the provider until a search works again.
+// GIVEN Exa as the provider
+// WHEN Exa answers 401 to a search, and answers the next one
+// THEN the agent gets one sentence and the provider is key_rejected, with no row for that search
+// AND the next search makes it connected again
+#[laravel::test]
+async fn a_key_refused_during_a_search_marks_the_provider(app: Application) {
+    let (owner, token) = agent_key(&app).await;
+    let _providers = client::fake().with(EXA, client::sequence().push(401).push(exa_reply()));
+
+    let refused = search(&app, &token).await;
+
+    assert_eq!(
+        failure_text(&refused),
+        "Exa rejected this workspace's key, so an owner must replace it in Settings."
+    );
+    assert_eq!(providers(&app, &owner).await[0]["status"], "key_rejected");
+    app.assert_database_count("web_searches", 0).await;
+
+    search(&app, &token).await;
+
+    assert_eq!(providers(&app, &owner).await[0]["status"], "connected");
+}
+
+// Only owners and admins who are people manage providers, and no reply holds a key.
+// GIVEN Exa in "acme", a member, an agent with the admin role and its write key, and an outsider
+// WHEN each of them reads or changes the providers
+// THEN the member and the agent get 403 and the outsider gets 404
+// AND the owner's list holds no key
+#[laravel::test]
+async fn only_people_who_manage_the_workspace_manage_search_providers(app: Application) {
+    let (owner, agent_token) = agent_key(&app).await;
+    let member = a_user("member@example.com").await;
+    let outsider = a_user("outsider@example.com").await;
+    a_workspace(&outsider, "beta").await;
+    let listed = providers(&app, &owner).await;
+    let provider_id = listed[0]["search_provider_id"].as_str().expect("an id");
+    let workspace = Workspace::first_where(Workspace::slug.eq("acme"))
+        .await
+        .expect("a query")
+        .expect("acme");
+    join(&workspace, &member, "member").await;
+    db::query!("UPDATE workspace_members SET role = 'admin' WHERE role = 'member' AND user_id <> {member.id}")
+        .statement()
+        .await
+        .expect("an agent with the admin role");
+
+    app.get(PROVIDERS).acting_as(&member).await.assert_forbidden();
+    app.delete(format!("{PROVIDERS}/{provider_id}"))
+        .acting_as(&member)
+        .await
+        .assert_forbidden();
+    app.get(PROVIDERS).token(&agent_token).await.assert_forbidden();
+    app.delete(format!("{PROVIDERS}/{provider_id}"))
+        .token(&agent_token)
+        .await
+        .assert_forbidden();
+    app.get(PROVIDERS).acting_as(&outsider).await.assert_not_found();
+    app.delete(format!("/api/workspaces/beta/search-providers/{provider_id}"))
+        .acting_as(&outsider)
+        .await
+        .assert_not_found();
+
+    assert_eq!(
+        listed,
+        json!([{
+            "search_provider_id": provider_id,
+            "kind": "exa",
+            "price_micro_usd": null,
+            "status": "connected",
+            "is_default": true,
+        }])
+    );
+    app.assert_database_count("search_providers", 1).await;
+}
+
+// The tool exists only where a search can run and for a key that may spend money.
+// GIVEN a workspace with a read key and a write key
+// WHEN each lists the tools before and after the owner adds Exa
+// THEN web_search is listed only for the write key once Exa exists
+// AND a call before that names the missing provider, and the read key's call is refused
+#[laravel::test]
+async fn the_search_tool_needs_a_provider_and_a_write_key(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let read = an_api_key(&app, &owner, "read").await;
+    let write = an_api_key(&app, &owner, "write").await;
+
+    let without_provider = rpc(&app, &write, LEGACY_VERSION, "tools/list", json!({})).await;
+    let refused = search(&app, &write).await;
+    let _providers = client::fake().with(EXA, exa_reply());
+    add_provider(&app, &owner, json!({ "kind": "exa", "api_key": "exa-secret" })).await;
+    let for_read = rpc(&app, &read, LEGACY_VERSION, "tools/list", json!({})).await;
+    let for_write = rpc(&app, &write, LEGACY_VERSION, "tools/list", json!({})).await;
+
+    assert!(!tool_names(&without_provider).contains(&"web_search"));
+    assert_eq!(
+        failure_text(&refused),
+        "This workspace has no web search provider. An owner can add one in Settings."
+    );
+    assert!(!tool_names(&for_read).contains(&"web_search"));
+    assert!(tool_names(&for_write).contains(&"web_search"));
+    assert_eq!(failure_text(&search(&app, &read).await), "This key is read-only.");
+}
+
+// An Assistant gets the tool too, and its search counts for the session that asked.
+// GIVEN Exa and an Assistant with an OpenAI-compatible provider
+// WHEN a member asks it something and its model calls web_search
+// THEN the model is offered the tool
+// AND the row holds the Assistant, that session and the cost of 7000
+#[laravel::test(app = app_allowing_private_urls)]
+async fn an_assistant_search_is_recorded_with_its_session(app: Application) {
+    let _queue = queue::fake();
+    let owner = a_user("owner@example.com").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    let _providers = client::fake().with(EXA, exa_reply());
+    add_provider(&app, &owner, json!({ "kind": "exa", "api_key": "exa-secret" })).await;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
+    let base = format!("http://{}/v1", listener.local_addr().expect("an address"));
+    let handler = |Json(request): Json<Value>| async move {
+        let messages = request["messages"].as_array().expect("messages");
+        let event = if messages.last().expect("a message")["role"] == "tool" {
+            json!({ "choices": [{ "delta": { "content": "Done." }, "finish_reason": "stop" }] })
+        } else {
+            let tools = request["tools"].as_array().expect("tools");
+            assert!(tools.iter().any(|tool| tool["function"]["name"] == "web_search"));
+            let function = json!({ "name": "web_search", "arguments": r#"{"query":"rust"}"# });
+            let call = json!({ "index": 0, "id": "call_1", "type": "function", "function": function });
+            json!({ "choices": [{ "delta": { "tool_calls": [call] } }] })
+        };
+        format!("data: {event}\n\ndata: [DONE]\n\n")
+    };
+    let server = Router::new().route("/v1/chat/completions", post(handler));
+    tokio::spawn(async move { axum::serve(listener, server).await });
+    let model = app
+        .post("/api/workspaces/acme/ai-providers")
+        .acting_as(&owner)
+        .json(json!({ "name": "Local", "kind": "openai_compatible", "base_url": base, "api_key": "model-secret" }))
+        .await
+        .assert_created()
+        .json();
+    let assistant = app
+        .post("/api/workspaces/acme/agents")
+        .acting_as(&owner)
+        .json(json!({ "name": "Analyst", "provider_id": model["provider_id"], "model": "analyst" }))
+        .await
+        .assert_created()
+        .json();
+    let session = app
+        .post("/api/workspaces/acme/sessions")
+        .acting_as(&owner)
+        .json(json!({ "text": "Search", "file_ids": [], "agent_id": assistant["user_id"] }))
+        .await
+        .assert_created()
+        .json();
+    let session_id: Uuid = session["session_id"].as_str().expect("an id").parse().expect("a uuid");
+
+    RunAssistant {
+        workspace_id: workspace.id,
+        session_id,
+    }
+    .handle()
+    .await
+    .expect("a turn");
+
+    let row = WebSearch::query().first().await.expect("a query").expect("a search");
+    assert_eq!(row.agent_id.to_string(), assistant["user_id"].as_str().expect("an id"));
+    assert_eq!(row.session_id, Some(session_id));
+    assert_eq!(row.cost_micro_usd, Some(7000));
+}

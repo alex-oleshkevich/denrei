@@ -263,7 +263,7 @@ impl RunAssistant {
         .ok_or_else(|| laravel::abort(404))?;
         let model = session.model.as_deref().ok_or_else(|| laravel::abort(409))?;
         let mut messages = self.messages(session).await?;
-        let mut tools = assistant::tools(session)?;
+        let mut tools = assistant::tools(session).await?;
         if Self::can_read_code(session).await? {
             tools.extend(assistant_code::tools());
         }

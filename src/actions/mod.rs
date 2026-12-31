@@ -44,6 +44,7 @@ pub mod runners;
 pub mod search;
 pub mod secrets;
 pub mod trash;
+pub mod web_search;
 pub mod webhook_deliveries;
 pub mod webhook_messages;
 pub mod webhooks;

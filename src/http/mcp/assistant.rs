@@ -3,12 +3,13 @@ use axum::http::Request;
 use laravel::str::Uuid;
 use serde_json::{Value, json};
 
-use super::{Caller, Denrei, service};
+use super::{Caller, Denrei, service, web_search};
 use crate::actions::mockups::mockup_by_ref;
 use crate::actions::oauth::app_url;
 use crate::actions::plans::find_plan;
 use crate::actions::plans::replies::Origin;
 use crate::actions::projects::ProjectScope;
+use crate::actions::web_search::default_search_provider;
 use crate::models::{AgentSession, MockupKind, UserKind};
 
 const MAX_TOOL_BYTES: usize = 1024 * 1024;
@@ -42,6 +43,7 @@ fn allowed(session: &AgentSession, name: &str) -> bool {
             | "epic_list"
             | "epic_get"
             | "memory_list"
+            | web_search::TOOL_NAME
     ) || writes(name)
 }
 
@@ -63,9 +65,11 @@ pub(crate) fn writes(name: &str) -> bool {
     )
 }
 
-pub(crate) fn tools(session: &AgentSession) -> laravel::Result<Vec<Value>> {
+pub(crate) async fn tools(session: &AgentSession) -> laravel::Result<Vec<Value>> {
+    let can_search = default_search_provider(session.workspace_id).await?.is_some();
     Ok(Denrei::new()?.tool_router.list_all().into_iter()
         .filter(|tool| allowed(session, &tool.name))
+        .filter(|tool| can_search || tool.name != web_search::TOOL_NAME)
         .map(|tool| json!({"type":"function","function":{"name":tool.name,"description":tool.description,"parameters":tool.input_schema.as_ref()}}))
         .collect())
 }
