@@ -1,3 +1,4 @@
+use std::ops::RangeInclusive;
 use std::sync::LazyLock;
 use std::time::Duration;
 
@@ -25,6 +26,8 @@ const MAX_LINK_BYTES: usize = 2048;
 const MAX_TEXT_CHARS: usize = 2000;
 const MAX_DATE_CHARS: usize = 64;
 const MICRO_USD_PER_USD: f64 = 1_000_000.0;
+// They can carry hidden text to a model. Names keep them, because Japanese names use them.
+const VARIATION_SELECTORS: RangeInclusive<char> = '\u{E0100}'..='\u{E01EF}';
 
 // It follows no redirect, which could carry the key to another host.
 static CLIENT: LazyLock<Client> =
@@ -305,5 +308,9 @@ fn cleaned(result: SearchResult) -> Option<SearchResult> {
 fn one_line(text: &str, max_chars: usize) -> String {
     let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
 
-    strip_hidden_characters(&words).chars().take(max_chars).collect()
+    strip_hidden_characters(&words)
+        .chars()
+        .filter(|character| !VARIATION_SELECTORS.contains(character))
+        .take(max_chars)
+        .collect()
 }
