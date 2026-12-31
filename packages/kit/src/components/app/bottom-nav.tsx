@@ -35,7 +35,7 @@ function BottomNavTab({ item }: BottomNavTabProps) {
         props: {
             "aria-current": item.isCurrent ? "page" : undefined,
             className:
-                "group flex h-header min-w-0 flex-1 flex-col items-center justify-center gap-0.5 font-medium text-fg-tertiary text-meta outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset disabled:opacity-50 aria-[current=page]:text-fg-primary",
+                "press-shrink group flex h-header min-w-0 flex-1 flex-col items-center justify-center gap-0.5 font-medium text-fg-tertiary text-meta outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset disabled:opacity-50 aria-[current=page]:text-fg-primary",
             children: (
                 <>
                     <span

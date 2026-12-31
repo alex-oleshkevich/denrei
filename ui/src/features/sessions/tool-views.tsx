@@ -264,7 +264,7 @@ export const ToolRow = memo(function ToolRow({
             <Trace>
                 <button
                     type="button"
-                    className="cursor-pointer items-center gap-1"
+                    className="press-row cursor-pointer items-center gap-1"
                     aria-expanded={open}
                     onClick={() => onOpenChange(!open)}
                 >

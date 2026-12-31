@@ -84,7 +84,7 @@ export const PullRequestLink = memo(function PullRequestLink(props: PullRequestL
             aria-label={name}
             // A draggable card around the link would take the pointer as the start of a drag.
             onPointerDown={(event) => event.stopPropagation()}
-            className="relative z-[1] flex shrink-0 rounded-md outline-none after:absolute after:-inset-0.5 transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus"
+            className="press-shrink relative z-[1] flex shrink-0 rounded-md outline-none after:absolute after:-inset-0.5 transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus"
         >
             <PullRequestIcon state={props.state} checks={props.checks} />
         </a>
@@ -101,7 +101,7 @@ const PullRequestRow = memo(function PullRequestRow(props: PullRequestItem) {
             rel="noreferrer"
             title={name}
             aria-label={name}
-            className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 font-medium text-fg-secondary text-ui outline-none transition-colors duration-150 hover:bg-band hover:text-fg-primary hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus"
+            className="press-row flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 font-medium text-fg-secondary text-ui outline-none transition-colors duration-150 hover:bg-band hover:text-fg-primary hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus"
         >
             <PullRequestIcon state={props.state} checks={props.checks} className="-mx-0.5" />
             <span className="truncate">{props.title}</span>

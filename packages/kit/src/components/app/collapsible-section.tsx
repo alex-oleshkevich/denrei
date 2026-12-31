@@ -56,7 +56,7 @@ export function CollapsibleSection({
                         aria-expanded={isOpen}
                         aria-controls={bodyId}
                         onClick={toggle}
-                        className="-ml-2 flex h-prop min-w-0 flex-1 max-md:h-touch items-center gap-2 rounded-lg px-2 text-left text-ui outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus @2xl/main:-ml-[30px]"
+                        className="press-row -ml-2 flex h-prop min-w-0 flex-1 max-md:h-touch items-center gap-2 rounded-lg px-2 text-left text-ui outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus @2xl/main:-ml-[30px]"
                     >
                         <ChevronRight
                             className={cn(

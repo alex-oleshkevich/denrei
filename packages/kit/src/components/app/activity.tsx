@@ -75,7 +75,7 @@ export function ReactionBar({ reactions, onToggle }: ReactionBarProps) {
                     title={reaction.names}
                     disabled={!onToggle}
                     onClick={() => onToggle?.(reaction.emoji)}
-                    className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-focus aria-pressed:[&>span]:border-brand aria-pressed:[&>span]:bg-brand/10"
+                    className="press-shrink rounded-full outline-none focus-visible:ring-2 focus-visible:ring-focus aria-pressed:[&>span]:border-brand aria-pressed:[&>span]:bg-brand/10"
                 >
                     <Pill tone={reaction.mine ? "brand" : "neutral"}>{reaction.emoji}</Pill>
                 </button>

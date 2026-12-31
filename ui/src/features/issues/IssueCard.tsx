@@ -58,7 +58,7 @@ export const IssueCard = memo(function IssueCard({
     return (
         <div
             className={cn(
-                "relative flex flex-col gap-1.5 rounded-lg bg-tile px-3 py-2.5 shadow-card outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus",
+                "press-row relative flex flex-col gap-1.5 rounded-lg bg-tile px-3 py-2.5 shadow-card outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus",
                 className,
             )}
             {...props}

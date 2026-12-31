@@ -87,7 +87,7 @@ export const Checkbox = memo(function Checkbox({ checked, onChange, label, disab
             aria-label={label}
             disabled={disabled}
             className={cn(
-                "grid size-3.5 shrink-0 place-items-center rounded-sm border border-fg-quaternary bg-panel text-brand-foreground outline-none hover:border-fg-quaternary focus-visible:ring-2 focus-visible:ring-focus data-checked:border-transparent data-disabled:border-line-primary data-checked:bg-brand data-disabled:bg-band",
+                "press-shrink grid size-3.5 shrink-0 place-items-center rounded-sm border border-fg-quaternary bg-panel text-brand-foreground outline-none hover:border-fg-quaternary focus-visible:ring-2 focus-visible:ring-focus data-checked:border-transparent data-disabled:border-line-primary data-checked:bg-brand data-disabled:bg-band",
                 hover,
                 className,
             )}

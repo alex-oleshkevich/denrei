@@ -288,7 +288,7 @@ export const Composer = memo(function Composer({
                                 aria-selected={command === active}
                                 onClick={() => insert(command)}
                                 onPointerMove={() => setHighlighted(command.name)}
-                                className="flex h-item cursor-default items-center gap-3 rounded-md px-3 text-fg-secondary text-ui aria-selected:bg-band aria-selected:text-fg-primary"
+                                className="press-row flex h-item cursor-default items-center gap-3 rounded-md px-3 text-fg-secondary text-ui aria-selected:bg-band aria-selected:text-fg-primary"
                             >
                                 <span className="shrink-0 font-medium text-fg-primary">/{command.name}</span>
                                 <span className="min-w-0 truncate text-fg-tertiary">{command.description}</span>
