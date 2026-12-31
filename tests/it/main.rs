@@ -11,6 +11,7 @@ mod agent_skill;
 mod agent_stopped;
 mod agents;
 mod apps;
+mod assistant_code;
 mod clerk;
 mod cli;
 mod comments;

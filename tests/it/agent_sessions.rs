@@ -96,7 +96,7 @@ async fn session_row(session: &Value) -> AgentSession {
     .expect("a session")
 }
 
-async fn an_assistant(app: &Application, owner: &User, base: &str) -> Value {
+pub async fn an_assistant(app: &Application, owner: &User, base: &str) -> Value {
     let provider = app
         .post("/api/workspaces/acme/ai-providers")
         .acting_as(owner)

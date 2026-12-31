@@ -10,7 +10,7 @@ use crate::common::roster;
 use http::{a_project, an_api_key};
 use roster::{a_user, a_workspace, join};
 
-fn configured_app() -> Application {
+pub fn configured_app() -> Application {
     app::testing::configure()
         .with_envs([
             ("AUTH_MODE", "password"),
