@@ -11,6 +11,7 @@ use crate::actions::epics::epic_changes;
 use crate::actions::issues::{find_issue, find_live_issue_in_project};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::{ProjectScope, find_project};
+use crate::actions::releases::release_change;
 use crate::models::{Issue, IssueRelation, RelationKind, Status, StatusCategory};
 use crate::sync::{Action, Change, record_change};
 
@@ -226,6 +227,7 @@ pub async fn add_relation(
                     action: Action::Update,
                 });
                 changes.extend(epic_changes(issue.epic_id, None));
+                changes.extend(issue.release_id.map(release_change));
                 changes.extend(related_issue_changes(issue.id).await?);
             }
         }

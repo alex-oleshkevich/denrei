@@ -2,7 +2,7 @@ import { delay, HttpResponse, http } from "msw"
 import type { WorkspaceMembership } from "@/auth/queries"
 import { Route } from "@/routes/$workspace/projects.$key.releases.index"
 import { mockReleases } from "@/test/release-handlers"
-import { daysFromToday, sampleReleaseViews, sampleUser } from "@/test/sample-data"
+import { daysFromToday, sampleApps, sampleReleaseViews, sampleUser } from "@/test/sample-data"
 import { AppAt, screen } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import { LONG_TEXT } from "./releases-sample"
@@ -37,6 +37,18 @@ const meta = preview.meta({
 })
 
 export const Default = meta.story({ render: releasesPage() })
+export const Released = meta.story({ render: releasesPage({ state: "released" }) })
+export const Canceled = meta.story({ render: releasesPage({ state: "canceled" }) })
+export const AllReleases = meta.story({ render: releasesPage({ state: "all" }) })
+export const FilteredByApp = meta.story({ render: releasesPage({ app: sampleApps[2]?.app_id ?? "" }) })
+export const OrderedByProgress = meta.story({ render: releasesPage({ orderBy: "progress" }) })
+export const NoMatch = meta.story({ render: releasesPage({ state: "released", app: sampleApps[3]?.app_id ?? "" }) })
+export const EmptyTab = meta.story({
+    render: releasesPage({ state: "released" }),
+    beforeEach({ msw }) {
+        msw.use(...mockReleases(sampleReleaseViews.filter((release) => release.stage !== "released")))
+    },
+})
 
 export const Empty = meta.story({
     render: releasesPage(),
