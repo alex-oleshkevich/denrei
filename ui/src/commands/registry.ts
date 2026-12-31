@@ -46,7 +46,9 @@ export type CommandScope =
     | "issueList"
     | "pages"
     | "page"
+    | "assistant"
     | "session"
+    | "sessionQuestion"
     | "sessionSend"
     | "sessionEdit"
     | "waitingMessage"
@@ -177,6 +179,7 @@ export type CommandContext = {
     codeHost?: { disconnect(): void }
     sessionList?: { isShown: true }
     session?: { title: string; canStop: boolean; stop(): void; canRelease: boolean; release(): void }
+    sessionQuestion?: { answer(): void }
     sessionSend?: { mode: SendMode; send(mode: SendMode): void }
     sessionEdit?: { cancel(): void }
     waitingMessage?: {
@@ -323,6 +326,7 @@ export type CommandContext = {
         edit?(): void
         remove?(): void
     }
+    assistant?: { ask(): void; startNew?(): void; openFull?(): void }
     page?: {
         title: string
         isTrashed: boolean
@@ -767,6 +771,36 @@ export const commands: readonly Command[] = [
         scope: "global",
         when: ({ signOut }) => signOut !== undefined,
         run: ({ signOut }) => signOut(),
+    },
+    {
+        id: "ask-assistant",
+        title: "Ask assistant",
+        section: "General",
+        keywords: ["agent", "chat", "ai"],
+        hotkey: "Mod+J",
+        scope: "assistant",
+        movesFocus: true,
+        ignoresRepeat: true,
+        run: ({ assistant }) => assistant.ask(),
+    },
+    {
+        id: "assistant-chat-new",
+        title: "New assistant chat",
+        section: "General",
+        keywords: ["agent", "start"],
+        scope: "assistant",
+        movesFocus: true,
+        when: ({ assistant }) => assistant?.startNew !== undefined,
+        run: ({ assistant }) => assistant.startNew?.(),
+    },
+    {
+        id: "assistant-chat-open",
+        title: "Open assistant chat in full",
+        section: "General",
+        keywords: ["agent", "expand", "session"],
+        scope: "assistant",
+        when: ({ assistant }) => assistant?.openFull !== undefined,
+        run: ({ assistant }) => assistant.openFull?.(),
     },
     {
         id: "invite-members",
@@ -1262,6 +1296,15 @@ export const commands: readonly Command[] = [
         scope: "session",
         when: ({ session }) => session?.canRelease === true,
         run: ({ session }) => session.release(),
+    },
+    {
+        id: "session-answer",
+        title: "Answer the question",
+        section: "Session",
+        keywords: ["reply", "choose", "option"],
+        scope: "sessionQuestion",
+        movesFocus: true,
+        run: ({ sessionQuestion }) => sessionQuestion.answer(),
     },
     {
         id: "session-send-steer",

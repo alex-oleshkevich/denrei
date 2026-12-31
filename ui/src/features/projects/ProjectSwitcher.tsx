@@ -30,7 +30,6 @@ export function ProjectSwitcher({ workspace, project, projects, sectionId, defau
                     type="button"
                     aria-haspopup="dialog"
                     aria-expanded={isOpen}
-                    aria-label={`${project.name}, ${sectionLabel}. Switch section or project`}
                     onClick={() => setIsOpen(true)}
                     className="flex h-touch max-w-full flex-col justify-center rounded-md pr-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
                 >

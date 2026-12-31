@@ -4,8 +4,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use app::actions::agent_sessions::{
-    NewSession, SendMode, agent_choices, release_queue, send_prompt, session_detail, session_summary, set_options,
-    start_session, steer_prompt, stop_session,
+    NewPrompt, NewSession, PromptContext, SendMode, agent_choices, release_queue, send_prompt, session_detail,
+    session_summary, set_options, start_session, steer_prompt, stop_session,
 };
 use app::actions::agents::create_agent;
 use app::actions::connections::{
@@ -58,7 +58,7 @@ const SIXTEEN_BIT_LENGTH: u8 = 126;
 const SIXTY_FOUR_BIT_LENGTH: u8 = 127;
 const ZERO_MASK_KEY: [u8; 4] = [0; 4];
 
-type Socket = WebSocketStream<TcpStream>;
+pub(crate) type Socket = WebSocketStream<TcpStream>;
 
 fn app_with_fast_timings() -> Application {
     app::testing::configure()
@@ -73,7 +73,7 @@ fn app_with_fast_timings() -> Application {
         .create()
 }
 
-fn app_with_slow_pings() -> Application {
+pub(crate) fn app_with_slow_pings() -> Application {
     app::testing::configure()
         .with_services(|app| {
             app.instance(RunnerConfig {
@@ -99,13 +99,13 @@ fn app_with_fast_releases() -> Application {
         .create()
 }
 
-struct World {
-    workspace: Workspace,
-    owner_id: Uuid,
+pub(crate) struct World {
+    pub(crate) workspace: Workspace,
+    pub(crate) owner_id: Uuid,
     address: SocketAddr,
 }
 
-async fn world(app: Application) -> World {
+pub(crate) async fn world(app: Application) -> World {
     let owner = a_user("owner@example.com").await;
     let workspace = a_workspace(&owner, "acme").await;
     app.boot().await.expect("a booted application");
@@ -121,7 +121,7 @@ async fn world(app: Application) -> World {
 }
 
 impl World {
-    async fn an_agent(&self, name: &str) -> User {
+    pub(crate) async fn an_agent(&self, name: &str) -> User {
         let workspace_id = self.workspace.id;
         let (agent, _) = db::transaction(async |tx| {
             lock_workspace(workspace_id).await?;
@@ -133,7 +133,12 @@ impl World {
         agent
     }
 
-    async fn access_token(&self, client_id: &str, user_id: Uuid, granted_by: Option<Uuid>) -> (Connection, String) {
+    pub(crate) async fn access_token(
+        &self,
+        client_id: &str,
+        user_id: Uuid,
+        granted_by: Option<Uuid>,
+    ) -> (Connection, String) {
         let secret = laravel::str::random(SECRET_LENGTH);
         let connection = create!(Connection {
             id: laravel::str::uuid7(),
@@ -162,14 +167,14 @@ impl World {
             .1
     }
 
-    async fn agent_connection(&self, name: &str, granted_by: Uuid) -> (User, Connection, String) {
+    pub(crate) async fn agent_connection(&self, name: &str, granted_by: Uuid) -> (User, Connection, String) {
         let agent = self.an_agent(name).await;
         let (connection, token) = self.access_token(RUNNER_CLIENT_ID, agent.id, Some(granted_by)).await;
 
         (agent, connection, token)
     }
 
-    async fn runner(&self, token: &str) -> Result<Socket, u16> {
+    pub(crate) async fn runner(&self, token: &str) -> Result<Socket, u16> {
         let mut request = "ws://localhost:8040/runner/ws"
             .into_client_request()
             .expect("a request");
@@ -185,7 +190,7 @@ impl World {
         }
     }
 
-    async fn online(&self, token: &str, name: &str) -> Socket {
+    pub(crate) async fn online(&self, token: &str, name: &str) -> Socket {
         let mut socket = self.runner(token).await.expect("an upgrade");
         let reply = say_hello(&mut socket, name).await;
         assert!(reply["result"].is_object(), "{reply}");
@@ -239,7 +244,7 @@ impl World {
     }
 }
 
-async fn next_json(socket: &mut Socket) -> Value {
+pub(crate) async fn next_json(socket: &mut Socket) -> Value {
     loop {
         let frame = next_frame(socket).await;
         if frame["method"] != "mcp/config" {
@@ -308,7 +313,7 @@ fn hello_params(name: &str) -> Value {
     json!({ "name": name, "labels": ["os=linux"], "runner_version": "0.4.0", "max_running": 2 })
 }
 
-async fn send_hello(socket: &mut Socket, params: Value) {
+pub(crate) async fn send_hello(socket: &mut Socket, params: Value) {
     let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "runner/hello", "params": params });
     send_text(socket, request.to_string()).await;
 }
@@ -752,7 +757,7 @@ async fn eventually<T>(mut check: impl AsyncFnMut() -> Option<T>) -> T {
     panic!("the condition never held");
 }
 
-async fn when_status(session_id: Uuid, status: SessionStatus) -> AgentSession {
+pub(crate) async fn when_status(session_id: Uuid, status: SessionStatus) -> AgentSession {
     eventually(async || {
         AgentSession::find(session_id)
             .await
@@ -789,7 +794,7 @@ async fn offline_agent(world: &World, name: &str) -> (User, String) {
     (agent, token)
 }
 
-async fn running_session(world: &World, agent_id: Uuid) -> AgentSession {
+pub(crate) async fn running_session(world: &World, agent_id: Uuid) -> AgentSession {
     let session = world.a_session(agent_id, 1).await;
     let session_id = session.id;
     db::query!("UPDATE agent_sessions SET status = 'running' WHERE id = {session_id}")
@@ -809,7 +814,7 @@ async fn entry_rows(session_id: Uuid) -> Vec<SessionEntry> {
         .expect("entries")
 }
 
-async fn error_bodies(session_id: Uuid) -> Vec<Value> {
+pub(crate) async fn error_bodies(session_id: Uuid) -> Vec<Value> {
     entry_rows(session_id)
         .await
         .into_iter()
@@ -836,7 +841,7 @@ async fn queued_in(
             agent_id,
             text: text.to_owned(),
             file_ids: Vec::new(),
-            plan_item_ids: Vec::new(),
+            context: PromptContext::default(),
             model: None,
             effort: None,
             title: None,
@@ -859,7 +864,7 @@ async fn timeline(session_id: Uuid) -> Vec<Value> {
     detail["entries"].as_array().expect("entries").clone()
 }
 
-async fn next_prompt(socket: &mut Socket) -> Value {
+pub(crate) async fn next_prompt(socket: &mut Socket) -> Value {
     let frame = next_json(socket).await;
     assert_eq!(frame["method"], "session/prompt", "{frame}");
 
@@ -870,7 +875,7 @@ async fn nothing_within_quiet(socket: &mut Socket) {
     assert!(tokio::time::timeout(QUIET, next_json(socket)).await.is_err());
 }
 
-async fn answer(socket: &mut Socket, request: &Value, result: Value) {
+pub(crate) async fn answer(socket: &mut Socket, request: &Value, result: Value) {
     let reply = json!({ "jsonrpc": "2.0", "id": request["id"], "result": result });
     send_text(socket, reply.to_string()).await;
 }
@@ -892,7 +897,7 @@ async fn send_entries(socket: &mut Socket, id: u64, session_id: Uuid, entries: V
     next_json(socket).await
 }
 
-async fn send_state(socket: &mut Socket, params: Value) {
+pub(crate) async fn send_state(socket: &mut Socket, params: Value) {
     let notification = json!({ "jsonrpc": "2.0", "method": "session/state", "params": params });
     send_text(socket, notification.to_string()).await;
 }
@@ -936,7 +941,7 @@ async fn runner_choices_reach_the_composer_and_return_on_the_prompt(app: Applica
             agent_id: agent.id,
             text: "Hello".into(),
             file_ids: Vec::new(),
-            plan_item_ids: Vec::new(),
+            context: PromptContext::default(),
             model: Some("sonnet".into()),
             effort: Some("low".into()),
             title: None,
@@ -966,7 +971,7 @@ async fn a_plan_chat_names_its_plan_to_the_agent_only(app: Application) {
         agent_id: agent.id,
         text: "Draft it".into(),
         file_ids: Vec::new(),
-        plan_item_ids: Vec::new(),
+        context: PromptContext::default(),
         model: None,
         effort: None,
         title: Some("Offline".into()),
@@ -1007,6 +1012,8 @@ async fn a_plan_chat_names_its_plan_to_the_agent_only(app: Application) {
         "{sent}"
     );
     assert!(sent.contains("- \"Map\": \"https://example.com/map\""), "{sent}");
+    let prompt_id = frame["params"]["prompt_id"].as_str().expect("a prompt id");
+    assert!(sent.contains(&format!("This message's id is {prompt_id}")), "{sent}");
     let session_id: Uuid = view["session_id"].as_str().expect("a session").parse().expect("a uuid");
     assert_eq!(timeline(session_id).await[0]["text"], "Draft it");
 }
@@ -1153,10 +1160,7 @@ async fn terminal_usage_adds_once_and_replay_preserves_the_next_turn(app: Applic
         world.workspace.id,
         session.id,
         world.owner_id,
-        "Second",
-        &[],
-        &[],
-        SendMode::Queue,
+        NewPrompt::queued("Second"),
     )
     .await
     .expect("a prompt");
@@ -1418,10 +1422,7 @@ async fn a_running_session_gets_its_next_prompt_only_after_it_goes_idle(app: App
         world.workspace.id,
         session.id,
         world.owner_id,
-        "Next",
-        &[],
-        &[],
-        SendMode::Queue,
+        NewPrompt::queued("Next"),
     )
     .await
     .expect("a prompt");
@@ -1592,10 +1593,7 @@ async fn an_unanswered_prompt_is_not_sent_again(app: Application) {
         world.workspace.id,
         session.id,
         world.owner_id,
-        "Again",
-        &[],
-        &[],
-        SendMode::Queue,
+        NewPrompt::queued("Again"),
     )
     .await
     .expect("a prompt");
@@ -1619,10 +1617,7 @@ async fn a_prompt_takes_its_place_in_the_timeline_when_the_runner_takes_it(app: 
         world.workspace.id,
         session.id,
         world.owner_id,
-        "Next",
-        &[],
-        &[],
-        SendMode::Queue,
+        NewPrompt::queued("Next"),
     )
     .await
     .expect("a prompt");
@@ -1668,10 +1663,10 @@ async fn steer_into(world: &World, runner: &mut Socket, session: &AgentSession, 
         world.workspace.id,
         session.id,
         world.owner_id,
-        text,
-        &[],
-        &[],
-        SendMode::Steer,
+        NewPrompt {
+            mode: SendMode::Steer,
+            ..NewPrompt::queued(text)
+        },
     )
     .await
     .expect("a steer");
@@ -1925,7 +1920,7 @@ async fn releasing_an_agents_prompts_leaves_other_agents_and_workspaces_alone(ap
             agent_id: foreign_agent.id,
             text: "Elsewhere".to_owned(),
             file_ids: Vec::new(),
-            plan_item_ids: Vec::new(),
+            context: PromptContext::default(),
             model: None,
             effort: None,
             title: None,
@@ -1986,7 +1981,7 @@ async fn assert_interrupted(session_id: Uuid) {
     assert_eq!(error_bodies(session_id).await, vec![interrupted]);
 }
 
-fn hello_listing(running: Value) -> Value {
+pub(crate) fn hello_listing(running: Value) -> Value {
     let mut params = hello_params("laptop");
     params["running"] = running;
 
@@ -1996,8 +1991,8 @@ fn hello_listing(running: Value) -> Value {
 // GIVEN sessions A running, B asking, C running and D idle
 // AND a running session of another agent, and a running session of this agent's id in another workspace
 // WHEN the agent's runner says hello listing C and an id that is no session
-// THEN A and B read error with reason turn_failed and one "interrupted" error entry each
-// AND C and D keep their status and the two foreign sessions stay running
+// THEN A reads error with reason turn_failed and one "interrupted" error entry
+// AND B, C and D keep their status and the two foreign sessions stay running
 #[laravel::test(app = app_with_slow_pings)]
 async fn a_hello_interrupts_the_turns_the_runner_no_longer_has(app: Application) {
     let world = world(app).await;
@@ -2016,10 +2011,9 @@ async fn a_hello_interrupts_the_turns_the_runner_no_longer_has(app: Application)
     let reply = next_json(&mut socket).await;
     assert!(reply["result"].is_object(), "{reply}");
 
-    for session in [&lost, &asking] {
-        assert_interrupted(session.id).await;
-    }
+    assert_interrupted(lost.id).await;
     for (session, status) in [
+        (&asking, SessionStatus::Asking),
         (&alive, SessionStatus::Running),
         (&idle, SessionStatus::Idle),
         (&other_agents, SessionStatus::Running),
@@ -2179,10 +2173,7 @@ async fn a_stopped_sessions_messages_go_out_only_after_a_release_or_a_steer_now(
             world.workspace.id,
             session.id,
             world.owner_id,
-            "Next",
-            &[],
-            &[],
-            SendMode::Queue,
+            NewPrompt::queued("Next"),
         )
         .await
         .expect("a waiting message");

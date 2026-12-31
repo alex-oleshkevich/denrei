@@ -314,6 +314,7 @@ fn outside_calls(
     calls.extend(environment_outside_calls(epic_id));
     calls.extend(webhook_outside_calls());
     calls.extend(overview_outside_calls());
+    calls.extend(question_outside_calls());
     calls.extend([
         ("project_get", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
         (
@@ -402,6 +403,15 @@ fn outside_calls(
         ),
     ]);
     calls
+}
+
+// A key is no running session, so it asks nowhere in any project.
+fn question_outside_calls() -> [(&'static str, Value, &'static str); 1] {
+    [(
+        "question_ask",
+        json!({ "question": "Which project?" }),
+        "Only an agent in a running Denrei session can ask here. Use an issue or a comment.",
+    )]
 }
 
 fn overview_outside_calls() -> [(&'static str, Value, &'static str); 2] {

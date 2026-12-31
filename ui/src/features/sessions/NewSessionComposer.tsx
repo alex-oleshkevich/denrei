@@ -1,4 +1,4 @@
-import { Composer, type ComposerHandle } from "@denrei/kit/components/app/composer"
+import { Composer, type ComposerDraft, type ComposerHandle } from "@denrei/kit/components/app/composer"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { type ReactNode, type Ref, useState } from "react"
@@ -18,6 +18,9 @@ export type NewSessionComposerProps = {
     autoFocus?: boolean
     onStart: (input: NewSessionInput) => Promise<void>
     projectChip?: ReactNode
+    /** What the message is about, above the text. */
+    context?: ReactNode
+    draft?: ComposerDraft
     ref?: Ref<ComposerHandle>
 }
 
@@ -30,6 +33,8 @@ export function NewSessionComposer({
     autoFocus,
     onStart,
     projectChip,
+    context,
+    draft,
     ref,
 }: NewSessionComposerProps) {
     const [agentId, setAgentId] = useState<string | null>(null)
@@ -63,14 +68,20 @@ export function NewSessionComposer({
     return (
         <Composer
             ref={ref}
+            draft={draft}
             aria-label="Describe a task"
             placeholder={isMobile ? "Describe a task…" : `Describe a task for ${agent?.name ?? "an agent"}…`}
             disabled={!agent}
             canSubmit={canStart && !files.isUploading && !files.hasProblem}
             onSubmit={start}
             attachments={
-                files.attachments.length > 0 && (
-                    <PromptAttachments attachments={files.attachments} onRemove={files.remove} />
+                (context || files.attachments.length > 0) && (
+                    <>
+                        {context}
+                        {files.attachments.length > 0 && (
+                            <PromptAttachments attachments={files.attachments} onRemove={files.remove} />
+                        )}
+                    </>
                 )
             }
             onAddFiles={agent?.is_assistant ? undefined : files.add}

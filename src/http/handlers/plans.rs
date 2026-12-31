@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use super::apps::workspace_id;
 use super::workspaces::{SlugParam, human_workspace};
-use crate::actions::agent_sessions::NewSession;
+use crate::actions::agent_sessions::{NewSession, PromptContext};
 use crate::actions::plans::create::{CreateChoices, CreatedPlan, UndoneCreate, create_from_plan, undo_create};
 use crate::actions::plans::items::{
     NewPlanItem, PlanItemChange, PlanItemRemoval, add_item, change_item, remove_item, restore_item,
@@ -124,7 +124,7 @@ pub async fn store(
                 agent_id,
                 text: prompt,
                 file_ids: input.file_ids.unwrap_or_default(),
-                plan_item_ids: Vec::new(),
+                context: PromptContext::default(),
                 model: input.model,
                 effort: input.effort,
                 title: None,
@@ -202,7 +202,10 @@ pub async fn session(
         agent_id: input.agent_id,
         text: input.text,
         file_ids: input.file_ids.unwrap_or_default(),
-        plan_item_ids: input.plan_item_ids.unwrap_or_default(),
+        context: PromptContext {
+            plan_item_ids: input.plan_item_ids.unwrap_or_default(),
+            ..PromptContext::default()
+        },
         model: input.model,
         effort: input.effort,
         title: None,

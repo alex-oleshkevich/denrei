@@ -120,11 +120,6 @@ export type ToolCall = {
     locations: { path: string; line: number | null }[]
     is_truncated: boolean
 }
-export type PermissionOption = {
-    option_id: string
-    name: string
-    kind: "allow_once" | "allow_always" | "reject_once" | "reject_always"
-}
 export type StopReason = "max_tokens" | "max_turn_requests" | "refusal" | "interrupted"
 export type ErrorReason = "turn_failed" | "agent_crashed" | "usage_limit" | "context_full"
 
@@ -144,11 +139,12 @@ type EntryBody =
     | { kind: "thought"; entry_id: string; text: string; started_at: string; ended_at: string | null }
     | { kind: "tool"; entry_id: string; tool: ToolCall; at: string }
     | {
-          kind: "approval"
+          kind: "question"
           entry_id: string
-          title: string
-          options: PermissionOption[]
-          answer: { option_id: string; by: MemberRef } | null
+          question: string
+          options: { label: string; hint?: string | null }[]
+          recommended: number | null
+          answer: { text: string; by: MemberRef } | null
           at: string
       }
     | {
@@ -195,6 +191,11 @@ export type SendInput = {
     mode?: SendMode
     /** What a message in a plan's chat is about. */
     plan_item_ids?: string[]
+    /** The question that the text answers. */
+    question_id?: string
+    /** The page and the selected text that an Assistant is asked about. */
+    page_id?: string
+    selected_text?: string
 }
 /** The queue is on hold and something waits in it. */
 export const canReleaseQueue = ({ status, entries }: SessionDetail) =>
@@ -308,11 +309,11 @@ export function useSession(slug: string, sessionId: string) {
         error: query.isError ? "Could not load the session. Try again." : undefined,
         retry: () => void query.refetch(),
         onSend: (input: SendInput) => send.mutateAsync({ method: "POST", path: "/messages", body: input }),
-        onAnswer: (entryId: string, optionId: string) =>
+        onAnswer: (entryId: string, text: string) =>
             send.mutateAsync({
                 method: "POST",
-                path: `/approvals/${encodeURIComponent(entryId)}`,
-                body: { option_id: optionId },
+                path: "/messages",
+                body: { text, file_ids: [], question_id: entryId } satisfies SendInput,
             }),
         onSteer: (entry_id: string) =>
             send.mutateAsync({ method: "POST", path: `/messages/${encodeURIComponent(entry_id)}/steer` }),

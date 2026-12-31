@@ -4,7 +4,6 @@ import type {
     Choice,
     IssueRef,
     MemberRef,
-    PermissionOption,
     RunnerChoice,
     RunnerRef,
     SessionDetail,
@@ -51,11 +50,10 @@ const efforts = choices(["low", "medium", "high"])
 const claudeModels = choices(["opus-4.5", "sonnet-4.5"])
 const codexModels = choices(["gpt-5", "gpt-5-codex"])
 
-const allowOnce: PermissionOption = { option_id: "allow_once", name: "Allow once", kind: "allow_once" }
-const approvalOptions: PermissionOption[] = [
-    allowOnce,
-    { option_id: "allow_always", name: "Always allow", kind: "allow_always" },
-    { option_id: "reject_once", name: "Reject", kind: "reject_once" },
+const testRunOptions = [
+    { label: "Run only the client tests", hint: "About a minute. Covers the refresh code." },
+    { label: "Run the whole suite", hint: "About ten minutes. Also covers the sign-out flow." },
+    { label: "Skip the tests" },
 ]
 
 const commands: ComposerCommand[] = [
@@ -233,11 +231,12 @@ const longThreadEntries: SessionEntry[] = [
         locations: [{ path: "src/auth/legacy-login.ts", line: null }],
     }),
     {
-        kind: "approval",
+        kind: "question",
         entry_id: "s1-e13",
-        title: "Run `pnpm install --force` to refresh the lockfile",
-        options: approvalOptions,
-        answer: { option_id: allowOnce.option_id, by: reviewer },
+        question: "The lockfile is out of date. Should I refresh it?",
+        options: [{ label: "Refresh it" }, { label: "Keep it" }],
+        recommended: 0,
+        answer: { text: "Refresh it", by: reviewer },
         at: minutesAgo(31),
         sent_at: minutesAgo(31),
     },
@@ -367,10 +366,11 @@ const session2 = detail(
             locations: [{ path: "src/client/auth.ts", line: 1 }],
         }),
         {
-            kind: "approval",
+            kind: "question",
             entry_id: "s2-e3",
-            title: "Run `just test` in the project folder?",
-            options: approvalOptions,
+            question: "The fix changes the shared client. Which tests should I run?",
+            options: testRunOptions,
+            recommended: 0,
             answer: null,
             at: minutesAgo(1),
             sent_at: minutesAgo(1),
@@ -581,6 +581,30 @@ export const sampleSessionSummaries: SessionSummary[] = sampleSessionDetails.map
         entries: _entries,
         ...summary
     }) => summary,
+)
+
+const assistant: MemberRef = { user_id: "01900000-0000-7000-8000-0000000007a4", name: "Assistant" }
+
+export const sampleAssistantChoice: AgentChoice = { ...assistant, is_assistant: true, runner: null }
+
+export const sampleAssistantSession = detail(
+    {
+        session_id: "session-assistant",
+        title: "Make this shorter and clearer",
+        status: "idle",
+        is_assistant: true,
+        agent: assistant,
+        runner: null,
+        started_by: user,
+        model: null,
+        effort: null,
+        commands: [],
+    },
+    [
+        prompt("assistant-e1", user, "Make this shorter and clearer. Fix the last step too.", 2),
+        reply("assistant-e2", "I made the merge rule two short sentences and said where to tell people.", 1),
+    ],
+    1,
 )
 
 const runnerChoice = (runner: RunnerRef, models: Choice[]): RunnerChoice => ({ ...runner, models, efforts })

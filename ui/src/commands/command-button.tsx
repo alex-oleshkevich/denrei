@@ -14,7 +14,10 @@ export function useRunCommand() {
     )
 }
 
-type CommandButtonProps = Pick<ComponentProps<typeof Button>, "variant" | "size" | "className" | "children"> & {
+type CommandButtonProps = Pick<
+    ComponentProps<typeof Button>,
+    "variant" | "size" | "className" | "children" | "aria-pressed"
+> & {
     commandId: string
 }
 

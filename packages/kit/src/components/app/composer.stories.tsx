@@ -108,6 +108,10 @@ export const WithChips = meta.story({
     },
 })
 
+export const KeptDraft = meta.story({
+    args: { draft: { text: "Make the last step clearer.", onChange: fn() } },
+})
+
 export const WithHint = meta.story({
     args: { hint: "The agent is working. Your message waits until it finishes." },
 })

@@ -40,7 +40,7 @@ export type Waiting =
     | {
           kind: "answer"
           session_id: string
-          title: string
+          question: string
           agent_name: string
           project_key: string | null
           since: string
@@ -96,6 +96,7 @@ const overviewPath = (slug: string, project_key?: string) =>
 
 const isShown = ({ id, data }: Change, { loop, waiting }: OverviewView) =>
     data?.status === "asking" ||
+    data?.status === "error" ||
     (loop !== null && data?.loop_id === loop.loop_id) ||
     waiting.some((item) => item.kind === "answer" && item.session_id === id)
 

@@ -177,7 +177,7 @@ async fn session(session_id: Uuid, request: &Request) -> laravel::Result<Session
     let project_id = db::query!(
         "SELECT s.project_id FROM agent_sessions s JOIN projects p ON p.id=s.project_id AND p.workspace_id=s.workspace_id
         WHERE s.id={session_id} AND s.workspace_id={workspace_id} AND s.agent_id={agent_id}
-        AND s.closed_at IS NULL AND s.status IN ('running','asking')"
+        AND s.closed_at IS NULL AND s.status = 'running'"
     )
     .scalar::<Uuid>()
     .await?

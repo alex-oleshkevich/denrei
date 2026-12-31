@@ -25,14 +25,13 @@ import {
 } from "@denrei/kit/components/ui/trace"
 import { formatBytes } from "@denrei/kit/lib/format"
 import { cn } from "@denrei/kit/lib/utils"
-import { CircleStop, CircleX, FileText, ImageIcon, LoaderCircle, ShieldCheck } from "lucide-react"
+import { CircleStop, CircleX, FileText, ImageIcon, LoaderCircle, MessageCircleQuestion } from "lucide-react"
 import { type ComponentType, memo, type ReactNode, useEffect, useState } from "react"
 import { ago, duration } from "@/lib/dates"
 import { useFileTransfer } from "@/lib/uploads"
 import {
     type AttachmentRef,
     isRunnerOffline,
-    isRunnerOnline,
     NO_ANSWER_AFTER_MS,
     type RunnerRef,
     type SessionEntry,
@@ -184,16 +183,18 @@ function ErrorRow(props: ErrorRowProps) {
     )
 }
 
-type NoteRowProps = { icon: ComponentType<{ className?: string }>; children: string }
+type NoteRowProps = { icon: ComponentType<{ className?: string }>; isWrapped?: boolean; children: string }
 
-function NoteRow({ icon: Icon, children }: NoteRowProps) {
+function NoteRow({ icon: Icon, isWrapped, children }: NoteRowProps) {
     return (
         <Trace>
-            <TraceLine className={lineClass}>
+            <TraceLine className={cn(lineClass, isWrapped && "h-auto min-h-prop")}>
                 <TraceIcon>
                     <Icon className="size-3.5" />
                 </TraceIcon>
-                <span className="min-w-0 truncate">{children}</span>
+                <span className={cn("min-w-0", isWrapped ? "wrap-anywhere whitespace-pre-wrap" : "truncate")}>
+                    {children}
+                </span>
             </TraceLine>
         </Trace>
     )
@@ -207,7 +208,8 @@ export type EntryViewProps = {
     workspace: string
     open: boolean
     onOpenChange: (entryId: string, open: boolean) => void
-    onAnswer: (entryId: string, optionId: string) => Promise<unknown> | undefined
+    /** Nothing in a closed session, where nobody can answer any more. */
+    onAnswer?: (entryId: string, text: string) => Promise<unknown> | undefined
 }
 
 export const EntryView = memo(function EntryView({
@@ -249,21 +251,31 @@ export const EntryView = memo(function EntryView({
                     {entry.before} → {entry.after} <span className="whitespace-nowrap">· {entry.by.name}</span>
                 </Divider>
             )
-        case "approval": {
+        case "question": {
             if (entry.answer) {
-                const { option_id, by } = entry.answer
-                const option = entry.options.find((candidate) => candidate.option_id === option_id)
-                const verdict = option?.kind.startsWith("reject") ? "Rejected" : "Approved"
-                return <NoteRow icon={ShieldCheck}>{`${verdict}: ${option?.name ?? option_id} · ${by.name}`}</NoteRow>
+                const { text, by } = entry.answer
+                return (
+                    <NoteRow icon={MessageCircleQuestion} isWrapped>
+                        {`${entry.question}\n${text} · ${by.name}`}
+                    </NoteRow>
+                )
             }
             return (
                 <AnswerCard
-                    label="Waiting for approval"
-                    title={entry.title}
-                    choices={entry.options.map(({ option_id, name }) => ({ id: option_id, label: name }))}
-                    onChoose={(optionId) => onAnswer(entry.entry_id, optionId)}
-                    note={isRunnerOnline(runner) ? undefined : `${agentName} is offline. Answer when it connects.`}
-                    disabled={!isRunnerOnline(runner)}
+                    label={`${agentName} asks`}
+                    title={entry.question}
+                    choices={entry.options.map(({ label, hint }, index) => ({
+                        id: String(index),
+                        label,
+                        hint,
+                        isRecommended: index === entry.recommended,
+                    }))}
+                    onChoose={(index) => onAnswer?.(entry.entry_id, entry.options[Number(index)]?.label ?? "")}
+                    note={
+                        onAnswer &&
+                        (entry.options.length > 0 ? "Or write your own answer below." : "Write your answer below.")
+                    }
+                    disabled={!onAnswer}
                 />
             )
         }
