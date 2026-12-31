@@ -128,7 +128,7 @@ function LoadedMedia({ file, fileId, onRemove }: { file: ResolvedFile; fileId: s
                     type="button"
                     aria-label={`View ${file.name}`}
                     onClick={() => setViewing(true)}
-                    className="block cursor-zoom-in rounded-card focus-visible:ring-2 focus-visible:ring-focus"
+                    className="press-shrink block cursor-zoom-in rounded-card focus-visible:ring-2 focus-visible:ring-focus"
                 >
                     <img
                         src={file.url}
@@ -200,7 +200,7 @@ export function MediaBlock({ fileId, name, state = "ready", resolveFile, onRemov
                     <button
                         type="button"
                         onClick={onRemove}
-                        className="shrink-0 rounded-sm text-ui underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-focus"
+                        className="press-shrink shrink-0 rounded-sm text-ui underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-focus"
                     >
                         Remove
                     </button>

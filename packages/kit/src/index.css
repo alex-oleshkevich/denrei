@@ -421,8 +421,8 @@
 }
 
 /*
- * The answer to a finger, where there is no hover: `press-row` tints and `press-shrink` shrinks. It appears at once and
- * leaves over 150 ms. Unlayered, so it beats the element's transition utilities.
+ * The answer to a finger, where there is no hover: `press-row` tints and `press-shrink` shrinks. It appears at once, and
+ * the tint leaves over 150 ms. Unlayered, so it beats the element's transition utilities.
  */
 @property --press-tint {
     syntax: "<color>";
@@ -435,8 +435,9 @@
     .press-shrink {
         /* A layer over the element's own background, so it shows on selected and band rows too. */
         background-image: linear-gradient(var(--press-tint), var(--press-tint));
-        /* No transform: virtual rows are placed with it and must not glide. */
-        transition-property: color, background-color, border-color, box-shadow, opacity, scale, --press-tint;
+        /* No transform: virtual rows are placed with it and must not glide. No scale: a control that is still
+           small when the finger lifts loses a tap at its edge. */
+        transition-property: color, background-color, border-color, box-shadow, opacity, --press-tint;
     }
 }
 
@@ -454,11 +455,29 @@
         [aria-disabled="true"],
         [data-disabled]:not([data-disabled="false"]),
         .phone-sheet[data-dragging] *,
-        div:not([tabindex], [role], :has([data-row-target])),
+        div:not(
+            [tabindex],
+            [role="button"],
+            [role="link"],
+            [role^="menuitem"],
+            [role="option"],
+            [role="tab"],
+            [role="treeitem"],
+            :has([data-row-target])
+        ),
         :has(
-            :is(a, button, input, select, textarea, label, [tabindex], [role="checkbox"], [role="switch"]):not(
-                [data-row-target]
-            ):active
+            :is(
+                a,
+                button,
+                input:not([aria-hidden="true"]),
+                select,
+                textarea,
+                label,
+                [tabindex]:not([aria-hidden="true"]),
+                [role="checkbox"],
+                [role="radio"],
+                [role="switch"]
+            ):not([data-row-target]):active
         )
     ) {
         transition-duration: 0s;
@@ -469,15 +488,28 @@
         [aria-disabled="true"],
         [data-disabled]:not([data-disabled="false"]),
         .phone-sheet[data-dragging] *,
-        div:not([tabindex], [role])
+        div:not([tabindex], [role="button"], [role="link"], [role="tab"])
     ) {
         transition-duration: 0s;
         @media (prefers-reduced-motion: no-preference) {
             scale: var(--press-scale, 0.96);
+            /* The hit area keeps its full size, so a tap at the edge still lands on the control. */
+            &::before {
+                content: "";
+                position: absolute;
+                inset: -1px;
+                scale: calc(1 / var(--press-scale, 0.96));
+                transform-origin: inherit;
+            }
         }
         @media (prefers-reduced-motion: reduce) {
             --press-tint: color-mix(in oklch, var(--fg-primary) 10%, transparent);
         }
+    }
+    /* A control that clips would clip that hit area too, so it tints instead. */
+    .press-shrink:is(.overflow-hidden, .truncate):active:not(:disabled) {
+        scale: none;
+        --press-tint: color-mix(in oklch, var(--fg-primary) 10%, transparent);
     }
 }
 

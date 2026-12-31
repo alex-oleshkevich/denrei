@@ -44,14 +44,14 @@ export function AttachmentGallery({ attachments }: AttachmentGalleryProps) {
                             target="_blank"
                             rel="noreferrer"
                             aria-label={safeUrl(image.url) ? `Open ${image.name}` : undefined}
-                            className="block aspect-[16/10] overflow-hidden rounded-card border border-line-secondary bg-band outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                            className="press-shrink block aspect-[16/10] rounded-card border border-line-secondary bg-band outline-none focus-visible:ring-2 focus-visible:ring-focus"
                         >
                             {image.url && (
                                 <img
                                     src={image.url}
                                     alt={image.name}
                                     loading="lazy"
-                                    className="size-full object-cover"
+                                    className="size-full rounded-[inherit] object-cover"
                                 />
                             )}
                         </a>
@@ -63,7 +63,7 @@ export function AttachmentGallery({ attachments }: AttachmentGalleryProps) {
                     key={file.id}
                     href={safeUrl(file.url)}
                     download={file.name}
-                    className="flex min-w-0 items-center gap-2 rounded-card border border-line-secondary bg-card px-3 py-2 text-ui outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                    className="press-row flex min-w-0 items-center gap-2 rounded-card border border-line-secondary bg-card px-3 py-2 text-ui outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                     <FileIcon className="size-4 shrink-0 text-fg-tertiary" />
                     <span className="min-w-0 flex-1 truncate text-fg-primary">{file.name}</span>

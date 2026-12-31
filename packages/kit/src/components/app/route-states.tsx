@@ -99,7 +99,7 @@ export function ErrorState({
         >
             {message && (
                 <Collapsible className="mt-4 flex w-full max-w-[60ch] flex-col items-center">
-                    <CollapsibleTrigger className="flex h-control items-center gap-1.5 rounded-md px-2 text-fg-tertiary text-meta outline-none transition-colors duration-150 hover:text-fg-secondary hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus data-panel-open:[&>svg]:rotate-90">
+                    <CollapsibleTrigger className="press-shrink flex h-control items-center gap-1.5 rounded-md px-2 text-fg-tertiary text-meta outline-none transition-colors duration-150 hover:text-fg-secondary hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus data-panel-open:[&>svg]:rotate-90">
                         <ChevronRight className="size-3" />
                         Error details
                     </CollapsibleTrigger>

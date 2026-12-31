@@ -163,11 +163,13 @@ const CriterionRow = memo(function CriterionRow({
                                 className:
                                     "block w-full rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus",
                                 children: text,
-                            })
+                                "data-row-target": "",
+                            } as object)
                         ) : (
                             <button
                                 type="button"
                                 tabIndex={-1}
+                                data-row-target=""
                                 onClick={() => onEditingChange(criterion_id)}
                                 className="block w-full cursor-text text-left outline-none"
                             >
