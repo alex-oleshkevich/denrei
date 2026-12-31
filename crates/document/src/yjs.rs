@@ -5,8 +5,8 @@ use std::ops::Range;
 use yrs::types::Attrs;
 use yrs::types::text::YChange;
 use yrs::{
-    Any, Out, ReadTxn, Text, TransactionMut, Xml, XmlElementPrelim, XmlElementRef, XmlFragment, XmlFragmentRef, XmlOut,
-    XmlTextPrelim, XmlTextRef,
+    Any, Assoc, IndexedSequence, Out, ReadTxn, StickyIndex, Text, TransactionMut, Xml, XmlElementPrelim, XmlElementRef,
+    XmlFragment, XmlFragmentRef, XmlOut, XmlTextPrelim, XmlTextRef,
 };
 
 use crate::{Block, MAX_DEPTH, merge_text, read, write};
@@ -108,10 +108,14 @@ fn groups(content: &[Block]) -> Vec<Group<'_>> {
 
 /// Makes the fragment say what `target` says. Markdown cannot hold a document exactly, so a block
 /// that already reads as its target is left alone, and so is what people type in it.
-pub fn apply(fragment: &XmlFragmentRef, txn: &mut TransactionMut, target: &Block) {
+/// Returns one place for each text it changed, in document order; an empty one is where it only removed text.
+pub fn apply(fragment: &XmlFragmentRef, txn: &mut TransactionMut, target: &Block) -> Vec<Range<StickyIndex>> {
     let current = load(fragment, txn);
     let base = read(&write(&current)).unwrap_or(current);
-    apply_children(fragment, txn, "doc", &base.content, &target.content, 0);
+    let mut written = Vec::new();
+    apply_children(fragment, txn, "doc", &base.content, &target.content, 0, &mut written);
+
+    written
 }
 
 /// What the markdown of each child says. A child the markdown has no match for speaks for itself.
@@ -165,6 +169,7 @@ fn apply_children<P: XmlFragment>(
     base: &[Block],
     content: &[Block],
     depth: usize,
+    written: &mut Vec<Range<StickyIndex>>,
 ) {
     let nodes: Vec<XmlOut> = parent.children(txn).collect();
     // A child is an element, or the texts in a row that hold one run between them.
@@ -201,12 +206,12 @@ fn apply_children<P: XmlFragment>(
                 match (&children[old][0], &target[new]) {
                     (XmlOut::Element(element), Group::Element(node)) => {
                         if let [block] = view[old].as_slice() {
-                            apply_element(element, txn, block, node, depth);
+                            apply_element(element, txn, block, node, depth, written);
                         }
                     }
                     (XmlOut::Text(text), Group::Text(run)) => {
                         join(parent, txn, index, text, &children[old][1..]);
-                        apply_text(text, txn, &view[old], run);
+                        apply_text(text, txn, &view[old], run, written);
                     }
                     _ => {}
                 }
@@ -218,18 +223,23 @@ fn apply_children<P: XmlFragment>(
                 // Inserting by position walks there from the start, so a run of new nodes goes in
                 // last first, each at the same place.
                 let end = if old == kept_old { kept_new } else { new + 1 };
+                let run_start = written.len();
                 for group in target[new..end].iter().rev() {
+                    let group_start = written.len();
                     match group {
                         Group::Element(node) => {
                             let element = parent.insert(txn, index, XmlElementPrelim::empty(node.name.clone()));
-                            apply_element(&element, txn, &Block::default(), node, depth);
+                            apply_element(&element, txn, &Block::default(), node, depth, written);
                         }
                         Group::Text(run) => {
                             let text = parent.insert(txn, index, XmlTextPrelim::new(""));
-                            apply_text(&text, txn, &[], run);
+                            apply_text(&text, txn, &[], run, written);
                         }
                     }
+                    // The groups go in last first: each one's places are turned here, and all of them back below.
+                    written[group_start..].reverse();
                 }
+                written[run_start..].reverse();
                 index += (end - new) as u32;
                 new = end;
             }
@@ -293,7 +303,14 @@ fn common(old: usize, new: usize, same: impl Fn(usize, usize) -> bool) -> Vec<(u
 }
 
 /// Sets what differs from `base`, so an attribute that markdown cannot hold stays.
-fn apply_element(element: &XmlElementRef, txn: &mut TransactionMut, base: &Block, node: &Block, depth: usize) {
+fn apply_element(
+    element: &XmlElementRef,
+    txn: &mut TransactionMut,
+    base: &Block,
+    node: &Block,
+    depth: usize,
+    written: &mut Vec<Range<StickyIndex>>,
+) {
     if depth > 2 * MAX_DEPTH {
         return;
     }
@@ -309,7 +326,35 @@ fn apply_element(element: &XmlElementRef, txn: &mut TransactionMut, base: &Block
         }
     }
 
-    apply_children(element, txn, &node.name, &base.content, &node.content, depth + 1);
+    let is_tick_changed = base
+        .attrs
+        .get("checked")
+        .is_some_and(|checked| node.attrs.get("checked") != Some(checked));
+    let item_start = written.len();
+    apply_children(
+        element,
+        txn,
+        &node.name,
+        &base.content,
+        &node.content,
+        depth + 1,
+        written,
+    );
+    // A tick changes no letter, so the item's own line stands for it.
+    if is_tick_changed && let Some(line) = first_line(element, txn) {
+        written.insert(item_start, line);
+    }
+}
+
+/// The text of an element's first block.
+fn first_line(element: &XmlElementRef, txn: &TransactionMut) -> Option<Range<StickyIndex>> {
+    let XmlOut::Element(block) = element.get(txn, 0)? else {
+        return None;
+    };
+    let texts: Vec<XmlTextRef> = block.children(txn).filter_map(XmlOut::into_xml_text).collect();
+    let (first, last) = (texts.first()?, texts.last()?);
+
+    Some(first.sticky_index(txn, 0, Assoc::After)?..last.sticky_index(txn, last.len(txn), Assoc::After)?)
 }
 
 fn tokens(text: &str) -> Vec<&str> {
@@ -373,7 +418,20 @@ fn changes<'a>(old: &str, new: &'a str) -> Vec<(Range<usize>, &'a str)> {
     changes
 }
 
-fn apply_text(text: &XmlTextRef, txn: &mut TransactionMut, base: &[&Block], run: &[&Block]) {
+/// Held by the letters themselves, so it stays right while others type around it.
+fn place(text: &XmlTextRef, txn: &TransactionMut, bytes: Range<usize>) -> Option<Range<StickyIndex>> {
+    let at = |index: usize| text.sticky_index(txn, index as u32, Assoc::After);
+
+    Some(at(bytes.start)?..at(bytes.end)?)
+}
+
+fn apply_text(
+    text: &XmlTextRef,
+    txn: &mut TransactionMut,
+    base: &[&Block],
+    run: &[&Block],
+    written: &mut Vec<Range<StickyIndex>>,
+) {
     let plain = |nodes: &[&Block]| nodes.iter().map(|node| node.text.as_str()).collect::<String>();
     let old: String = load_text(text, txn).iter().map(|node| node.text.as_str()).collect();
     let base = plain(base);
@@ -398,17 +456,28 @@ fn apply_text(text: &XmlTextRef, txn: &mut TransactionMut, base: &[&Block], run:
     // Each format call walks the text from its start, so new or very finely marked text is written
     // whole, last piece first.
     if old.is_empty() || run.len() > MAX_FORMATTED_RUNS {
-        let written = text.len(txn);
-        if written > 0 {
-            text.remove_range(txn, 0, written);
+        let length = text.len(txn);
+        if length > 0 {
+            text.remove_range(txn, 0, length);
         }
         for node in run.iter().rev() {
             text.insert_with_attributes(txn, 0, &node.text, node.marks.clone());
         }
+        if !new.is_empty() {
+            written.extend(place(text, txn, 0..new.len()));
+        }
         return;
     }
+    let edits = changes(&old, &new);
+    let removed_length: usize = edits.iter().map(|(range, _)| range.len()).sum();
+    let added_length: usize = edits.iter().map(|(_, added)| added.len()).sum();
+    // One place for the whole text, from its first change to its last, as `new` counts it.
+    let mut span = edits
+        .first()
+        .zip(edits.last())
+        .map(|((first, _), (last, _))| first.start..last.end + added_length - removed_length);
     // Last first, so that the places before stay where they are.
-    for (range, added) in changes(&old, &new).into_iter().rev() {
+    for (range, added) in edits.into_iter().rev() {
         let at = range.start as u32;
         // Inserted first, so it hangs on a letter that stays, not on text that someone else adds meanwhile.
         if !added.is_empty() {
@@ -434,6 +503,11 @@ fn apply_text(text: &XmlTextRef, txn: &mut TransactionMut, base: &[&Block], run:
                 change.entry(key.clone()).or_insert(Any::Null);
             }
             text.format(txn, done as u32, step as u32, change);
+            let formatted = done..done + step;
+            span = Some(match span {
+                Some(span) => span.start.min(formatted.start)..span.end.max(formatted.end),
+                None => formatted,
+            });
         }
         done += step;
         have = if have_left > step {
@@ -447,4 +521,6 @@ fn apply_text(text: &XmlTextRef, txn: &mut TransactionMut, base: &[&Block], run:
             wanted.next()
         };
     }
+
+    written.extend(span.and_then(|span| place(text, txn, span)));
 }

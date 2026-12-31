@@ -410,6 +410,16 @@
     }
 }
 
+/* What just changed: a tint of `--change-tint` that fades once into the element's own background. */
+.change-tint {
+    animation: change-tint 1.5s ease-in;
+}
+@keyframes change-tint {
+    from {
+        background-color: var(--change-tint);
+    }
+}
+
 /* Unlayered on purpose: unlayered rules beat every @layer (including Tailwind's duration/animate utilities)
    without !important. */
 @media (prefers-reduced-motion: reduce) {
@@ -418,6 +428,11 @@
     *::after {
         animation-duration: 1ms;
         transition-duration: 1ms;
+    }
+    /* A fade of 1 ms would hide the change, so the tint stays still instead. */
+    .change-tint {
+        animation: none;
+        background-color: var(--change-tint);
     }
 }
 
