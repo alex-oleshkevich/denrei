@@ -12,12 +12,14 @@ import {
 } from "react"
 import { cn } from "../../lib/utils"
 
+const MAX_CACHED_POSITIONS = 1024
 const itemStyles = new Map<number, CSSProperties>()
 
 /** The style of a virtual list item at `top`, cached so a memoized row keeps its props on scroll. */
 export function positionStyle(top: number): CSSProperties {
     let style = itemStyles.get(top)
     if (!style) {
+        if (itemStyles.size >= MAX_CACHED_POSITIONS) itemStyles.clear()
         style = { position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${top}px)` }
         itemStyles.set(top, style)
     }
