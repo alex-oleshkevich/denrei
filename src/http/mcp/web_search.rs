@@ -6,16 +6,17 @@ use serde_json::json;
 use super::{Caller, Denrei, ToolResult, invalid, reply};
 use crate::actions::plans::replies::Origin;
 use crate::actions::web_search::{SearchFailure, default_search_provider, search_web};
-use crate::models::SessionEntry;
+use crate::models::{SearchProviderKind, SessionEntry};
 
 pub(super) const TOOL_NAME: &str = "web_search";
 const MAX_QUERY_CHARS: usize = 400;
 const DEFAULT_RESULTS: u8 = 5;
 const MAX_RESULTS: u8 = 10;
+const MAX_BRAVE_QUERY_WORDS: usize = 75;
 
 #[derive(Deserialize, schemars::JsonSchema)]
 struct WebSearchParams {
-    /// What to search for, up to 400 characters.
+    /// What to search for, up to 400 characters. Brave Search takes at most 75 words.
     query: String,
     /// 1 to 10; default 5.
     max_results: Option<u8>,
@@ -38,6 +39,9 @@ impl Denrei {
         let provider = default_search_provider(caller.workspace_id)
             .await?
             .ok_or_else(|| invalid("This workspace has no web search provider. An owner can add one in Settings."))?;
+        if provider.kind == SearchProviderKind::Brave && query.split_whitespace().count() > MAX_BRAVE_QUERY_WORDS {
+            return Err(invalid("Brave Search takes a query of at most 75 words."));
+        }
         let session_id = match caller.origin {
             Origin::Prompt { prompt_entry_id, .. } => SessionEntry::first_where(
                 SessionEntry::workspace_id.eq(caller.workspace_id) & SessionEntry::id.eq(prompt_entry_id),
@@ -58,6 +62,10 @@ impl Denrei {
             ))),
             Err(SearchFailure::Busy) => Err(invalid(format!("{name} has too many requests. Try again later."))),
             Err(SearchFailure::NoAnswer) => Err(invalid(format!("{name} did not answer. Try again."))),
+            Err(SearchFailure::Refused) => Err(invalid(format!("{name} refused this search."))),
+            Err(SearchFailure::Unreadable) => Err(invalid(format!(
+                "{name} answered this search, but Denrei could not read the answer."
+            ))),
         }
     }
 }
