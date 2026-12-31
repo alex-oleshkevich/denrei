@@ -281,7 +281,12 @@ export const IssueCriteria = memo(function IssueCriteria({
     useLayoutEffect(() => {
         const ids = criteria.map((criterion) => criterion.criterion_id)
         const lostId = lastFocusedId.current
-        const isFocusDropped = !document.activeElement || document.activeElement === document.body
+        const focused = document.activeElement
+        // A row that fades out still holds the focus.
+        const isFocusDropped =
+            !focused ||
+            focused === document.body ||
+            focused.closest("[data-criterion-id]")?.getAttribute("data-criterion-id") === lostId
         if (lostId && !ids.includes(lostId) && isFocusDropped) {
             const index = previousIds.current.indexOf(lostId)
             const isKept = (id: string) => ids.includes(id)

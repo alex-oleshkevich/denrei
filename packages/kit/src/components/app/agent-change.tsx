@@ -21,14 +21,20 @@ const justMade = (change: AgentChange | undefined) =>
  */
 export function useAgentMotion(value: unknown, change: AgentChange | undefined, badgeClassName?: string) {
     const [arrival] = useState(() => justMade(change))
-    const [altered, setAltered] = useState({ value, by: arrival })
-    if (altered.value !== value) setAltered({ value, by: justMade(change) })
-    else if (altered.by && !change) setAltered({ value, by: undefined })
+    const [altered, setAltered] = useState({ value, by: arrival, isAgain: false })
+    // CSS restarts an animation only under a new name, so each further change of the value swaps the name.
+    if (altered.value !== value)
+        setAltered({ value, by: justMade(change), isAgain: Boolean(altered.by) && !altered.isAgain })
+    else if (altered.by && !change) setAltered({ value, by: undefined, isAgain: false })
 
     // A later change of the same record leaves `altered.by` as it is, so nothing here plays again.
     const shown = change?.isRemoval ? change : change && altered.by
     return {
-        className: shown && (shown.isRemoval ? "change-out" : cn("change-tint", shown === arrival && "change-in")),
+        className:
+            shown &&
+            (shown.isRemoval
+                ? "change-out"
+                : cn("change-tint", altered.isAgain && "change-again", shown === arrival && "change-in")),
         badge: shown && !shown.isRemoval && (
             <span
                 key={shown.at}
@@ -92,19 +98,22 @@ export function ChangeItem({ change, isLeaving, children }: ChangeItemProps) {
     )
 }
 
-/** Keeps what an agent took out of a list in its place for the fade out. `keyOf` must be stable. */
+/** Keeps what an agent took out of a list in its place for the fade out. `items` and `keyOf` must be stable. */
 export function useLeaving<T>(items: readonly T[], keyOf: (item: T) => string, change: AgentChange | undefined) {
-    const previous = useRef(items)
-    const [removed, setRemoved] = useState<readonly { item: T; index: number }[]>([])
-    useLayoutEffect(() => {
+    const [last, setLast] = useState<{ items: readonly T[]; removed: readonly { item: T; index: number }[] }>({
+        items,
+        removed: [],
+    })
+    // Adjusted during the render, so that a removed item never unmounts before its fade out.
+    if (last.items !== items) {
         const keys = new Set(items.map(keyOf))
-        const gone = previous.current.flatMap((item, index) => (keys.has(keyOf(item)) ? [] : [{ item, index }]))
-        previous.current = items
-        if (gone.length && justMade(change)) setRemoved(gone)
-    }, [items, keyOf, change])
+        const gone = last.items.flatMap((item, index) => (keys.has(keyOf(item)) ? [] : [{ item, index }]))
+        setLast({ items, removed: gone.length && justMade(change) ? gone : last.removed })
+    }
+    const { removed } = last
     useEffect(() => {
         if (!removed.length) return
-        const timer = setTimeout(() => setRemoved([]), LEAVE_MS)
+        const timer = setTimeout(() => setLast((current) => ({ ...current, removed: [] })), LEAVE_MS)
         return () => clearTimeout(timer)
     }, [removed])
 
