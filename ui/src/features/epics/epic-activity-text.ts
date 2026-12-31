@@ -32,7 +32,7 @@ export function describeEpicActivity(
                 case "lead_id": {
                     if (data.to == null) return "removed the lead"
                     const lead = people.find((person) => person.id === data.to)
-                    return `set the lead to ${lead?.name ?? "Former member"}`
+                    return `set the lead to ${lead?.name ?? "a former member"}`
                 }
                 case "start_date":
                 case "target_date": {

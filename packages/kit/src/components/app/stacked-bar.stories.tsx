@@ -5,6 +5,7 @@ const meta = preview.meta({
     title: "Components/Stacked bar",
     component: StackedBar,
     tags: ["autodocs"],
+    args: { emptyLabel: "No checks" },
     decorators: [
         (Story) => (
             <div className="w-full max-w-xl">

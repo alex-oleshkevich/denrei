@@ -21,7 +21,7 @@ export function CategoryBar({ counts, className }: CategoryBarProps) {
         label,
         className: barClass,
     }))
-    return <StackedBar segments={segments} className={cn("md:max-w-[420px]", className)} />
+    return <StackedBar segments={segments} emptyLabel="No issues" className={cn("md:max-w-[420px]", className)} />
 }
 
 export type CategoryLegendProps = { counts: CategoryCounts }
