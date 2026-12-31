@@ -7,7 +7,9 @@ import { cn } from "@denrei/kit/lib/utils"
 import { Bot } from "lucide-react"
 import type { ComponentProps, ReactElement, ReactNode } from "react"
 import { memo } from "react"
+import { rowUsageText } from "@/features/sessions/usage-format"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon, type StatusIconData, TypeIcon } from "./issue-icons"
+import type { IssueSpendData } from "./issue-spend-data"
 import type { IssueType } from "./issues-data"
 import type { IssueViewSearch } from "./view-search"
 
@@ -76,6 +78,19 @@ export function PropertyPill({ name, value, status }: PropertyPillProps) {
     )
 }
 
+export type SpendTextProps = { spend: IssueSpendData; className?: string }
+
+export function SpendText({ spend, className }: SpendTextProps) {
+    const text = `${rowUsageText(spend)}${spend.is_cost_partial ? "+" : ""}`
+    const hint = spend.is_cost_partial ? ". Some sessions did not report a cost." : ""
+    return (
+        <span title={`Spend: ${text}${hint}`} className={cn("tabular shrink-0 whitespace-nowrap", className)}>
+            <span className="sr-only">Spend: </span>
+            {text}
+        </span>
+    )
+}
+
 export type IssueRowProps = Omit<ComponentProps<typeof ListRow>, "title" | "children" | "render"> & {
     /** Issue identifier, e.g. "MOB-142" (`key` is reserved by React). */
     issueKey: string
@@ -92,6 +107,7 @@ export type IssueRowProps = Omit<ComponentProps<typeof ListRow>, "title" | "chil
     apps?: string
     /** `null` keeps the column of a row without one; leave it out for no column. */
     pullRequest?: PullRequestLinkProps | null
+    spend?: IssueSpendData
     hide?: IssueViewSearch["hide"]
     /** Relative time, e.g. "2h". */
     updated: string
@@ -119,6 +135,7 @@ export const IssueRow = memo(function IssueRow({
     releaseStatus,
     apps,
     pullRequest,
+    spend,
     hide,
     updated,
     link,
@@ -139,6 +156,7 @@ export const IssueRow = memo(function IssueRow({
     const pullRequestSlot =
         hasPullRequestSlot &&
         (pullRequest ? <PullRequestLink {...pullRequest} /> : <span className="size-5 shrink-0" />)
+    const shownSpend = hide?.includes("spend") ? undefined : spend
     return (
         <ListRow
             {...props}
@@ -180,6 +198,7 @@ export const IssueRow = memo(function IssueRow({
                     </span>
                     <span className="tabular whitespace-nowrap tracking-[-0.02em]">{issueKey}</span>
                     <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                        {shownSpend && <SpendText spend={shownSpend} className="text-fg-secondary" />}
                         {pullRequestSlot}
                         <span
                             className={cn("flex items-center justify-end -space-x-1", hasPullRequestSlot && "min-w-8")}
@@ -203,6 +222,13 @@ export const IssueRow = memo(function IssueRow({
                 {apps && !hide?.includes("app") && (
                     <RowColumn priority={4}>
                         <PropertyPill name="Apps" value={apps} />
+                    </RowColumn>
+                )}
+                {shownSpend && (
+                    <RowColumn priority={3}>
+                        <Pill>
+                            <SpendText spend={shownSpend} />
+                        </Pill>
                     </RowColumn>
                 )}
                 {pullRequestSlot && <RowColumn priority={1}>{pullRequestSlot}</RowColumn>}

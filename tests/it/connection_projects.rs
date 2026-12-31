@@ -461,7 +461,7 @@ fn issue_path(project: &Value, issue: &Value) -> String {
 // AND PUT …/PAY-1/relations/blocks/<WEB-1> answers 404, as for a missing issue
 // AND a PAY-only read key POSTing a WEB issue answers 404, not 403
 // AND GET /api/me, GET …/projects/PAY/issues and GET …/issues/PAY-1/agents and /spend answer 200
-// AND GET …/issues/WEB-1/agents and /spend answer 404, as does an outsider's GET …/issues/PAY-1/spend
+// AND GET …/issues/WEB-1/agents and the /spend of WEB-1 and WEB answer 404, as do an outsider's of PAY-1 and PAY
 #[laravel::test]
 async fn the_api_answers_404_outside_the_scope(app: Application) {
     let site = a_scoped_site(&app).await;
@@ -509,10 +509,12 @@ async fn the_api_answers_404_outside_the_scope(app: Application) {
         .acting_as(&outsider)
         .await
         .assert_not_found();
-    app.get(format!("{workspace}/issues/PAY-1/spend"))
-        .acting_as(&outsider)
-        .await
-        .assert_not_found();
+    for path in [
+        format!("{workspace}/issues/PAY-1/spend"),
+        format!("{}/spend", project_path(&site.pay)),
+    ] {
+        app.get(&path).acting_as(&outsider).await.assert_not_found();
+    }
 
     for path in [
         format!("{}/issues", project_path(&site.web)),
@@ -520,6 +522,7 @@ async fn the_api_answers_404_outside_the_scope(app: Application) {
         format!("{workspace}/issues/WEB-1/pull-requests"),
         format!("{workspace}/issues/WEB-1/agents"),
         format!("{workspace}/issues/WEB-1/spend"),
+        format!("{}/spend", project_path(&site.web)),
         format!("{workspace}/pages"),
         format!("{workspace}/labels"),
         format!("{workspace}/link-targets/search?q=web"),

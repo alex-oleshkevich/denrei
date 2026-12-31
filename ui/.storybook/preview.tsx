@@ -18,6 +18,7 @@ import {
     sampleLabels,
     sampleMembers,
     sampleProjectPullRequests,
+    sampleProjectSpend,
     sampleProjects,
     sampleStatuses,
 } from "../src/test/sample-data"
@@ -65,6 +66,7 @@ export default definePreview({
             http.get("/api/workspaces/:slug/projects/:projectId/pull-requests", () =>
                 HttpResponse.json(sampleProjectPullRequests),
             ),
+            http.get("/api/workspaces/:slug/projects/:projectId/spend", () => HttpResponse.json(sampleProjectSpend)),
             http.get("/api/workspaces/:slug/projects/:projectId/issues/:issueId/comments", () => HttpResponse.json([])),
             http.get("/api/workspaces/:slug/projects/:projectId/issues/:issueId/activity", () => HttpResponse.json([])),
             http.get("/api/workspaces/:slug/projects/:projectId/issues/:issueId/relations", ({ params }) =>

@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use crate::actions::environments::{IssueEnvironment, issue_environments};
 use crate::actions::issue_agents::{IssueAgent, issue_agents};
-use crate::actions::issue_spend::{IssueSpend, issue_spend};
+use crate::actions::issue_spend::{IssueSpend, issue_spend, project_spend};
 use crate::actions::issues::{
     IssueChange, IssueView, NewIssue, StatusView, create_issue, find_issue_by_key, issue_view, issue_views,
     project_statuses, release_filter, set_deleted_at, update_issue,
@@ -125,6 +125,23 @@ pub async fn project_pull_request_marks(
     Ok(Json(
         project_pull_requests(workspace.id, project.id, issue_limit).await?,
     ))
+}
+
+pub async fn project_spend_marks(
+    Authenticated(user): Authenticated<User>,
+    Params(ProjectParams {
+        slug: SlugParam(slug),
+        project_id,
+    }): Params<ProjectParams>,
+) -> laravel::Result<Json<Vec<IssueSpend>>> {
+    let (workspace, _) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    let project = find_project(workspace.id, project_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+
+    Ok(Json(project_spend(workspace.id, project.id, ISSUES_PER_PROJECT).await?))
 }
 
 pub async fn show(

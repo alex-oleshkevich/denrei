@@ -210,6 +210,7 @@ async fn use_tokens(session_id: Uuid, input: i64, output: i64, cache_read: i64, 
 // THEN the reply is null
 // AND with usage in it, in a closed session of the same agent, and in one of a removed agent without a cost,
 //   the reply sums all three and says that the cost is partial
+// AND the spend of the project lists the same totals for PAY-1
 #[laravel::test]
 async fn an_issue_sums_the_spend_of_all_its_sessions(app: Application) {
     let delegation = a_delegation(&app).await;
@@ -226,14 +227,19 @@ async fn an_issue_sums_the_spend_of_all_its_sessions(app: Application) {
     use_tokens(closed, 2000, 300, 0, Some(3_460_000)).await;
     use_tokens(uncosted, 500, 50, 100, None).await;
 
-    assert_eq!(
-        delegation.spend(&app).await,
-        json!({
-            "tokens": { "input": 3500, "output": 550, "cached_input": 5100 },
-            "cost_usd": 4.96,
-            "is_cost_partial": true,
-        })
-    );
+    let expected = json!({
+        "issue_id": delegation.session["issue"]["issue_id"],
+        "tokens": { "input": 3500, "output": 550, "cached_input": 5100 },
+        "cost_usd": 4.96,
+        "is_cost_partial": true,
+    });
+    assert_eq!(delegation.spend(&app).await, expected);
+    let project_id = delegation.session["project"]["project_id"].as_str().expect("an id");
+    app.get(format!("/api/workspaces/acme/projects/{project_id}/spend"))
+        .acting_as(&delegation.ada)
+        .await
+        .assert_ok()
+        .assert_exact_json(json!([expected]));
 }
 
 // A run that failed before the agent did anything can run again, and only while nothing else happens.
