@@ -5,7 +5,7 @@ import { Route } from "@/routes/$workspace/projects.$key.epics.index"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt, screen } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
-import { sampleEpic, sampleEpics } from "./epics-sample"
+import { noCounts, sampleEpic, sampleEpics } from "./epics-sample"
 
 const EPICS_URL = "/api/workspaces/:slug/projects/:projectId/epics"
 
@@ -102,6 +102,7 @@ export const CreatingStaysOnTheList = meta.story({
                         state: "planned",
                         counted_issues: 0,
                         completed_issues: 0,
+                        category_counts: noCounts,
                     }),
                     { status: 201 },
                 ),

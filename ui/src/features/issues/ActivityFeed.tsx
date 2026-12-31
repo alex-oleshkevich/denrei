@@ -27,7 +27,11 @@ export type ActivityFeedProps<Entry extends FeedEntry> = {
     comments: readonly CommentData[]
     activity: readonly Entry[]
     describe: (entry: Entry) => ReactNode
+    /** Takes the place of the "Activity" heading. */
+    heading?: ReactNode
     status?: ReactNode
+    /** Comments without replies and reactions. */
+    isFlat?: boolean
     linkedCommentId?: string
     people: readonly PersonOption[]
     currentUserId: string
@@ -39,7 +43,7 @@ export type ActivityFeedProps<Entry extends FeedEntry> = {
     upload?: UploadFile
     onPost: (body: string, fileIds: string[], parentId?: string) => Promise<unknown>
     onDelete: (commentId: string) => void
-    onReact: (commentId: string, emoji: string, isReacting: boolean) => void
+    onReact?: (commentId: string, emoji: string, isReacting: boolean) => void
 }
 
 const byTime = (a: { created_at: string }, b: { created_at: string }) => a.created_at.localeCompare(b.created_at)
@@ -48,7 +52,9 @@ export function ActivityFeed<Entry extends FeedEntry>({
     comments,
     activity,
     describe,
+    heading,
     status,
+    isFlat,
     linkedCommentId,
     people,
     currentUserId,
@@ -123,6 +129,9 @@ export function ActivityFeed<Entry extends FeedEntry>({
     )
     const isDeletingReply = comments.some((comment) => comment.comment_id === deletingId && comment.parent_id)
     const canDelete = (comment: CommentData) => !isReadOnly && (canManage || comment.author_id === currentUserId)
+    const commentDescription = isFlat
+        ? "The comment is removed for everyone."
+        : "The comment and its replies are removed for everyone."
     const reactionsOf = (comment: CommentData): Reaction[] =>
         Object.entries(comment.reactions).map(([emoji, user_ids]) => ({
             emoji,
@@ -137,7 +146,7 @@ export function ActivityFeed<Entry extends FeedEntry>({
             aria-label="Activity"
             className="relative mt-6 flex flex-col border-line-secondary border-t pt-5"
         >
-            <h2 className="mb-2 font-medium text-body text-fg-primary">Activity</h2>
+            {heading ?? <h2 className="mb-2 font-medium text-body text-fg-primary">Activity</h2>}
             {status}
             {entries.map((entry) => {
                 if ("activity" in entry) return <Fragment key={entry.id}>{describe(entry.activity)}</Fragment>
@@ -156,7 +165,7 @@ export function ActivityFeed<Entry extends FeedEntry>({
                         reactions={reactionsOf(comment)}
                         choices={REACTION_CHOICES}
                         onReact={
-                            isReadOnly
+                            isReadOnly || !onReact
                                 ? undefined
                                 : (emoji) =>
                                       onReact(
@@ -180,7 +189,7 @@ export function ActivityFeed<Entry extends FeedEntry>({
                                 onDelete={canDelete(reply) ? () => setDeletingId(reply.comment_id) : undefined}
                             />
                         ))}
-                        {isReadOnly ? null : openReplyIds.includes(comment.comment_id) ? (
+                        {isReadOnly || isFlat ? null : openReplyIds.includes(comment.comment_id) ? (
                             <CommentBox
                                 autoFocus
                                 onCancel={() => {
@@ -229,11 +238,7 @@ export function ActivityFeed<Entry extends FeedEntry>({
                 open={deletingId !== undefined}
                 onOpenChange={(open) => !open && setDeletingId(undefined)}
                 title={isDeletingReply ? "Delete reply?" : "Delete comment?"}
-                description={
-                    isDeletingReply
-                        ? "The reply is removed for everyone."
-                        : "The comment and its replies are removed for everyone."
-                }
+                description={isDeletingReply ? "The reply is removed for everyone." : commentDescription}
                 confirmLabel="Delete"
                 onConfirm={() => deletingId && onDelete(deletingId)}
             />

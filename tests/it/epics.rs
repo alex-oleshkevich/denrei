@@ -166,6 +166,7 @@ fn assert_invalid_on(error: &laravel::Error, field: &str) {
 // WHEN project_epics reads them
 // THEN each reads the state of the AC-4 rule, with live issues only
 // AND an epic of only Canceled and Duplicate issues reads Done with counted 0
+// AND category_counts counts each live issue in its category, the soft-deleted one not
 #[laravel::test]
 async fn project_epics_reads_the_state_from_the_issues(_app: Application) {
     use StatusCategory::{Backlog, Canceled, Completed, Duplicate, Started, Unstarted};
@@ -201,6 +202,19 @@ async fn project_epics_reads_the_state_from_the_issues(_app: Application) {
     }
     assert_eq!(state_of("only dropped"), (json!("done"), json!(0)));
     assert_eq!(state_of("done deleted"), (json!("planned"), json!(1)));
+
+    let counts_of = |title: &str| {
+        let epic = epics.iter().find(|epic| epic["title"] == title).expect("an epic");
+        epic["category_counts"].clone()
+    };
+    assert_eq!(
+        counts_of("only dropped"),
+        json!({ "backlog": 0, "unstarted": 0, "started": 0, "completed": 0, "canceled": 1, "duplicate": 1 })
+    );
+    assert_eq!(
+        counts_of("done deleted"),
+        json!({ "backlog": 0, "unstarted": 1, "started": 0, "completed": 0, "canceled": 0, "duplicate": 0 })
+    );
 }
 
 // GIVEN an agent, a removed member, a user of another workspace and a member

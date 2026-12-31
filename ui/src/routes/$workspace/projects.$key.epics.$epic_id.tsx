@@ -1,16 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { EpicPage } from "@/features/epics"
+import { EpicPage, parseEpicDetailSearch } from "@/features/epics"
 import { useProjectEpics } from "@/features/issues"
 import { useWorkspaceProjects } from "@/features/projects"
 import { DocumentTitle } from "@/lib/document-title"
 
 export const Route = createFileRoute("/$workspace/projects/$key/epics/$epic_id")({
+    validateSearch: parseEpicDetailSearch,
     component: EpicRoute,
 })
 
 function EpicRoute() {
     const { workspace, key: routeKey, epic_id } = Route.useParams()
     const key = routeKey.toUpperCase()
+    const { user, workspace: membership } = Route.useRouteContext()
+    const search = Route.useSearch()
+    const navigate = Route.useNavigate()
     const { projects } = useWorkspaceProjects(workspace)
     const project = projects.find((candidate) => candidate.key === key)
     return (
@@ -25,7 +29,14 @@ function EpicRoute() {
             ) : (
                 <DocumentTitle parts={["Epics", key]} />
             )}
-            <EpicPage workspace={workspace} projectKey={key} epic_id={epic_id} />
+            <EpicPage
+                workspace={workspace}
+                projectKey={key}
+                epic_id={epic_id}
+                viewer={{ user_id: user.user_id, role: membership.role }}
+                search={search}
+                onSearchChange={(next) => navigate({ to: ".", search: next, replace: true, resetScroll: false })}
+            />
         </>
     )
 }

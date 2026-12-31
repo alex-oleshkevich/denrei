@@ -2,7 +2,7 @@ import { DocumentEditor, type ReferenceSource, type RenderReference } from "@den
 import { HueDot } from "@denrei/kit/components/app/pills"
 import { memo, type ReactNode, useEffect, useRef } from "react"
 import type { EpicChange, EpicData } from "@/features/issues"
-import { EpicProgress } from "./EpicProgress"
+import { CategoryBar } from "./CategoryBar"
 
 const MAX_TITLE_LENGTH = 255
 
@@ -74,7 +74,7 @@ export const EpicMain = memo(function EpicMain({
                     renderReference={renderReference}
                 />
             </div>
-            <EpicProgress epic={epic} className="mt-6" />
+            <CategoryBar counts={epic.category_counts} className="mt-6" />
             {children}
         </article>
     )
