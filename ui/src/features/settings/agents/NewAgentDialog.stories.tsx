@@ -3,10 +3,20 @@ import { useState } from "react"
 import { fn } from "storybook/test"
 import { ApiError } from "@/lib/api"
 import preview from "../../../../.storybook/preview"
+import type { ProviderModels } from "./agents-data"
 import { NewAgentDialog, type NewAgentDialogProps } from "./NewAgentDialog"
 
 const atLimit = "A workspace has at most 50 agents."
 const invalidName = "The name field is required."
+
+const modelsFrom =
+    (queryFn: () => Promise<{ id: string; name: string }[]>): ProviderModels =>
+    (providerId) => ({ queryKey: ["provider-models", providerId], queryFn })
+
+const listedModels = modelsFrom(async () => [
+    { id: "gpt-5.5", name: "GPT-5.5" },
+    { id: "gpt-5.5-mini", name: "GPT-5.5 mini" },
+])
 
 function NewAgentDialogDemo({ open = false, ...props }: Partial<NewAgentDialogProps>) {
     const [isOpen, setIsOpen] = useState(open)
@@ -19,6 +29,7 @@ function NewAgentDialogDemo({ open = false, ...props }: Partial<NewAgentDialogPr
                 open={isOpen}
                 onOpenChange={setIsOpen}
                 onCreate={fn(async (_name: string) => undefined)}
+                providerModels={listedModels}
                 {...props}
             />
         </>
@@ -43,6 +54,17 @@ export const Assistant = meta.story({
             name: "Reviewer",
             settings: { provider_id: "p", model: "review", effort: "high", can_read_code: true },
         },
+    },
+})
+
+export const ModelsLoading = meta.story({
+    args: { ...Assistant.input.args, providerModels: modelsFrom(() => new Promise(() => undefined)) },
+})
+
+export const ModelsLoadError = meta.story({
+    args: {
+        ...Assistant.input.args,
+        providerModels: modelsFrom(() => Promise.reject(new ApiError(502, "The AI provider is unavailable."))),
     },
 })
 
