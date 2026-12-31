@@ -1,5 +1,5 @@
 use denrei_client::guarded::check_url;
-use laravel::db;
+use laravel::db::{self, Builder};
 use laravel::http::client::reqwest::Url;
 use laravel::http::{Created, NoContent};
 use laravel::model::{create, update};
@@ -300,33 +300,14 @@ pub async fn add_provider(
     Valid(input): Valid<NewAiProvider>,
 ) -> laravel::Result<Created<AiProviderView>> {
     let (workspace, _) = manager(&user, &slug).await?;
-    if input.kind.ends_with("_compatible") != input.base_url.is_some() {
-        invalid!(base_url => "Set a base URL only for a compatible provider.");
-    }
-    if let Some(url) = &input.base_url
-        && (check_url(url, allow_private_urls()).is_err()
-            || !Url::parse(url).is_ok_and(|url| {
-                url.username().is_empty()
-                    && url.password().is_none()
-                    && url.query().is_none()
-                    && url.fragment().is_none()
-            }))
-    {
-        invalid!(base_url => "Use a public HTTPS URL without credentials, a query or a fragment.");
-    }
+    check_base_url(&input.kind, input.base_url.as_deref())?;
     let provider = db::transaction(async |_| {
         lock_workspace(workspace.id).await?;
         let providers = AiProvider::query().filter(AiProvider::workspace_id.eq(workspace.id));
         if providers.count().await? >= MAX_PROVIDERS_PER_WORKSPACE {
             invalid!(name => "This workspace has reached its provider limit.");
         }
-        if providers
-            .filter(AiProvider::name.eq(input.name.as_str()))
-            .exists()
-            .await?
-        {
-            invalid!(name => "A provider with this name already exists.");
-        }
+        check_name_free(providers, &input.name).await?;
         create!(AiProvider {
             workspace_id: workspace.id,
             name: input.name,
@@ -351,25 +332,74 @@ pub struct AiProviderParams {
     provider_id: Uuid,
 }
 
-#[laravel::input]
-#[validate(authenticated)]
-pub struct ProviderKey {
-    #[validate(required, max_length(4096))]
-    api_key: String,
+fn check_base_url(kind: &str, base_url: Option<&str>) -> laravel::Result<()> {
+    if kind.ends_with("_compatible") != base_url.is_some() {
+        invalid!(base_url => "Set a base URL only for a compatible provider.");
+    }
+    if let Some(url) = base_url
+        && (check_url(url, allow_private_urls()).is_err()
+            || !Url::parse(url).is_ok_and(|url| {
+                url.username().is_empty()
+                    && url.password().is_none()
+                    && url.query().is_none()
+                    && url.fragment().is_none()
+            }))
+    {
+        invalid!(base_url => "Use a public HTTPS URL without credentials, a query or a fragment.");
+    }
+    Ok(())
 }
 
-pub async fn replace_provider_key(
+async fn check_name_free(providers: Builder<AiProvider>, name: &str) -> laravel::Result<()> {
+    if providers.filter(AiProvider::name.eq(name)).exists().await? {
+        invalid!(name => "A provider with this name already exists.");
+    }
+    Ok(())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct AiProviderChange {
+    #[validate(required, max_length(64))]
+    name: String,
+    #[validate(max_length(2048))]
+    base_url: Option<String>,
+    #[validate(min_length(1), max_length(4096))]
+    api_key: Option<String>,
+}
+
+pub async fn update_provider(
     Authenticated(user): Authenticated<User>,
     Params(AiProviderParams {
         slug: SlugParam(slug),
         provider_id,
     }): Params<AiProviderParams>,
-    Valid(input): Valid<ProviderKey>,
+    Valid(input): Valid<AiProviderChange>,
 ) -> laravel::Result<NoContent> {
     let (workspace, _) = manager(&user, &slug).await?;
-    let mut provider = find_provider(workspace.id, provider_id).await?;
-    update!(provider {
-        encrypted_api_key: input.api_key
+    db::transaction(async |_| {
+        lock_workspace(workspace.id).await?;
+        let mut provider = find_provider(workspace.id, provider_id).await?;
+        check_base_url(&provider.kind, input.base_url.as_deref())?;
+        // The saved key must not go to another host.
+        if input.base_url != provider.base_url && input.api_key.is_none() {
+            invalid!(api_key => "Enter the API key to change the base URL.");
+        }
+        let others =
+            AiProvider::query().filter(AiProvider::workspace_id.eq(workspace.id) & AiProvider::id.ne(provider_id));
+        check_name_free(others, &input.name).await?;
+        update!(provider {
+            name: input.name,
+            base_url: input.base_url
+        })
+        .await?;
+        if let Some(api_key) = input.api_key {
+            update!(provider {
+                encrypted_api_key: api_key
+            })
+            .await?;
+        }
+        Ok(())
     })
     .await?;
     Ok(NoContent)

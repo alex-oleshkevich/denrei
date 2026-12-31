@@ -12,6 +12,10 @@ import type { AgentSettings, Provider, ProviderModels } from "./agents-data"
 const DIALOG_WIDTH_PX = 480
 const MAX_NAME_LENGTH = 64
 const MAX_OPTION_LENGTH = 100
+const ASSISTANT_EFFORTS = [
+    { value: "", label: "Model default" },
+    ...["low", "medium", "high"].map((id) => ({ value: id, label: id, keywords: [id] })),
+]
 
 export type NewAgentDialogProps = {
     open: boolean
@@ -156,6 +160,22 @@ export function NewAgentDialog({
                     <form.AppField name="effort">
                         {(field) => {
                             const value = field.state.value
+                            if (providerId)
+                                return (
+                                    <Field group label="Effort">
+                                        <OptionSelect
+                                            label="Effort"
+                                            value={value}
+                                            options={ASSISTANT_EFFORTS}
+                                            onChange={field.handleChange}
+                                            allowCustom
+                                            placeholder="Model default"
+                                            maxLength={MAX_OPTION_LENGTH}
+                                            className="w-full"
+                                        />
+                                        <FieldServerError form={form} name="effort" />
+                                    </Field>
+                                )
                             const choices = agent?.runner?.efforts
                             if (choices?.length && (!value || choices.some((option) => option.id === value)))
                                 return (
@@ -177,12 +197,7 @@ export function NewAgentDialog({
                                     label="Effort"
                                     required={false}
                                     maxLength={MAX_OPTION_LENGTH}
-                                    placeholder={providerId ? "Model default" : "Runner default"}
-                                    description={
-                                        providerId
-                                            ? "For example, low, medium or high if supported by the model."
-                                            : undefined
-                                    }
+                                    placeholder="Runner default"
                                 />
                             )
                         }}

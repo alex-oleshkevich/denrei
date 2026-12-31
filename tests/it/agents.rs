@@ -81,19 +81,19 @@ async fn only_workspace_managers_can_configure_an_assistant_with_a_local_provide
         .await
         .assert_status(409);
 
-    let key_url = format!("{providers}/{id}/key");
-    let replacement = json!({"api_key":"replacement"});
-    app.put(&key_url)
+    let provider_url = format!("{providers}/{id}");
+    let replacement = json!({"name":"OpenAI", "api_key":"replacement"});
+    app.patch(&provider_url)
         .json(replacement.clone())
         .acting_as(&member)
         .await
         .assert_forbidden();
-    app.put(format!("/api/workspaces/beta/ai-providers/{id}/key"))
+    app.patch(format!("/api/workspaces/beta/ai-providers/{id}"))
         .json(replacement.clone())
         .acting_as(&owner)
         .await
         .assert_not_found();
-    app.put(&key_url)
+    app.patch(&provider_url)
         .json(replacement)
         .acting_as(&owner)
         .await
@@ -108,6 +108,44 @@ async fn only_workspace_managers_can_configure_an_assistant_with_a_local_provide
         .await
         .assert_ok();
     app.delete(format!("{providers}/{id}"))
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
+}
+
+// A saved API key never follows a new base URL.
+// GIVEN a compatible provider with a saved key
+// WHEN the owner changes its base URL without a key
+// THEN the reply names the api_key field and the URL stays
+// AND the same change with a new key is saved
+#[laravel::test]
+async fn a_new_base_url_needs_a_new_key(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let providers = "/api/workspaces/acme/ai-providers";
+    let provider = app
+        .post(providers)
+        .json(json!({"name":"Local", "kind":"openai_compatible", "base_url":"https://llm.example.com/v1", "api_key":"test-key"}))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    let id = provider["provider_id"].as_str().expect("provider id");
+    let provider_url = format!("{providers}/{id}");
+
+    app.patch(&provider_url)
+        .json(json!({"name":"Local", "base_url":"https://other.example.com/v1"}))
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["api_key"]);
+    app.get(providers)
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_json_path("0.base_url", "https://llm.example.com/v1");
+    app.patch(&provider_url)
+        .json(json!({"name":"Local", "base_url":"https://other.example.com/v1", "api_key":"other-key"}))
         .acting_as(&owner)
         .await
         .assert_no_content();

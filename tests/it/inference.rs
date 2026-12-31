@@ -67,7 +67,7 @@ async fn anthropic_continues_after_parallel_tools(_app: Application) {
 // GIVEN a provider that lists a named model, an unnamed one twice and one with a 101-character id
 // WHEN the owner asks for its models
 // THEN the two usable models arrive sorted by name, the unnamed one named by its id
-// AND when the provider answers 401 the reply is 502, not 401
+// AND when the provider answers 401 the reply is 422, not 401
 // AND a member, or an owner through another workspace, reads nothing.
 #[laravel::test(app = app_allowing_private_urls)]
 async fn only_a_manager_lists_the_models_of_a_provider(app: Application) {
@@ -112,7 +112,7 @@ async fn only_a_manager_lists_the_models_of_a_provider(app: Application) {
         .assert_json_path("0.name", "Alpha")
         .assert_json_path("1.name", "zeta")
         .assert_json_missing_path("2");
-    app.get(&urls[1]).acting_as(&owner).await.assert_status(502);
+    app.get(&urls[1]).acting_as(&owner).await.assert_status(422);
     app.get(&urls[0]).acting_as(&member).await.assert_forbidden();
     app.get(urls[0].replace("/acme/", "/beta/"))
         .acting_as(&owner)
