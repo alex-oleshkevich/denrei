@@ -5,7 +5,7 @@ import {
     PickerPopover,
     usePickerOpen,
 } from "@denrei/kit/components/app/pickers"
-import { memo, useMemo, useState } from "react"
+import { memo, useMemo, useRef, useState } from "react"
 import { issueKey } from "./issue-format"
 import type { IssueData } from "./issues-data"
 
@@ -39,6 +39,7 @@ export const AddIssuesPicker = memo(function AddIssuesPicker({
     const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
     const [search, setSearch] = useState("")
     const [offered, setOffered] = useState<readonly IssueData[]>([])
+    const previousGroups = useRef(new Map<string, string | null>())
     const options = useMemo<PickerOption[]>(() => {
         const needle = search.trim().toLowerCase()
         const currentIssues = new Map(issues.map((issue) => [issue.issue_id, issue]))
@@ -47,16 +48,17 @@ export const AddIssuesPicker = memo(function AddIssuesPicker({
             .filter(({ label }) => label.toLowerCase().includes(needle))
             .slice(0, MAX_OFFERED_ISSUES)
             .map(({ issue, label }) => {
-                const groupId = issue[field]
-                const title = groupId && getGroupTitle(groupId)
+                const current = currentIssues.get(issue.issue_id) ?? issue
+                const groupId = current[field]
+                const title = groupId && groupId !== targetId && getGroupTitle(groupId)
                 return {
                     value: issue.issue_id,
                     label,
                     meta: title && <span className="max-w-28 truncate">{title}</span>,
-                    disabled: canOffer && !canOffer(currentIssues.get(issue.issue_id) ?? issue),
+                    disabled: canOffer && !canOffer(current),
                 }
             })
-    }, [offered, issues, search, projectKey, field, getGroupTitle, canOffer])
+    }, [offered, issues, search, projectKey, field, targetId, getGroupTitle, canOffer])
     const picked = useMemo(
         () => new Set(issues.filter((issue) => issue[field] === targetId).map((issue) => issue.issue_id)),
         [issues, field, targetId],
@@ -72,6 +74,15 @@ export const AddIssuesPicker = memo(function AddIssuesPicker({
             )
         else setSearch("")
     }
+    const pick = (issue_id: string) => {
+        if (picked.has(issue_id)) {
+            onChange(issue_id, previousGroups.current.get(issue_id) ?? null)
+            return
+        }
+        previousGroups.current.set(issue_id, issues.find((issue) => issue.issue_id === issue_id)?.[field] ?? null)
+        onChange(issue_id, targetId)
+    }
+
     return (
         <PickerPopover
             trigger={children}
@@ -90,14 +101,7 @@ export const AddIssuesPicker = memo(function AddIssuesPicker({
                 <PickerList
                     options={options}
                     isSelected={(issue_id) => picked.has(issue_id)}
-                    onSelect={(issue_id) =>
-                        onChange(
-                            issue_id,
-                            picked.has(issue_id)
-                                ? (offered.find((issue) => issue.issue_id === issue_id)?.[field] ?? null)
-                                : targetId,
-                        )
-                    }
+                    onSelect={pick}
                     placeholder="Add issues…"
                     emptyText={offered.length ? "No issues found" : "No other issues in this project"}
                     maxLength={SEARCH_MAX_LENGTH}

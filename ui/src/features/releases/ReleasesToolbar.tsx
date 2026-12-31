@@ -45,7 +45,9 @@ export const ReleasesToolbar = memo(function ReleasesToolbar({
                     label="Filters"
                     icon={
                         <ListFilter
-                            className={search.state || search.app || search.orderBy ? "text-brand" : undefined}
+                            className={
+                                search.state || search.app || (isMobile && search.orderBy) ? "text-brand" : undefined
+                            }
                         />
                     }
                 >

@@ -141,6 +141,9 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
     const closedStatusIds = new Set(
         statuses.filter((status) => CLOSED_CATEGORIES.includes(status.category)).map((status) => status.status_id),
     )
+    const openParentIds = new Set(
+        issues.filter((issue) => !closedStatusIds.has(issue.status_id)).map((issue) => issue.parent_id),
+    )
     const pickIssue = async (issue_id: string, nextReleaseId: string | null) => {
         const next = nextReleaseId ? releasesById.get(nextReleaseId) : undefined
         const target =
@@ -197,6 +200,8 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
                                 return release && releaseLabel(release)
                             }}
                             canOffer={(issue) => {
+                                // The server moves open sub-issues along, and a second pick cannot put them back.
+                                if (issue.release_id === release_id && openParentIds.has(issue.issue_id)) return false
                                 const release = issue.release_id ? releasesById.get(issue.release_id) : undefined
                                 return !release || release.stage === "planning" || !closedStatusIds.has(issue.status_id)
                             }}
