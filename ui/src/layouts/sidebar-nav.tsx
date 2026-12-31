@@ -2,7 +2,7 @@ import { cn } from "@denrei/kit/lib/utils"
 import { Link, type LinkProps, useMatchRoute } from "@tanstack/react-router"
 import { BookOpen, LayoutGrid, LayoutTemplate, MessagesSquare, Repeat2, Sparkles, Workflow } from "lucide-react"
 
-const navBaseClass =
+export const navBaseClass =
     "flex h-nav w-full items-center gap-2.5 rounded-[7px] px-2.5 font-medium text-fg-tertiary text-ui outline-none transition-colors duration-150 hover:bg-band hover:text-fg-secondary hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus [&_svg]:size-3.5 [&_svg]:shrink-0"
 export const navItemClass = cn(
     navBaseClass,

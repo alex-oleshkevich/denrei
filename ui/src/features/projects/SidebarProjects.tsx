@@ -4,7 +4,7 @@ import { cn } from "@denrei/kit/lib/utils"
 import { Link } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
 import { memo } from "react"
-import { navActiveClass, navItemClass } from "@/layouts/sidebar-nav"
+import { navActiveClass, navBaseClass } from "@/layouts/sidebar-nav"
 import { useProjectSectionId } from "./project-sections"
 import type { ProjectData } from "./projects-data"
 import { useRouteProjectKey } from "./use-leave-deleted-project"
@@ -46,7 +46,7 @@ export const SidebarProjects = memo(function SidebarProjects({
                         to="/$workspace/projects/$key/$section"
                         params={{ workspace, key: project.key, section: sectionId ?? "issues" }}
                         aria-current={isCurrent ? (sectionId ? "page" : "true") : undefined}
-                        className={cn(navItemClass, "shrink-0", isCurrent && navActiveClass)}
+                        className={cn(navBaseClass, "shrink-0", isCurrent && navActiveClass)}
                     >
                         <InitialMark name={project.name} hue={project.hue} />
                         <span title={project.name} className="truncate">
