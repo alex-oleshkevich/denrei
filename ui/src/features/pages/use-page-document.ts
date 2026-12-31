@@ -10,9 +10,11 @@ type Person = { id: string; name: string; hue: Hue }
 export function usePageDocument(workspace: string, page_id: string, isTrashed: boolean) {
     const { getToken } = useAuthAdapter()
     const [state, setState] = useState<PageDocumentState>()
+    // Text that was not sent stays on the screen, so that the person can copy it.
+    const isClosed = isTrashed && !state?.hasUnsent()
 
     useEffect(() => {
-        if (isTrashed) return
+        if (isClosed) return
         let close: (() => void) | undefined
         let isStopped = false
         // Yjs loads with the first open page, never with the app.
@@ -30,7 +32,7 @@ export function usePageDocument(workspace: string, page_id: string, isTrashed: b
             close?.()
             setState(undefined)
         }
-    }, [workspace, page_id, isTrashed, getToken])
+    }, [workspace, page_id, isClosed, getToken])
 
     return state
 }

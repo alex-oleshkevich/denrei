@@ -34,14 +34,17 @@ function MediaView({ node, editor, deleteNode }: NodeViewProps) {
 }
 
 function setState(editor: Editor, key: string, attrs: { file_id?: string; state: MediaState }) {
-    if (editor.isDestroyed) return
+    if (editor.isDestroyed) return false
+    let isFound = false
     editor.state.doc.descendants((node, pos) => {
         if (node.type.name !== "media" || node.attrs.file_id !== key) return true
         // The upload ending is no step of the person's: undo must not take the file back to "Uploading…".
         const tr = editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...attrs })
         editor.view.dispatch(tr.setMeta("addToHistory", false))
+        isFound = true
         return false
     })
+    return isFound
 }
 
 export function uploadFiles(editor: Editor, files: readonly File[], upload: UploadFile, position?: number) {
@@ -67,7 +70,9 @@ export function uploadFiles(editor: Editor, files: readonly File[], upload: Uplo
                 setState(editor, key, { file_id, state: "ready" })
                 uploadsInThisTab.delete(key)
             },
-            () => setState(editor, key, { state: "error" }),
+            () => {
+                if (!setState(editor, key, { state: "error" })) uploadsInThisTab.delete(key)
+            },
         )
     }
 }

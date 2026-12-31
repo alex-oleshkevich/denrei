@@ -195,6 +195,8 @@ export function openPageDocument({ url, getToken, onSessionEnded, onChange }: Pa
             onChange(state)
         }
         documentId = message.document_id
+        // The answer to the next probe confirms that the server has all the text.
+        hasUnsent ||= isStoreFailing
         isStoreFailing = false
         update({ isTooLong: false })
     }

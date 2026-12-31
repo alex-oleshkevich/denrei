@@ -293,7 +293,8 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
         actions.setFavorite(page_id, !isFavorite).catch(reportFailure("Could not change the favorite"))
 
     const url = new URL(router.buildLocation(link).href, location.origin).href
-    const notice = isTrashed ? undefined : syncNotice(shared)
+    const trashedNotice = shared?.hasUnsent() ? "failed" : undefined
+    const notice = isTrashed ? trashedNotice : syncNotice(shared)
     const offersCopy = notice === "no_access" || notice === "failed"
     // an open menu makes the page inert, so focus waits until it closes
     const commands: NonNullable<CommandContext["page"]> = {
@@ -433,7 +434,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
                             resolveFile={resolveFile}
                             collaboration={collaboration}
                             notice={notice}
-                            editable={!shared?.ending}
+                            editable={!isTrashed && !shared?.ending}
                             onCopyMine={() => runCommandById("copy-page-text")}
                             onChange={onChange}
                             subpages={

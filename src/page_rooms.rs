@@ -56,7 +56,10 @@ struct State {
     /// Yjs client id to the socket and user that set its cursor.
     cursors: HashMap<ClientID, (u64, Uuid)>,
     sockets: usize,
-    is_dirty: bool,
+    /// Counts of the edits accepted, in the last snapshot and in the last save.
+    edits: u64,
+    snapshot_edits: u64,
+    saved_edits: u64,
     editor_ids: HashSet<Uuid>,
     /// Who typed the text that the running save writes.
     saving_ids: HashSet<Uuid>,
@@ -64,6 +67,12 @@ struct State {
     is_too_long: bool,
     is_save_failing: bool,
     is_closed: bool,
+}
+
+impl State {
+    fn is_dirty(&self) -> bool {
+        self.edits != self.saved_edits
+    }
 }
 
 pub struct Room {
@@ -150,7 +159,9 @@ impl Room {
                 awareness: Awareness::new(doc.clone()),
                 cursors: HashMap::new(),
                 sockets: 0,
-                is_dirty: false,
+                edits: 0,
+                snapshot_edits: 0,
+                saved_edits: 0,
                 editor_ids: HashSet::new(),
                 saving_ids: HashSet::new(),
                 revision,
@@ -187,8 +198,9 @@ impl Room {
         self.state().is_save_failing
     }
 
-    fn is_unsaved(&self) -> bool {
-        self.state().is_dirty || self.saving.try_lock().is_err()
+    fn is_closed_unsaved(&self) -> bool {
+        let state = self.state();
+        state.is_closed && state.is_dirty()
     }
 
     pub fn greeting(&self) -> laravel::Result<[Vec<u8>; 2]> {
@@ -239,7 +251,7 @@ impl Room {
             }
 
             let mut state = self.state();
-            state.is_dirty = true;
+            state.edits += 1;
             state.editor_ids.insert(user_id);
             txn.encode_update_v1()
         };
@@ -360,6 +372,7 @@ impl Room {
                 let mut state = room.state();
                 let editor_ids = std::mem::take(&mut state.editor_ids);
                 state.saving_ids.extend(editor_ids);
+                state.snapshot_edits = state.edits;
                 (
                     txn.encode_state_as_update_v1(&StateVector::default()),
                     load(&room.fragment, &txn),
@@ -376,24 +389,16 @@ impl Room {
 
     pub async fn save(self: &Arc<Self>) -> laravel::Result<()> {
         let _turn = self.saving.lock().await;
-        {
-            let mut state = self.state();
-            if !state.is_dirty {
-                return Ok(());
-            }
-            state.is_dirty = false;
+        if !self.state().is_dirty() {
+            return Ok(());
         }
 
         let saved = match save_page_document(self).await {
             Ok(saved) => saved,
             Err(error) => {
                 tracing::error!(page_id = %self.page_id, error = %format_args!("{error:#}"), "page document save failed");
-                let is_first_failure = {
-                    let mut state = self.state();
-                    state.is_dirty = true;
-                    !std::mem::replace(&mut state.is_save_failing, true)
-                };
-                if is_first_failure {
+                let was_failing = std::mem::replace(&mut self.state().is_save_failing, true);
+                if !was_failing {
                     self.send(Outgoing::Stored(false));
                 }
                 if error.is::<Unmergeable>() {
@@ -406,6 +411,10 @@ impl Room {
             }
         };
         let Some(saved) = saved else {
+            {
+                let mut state = self.state();
+                state.saved_edits = state.edits;
+            }
             self.close(Ending::Replaced);
             return Ok(());
         };
@@ -413,6 +422,7 @@ impl Room {
         {
             let mut state = self.state();
             state.revision = saved.revision;
+            state.saved_edits = state.snapshot_edits;
             // The body was not written, so the next save claims their files.
             if !saved.is_too_long {
                 state.saving_ids.clear();
@@ -499,7 +509,7 @@ impl Rooms {
                     // It was retired meanwhile, so its save loop has stopped.
                     _ if room.state().is_closed => continue,
                     // It closed meanwhile, and its text is in no other place yet.
-                    Some(open) if open.is_unsaved() && open.state().is_closed => continue,
+                    Some(open) if open.is_closed_unsaved() => continue,
                     other => {
                         if let Some(replaced) = other {
                             replaced.close(Ending::Replaced);
@@ -546,12 +556,9 @@ impl Rooms {
 
     fn retire(&self, room: &Arc<Room>) -> bool {
         let mut rooms = lock(&self.0.rooms);
-        if room.is_unsaved() {
-            return false;
-        }
         {
             let state = room.state();
-            if state.sockets > 0 && !state.is_closed {
+            if state.is_dirty() || (state.sockets > 0 && !state.is_closed) {
                 return false;
             }
         }
