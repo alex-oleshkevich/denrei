@@ -1,6 +1,7 @@
 import type { RouterHistory } from "@tanstack/react-router"
 import { delay, HttpResponse, http } from "msw"
 import { fn } from "storybook/test"
+import { assistantStore, CLOSED_ASSISTANT, chatKeyOf } from "@/features/assistant"
 import { Route } from "@/routes/$workspace/pages.$page_ref"
 import { sampleProjects, sampleUser } from "@/test/sample-data"
 import { AppAt, screen } from "@/test/screen-story"
@@ -568,4 +569,118 @@ const outlined = samplePageDetail({
 export const OutlineBesideTheProperties = meta.story({
     render: pageAt(`release-checklist-${page.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage(outlined)),
+})
+
+const SESSION_ID = "01900000-0000-7000-8000-0000000000a1"
+const assistant = { user_id: "01900000-0000-7000-8000-0000000000a2", name: "Assistant" }
+const assistantChoices = [{ ...assistant, is_assistant: true, runner: null }]
+const chat = {
+    session_id: SESSION_ID,
+    title: "Make this shorter and clearer",
+    status: "idle",
+    is_assistant: true,
+    agent: assistant,
+    runner: null,
+    project: null,
+    issue: null,
+    started_by: { user_id: sampleUser.user_id, name: sampleUser.name },
+    loop_id: null,
+    model: null,
+    effort: null,
+    context: null,
+    tokens: null,
+    cost_usd: null,
+    started_at: "2026-12-12T09:00:00Z",
+    last_activity_at: "2026-12-12T09:01:00Z",
+    working_ms: 0,
+    quotas: null,
+    steps: [],
+    commands: [],
+    has_earlier: false,
+    entries: [
+        {
+            kind: "prompt",
+            entry_id: "01900000-0000-7000-8000-0000000000a3",
+            author: { user_id: sampleUser.user_id, name: sampleUser.name },
+            text: "Make this shorter and clearer. Fix the last step too.",
+            attachments: [],
+            is_queued: false,
+            queue_position: 0,
+            steer: null,
+            at: "2026-12-12T09:00:00Z",
+            sent_at: "2026-12-12T09:00:00Z",
+        },
+        {
+            kind: "reply",
+            entry_id: "01900000-0000-7000-8000-0000000000a4",
+            text: "I made the merge rule two short sentences and said where to tell people.",
+            at: "2026-12-12T09:01:00Z",
+            sent_at: "2026-12-12T09:01:00Z",
+        },
+    ],
+}
+
+const openAssistant = (sessionId?: string) => {
+    assistantStore.set({ isOpen: true, chats: { [chatKeyOf("acme", page.project_id ?? undefined)]: sessionId } })
+    return () => assistantStore.set(CLOSED_ASSISTANT)
+}
+const agentChoices = (choices: readonly object[]) =>
+    http.get("/api/workspaces/acme/agent-choices", () => HttpResponse.json(choices))
+const session = http.get(`/api/workspaces/acme/sessions/${SESSION_ID}`, () => HttpResponse.json(chat))
+
+export const AssistantNewChat = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => {
+        msw.use(getPage(), agentChoices(assistantChoices))
+        return openAssistant()
+    },
+})
+
+export const AssistantChat = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => {
+        msw.use(getPage(), agentChoices(assistantChoices), session)
+        return openAssistant(SESSION_ID)
+    },
+})
+
+export const AssistantChatDark = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => {
+        msw.use(getPage(), agentChoices(assistantChoices), session)
+        return openAssistant(SESSION_ID)
+    },
+    globals: { theme: "dark" },
+})
+
+export const AssistantChatMobile = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => {
+        msw.use(getPage(), agentChoices(assistantChoices), session)
+        return openAssistant(SESSION_ID)
+    },
+    globals: { viewport: MOBILE },
+})
+
+export const AssistantNotSetUpForAdmin = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => {
+        msw.use(getPage(), agentChoices([]))
+        return openAssistant()
+    },
+})
+
+const memberUser = {
+    ...sampleUser,
+    workspaces: sampleUser.workspaces.map((membership) => ({ ...membership, role: "member" as const })),
+}
+
+export const AssistantNotSetUpForMember = meta.story({
+    render: () => (
+        <AppAt to={Route.to} params={{ workspace: "acme", page_ref: `p-${page.page_id}` }} user={memberUser} />
+    ),
+    beforeEach: ({ msw }) => {
+        msw.use(getPage(), agentChoices([]))
+        return openAssistant()
+    },
 })

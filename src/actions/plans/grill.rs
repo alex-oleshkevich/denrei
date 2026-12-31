@@ -8,7 +8,7 @@ use laravel::str::Uuid;
 use laravel::validation::{Validate, invalid};
 use serde::{Deserialize, Serialize};
 
-use crate::actions::agent_sessions::{SendMode, send_prompt};
+use crate::actions::agent_sessions::{PromptContext, SendMode, send_prompt};
 use crate::actions::members::lock_workspace;
 use crate::actions::plans::facts::fact_rows;
 use crate::actions::plans::replies::{Author, running_prompt};
@@ -302,7 +302,16 @@ pub async fn end_round(workspace_id: Uuid, user_id: Uuid, plan_id: Uuid, input: 
         }
         save_content(tx, &mut plan, MODEL).await?;
         let text = message_of(&round, end);
-        send_prompt(workspace_id, session.id, user_id, &text, &[], &[], SendMode::Queue).await?;
+        send_prompt(
+            workspace_id,
+            session.id,
+            user_id,
+            &text,
+            &[],
+            &PromptContext::default(),
+            SendMode::Queue,
+        )
+        .await?;
 
         Ok(())
     })

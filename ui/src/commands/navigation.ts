@@ -12,6 +12,7 @@ type WorkspaceRoute =
     | "/$workspace/connect"
     | "/$workspace/settings/workspace"
     | "/$workspace/settings/members"
+    | "/$workspace/settings/agents"
     | "/$workspace/settings/mcp-servers"
     | "/$workspace/settings/secret-providers"
     | "/$workspace/settings/webhooks"
@@ -211,6 +212,15 @@ export const navigationCommands: readonly Command[] = [
         scope: "global",
         when: hasWorkspace,
         run: goTo("/$workspace/settings/members"),
+    },
+    {
+        id: "go-agent-settings",
+        title: "Go to agent settings",
+        section: "Navigation",
+        keywords: ["agents", "assistant", "bots"],
+        scope: "global",
+        when: canManageWorkspace,
+        run: goTo("/$workspace/settings/agents"),
     },
     {
         id: "go-secret-providers",

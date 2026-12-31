@@ -4,8 +4,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use app::actions::agent_sessions::{
-    NewSession, SendMode, agent_choices, release_queue, send_prompt, session_detail, session_summary, set_options,
-    start_session, steer_prompt, stop_session,
+    NewSession, PromptContext, SendMode, agent_choices, release_queue, send_prompt, session_detail, session_summary,
+    set_options, start_session, steer_prompt, stop_session,
 };
 use app::actions::agents::create_agent;
 use app::actions::connections::{
@@ -836,7 +836,7 @@ async fn queued_in(
             agent_id,
             text: text.to_owned(),
             file_ids: Vec::new(),
-            plan_item_ids: Vec::new(),
+            context: PromptContext::default(),
             model: None,
             effort: None,
             title: None,
@@ -936,7 +936,7 @@ async fn runner_choices_reach_the_composer_and_return_on_the_prompt(app: Applica
             agent_id: agent.id,
             text: "Hello".into(),
             file_ids: Vec::new(),
-            plan_item_ids: Vec::new(),
+            context: PromptContext::default(),
             model: Some("sonnet".into()),
             effort: Some("low".into()),
             title: None,
@@ -966,7 +966,7 @@ async fn a_plan_chat_names_its_plan_to_the_agent_only(app: Application) {
         agent_id: agent.id,
         text: "Draft it".into(),
         file_ids: Vec::new(),
-        plan_item_ids: Vec::new(),
+        context: PromptContext::default(),
         model: None,
         effort: None,
         title: Some("Offline".into()),
@@ -1155,7 +1155,7 @@ async fn terminal_usage_adds_once_and_replay_preserves_the_next_turn(app: Applic
         world.owner_id,
         "Second",
         &[],
-        &[],
+        &PromptContext::default(),
         SendMode::Queue,
     )
     .await
@@ -1420,7 +1420,7 @@ async fn a_running_session_gets_its_next_prompt_only_after_it_goes_idle(app: App
         world.owner_id,
         "Next",
         &[],
-        &[],
+        &PromptContext::default(),
         SendMode::Queue,
     )
     .await
@@ -1594,7 +1594,7 @@ async fn an_unanswered_prompt_is_not_sent_again(app: Application) {
         world.owner_id,
         "Again",
         &[],
-        &[],
+        &PromptContext::default(),
         SendMode::Queue,
     )
     .await
@@ -1621,7 +1621,7 @@ async fn a_prompt_takes_its_place_in_the_timeline_when_the_runner_takes_it(app: 
         world.owner_id,
         "Next",
         &[],
-        &[],
+        &PromptContext::default(),
         SendMode::Queue,
     )
     .await
@@ -1670,7 +1670,7 @@ async fn steer_into(world: &World, runner: &mut Socket, session: &AgentSession, 
         world.owner_id,
         text,
         &[],
-        &[],
+        &PromptContext::default(),
         SendMode::Steer,
     )
     .await
@@ -1925,7 +1925,7 @@ async fn releasing_an_agents_prompts_leaves_other_agents_and_workspaces_alone(ap
             agent_id: foreign_agent.id,
             text: "Elsewhere".to_owned(),
             file_ids: Vec::new(),
-            plan_item_ids: Vec::new(),
+            context: PromptContext::default(),
             model: None,
             effort: None,
             title: None,
@@ -2181,7 +2181,7 @@ async fn a_stopped_sessions_messages_go_out_only_after_a_release_or_a_steer_now(
             world.owner_id,
             "Next",
             &[],
-            &[],
+            &PromptContext::default(),
             SendMode::Queue,
         )
         .await

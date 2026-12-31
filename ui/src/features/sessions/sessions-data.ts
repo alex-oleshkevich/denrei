@@ -195,6 +195,9 @@ export type SendInput = {
     mode?: SendMode
     /** What a message in a plan's chat is about. */
     plan_item_ids?: string[]
+    /** The page and the selected text that an Assistant is asked about. */
+    page_id?: string
+    selected_text?: string
 }
 /** The queue is on hold and something waits in it. */
 export const canReleaseQueue = ({ status, entries }: SessionDetail) =>

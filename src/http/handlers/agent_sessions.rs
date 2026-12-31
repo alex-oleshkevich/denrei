@@ -5,9 +5,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::actions::agent_sessions::{
-    AgentChoiceView, NewSession, PromptChange, SendMode, SessionDetail, SessionSummary, agent_choices, change_prompt,
-    find_session, release_queue, remove_prompt, send_prompt, session_detail, session_entry_view, session_summaries,
-    set_options, start_session, steer_prompt, stop_session,
+    AgentChoiceView, NewSession, PromptChange, PromptContext, SendMode, SessionDetail, SessionSummary, agent_choices,
+    change_prompt, find_session, release_queue, remove_prompt, send_prompt, session_detail, session_entry_view,
+    session_summaries, set_options, start_session, steer_prompt, stop_session,
 };
 use crate::actions::issue_agents;
 use crate::actions::projects::find_project_by_key;
@@ -46,6 +46,10 @@ pub struct NewSessionInput {
     project_id: Option<Uuid>,
     #[validate(required)]
     agent_id: Uuid,
+    /// The page the person reads, for an Assistant.
+    page_id: Option<Uuid>,
+    #[validate(max_length(20_000))]
+    selected_text: Option<String>,
 }
 
 #[laravel::input]
@@ -57,6 +61,9 @@ pub struct SendInput {
     /// What is selected on the board of the plan: items, or a part as `mockup id/part id`.
     plan_item_ids: Option<Vec<String>>,
     mode: Option<SendMode>,
+    page_id: Option<Uuid>,
+    #[validate(max_length(20_000))]
+    selected_text: Option<String>,
 }
 
 #[laravel::input]
@@ -118,7 +125,11 @@ pub async fn store(
             agent_id: input.agent_id,
             text: input.text,
             file_ids: input.file_ids,
-            plan_item_ids: Vec::new(),
+            context: PromptContext {
+                page_id: input.page_id,
+                selected_text: input.selected_text,
+                ..PromptContext::default()
+            },
             model: input.model,
             effort: input.effort,
             title: None,
@@ -165,7 +176,11 @@ pub async fn message(
         user.id,
         &input.text,
         &input.file_ids,
-        input.plan_item_ids.as_deref().unwrap_or_default(),
+        &PromptContext {
+            plan_item_ids: input.plan_item_ids.unwrap_or_default(),
+            page_id: input.page_id,
+            selected_text: input.selected_text,
+        },
         input.mode.unwrap_or(SendMode::Queue),
     )
     .await?;

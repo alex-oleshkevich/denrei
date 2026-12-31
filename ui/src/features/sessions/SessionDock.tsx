@@ -3,7 +3,16 @@ import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { Plus } from "lucide-react"
-import { type ReactElement, type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react"
+import {
+    type ReactElement,
+    type ReactNode,
+    type Ref,
+    useEffect,
+    useEffectEvent,
+    useImperativeHandle,
+    useRef,
+    useState,
+} from "react"
 import { commandActions, commands, usePageCommandContext, useRunCommand } from "@/commands"
 import type { SendMode } from "@/commands/registry"
 import { ApiError } from "@/lib/api"
@@ -53,6 +62,8 @@ export type SessionDockProps = {
     onSend: (input: SendInput) => Promise<void>
     onUpdate: (entry_id: string, input: SendInput) => Promise<void>
     onEditEnd: () => void
+    /** What the message is about, above the text. */
+    context?: ReactNode
     ref?: Ref<SessionDockHandle>
 }
 
@@ -64,6 +75,7 @@ export function SessionDock({
     onSend,
     onUpdate,
     onEditEnd,
+    context,
     ref,
 }: SessionDockProps) {
     const isMobile = useIsMobile()
@@ -184,8 +196,17 @@ export function SessionDock({
             onCancel={editing ? cancelEdit : undefined}
             onStop={isMobile && session.status === "running" && !editing ? () => runCommand("session-stop") : undefined}
             attachments={
-                files.attachments.length > 0 && (
-                    <PromptAttachments workspace={workspace} attachments={files.attachments} onRemove={files.remove} />
+                (context || files.attachments.length > 0) && (
+                    <>
+                        {context}
+                        {files.attachments.length > 0 && (
+                            <PromptAttachments
+                                workspace={workspace}
+                                attachments={files.attachments}
+                                onRemove={files.remove}
+                            />
+                        )}
+                    </>
                 )
             }
             onAddFiles={session.is_assistant ? undefined : files.add}
