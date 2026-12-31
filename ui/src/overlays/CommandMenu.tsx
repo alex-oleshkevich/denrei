@@ -16,7 +16,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@denrei/kit/components/ui/dialog"
-import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
+import { KeyboardInset, mobileSheetBackdrop } from "@denrei/kit/components/ui/mobile-sheet"
 import { cn } from "@denrei/kit/lib/utils"
 import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { HotkeyHint, type HotkeyHintProps } from "@/commands/HotkeyHint"
@@ -163,6 +163,7 @@ function CommandMenuView<T extends CommandMenuItem>({
                 showCloseButton={false}
                 keepMounted
                 initialFocus={input}
+                overlayClassName={mobileSheetBackdrop}
                 className={paletteDialogClass}
             >
                 <DialogHeader className="sr-only">
