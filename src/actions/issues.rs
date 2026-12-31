@@ -1235,6 +1235,9 @@ pub async fn update_issue(
             ("parent_id", json!(issue.parent_id), json!(parent_id)),
             ("epic_id", json!(issue.epic_id), json!(epic_id)),
         ]);
+        if edits.is_empty() && changes.is_empty() && !is_description_changed {
+            return issue_view(&issue).await;
+        }
         update!(issue {
             title,
             description,
