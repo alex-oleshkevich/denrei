@@ -18,6 +18,8 @@ export type NewSessionComposerProps = {
     autoFocus?: boolean
     onStart: (input: NewSessionInput) => Promise<void>
     projectChip?: ReactNode
+    /** What the message is about, above the text. */
+    context?: ReactNode
     ref?: Ref<ComposerHandle>
 }
 
@@ -30,6 +32,7 @@ export function NewSessionComposer({
     autoFocus,
     onStart,
     projectChip,
+    context,
     ref,
 }: NewSessionComposerProps) {
     const [agentId, setAgentId] = useState<string | null>(null)
@@ -69,8 +72,13 @@ export function NewSessionComposer({
             canSubmit={canStart && !files.isUploading && !files.hasProblem}
             onSubmit={start}
             attachments={
-                files.attachments.length > 0 && (
-                    <PromptAttachments attachments={files.attachments} onRemove={files.remove} />
+                (context || files.attachments.length > 0) && (
+                    <>
+                        {context}
+                        {files.attachments.length > 0 && (
+                            <PromptAttachments attachments={files.attachments} onRemove={files.remove} />
+                        )}
+                    </>
                 )
             }
             onAddFiles={agent?.is_assistant ? undefined : files.add}

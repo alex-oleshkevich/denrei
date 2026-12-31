@@ -10,7 +10,7 @@ use laravel::time::tz::TimeZone;
 use laravel::validation::{InvalidInput, Sometimes, invalid};
 use serde::Serialize;
 
-use crate::actions::agent_sessions::{MemberRef, NewSession, start_session};
+use crate::actions::agent_sessions::{MemberRef, NewSession, PromptContext, start_session};
 use crate::actions::agents::find_active_agent;
 use crate::actions::issues::{ensure_active_member, ensure_user_kind};
 use crate::actions::members::lock_workspace;
@@ -513,7 +513,7 @@ async fn start_run(loop_: Loop) -> laravel::Result<Uuid> {
             agent_id,
             text: loop_.instructions,
             file_ids: Vec::new(),
-            plan_item_ids: Vec::new(),
+            context: PromptContext::default(),
             model: None,
             effort: None,
             title: Some(loop_.title),
