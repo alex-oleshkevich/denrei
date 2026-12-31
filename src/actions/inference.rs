@@ -1,8 +1,10 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 
 use denrei_client::guarded::{check_url, guarded_client};
-use denrei_client::{HttpError, Response};
+use denrei_client::login::{LoginError, read_capped};
+use denrei_client::{HttpError, Method, RequestBuilder, Response};
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::actions::mcp_oauth::allow_private_urls;
@@ -14,11 +16,22 @@ const MAX_REPLY_BYTES: usize = 256 * 1024;
 const MAX_TOKENS: i64 = 100_000_000;
 const MAX_OUTPUT_TOKENS: usize = 16_384;
 const MAX_CALLS: usize = 32;
+const MODELS_TIMEOUT: Duration = Duration::from_secs(10);
+const MAX_MODELS: usize = 1000;
+// The longest model that agent settings accept.
+const MAX_MODEL_ID_CHARS: usize = 100;
+const MAX_MODEL_NAME_CHARS: usize = 200;
 
 pub struct Turn {
     pub message: Value,
     pub input_tokens: i64,
     pub output_tokens: i64,
+}
+
+#[derive(Serialize)]
+pub struct ModelChoice {
+    pub id: String,
+    pub name: String,
 }
 
 fn failed() -> laravel::Error {
@@ -33,6 +46,76 @@ fn transport_error(error: HttpError) -> laravel::Error {
     }
 }
 
+fn provider_request(provider: &AiProvider, method: Method, path: &str) -> laravel::Result<RequestBuilder> {
+    let base = match provider.kind.as_str() {
+        "openai" => "https://api.openai.com/v1",
+        "openrouter" => "https://openrouter.ai/api/v1",
+        "anthropic" => "https://api.anthropic.com/v1",
+        "openai_compatible" | "anthropic_compatible" => provider.base_url.as_deref().ok_or_else(failed)?,
+        _ => return Err(failed()),
+    };
+    let url = format!("{}/{path}", base.trim_end_matches('/'));
+    let private = allow_private_urls();
+    check_url(&url, private).map_err(|_| failed())?;
+    let request = guarded_client(private)?.request(method, url);
+    let key = provider.encrypted_api_key.as_str();
+
+    Ok(
+        if matches!(provider.kind.as_str(), "anthropic" | "anthropic_compatible") {
+            request
+                .header("x-api-key", key)
+                .header("anthropic-version", "2023-06-01")
+        } else {
+            request.bearer_auth(key)
+        },
+    )
+}
+
+pub async fn list_models(provider: &AiProvider) -> laravel::Result<Vec<ModelChoice>> {
+    let path = match provider.kind.as_str() {
+        "anthropic" | "anthropic_compatible" => "models?limit=1000",
+        _ => "models",
+    };
+    let request = provider_request(provider, Method::GET, path)?.timeout(MODELS_TIMEOUT);
+    let response = request.send().await.map_err(transport_error)?;
+    // The provider's status is not passed on: our own 401 would tell the browser that its session ended.
+    if !response.status().is_success() {
+        return Err(failed());
+    }
+    let body = read_capped(response, MAX_RESPONSE_BYTES)
+        .await
+        .map_err(|error| match error {
+            LoginError::Http(error) => transport_error(error),
+            _ => failed(),
+        })?;
+    let reply: Value = serde_json::from_slice(&body).map_err(|_| failed())?;
+    let mut seen_ids = HashSet::new();
+    let mut models: Vec<ModelChoice> = reply["data"]
+        .as_array()
+        .ok_or_else(failed)?
+        .iter()
+        .filter_map(model_choice)
+        .filter(|model| seen_ids.insert(model.id.clone()))
+        .collect();
+    models.sort_by(|a, b| a.name.cmp(&b.name));
+    models.truncate(MAX_MODELS);
+
+    Ok(models)
+}
+
+fn model_choice(entry: &Value) -> Option<ModelChoice> {
+    let id = entry["id"].as_str()?;
+    if id.is_empty() || id.chars().count() > MAX_MODEL_ID_CHARS {
+        return None;
+    }
+    let name = entry["display_name"].as_str().or(entry["name"].as_str()).unwrap_or(id);
+
+    Some(ModelChoice {
+        id: id.to_owned(),
+        name: name.chars().take(MAX_MODEL_NAME_CHARS).collect(),
+    })
+}
+
 pub async fn infer<F>(
     provider: &AiProvider,
     model: &str,
@@ -45,32 +128,17 @@ where
     F: Future<Output = laravel::Result<()>> + Send,
 {
     let kind = provider.kind.as_str();
-    let base = match kind {
-        "openai" => "https://api.openai.com/v1",
-        "openrouter" => "https://openrouter.ai/api/v1",
-        "anthropic" => "https://api.anthropic.com/v1",
-        "openai_compatible" | "anthropic_compatible" => provider.base_url.as_deref().ok_or_else(failed)?,
-        _ => return Err(failed()),
-    };
     let path = match kind {
         "openai" => "responses",
         "anthropic" | "anthropic_compatible" => "messages",
         _ => "chat/completions",
     };
-    let url = format!("{}/{path}", base.trim_end_matches('/'));
-    let private = allow_private_urls();
-    check_url(&url, private).map_err(|_| failed())?;
-    let request = guarded_client(private)?.post(url).timeout(TIMEOUT);
-    let key = provider.encrypted_api_key.as_str();
+    let request = provider_request(provider, Method::POST, path)?.timeout(TIMEOUT);
     let mut body = json!({"model": model, "stream": true});
-    let request = if kind == "openai" {
+    if kind == "openai" {
         responses_body(&mut body, messages, tools, effort);
-        request.bearer_auth(key)
     } else if matches!(kind, "anthropic" | "anthropic_compatible") {
         anthropic_body(&mut body, messages, tools, effort)?;
-        request
-            .header("x-api-key", key)
-            .header("anthropic-version", "2023-06-01")
     } else {
         body["messages"] = json!(messages);
         if !tools.is_empty() {
@@ -83,8 +151,7 @@ where
                 body["reasoning_effort"] = json!(effort);
             }
         }
-        request.bearer_auth(key)
-    };
+    }
     let response = request.json(&body).send().await.map_err(transport_error)?;
     match response.status().as_u16() {
         200..=299 => {}

@@ -460,8 +460,8 @@ fn issue_path(project: &Value, issue: &Value) -> String {
 // GET …/issues?q=, POST …/projects, POST …/uploads, PATCH …/projects/PAY and PUT …/epics/E/pages/<WEB page> answer 404
 // AND PUT …/PAY-1/relations/blocks/<WEB-1> answers 404, as for a missing issue
 // AND a PAY-only read key POSTing a WEB issue answers 404, not 403
-// AND GET /api/me, GET …/projects/PAY/issues and GET …/issues/PAY-1/agents answer 200
-// AND GET …/issues/WEB-1/agents answers 404
+// AND GET /api/me, GET …/projects/PAY/issues and GET …/issues/PAY-1/agents and /spend answer 200
+// AND GET …/issues/WEB-1/agents and the /spend of WEB-1 and WEB answer 404, as do an outsider's of PAY-1 and PAY
 #[laravel::test]
 async fn the_api_answers_404_outside_the_scope(app: Application) {
     let site = a_scoped_site(&app).await;
@@ -491,26 +491,29 @@ async fn the_api_answers_404_outside_the_scope(app: Application) {
         .token(token)
         .await
         .assert_ok();
-    app.get(format!("{workspace}/issues/PAY-1/pull-requests"))
-        .token(&site.read_token)
-        .await
-        .assert_ok();
-    app.get(format!("{workspace}/issues/PAY-1/agents"))
-        .token(&site.read_token)
-        .await
-        .assert_ok();
+    for path in ["pull-requests", "agents", "spend"] {
+        app.get(format!("{workspace}/issues/PAY-1/{path}"))
+            .token(&site.read_token)
+            .await
+            .assert_ok();
+    }
     let outsider = a_user("outsider@example.com").await;
     a_workspace(&outsider, "other").await;
-    app.get(format!("{workspace}/issues/PAY-1/pull-requests"))
-        .acting_as(&outsider)
-        .await
-        .assert_not_found();
+    for path in [
+        format!("{workspace}/issues/PAY-1/pull-requests"),
+        format!("{workspace}/issues/PAY-1/spend"),
+        format!("{}/spend", project_path(&site.pay)),
+    ] {
+        app.get(&path).acting_as(&outsider).await.assert_not_found();
+    }
 
     for path in [
         format!("{}/issues", project_path(&site.web)),
         format!("{workspace}/issues/WEB-1"),
         format!("{workspace}/issues/WEB-1/pull-requests"),
         format!("{workspace}/issues/WEB-1/agents"),
+        format!("{workspace}/issues/WEB-1/spend"),
+        format!("{}/spend", project_path(&site.web)),
         format!("{workspace}/pages"),
         format!("{workspace}/labels"),
         format!("{workspace}/link-targets/search?q=web"),

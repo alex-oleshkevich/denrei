@@ -17,6 +17,7 @@ pub mod epics;
 pub mod files;
 pub mod inference;
 pub mod issue_agents;
+pub mod issue_spend;
 pub mod issues;
 pub mod labels;
 pub mod links;

@@ -323,6 +323,11 @@ only. A new term goes here before a schema or code uses it.
   session sidebar. It is not an issue's Todo.
   _Avoid_: todo, plan
 
+**Spend**
+: The tokens, cached tokens and cost at API prices that all sessions of one issue used, closed
+  ones too. The cost is partial when a session with tokens reported none.
+  _Avoid_: usage, budget
+
 **Waiting message**
 : A prompt a member sent that the agent has not taken yet. It waits above the message box; any
   member can steer it now, edit, move or remove it. _Avoid_: queued prompt (in the UI)

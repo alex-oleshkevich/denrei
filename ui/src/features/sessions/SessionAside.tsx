@@ -19,16 +19,8 @@ import {
     type SessionStep,
     type SessionSummary,
 } from "./sessions-data"
-import {
-    asOfText,
-    contextLevel,
-    costText,
-    percentOf,
-    quotaLevel,
-    resetTime,
-    tokens,
-    type UsageLevel,
-} from "./usage-format"
+import { UsageRow, UsageRows } from "./UsageRows"
+import { asOfText, contextLevel, percentOf, quotaLevel, resetTime, tokens, type UsageLevel } from "./usage-format"
 
 const FULL_PERCENT = 100
 
@@ -108,15 +100,6 @@ function QuotaMeter({ window, now }: QuotaMeterProps) {
     )
 }
 
-type UsageRowProps = { term: string; children: ReactNode }
-
-const UsageRow = ({ term, children }: UsageRowProps) => (
-    <div className="flex justify-between gap-3">
-        <dt className="text-fg-secondary">{term}</dt>
-        <dd className="tabular text-right text-fg-primary">{children}</dd>
-    </div>
-)
-
 type UsageSectionProps = { session: SessionDetail }
 
 function UsageSection({ session }: UsageSectionProps) {
@@ -126,15 +109,7 @@ function UsageSection({ session }: UsageSectionProps) {
             {context && <ContextMeter context={context} />}
             <dl className="flex flex-col gap-1 text-ui">
                 <UsageRow term="Working time">{duration(working_ms)}</UsageRow>
-                {tokenUsage && (
-                    <>
-                        <UsageRow term="Tokens">
-                            {tokens(tokenUsage.input)} in, {tokens(tokenUsage.output)} out
-                        </UsageRow>
-                        <UsageRow term="Cached">{tokens(tokenUsage.cached_input)}</UsageRow>
-                    </>
-                )}
-                {cost_usd !== null && <UsageRow term="Cost at API prices">{costText(cost_usd)}</UsageRow>}
+                <UsageRows tokens={tokenUsage} cost_usd={cost_usd} />
             </dl>
         </div>
     )
