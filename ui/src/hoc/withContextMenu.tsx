@@ -16,9 +16,13 @@ import { type ComponentType, memo, useRef } from "react"
 
 export type ContextMenuAction = RowMenuAction
 
-type ActionListProps = { actions: readonly ContextMenuAction[]; onChoose: (movesFocus: boolean) => void }
+type ActionListProps = {
+    actions: readonly ContextMenuAction[]
+    isClosing: boolean
+    onChoose: (movesFocus: boolean) => void
+}
 
-function ActionList({ actions, onChoose }: ActionListProps) {
+function ActionList({ actions, isClosing, onChoose }: ActionListProps) {
     return actions.map((a) => {
         if (a.type === "separator") return <ContextMenuSeparator key={a.id} />
         if (a.type === "submenu") {
@@ -29,7 +33,7 @@ function ActionList({ actions, onChoose }: ActionListProps) {
                         {a.label}
                     </ContextMenuSubTrigger>
                     <ContextMenuSubContent className="max-h-80">
-                        <ActionList actions={a.items} onChoose={onChoose} />
+                        <ActionList actions={a.items} isClosing={isClosing} onChoose={onChoose} />
                     </ContextMenuSubContent>
                 </ContextMenuSub>
             )
@@ -47,6 +51,7 @@ function ActionList({ actions, onChoose }: ActionListProps) {
                 variant={a.destructive ? "destructive" : "default"}
                 disabled={a.disabled}
                 onClick={() => {
+                    if (isClosing) return
                     onChoose(Boolean(a.movesFocus))
                     a.onSelect()
                 }}
@@ -63,6 +68,7 @@ function ActionList({ actions, onChoose }: ActionListProps) {
 type LazyActionsProps<P> = {
     props: P
     getActions: (props: P) => readonly ContextMenuAction[]
+    isClosing: boolean
     onChoose: (movesFocus: boolean) => void
 }
 
@@ -70,9 +76,9 @@ type LazyActionsProps<P> = {
  * Builds actions only while open, so rows pay nothing for their menu until right-clicked. `getActions` runs during
  * render here, so it may be a hook (subscribe to the store, read router state); the menu then updates live.
  */
-function LazyActions<P>({ props, getActions, onChoose }: LazyActionsProps<P>) {
+function LazyActions<P>({ props, getActions, isClosing, onChoose }: LazyActionsProps<P>) {
     const useActions = getActions
-    return <ActionList actions={useActions(props)} onChoose={onChoose} />
+    return <ActionList actions={useActions(props)} isClosing={isClosing} onChoose={onChoose} />
 }
 
 /**
@@ -101,6 +107,7 @@ export function withContextMenu<P extends object>(
                         <LazyActions
                             props={props}
                             getActions={getActions}
+                            isClosing={!menu.isOpen}
                             onChoose={(movesFocus) => {
                                 actionMovedFocus.current = movesFocus
                             }}

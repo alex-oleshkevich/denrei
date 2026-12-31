@@ -35,9 +35,14 @@ export type RowMenuAction =
           onSelect: () => void
       }
 
-type RowMenuItemsProps = { actions: readonly RowMenuAction[]; onChoose: (movesFocus: boolean) => void }
+type RowMenuItemsProps = {
+    actions: readonly RowMenuAction[]
+    /** The menu is sliding away, so its rows no longer act: a second Enter would run the action twice. */
+    isClosing?: boolean
+    onChoose: (movesFocus: boolean) => void
+}
 
-export function RowMenuItems({ actions, onChoose }: RowMenuItemsProps) {
+export function RowMenuItems({ actions, isClosing, onChoose }: RowMenuItemsProps) {
     return actions.map((action) => {
         if (action.type === "separator") return <DropdownMenuSeparator key={action.id} />
         if (action.type === "submenu") {
@@ -48,7 +53,7 @@ export function RowMenuItems({ actions, onChoose }: RowMenuItemsProps) {
                         <span className="truncate">{action.label}</span>
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent className="max-h-80">
-                        <RowMenuItems actions={action.items} onChoose={onChoose} />
+                        <RowMenuItems actions={action.items} isClosing={isClosing} onChoose={onChoose} />
                     </DropdownMenuSubContent>
                 </DropdownMenuSub>
             )
@@ -66,6 +71,7 @@ export function RowMenuItems({ actions, onChoose }: RowMenuItemsProps) {
                 variant={action.destructive ? "destructive" : "default"}
                 disabled={action.disabled}
                 onClick={() => {
+                    if (isClosing) return
                     onChoose(Boolean(action.movesFocus))
                     action.onSelect()
                 }}
@@ -152,7 +158,7 @@ export const RowMenu = memo(function RowMenu({
                     landmarkLabel={title}
                     className="w-auto min-w-56 max-w-80"
                 >
-                    <RowMenuItems actions={getActions()} onChoose={handle.choose} />
+                    <RowMenuItems actions={getActions()} isClosing={!menu.isOpen} onChoose={handle.choose} />
                 </DropdownMenuContent>
             )}
         </DropdownMenu>
