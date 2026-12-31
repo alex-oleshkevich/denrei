@@ -1428,6 +1428,7 @@ export const commands: readonly Command[] = [
         id: "criterion-go-to-comment",
         title: "Go to comment",
         section: "Criterion",
+        movesFocus: true,
         scope: "criterion",
         when: ({ criterion }) => criterion?.goToComment !== undefined,
         run: ({ criterion }) => criterion.goToComment?.(),
