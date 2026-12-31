@@ -14,7 +14,7 @@ import { useEffect, useState } from "react"
 import { closeOverlay, useOverlayRequest, usePageCommandContext } from "@/commands"
 import type { RunnerChoice } from "@/features/sessions"
 import { apiErrorMessage } from "@/lib/api"
-import type { AgentSettings, Provider, ProviderInput } from "./agents-data"
+import type { AgentSettings, Provider, ProviderInput, ProviderModels } from "./agents-data"
 import { NewAgentDialog } from "./NewAgentDialog"
 import { ProviderDialog } from "./ProviderDialog"
 
@@ -38,6 +38,7 @@ export type AgentsSectionProps = {
     error?: string
     onRemove: (user_id: string) => void
     providers: readonly Provider[]
+    providerModels: ProviderModels
     onAddProvider: (input: ProviderInput) => Promise<unknown>
     onReplaceKey: (id: string, key: string) => Promise<unknown>
     onDeleteProvider: (id: string) => Promise<void>
@@ -53,6 +54,7 @@ export function AgentsSection({
     onRemove,
     onCreate,
     providers,
+    providerModels,
     onAddProvider,
     onReplaceKey,
     onDeleteProvider,
@@ -238,6 +240,7 @@ export function AgentsSection({
             <NewAgentDialog
                 open={isCreating}
                 providers={canManage ? providers : undefined}
+                providerModels={providerModels}
                 onOpenChange={setCreating}
                 onCreate={onCreate}
             />
@@ -246,6 +249,7 @@ export function AgentsSection({
                     open
                     agent={editing}
                     providers={providers}
+                    providerModels={providerModels}
                     onOpenChange={(open) => !open && setEditing(undefined)}
                     onCreate={(_, input) => onEdit(editing.user_id, input)}
                 />

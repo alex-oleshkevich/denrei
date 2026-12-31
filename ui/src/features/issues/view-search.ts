@@ -8,7 +8,7 @@ export const NO_APP = "no-app"
 export const LAYOUTS = ["list", "board"] as const
 export const GROUP_BY = ["status", "assignee", "priority", "label", "epic", "release", "app", "none"] as const
 export const ORDER_BY = ["priority", "updated", "created"] as const
-export const DISPLAY_PROPERTIES = ["labels", "release", "app", "pull_request", "updated"] as const
+export const DISPLAY_PROPERTIES = ["labels", "release", "app", "pull_request", "spend", "updated"] as const
 
 export const ISSUE_TABS = ["in_progress", "backlog", "done", "all", "trashed"] as const
 const PRIORITIES = [0, 1, 2, 3, 4]

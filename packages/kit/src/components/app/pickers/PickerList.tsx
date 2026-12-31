@@ -218,6 +218,7 @@ export type PickerListProps = {
     searchable?: boolean
     emptyText?: string
     onCreate?: (name: string) => unknown
+    createVerb?: string
     maxLength?: number
     shouldFilter?: boolean
 }
@@ -234,6 +235,7 @@ export const PickerList = memo(function PickerList({
     searchable = true,
     emptyText = "No results",
     onCreate,
+    createVerb = "Create",
     maxLength,
     shouldFilter,
 }: PickerListProps) {
@@ -242,7 +244,7 @@ export const PickerList = memo(function PickerList({
     const canCreate =
         onCreate !== undefined &&
         newName !== "" &&
-        !options.some((option) => option.label.toLowerCase() === newName.toLowerCase())
+        !options.some((option) => option.value === newName || option.label.toLowerCase() === newName.toLowerCase())
     const create = () => {
         void Promise.resolve(onCreate?.(newName)).then(
             () => setSearch(""),
@@ -326,7 +328,9 @@ export const PickerList = memo(function PickerList({
                 ))}
                 {canCreate && (
                     <CommandItem value={CREATE_VALUE} forceMount onSelect={create} className={pickerItem}>
-                        <span className="min-w-0 flex-1 truncate">Create "{newName}"</span>
+                        <span className="min-w-0 flex-1 truncate">
+                            {createVerb} "{newName}"
+                        </span>
                     </CommandItem>
                 )}
             </CommandList>
