@@ -14,9 +14,7 @@ const MAX_NAME_LENGTH = 64
 const MAX_OPTION_LENGTH = 100
 const ASSISTANT_EFFORTS = [
     { value: "", label: "Model default" },
-    { value: "low", label: "low" },
-    { value: "medium", label: "medium" },
-    { value: "high", label: "high" },
+    ...["low", "medium", "high"].map((id) => ({ value: id, label: id, keywords: [id] })),
 ]
 
 export type NewAgentDialogProps = {
@@ -164,7 +162,7 @@ export function NewAgentDialog({
                             const value = field.state.value
                             if (providerId)
                                 return (
-                                    <>
+                                    <Field group label="Effort">
                                         <OptionSelect
                                             label="Effort"
                                             value={value}
@@ -173,9 +171,10 @@ export function NewAgentDialog({
                                             allowCustom
                                             placeholder="Model default"
                                             maxLength={MAX_OPTION_LENGTH}
+                                            className="w-full"
                                         />
                                         <FieldServerError form={form} name="effort" />
-                                    </>
+                                    </Field>
                                 )
                             const choices = agent?.runner?.efforts
                             if (choices?.length && (!value || choices.some((option) => option.id === value)))
