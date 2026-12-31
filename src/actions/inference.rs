@@ -71,17 +71,34 @@ fn provider_request(provider: &AiProvider, method: Method, path: &str) -> larave
     )
 }
 
+// Not the provider's status: a 401 would end the browser's session, and Cloudflare replaces a 502 or 504 body.
+fn unlisted(message: &'static str) -> laravel::Error {
+    laravel::abort_with(422, message)
+}
+
+fn list_failed() -> laravel::Error {
+    unlisted("The AI provider could not complete the request.")
+}
+
+fn list_error(error: HttpError) -> laravel::Error {
+    if error.is_timeout() {
+        unlisted("The AI provider did not answer in time.")
+    } else {
+        list_failed()
+    }
+}
+
 async fn read_from_provider(provider: &AiProvider, path: &str) -> laravel::Result<Response> {
-    let request = provider_request(provider, Method::GET, path)?.timeout(MODELS_TIMEOUT);
-    let response = request.send().await.map_err(transport_error)?;
-    // The provider's status is not passed on: our own 401 would tell the browser that its session ended.
-    let message = match response.status().as_u16() {
-        200..=299 => return Ok(response),
-        401 | 403 => "The AI provider refused the API key.",
-        404 => "The AI provider has no model list at this base URL.",
-        _ => return Err(failed()),
-    };
-    Err(laravel::abort_with(502, message))
+    let request = provider_request(provider, Method::GET, path)
+        .map_err(|_| list_failed())?
+        .timeout(MODELS_TIMEOUT);
+    let response = request.send().await.map_err(list_error)?;
+    match response.status().as_u16() {
+        200..=299 => Ok(response),
+        401 | 403 => Err(unlisted("The AI provider refused the API key.")),
+        404 => Err(unlisted("The AI provider has no model list at this base URL.")),
+        _ => Err(list_failed()),
+    }
 }
 
 pub async fn list_models(provider: &AiProvider) -> laravel::Result<Vec<ModelChoice>> {
@@ -97,14 +114,14 @@ pub async fn list_models(provider: &AiProvider) -> laravel::Result<Vec<ModelChoi
     let body = read_capped(response, MAX_RESPONSE_BYTES)
         .await
         .map_err(|error| match error {
-            LoginError::Http(error) => transport_error(error),
-            _ => failed(),
+            LoginError::Http(error) => list_error(error),
+            _ => list_failed(),
         })?;
-    let reply: Value = serde_json::from_slice(&body).map_err(|_| failed())?;
+    let reply: Value = serde_json::from_slice(&body).map_err(|_| list_failed())?;
     let mut seen_ids = HashSet::new();
     let mut models: Vec<ModelChoice> = reply["data"]
         .as_array()
-        .ok_or_else(failed)?
+        .ok_or_else(list_failed)?
         .iter()
         .filter_map(model_choice)
         .filter(|model| seen_ids.insert(model.id.clone()))
