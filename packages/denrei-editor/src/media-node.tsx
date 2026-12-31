@@ -14,7 +14,7 @@ export const MediaContext = createContext<ResolveFile | undefined>(undefined)
 const UNSAFE_NAME = /[\][\r\n]/g
 
 const isElsewhere = (attrs: Record<string, unknown>) =>
-    attrs.state !== "ready" && !uploadsInThisTab.has(String(attrs.file_id))
+    attrs.state !== "ready" && uploadsInThisTab.get(String(attrs.file_id)) !== attrs.state
 
 function MediaView({ node, editor, deleteNode }: NodeViewProps) {
     const resolveFile = use(MediaContext)
@@ -34,17 +34,14 @@ function MediaView({ node, editor, deleteNode }: NodeViewProps) {
 }
 
 function setState(editor: Editor, key: string, attrs: { file_id?: string; state: MediaState }) {
-    if (editor.isDestroyed) return false
-    let isFound = false
+    if (editor.isDestroyed) return
     editor.state.doc.descendants((node, pos) => {
         if (node.type.name !== "media" || node.attrs.file_id !== key) return true
         // The upload ending is no step of the person's: undo must not take the file back to "Uploading…".
         const tr = editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...attrs })
         editor.view.dispatch(tr.setMeta("addToHistory", false))
-        isFound = true
         return false
     })
-    return isFound
 }
 
 export function uploadFiles(editor: Editor, files: readonly File[], upload: UploadFile, position?: number) {
@@ -53,7 +50,7 @@ export function uploadFiles(editor: Editor, files: readonly File[], upload: Uplo
         key: `upload-${crypto.randomUUID()}`,
         name: file.name.replace(UNSAFE_NAME, ""),
     }))
-    for (const { key } of pending) uploadsInThisTab.add(key)
+    for (const { key } of pending) uploadsInThisTab.set(key, "pending")
     const content = pending.map(({ key, name }) => ({
         type: "media",
         attrs: { file_id: key, name, state: "pending" },
@@ -67,11 +64,12 @@ export function uploadFiles(editor: Editor, files: readonly File[], upload: Uplo
     for (const { file, key } of pending) {
         upload(file).then(
             ({ file_id }) => {
-                setState(editor, key, { file_id, state: "ready" })
                 uploadsInThisTab.delete(key)
+                setState(editor, key, { file_id, state: "ready" })
             },
             () => {
-                if (!setState(editor, key, { state: "error" })) uploadsInThisTab.delete(key)
+                uploadsInThisTab.set(key, "error")
+                setState(editor, key, { state: "error" })
             },
         )
     }

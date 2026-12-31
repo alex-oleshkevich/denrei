@@ -7,7 +7,7 @@ use app::actions::pages::{
     MAX_BODY_CHARS, MAX_STATE_BYTES, discard_blank_pages, open_page_document, stored_page_document,
 };
 use app::models::User;
-use app::page_rooms::{Outgoing, Rooms, yrs_document};
+use app::page_rooms::{Ending, Outgoing, Rooms, yrs_document};
 use common::committing;
 use common::http::an_api_key;
 use common::mcp::tool;
@@ -118,7 +118,7 @@ async fn document_refresh_requires_the_pages_workspace(app: Application) {
 }
 
 #[laravel::test(app = app_in_none_mode)]
-async fn rejecting_an_oversized_merge_keeps_the_local_edit(app: Application) {
+async fn an_oversized_merge_ends_the_session_and_the_page_opens_again(app: Application) {
     let owner = a_user("owner@localhost").await;
     let workspace_id = a_workspace(&owner, "acme").await.id;
     let page_id = a_page(&app, &owner).await;
@@ -153,29 +153,20 @@ async fn rejecting_an_oversized_merge_keeps_the_local_edit(app: Application) {
     };
     assert!(seat.room.receive(seat.socket_id, owner.id, &local_update).is_some());
     seat.frames.try_recv().expect("the accepted local edit");
-    let saved = seat.room.save().await;
+    assert!(seat.room.save().await.is_err(), "the save reported success");
 
-    while let Ok(outgoing) = seat.frames.try_recv() {
-        assert!(
-            !matches!(*outgoing, Outgoing::Frame { .. }),
-            "the oversized merge was broadcast"
-        );
-    }
-    assert!(saved.is_err(), "the save reported success");
-    let (retained, _, _) = seat.room.encode().await.expect("the retained document");
-    let local_state = local.transact().encode_state_as_update_v1(&StateVector::default());
-    assert!(
-        retained == local_state,
-        "the local edit changed during the rejected merge"
-    );
-    assert!(seat.room.save().await.is_err(), "the unsaved edit must stay dirty");
-    assert!(
-        rooms.join(workspace_id, page_id).await.is_err(),
-        "a new editor joined a stale room"
-    );
-
+    assert!(matches!(seat.frames.try_recv().as_deref(), Ok(Outgoing::Stored(false))));
+    assert!(matches!(
+        seat.frames.try_recv().as_deref(),
+        Ok(Outgoing::End(Ending::Unmergeable))
+    ));
+    let reopened = rooms
+        .join(workspace_id, page_id)
+        .await
+        .expect("a join")
+        .expect("a page that opens again");
+    rooms.leave(reopened).await;
     rooms.leave(seat).await;
-    assert!(rooms.close_all().await.is_err(), "shutdown hid the unsaved edit");
 }
 
 // The fragment is taken before the transaction: asking the document for it inside one never returns.

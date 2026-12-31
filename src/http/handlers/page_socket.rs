@@ -19,7 +19,7 @@ use crate::http::handlers::workspaces::SlugParam;
 use crate::http::principal::Principal;
 use crate::hub::{Event, Subscription};
 use crate::models::User;
-use crate::page_rooms::{Ending, Outgoing, Rooms, Seat, Unmergeable};
+use crate::page_rooms::{Ending, Outgoing, Rooms, Seat};
 
 const CLOSE_TOO_BIG: u16 = 1009;
 const CLOSE_RESTARTING: u16 = 1012;
@@ -60,13 +60,7 @@ async fn run(socket: &mut WebSocket, slug: &str, page_id: Uuid, user: Option<Use
     let mut seat = rooms
         .join(workspace.id, page_id)
         .await
-        .map_err(|error| {
-            if error.is::<Unmergeable>() {
-                closed_by(Ending::Unmergeable)
-            } else {
-                server_error(error)
-            }
-        })?
+        .map_err(server_error)?
         .ok_or(Close(CLOSE_NO_PAGE, "no such page"))?;
 
     let ran = exchange(socket, &mut seat, user.id, &mut subscription).await;

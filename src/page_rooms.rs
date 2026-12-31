@@ -8,7 +8,6 @@ use laravel::container::singleton;
 use laravel::str::Uuid;
 use laravel::task;
 use serde_json::{Value, json};
-use thiserror::Error;
 use tokio::sync::Notify;
 use tokio::sync::broadcast::{self, Receiver, Sender};
 use tokio::time::{Instant, sleep, sleep_until};
@@ -38,11 +37,6 @@ pub enum Ending {
     Restarting,
     Unmergeable,
 }
-
-/// Another try fails too, until one of the two documents changes.
-#[derive(Debug, Error)]
-#[error("the merged page document is invalid or too large")]
-pub struct Unmergeable;
 
 pub enum Outgoing {
     Frame { from: u64, bytes: Vec<u8> },
@@ -198,6 +192,11 @@ impl Room {
         self.state().is_save_failing
     }
 
+    fn forget_edits(&self) {
+        let mut state = self.state();
+        state.saved_edits = state.edits;
+    }
+
     fn is_closed_unsaved(&self) -> bool {
         let state = self.state();
         state.is_closed && state.is_dirty()
@@ -338,7 +337,11 @@ impl Room {
                 let mut txn = room.doc.transact_mut();
                 let before = txn.state_vector();
                 if !apply_validated(&mut txn, &stored)? {
-                    return Err(Unmergeable.into());
+                    // Another try would fail too. Open tabs keep their text to copy, and the page opens again as stored.
+                    room.send(Outgoing::Stored(false));
+                    room.forget_edits();
+                    room.close(Ending::Unmergeable);
+                    return Err(laravel::Error::msg("the merged page document is invalid or too large"));
                 }
                 has_changes(&txn).then(|| txn.encode_state_as_update_v1(&before))
             };
@@ -353,8 +356,6 @@ impl Room {
                     bytes: Message::Sync(SyncMessage::Update(bytes)).encode_v1(),
                 });
             }
-            // A room that could not merge before may hold unsaved text.
-            room.changed.notify_one();
 
             Ok(())
         })
@@ -401,20 +402,13 @@ impl Room {
                 if !was_failing {
                     self.send(Outgoing::Stored(false));
                 }
-                if error.is::<Unmergeable>() {
-                    self.send(Outgoing::End(Ending::Unmergeable));
-                } else {
-                    self.changed.notify_one();
-                }
+                self.changed.notify_one();
 
                 return Err(error);
             }
         };
         let Some(saved) = saved else {
-            {
-                let mut state = self.state();
-                state.saved_edits = state.edits;
-            }
+            self.forget_edits();
             self.close(Ending::Replaced);
             return Ok(());
         };
