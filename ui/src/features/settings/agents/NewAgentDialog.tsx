@@ -33,9 +33,16 @@ type ModelFieldProps = {
 // An empty provider id means a runner agent, whose models come from the runner.
 function ModelField({ providerId, providerModels, runnerModels = [], value, onChange }: ModelFieldProps) {
     const models = useQuery({ ...providerModels(providerId), enabled: providerId !== "" })
-    const options = providerId
-        ? (models.data ?? []).map((model) => ({ value: model.id, label: model.name, keywords: [model.id] }))
-        : [{ value: "", label: "Default model" }, ...runnerModels.map(({ id, name }) => ({ value: id, label: name }))]
+    const choices = providerId ? (models.data ?? []) : runnerModels
+    const options = [
+        ...(providerId ? [] : [{ value: "", label: "Default model" }]),
+        ...choices.map((model) => ({ value: model.id, label: model.name, keywords: [model.id] })),
+    ]
+    const providerEmptyText = models.isError
+        ? "Could not load models. Type a model ID."
+        : models.isPending
+          ? "Loading models…"
+          : "No models. Type a model ID."
 
     return (
         <OptionSelect
@@ -45,13 +52,7 @@ function ModelField({ providerId, providerModels, runnerModels = [], value, onCh
             onChange={onChange}
             allowCustom
             placeholder="Choose a model"
-            emptyText={
-                models.isError
-                    ? "Could not load models. Type a model ID."
-                    : models.isPending
-                      ? "Loading models…"
-                      : "No models. Type a model ID."
-            }
+            emptyText={providerId ? providerEmptyText : undefined}
             maxLength={MAX_OPTION_LENGTH}
             className="w-full"
         />

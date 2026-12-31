@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 
 use denrei_client::guarded::{check_url, guarded_client};
@@ -89,11 +89,13 @@ pub async fn list_models(provider: &AiProvider) -> laravel::Result<Vec<ModelChoi
             _ => failed(),
         })?;
     let reply: Value = serde_json::from_slice(&body).map_err(|_| failed())?;
+    let mut seen_ids = HashSet::new();
     let mut models: Vec<ModelChoice> = reply["data"]
         .as_array()
         .ok_or_else(failed)?
         .iter()
         .filter_map(model_choice)
+        .filter(|model| seen_ids.insert(model.id.clone()))
         .collect();
     models.sort_by(|a, b| a.name.cmp(&b.name));
     models.truncate(MAX_MODELS);
