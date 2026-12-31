@@ -8,7 +8,7 @@ import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { formatShortDay } from "@denrei/kit/lib/dates"
 import { Link, useLocation, useNavigate } from "@tanstack/react-router"
 import { CircleDot, ListPlus, Plus, Rocket } from "lucide-react"
-import { type ReactElement, type ReactNode, useCallback, useRef, useState } from "react"
+import { type ReactElement, type ReactNode, useCallback, useState } from "react"
 import { CommandButton, commandActions, commandIdsOf, usePageCommandContext } from "@/commands"
 import { useProjectApps } from "@/features/apps"
 import {
@@ -97,7 +97,6 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
     const navigate = useNavigate()
     const isMobile = useIsMobile()
     const [isPickerOpen, setPickerOpen] = useState(false)
-    const isPicking = useRef(false)
     const { detail, error, retry } = useRelease(workspace, project.project_id, release_id)
     const { releases, reloadRelease, isLoading: areReleasesLoading } = useProjectReleases(workspace, project.project_id)
     const projectIssues = useProjectIssues(workspace, project.project_id)
@@ -141,8 +140,6 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
         statuses.filter((status) => CLOSED_CATEGORIES.includes(status.category)).map((status) => status.status_id),
     )
     const pickIssue = async (issue_id: string, nextReleaseId: string | null) => {
-        if (isPicking.current) return
-        isPicking.current = true
         const next = nextReleaseId ? releasesById.get(nextReleaseId) : undefined
         const target =
             nextReleaseId === release_id || (next?.deleted_at === null && isOpenRelease(next)) ? nextReleaseId : null
@@ -150,8 +147,6 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
             await save({ release_id: target }, (change) => updateIssue(issue_id, change), issue_id)
         } catch (failure) {
             reportIssueError(failure)
-        } finally {
-            isPicking.current = false
         }
     }
 
@@ -205,7 +200,7 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
                             onChange={pickIssue}
                             open={isPickerOpen}
                             onOpenChange={(open) => {
-                                if (open || !isPicking.current) setPickerOpen(open)
+                                if (open || !lateFix) setPickerOpen(open)
                             }}
                             align="end"
                         >

@@ -110,18 +110,10 @@ const issueScope = (project_id: string, release_id?: string) =>
 
 function createIssueCollection(slug: string, project_id: string, getToken: TokenGetter, release_id?: string) {
     const { saveInOrder, isLatestSave } = createSaveQueue<IssueData>()
-    const writeInOrder = async (issue_id: string, send: () => Promise<IssueData>, movesRelease = false) => {
+    const writeInOrder = async (issue_id: string, send: () => Promise<IssueData>) => {
         const save = saveInOrder(issue_id, send)
         const issue = await save
-        if (!isLatestSave(issue_id, save)) return
-        const previousReleaseId = issues.get(issue_id)?.release_id
-        issues.utils.writeUpsert(issue)
-        if (movesRelease) {
-            if (release_id) writeIssueToScope(slug, issue)
-            for (const id of new Set([previousReleaseId, issue.release_id])) {
-                if (id && id !== release_id) writeIssueToScope(slug, issue, id)
-            }
-        }
+        if (isLatestSave(issue_id, save)) issues.utils.writeUpsert(issue)
     }
     const issues: IssueCollection = createWorkspaceCollection<IssueData>({
         slug,
@@ -259,17 +251,19 @@ export function useProjectIssues(slug: string, project_id: string, release_id?: 
         const issuePath = (issue_id: string) => `${projectPath(slug, project_id)}/issues/${issue_id}`
         return {
             updateIssue: async (issue_id: string, change: IssueChange) => {
-                // Release changes can require a late fix before the server moves the issue.
-                const movesRelease = "release_id" in change
-                if ("title" in change || "description" in change || movesRelease || "late_fix" in change) {
-                    await writeInOrder(
-                        issue_id,
-                        () => sendIssueChange(slug, project_id, getToken, issue_id, change),
-                        movesRelease,
-                    )
-                    return
+                const previousReleaseId = issues.get(issue_id)?.release_id
+                // A late fix is part of the request, never of the optimistic row.
+                if ("title" in change || "description" in change || "late_fix" in change) {
+                    await writeInOrder(issue_id, () => sendIssueChange(slug, project_id, getToken, issue_id, change))
+                } else {
+                    await issues.update(issue_id, (draft) => void Object.assign(draft, change)).when("settled")
                 }
-                await issues.update(issue_id, (draft) => void Object.assign(draft, change)).when("settled")
+
+                const issue = issues.get(issue_id)
+                if (!issue || !("release_id" in change)) return
+                const scopes = new Set([undefined, previousReleaseId ?? undefined, issue.release_id ?? undefined])
+                scopes.delete(release_id)
+                for (const scope of scopes) writeIssueToScope(slug, issue, scope)
             },
             deleteIssue: (issue_id: string) =>
                 writeInOrder(issue_id, () => api<IssueData>("DELETE", issuePath(issue_id), undefined, getToken)),
@@ -288,7 +282,7 @@ export function useProjectIssues(slug: string, project_id: string, release_id?: 
                 return issue
             },
         }
-    }, [collections, slug, project_id, getToken])
+    }, [collections, slug, project_id, getToken, release_id])
 
     const issues = useMemo(() => issueQuery.data.filter((issue) => !issue.deleted_at), [issueQuery.data])
 
