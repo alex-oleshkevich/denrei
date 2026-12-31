@@ -21,7 +21,7 @@ export function RadioList<T extends string>({ label, value, options, onChange }:
                 <Radio.Root
                     key={option.value}
                     value={option.value}
-                    className="flex min-h-11 items-center gap-2.5 rounded-card border border-line-secondary px-3 py-2 text-left text-fg-primary text-ui outline-none hover:bg-band focus-visible:ring-2 focus-visible:ring-focus data-checked:border-brand data-checked:bg-band"
+                    className="press-row flex min-h-11 items-center gap-2.5 rounded-card border border-line-secondary px-3 py-2 text-left text-fg-primary text-ui outline-none hover:bg-band focus-visible:ring-2 focus-visible:ring-focus data-checked:border-brand data-checked:bg-band"
                 >
                     <span
                         aria-hidden

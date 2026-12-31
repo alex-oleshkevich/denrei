@@ -70,7 +70,7 @@ export function LayerRowView({
             onPointerEnter={() => onHover(true)}
             onPointerLeave={() => onHover(false)}
             className={cn(
-                "relative flex h-full touch-manipulation select-none items-center gap-1.5 rounded-md pr-1 text-fg-secondary text-ui",
+                "press-row relative flex h-full touch-manipulation select-none items-center gap-1.5 rounded-md pr-1 text-fg-secondary text-ui",
                 isSelected
                     ? "bg-selected text-fg-primary group-focus-visible/tree:ring-2 group-focus-visible/tree:ring-focus group-focus-visible/tree:ring-inset"
                     : "hover:bg-hover",

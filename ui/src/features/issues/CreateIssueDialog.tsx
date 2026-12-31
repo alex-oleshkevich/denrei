@@ -422,7 +422,7 @@ function PresetPill({ icon, removeLabel, onRemove, children }: PresetPillProps) 
                 type="button"
                 aria-label={removeLabel}
                 onClick={onRemove}
-                className="grid size-4 max-md:-mr-2 max-md:size-touch place-items-center rounded text-fg-tertiary hover:text-fg-primary"
+                className="press-shrink grid size-4 max-md:-mr-2 max-md:size-touch place-items-center rounded text-fg-tertiary hover:text-fg-primary"
             >
                 <X />
             </button>

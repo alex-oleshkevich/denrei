@@ -104,7 +104,7 @@ export function SplitView({
                         type="button"
                         aria-haspopup="dialog"
                         onClick={() => setSheetOpen(true)}
-                        className="flex min-h-touch w-full shrink-0 items-center gap-2 border-line-secondary border-b px-4 text-left text-ui outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
+                        className="press-row flex min-h-touch w-full shrink-0 items-center gap-2 border-line-secondary border-b px-4 text-left text-ui outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
                     >
                         <span className="shrink-0 font-medium text-fg-secondary">{asideLabel}</span>
                         {asideSummary && (
@@ -143,7 +143,7 @@ export function SplitView({
                         type="button"
                         aria-expanded={stackedOpen}
                         onClick={toggleStacked}
-                        className="flex @5xl/panel:hidden h-band shrink-0 items-center gap-1.5 border-line-secondary border-b px-4 font-medium text-fg-secondary text-ui outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+                        className="press-row flex @5xl/panel:hidden h-band shrink-0 items-center gap-1.5 border-line-secondary border-b px-4 font-medium text-fg-secondary text-ui outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
                     >
                         <ChevronDown className={cn("size-3.5 transition-transform", !stackedOpen && "-rotate-90")} />
                         {asideLabel}
@@ -247,7 +247,7 @@ export function TabPills<T extends string>({
                         tabIndex={index === current ? 0 : -1}
                         onClick={() => onChange(item.value)}
                         className={cn(
-                            "flex h-control shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 font-medium text-ui outline-none transition-colors duration-150 hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus",
+                            "press-shrink flex h-control shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 font-medium text-ui outline-none transition-colors duration-150 hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus",
                             selected
                                 ? "bg-band text-fg-primary"
                                 : "text-fg-tertiary hover:bg-hover hover:text-fg-secondary",
@@ -283,7 +283,7 @@ export function ResponsiveTabs<T extends string>({
                     render={
                         <button
                             type="button"
-                            className="flex @3xl/panel:hidden h-control min-w-0 items-center gap-1.5 rounded-md bg-band px-2.5 font-medium text-fg-secondary text-ui outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                            className="press-shrink flex @3xl/panel:hidden h-control min-w-0 items-center gap-1.5 rounded-md bg-band px-2.5 font-medium text-fg-secondary text-ui outline-none focus-visible:ring-2 focus-visible:ring-focus"
                         />
                     }
                 >

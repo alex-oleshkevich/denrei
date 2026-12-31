@@ -70,7 +70,7 @@ export const GroupBand = memo(function GroupBand({
                     aria-expanded={!collapsed}
                     title={onToggleAll ? `${collapsed ? "Expand" : "Collapse"} · Alt-click for all groups` : undefined}
                     onClick={toggle}
-                    className="-my-1 flex min-w-0 items-center gap-2 rounded-md py-1 pr-1.5 pl-1 hover:bg-hover max-md:my-0 max-md:flex-1 max-md:self-stretch"
+                    className="press-row -my-1 flex min-w-0 items-center gap-2 rounded-md py-1 pr-1.5 pl-1 hover:bg-hover max-md:my-0 max-md:flex-1 max-md:self-stretch"
                 >
                     <ChevronRight
                         aria-hidden
@@ -100,7 +100,7 @@ export const GroupBand = memo(function GroupBand({
 })
 
 const rowVariants = cva(
-    "group relative flex h-row items-center gap-3 px-4 text-ui transition-colors duration-150 hover:bg-hover hover:duration-0 focus-visible:-outline-offset-2 has-focus-visible:bg-hover data-focused:bg-hover data-[focused=keyboard]:shadow-[inset_2px_0_0_var(--focus)] data-selected:bg-selected data-selected:hover:bg-selected",
+    "press-row group relative flex h-row items-center gap-3 px-4 text-ui transition-colors duration-150 hover:bg-hover hover:duration-0 focus-visible:-outline-offset-2 has-focus-visible:bg-hover data-focused:bg-hover data-[focused=keyboard]:shadow-[inset_2px_0_0_var(--focus)] data-selected:bg-selected data-selected:hover:bg-selected",
     {
         variants: {
             variant: {
@@ -156,7 +156,13 @@ export function RowTitleLink({ link, title, className, children }: RowTitleLinkP
     return useRender({
         defaultTagName: link ? "a" : "span",
         render: link,
-        props: { title, className: cn(STRETCHED_LINK, className), children },
+        props: {
+            title,
+            className: cn(STRETCHED_LINK, className),
+            children,
+            // A press on it is a press on the row, not on a control inside the row.
+            ...({ "data-row-target": link ? "" : undefined } as object),
+        },
     })
 }
 

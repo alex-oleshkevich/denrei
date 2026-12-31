@@ -7,7 +7,7 @@ import { PageIcon } from "./PageIcon"
 import type { PageCrumbData } from "./pages-data"
 
 const row =
-    "flex min-h-control max-md:items-center w-full min-w-0 items-start gap-2 rounded-md px-2 py-1.5 text-left text-ui transition-colors duration-150 hover:bg-band hover:duration-0"
+    "press-row flex min-h-control max-md:items-center w-full min-w-0 items-start gap-2 rounded-md px-2 py-1.5 text-left text-ui transition-colors duration-150 hover:bg-band hover:duration-0"
 
 export type SubpagesProps = {
     workspace: string

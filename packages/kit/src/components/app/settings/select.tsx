@@ -9,7 +9,7 @@ const MAX_SHOWN_OPTIONS = 50
 const OPTIONS_BEFORE_CURRENT = 3
 
 export const selectTriggerClass =
-    "flex h-control min-w-0 max-w-full items-center gap-1.5 rounded-md bg-settings-control px-2 text-fg-secondary text-ui outline-none transition-colors duration-150 hover:bg-settings-control-hover hover:text-fg-primary hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-settings-control-hover disabled:pointer-events-none disabled:text-fg-tertiary"
+    "press-shrink flex h-control min-w-0 max-w-full items-center gap-1.5 rounded-md bg-settings-control px-2 text-fg-secondary text-ui outline-none transition-colors duration-150 hover:bg-settings-control-hover hover:text-fg-primary hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-settings-control-hover disabled:pointer-events-none disabled:text-fg-tertiary"
 
 export type SelectOption<T extends string> = Omit<PickerOption, "value"> & { value: T }
 

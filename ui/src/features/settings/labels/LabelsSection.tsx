@@ -156,7 +156,7 @@ export function LabelsSection({
                             type="button"
                             aria-expanded={showArchived}
                             onClick={handle.archivedToggle}
-                            className="flex items-center gap-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus max-md:min-h-touch"
+                            className="press-shrink flex items-center gap-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus max-md:min-h-touch"
                         >
                             Archived
                             <ChevronRight
@@ -215,7 +215,7 @@ function LabelRowView({ label, actions, ...props }: LabelRowProps) {
                     disabled={Boolean(label.archived_at)}
                     onClick={handle.edit}
                     className={cn(
-                        "block max-w-full truncate rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-focus max-md:relative max-md:z-[1] max-md:-my-3 max-md:py-3",
+                        "press-row block max-w-full truncate rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-focus max-md:relative max-md:z-[1] max-md:-my-3 max-md:py-3",
                         label.archived_at && "text-fg-secondary",
                     )}
                 >

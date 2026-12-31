@@ -122,7 +122,7 @@ export function IconChoices<Value extends string>({ label, value, choices, onCha
                     title={choice.label}
                     onClick={() => choice.value !== value && onChange(choice.value)}
                     className={cn(
-                        "grid h-6 w-7 place-items-center rounded-[5px] text-fg-tertiary outline-none hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus max-md:size-touch [&_svg]:size-3.5",
+                        "press-shrink grid h-6 w-7 place-items-center rounded-[5px] text-fg-tertiary outline-none hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus max-md:size-touch [&_svg]:size-3.5",
                         choice.value === value && "bg-panel text-fg-primary shadow-medium",
                     )}
                 >

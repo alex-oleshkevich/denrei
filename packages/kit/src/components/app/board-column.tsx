@@ -4,7 +4,7 @@ import { Children, memo, type ReactNode, type Ref } from "react"
 import { cn } from "../../lib/utils"
 
 const hover = "transition-colors duration-150 hover:duration-0"
-const toggle = `grid size-6 place-items-center rounded-md text-fg-tertiary outline-none hover:bg-band hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus ${hover}`
+const toggle = `press-shrink grid size-6 place-items-center rounded-md text-fg-tertiary outline-none hover:bg-band hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus ${hover}`
 
 export type BoardColumnProps = {
     id: string
@@ -52,7 +52,7 @@ export const BoardColumn = memo(function BoardColumn({
                     aria-label={`Show ${title}`}
                     aria-expanded={false}
                     onClick={() => onCollapsedChange?.(false)}
-                    className={`flex min-h-0 flex-1 flex-col items-center gap-2 rounded-card text-fg-secondary text-ui outline-none hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus ${hover}`}
+                    className={`press-row flex min-h-0 flex-1 flex-col items-center gap-2 rounded-card text-fg-secondary text-ui outline-none hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus ${hover}`}
                 >
                     <span className="max-h-48 truncate font-medium [writing-mode:vertical-rl]">{title}</span>
                     <ChevronsRight aria-hidden className="mt-auto size-3.5 text-fg-tertiary" />
