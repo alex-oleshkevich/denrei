@@ -133,11 +133,12 @@ async fn run(socket: &mut WebSocket, slug: &str, user: Option<User>) -> Result<(
         tokio::select! {
             event = subscription.events.recv() => match event {
                 Ok(event) => match event.as_ref() {
-                    Event::Delta { sync_id, changes } => {
+                    Event::Delta { sync_id, agent, changes } => {
                         if changes.iter().any(|change| revokes(change, user.id)) {
                             return Err(Close(CLOSE_FORBIDDEN, "revoked"));
                         }
-                        send(socket, "delta", json!({ "sync_id": sync_id, "changes": changes })).await?;
+                        let body = json!({ "sync_id": sync_id, "agent": agent, "changes": changes });
+                        send(socket, "delta", body).await?;
                     }
                     Event::Resync(reason) => send(socket, "resync", json!({ "reason": reason })).await?,
                 },

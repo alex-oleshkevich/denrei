@@ -16,6 +16,7 @@ import { releaseLabel } from "@/features/releases/release-parts"
 import type { ReleaseView } from "@/features/releases/releases-data"
 import { withContextMenu } from "@/hoc/withContextMenu"
 import { compactAgo } from "@/lib/dates"
+import { useAgentChange } from "@/lib/live"
 import { stickyStyle, useStickyBand } from "@/lib/use-sticky-band"
 import { appNames } from "./AppPicker"
 import type { EpicData } from "./epics-data"
@@ -406,6 +407,7 @@ function ConnectedRowView({
     const key = issueKey({ key: projectKey }, issue)
     const link = useMemo(() => <Link to="/$workspace/issue/$key" params={{ workspace, key }} />, [workspace, key])
     const { issue_id, status_id, priority, assignee_id, delegate_id, label_ids } = issue
+    const change = useAgentChange(issue_id)
     const labels = useMemo(() => labelsOf(label_ids, labelById), [label_ids, labelById])
     const wrapProperty = useCallback<WrapProperty>(
         (property, trigger): ReactNode => {
@@ -486,6 +488,8 @@ function ConnectedRowView({
             wrapProperty={showMenu ? undefined : wrapProperty}
             actions={menu}
             focused={focused}
+            change={change}
+            changeValue={issue.updated_at}
         />
     )
 }

@@ -1,6 +1,8 @@
+import { LEAVE_MS } from "@denrei/kit/components/app/agent-change"
 import { type QueryCollectionConfig, queryCollectionOptions } from "@tanstack/query-db-collection"
 import { createCollection } from "@tanstack/react-db"
 import { queryClient } from "@/lib/query-client"
+import { isAgentRemoval } from "./agent-changes"
 import type { Change } from "./frames"
 import { liveSync, workspaceQueryKey } from "./sync"
 
@@ -70,13 +72,21 @@ export function createWorkspaceCollection<T extends object>({
                 const effective = lastChangePerId(changes).filter(
                     ({ action, id }) => action !== "D" || isSynced(collection, id),
                 )
+                // A row an agent removed stays for its fade out.
+                const leaving = effective.filter(({ action, id }) => action === "D" && isAgentRemoval(id))
                 collection.utils.writeBatch(() => {
                     for (const { action, id, data } of effective) {
-                        if (action === "D") collection.utils.writeDelete(id)
-                        else if (data && (accepts?.(data as Partial<T>) ?? true))
+                        if (action === "D") {
+                            if (!isAgentRemoval(id)) collection.utils.writeDelete(id)
+                        } else if (data && (accepts?.(data as Partial<T>) ?? true))
                             collection.utils.writeUpsert(data as Partial<T>)
                     }
                 })
+                if (leaving.length === 0) return
+                // A row restored in the meantime is no longer marked as removed, so it stays.
+                setTimeout(() => {
+                    deleteSynced(collection, leaving.map(({ id }) => id).filter(isAgentRemoval))
+                }, LEAVE_MS)
             },
         },
         scope,

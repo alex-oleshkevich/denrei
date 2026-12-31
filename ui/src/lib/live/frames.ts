@@ -10,9 +10,12 @@ export type Change = {
     syncId: number
 }
 
+/** The agent that made a delta. */
+export type AgentWriter = { user_id: string; name: string }
+
 export type Frame =
     | { type: "hello"; syncId: number }
-    | { type: "delta"; syncId: number; changes: Change[] }
+    | { type: "delta"; syncId: number; agent: AgentWriter | null; changes: Change[] }
     | { type: "resync" }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -24,6 +27,12 @@ function parseChange(value: unknown, syncId: number): Change | null {
     if (typeof model !== "string" || typeof id !== "string") return null
     if (action !== "I" && action !== "U" && action !== "D") return null
     return { model, id, action, data: isRecord(data) ? data : null, syncId }
+}
+
+function parseAgent(value: unknown): AgentWriter | null {
+    if (!isRecord(value)) return null
+    const { user_id, name } = value
+    return typeof user_id === "string" && typeof name === "string" ? { user_id, name } : null
 }
 
 export function parseFrame(raw: unknown): Frame | null {
@@ -42,7 +51,7 @@ export function parseFrame(raw: unknown): Frame | null {
     if (value.type === "delta" && Array.isArray(value.changes)) {
         const syncId = value.sync_id
         const changes = value.changes.flatMap((change) => parseChange(change, syncId) ?? [])
-        return { type: "delta", syncId, changes }
+        return { type: "delta", syncId, agent: parseAgent(value.agent), changes }
     }
     return null
 }

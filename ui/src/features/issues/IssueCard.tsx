@@ -1,3 +1,4 @@
+import { type AgentChange, useAgentMotion } from "@denrei/kit/components/app/agent-change"
 import { RowTitleLink } from "@denrei/kit/components/app/list"
 import { Person, type PersonData } from "@denrei/kit/components/app/people"
 import { type LabelData, LabelPills } from "@denrei/kit/components/app/pills"
@@ -29,6 +30,9 @@ export type IssueCardProps = Omit<ComponentProps<"div">, "title" | "children"> &
     updated: string
     link?: ReactElement
     menu?: ReactNode
+    /** What an agent just changed. The card shows it when `changeValue` is what changed. */
+    change?: AgentChange
+    changeValue?: string
 }
 
 export const IssueCard = memo(function IssueCard({
@@ -48,17 +52,22 @@ export const IssueCard = memo(function IssueCard({
     updated,
     link,
     menu,
+    change,
+    changeValue,
     className,
     ...props
 }: IssueCardProps) {
+    const motion = useAgentMotion(changeValue, change, "top-auto bottom-1")
     return (
         <div
             className={cn(
                 "relative flex flex-col gap-1.5 rounded-lg bg-tile px-3 py-2.5 shadow-card outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus",
+                motion.className,
                 className,
             )}
             {...props}
         >
+            {motion.badge}
             <div className="flex items-center">
                 <span className="tabular shrink-0 whitespace-nowrap text-fg-tertiary text-meta tracking-[-0.02em]">
                     {issueKey}
