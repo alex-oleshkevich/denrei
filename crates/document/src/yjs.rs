@@ -108,7 +108,7 @@ fn groups(content: &[Block]) -> Vec<Group<'_>> {
 
 /// Makes the fragment say what `target` says. Markdown cannot hold a document exactly, so a block
 /// that already reads as its target is left alone, and so is what people type in it.
-/// Returns the places where it changed text; an empty one is where it only removed text.
+/// Returns one place for each text it changed, in document order; an empty one is where it only removed text.
 pub fn apply(fragment: &XmlFragmentRef, txn: &mut TransactionMut, target: &Block) -> Vec<Range<StickyIndex>> {
     let current = load(fragment, txn);
     let base = read(&write(&current)).unwrap_or(current);
@@ -223,7 +223,9 @@ fn apply_children<P: XmlFragment>(
                 // Inserting by position walks there from the start, so a run of new nodes goes in
                 // last first, each at the same place.
                 let end = if old == kept_old { kept_new } else { new + 1 };
+                let run_start = written.len();
                 for group in target[new..end].iter().rev() {
+                    let group_start = written.len();
                     match group {
                         Group::Element(node) => {
                             let element = parent.insert(txn, index, XmlElementPrelim::empty(node.name.clone()));
@@ -234,7 +236,10 @@ fn apply_children<P: XmlFragment>(
                             apply_text(&text, txn, &[], run, written);
                         }
                     }
+                    // The groups go in last first: each one's places are turned here, and all of them back below.
+                    written[group_start..].reverse();
                 }
+                written[run_start..].reverse();
                 index += (end - new) as u32;
                 new = end;
             }
@@ -321,6 +326,11 @@ fn apply_element(
         }
     }
 
+    let is_tick_changed = base
+        .attrs
+        .get("checked")
+        .is_some_and(|checked| node.attrs.get("checked") != Some(checked));
+    let item_start = written.len();
     apply_children(
         element,
         txn,
@@ -330,6 +340,21 @@ fn apply_element(
         depth + 1,
         written,
     );
+    // A tick changes no letter, so the item's own line stands for it.
+    if is_tick_changed && let Some(line) = first_line(element, txn) {
+        written.insert(item_start, line);
+    }
+}
+
+/// The text of an element's first block.
+fn first_line(element: &XmlElementRef, txn: &TransactionMut) -> Option<Range<StickyIndex>> {
+    let XmlOut::Element(block) = element.get(txn, 0)? else {
+        return None;
+    };
+    let texts: Vec<XmlTextRef> = block.children(txn).filter_map(XmlOut::into_xml_text).collect();
+    let (first, last) = (texts.first()?, texts.last()?);
+
+    Some(first.sticky_index(txn, 0, Assoc::After)?..last.sticky_index(txn, last.len(txn), Assoc::After)?)
 }
 
 fn tokens(text: &str) -> Vec<&str> {
@@ -443,8 +468,16 @@ fn apply_text(
         }
         return;
     }
+    let edits = changes(&old, &new);
+    let removed_length: usize = edits.iter().map(|(range, _)| range.len()).sum();
+    let added_length: usize = edits.iter().map(|(_, added)| added.len()).sum();
+    // One place for the whole text, from its first change to its last, as `new` counts it.
+    let mut span = edits
+        .first()
+        .zip(edits.last())
+        .map(|((first, _), (last, _))| first.start..last.end + added_length - removed_length);
     // Last first, so that the places before stay where they are.
-    for (range, added) in changes(&old, &new).into_iter().rev() {
+    for (range, added) in edits.into_iter().rev() {
         let at = range.start as u32;
         // Inserted first, so it hangs on a letter that stays, not on text that someone else adds meanwhile.
         if !added.is_empty() {
@@ -453,7 +486,6 @@ fn apply_text(
         if !range.is_empty() {
             text.remove_range(txn, at + added.len() as u32, range.len() as u32);
         }
-        written.extend(place(text, txn, range.start..range.start + added.len()));
     }
 
     let current = load_text(text, txn);
@@ -471,6 +503,11 @@ fn apply_text(
                 change.entry(key.clone()).or_insert(Any::Null);
             }
             text.format(txn, done as u32, step as u32, change);
+            let formatted = done..done + step;
+            span = Some(match span {
+                Some(span) => span.start.min(formatted.start)..span.end.max(formatted.end),
+                None => formatted,
+            });
         }
         done += step;
         have = if have_left > step {
@@ -484,4 +521,6 @@ fn apply_text(
             wanted.next()
         };
     }
+
+    written.extend(span.and_then(|span| place(text, txn, span)));
 }

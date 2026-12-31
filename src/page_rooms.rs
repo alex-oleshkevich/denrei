@@ -350,6 +350,7 @@ impl Room {
 
     /// Each changed place gets a cursor of its own in the room's awareness, which leaves after a while.
     fn show_agent_edit(self: &Arc<Self>, edit: AgentEdit) {
+        let count = edit.ranges.len();
         let clients: HashMap<ClientID, AwarenessUpdateEntry> = edit
             .ranges
             .into_iter()
@@ -358,7 +359,7 @@ impl Room {
                 let state = json!({
                     "user_id": edit.user_id,
                     "cursor": { "anchor": range.start, "head": range.end },
-                    "change": { "has_caret": index == 0 },
+                    "change": { "has_caret": index + 1 == count },
                 });
                 let entry = AwarenessUpdateEntry {
                     clock: 1,

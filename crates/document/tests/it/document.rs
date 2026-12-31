@@ -1,10 +1,11 @@
 use std::collections::BTreeSet;
 
 use denrei_document::{Block, TooComplex, apply, load, read, write};
+use yrs::types::text::YChange;
 use yrs::updates::decoder::Decode;
 use yrs::{
-    Assoc, Doc, GetString, IndexedSequence, ReadTxn, StateVector, Text, Transact, Update, Xml, XmlElementPrelim,
-    XmlFragment, XmlFragmentRef, XmlOut, XmlTextPrelim, XmlTextRef,
+    Any, Assoc, Doc, GetString, IndexedSequence, Out, ReadTxn, StateVector, Text, Transact, Update, Xml,
+    XmlElementPrelim, XmlFragment, XmlFragmentRef, XmlOut, XmlTextPrelim, XmlTextRef,
 };
 
 const FIXTURES: [&str; 2] = [include_str!("fixtures/text.md"), include_str!("fixtures/blocks.md")];
@@ -166,27 +167,36 @@ fn apply_leaves_untouched_text_where_it_is() {
 }
 
 // The server learns where it changed text, so open pages can show an agent's edit there.
-// GIVEN a document "öne friend", "two"
-// WHEN the server applies "öne góod friend", "two", "thrée"
-// THEN the places it reports hold "góod " and "thrée"
+// GIVEN a document "öne friend of two", "two" and an open task "task"
+// WHEN the server applies two changes to the first, bolds "two", ticks the task and adds "four" and "five"
+// THEN it reports one place for each of these texts, in the order of the document
 #[test]
-fn apply_reports_the_text_it_wrote() {
+fn apply_reports_the_text_it_changed() {
     let doc = Doc::new();
-    put(&doc, &read("öne friend\n\ntwo").unwrap());
+    put(&doc, &read("öne friend of two\n\ntwo\n\n- [ ] task").unwrap());
     let fragment = fragment(&doc);
     let mut txn = doc.transact_mut();
+    let target = read("öne góod friend of thrée\n\n**two**\n\n- [x] task\n\nfour\n\nfive").unwrap();
 
-    let changed = apply(&fragment, &mut txn, &read("öne góod friend\n\ntwo\n\nthrée").unwrap());
+    let changed = apply(&fragment, &mut txn, &target);
 
     let written: Vec<String> = changed
         .iter()
         .map(|place| {
             let start = place.start.get_offset(&txn).unwrap();
             let end = place.end.get_offset(&txn).unwrap();
-            XmlTextRef::from(start.branch).get_string(&txn)[start.index as usize..end.index as usize].to_owned()
+            let text: String = XmlTextRef::from(start.branch)
+                .diff(&txn, YChange::identity)
+                .into_iter()
+                .filter_map(|chunk| match chunk.insert {
+                    Out::Any(Any::String(value)) => Some(value.to_string()),
+                    _ => None,
+                })
+                .collect();
+            text[start.index as usize..end.index as usize].to_owned()
         })
         .collect();
-    assert_eq!(written, ["góod ", "thrée"]);
+    assert_eq!(written, ["góod friend of thrée", "two", "task", "four", "five"]);
 }
 
 // Hostile nesting is refused instead of followed.

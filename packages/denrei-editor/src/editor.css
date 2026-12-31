@@ -284,16 +284,5 @@
     background: color-mix(in oklch, var(--remote-hue) 22%, transparent);
 }
 .remote-change {
-    animation: remote-change-fade 1.5s ease-in forwards;
-}
-@keyframes remote-change-fade {
-    to {
-        background-color: transparent;
-    }
-}
-/* The tint stays still until the change leaves. */
-@media (prefers-reduced-motion: reduce) {
-    .remote-change {
-        animation: none;
-    }
+    --change-tint: color-mix(in oklch, var(--remote-hue) 22%, transparent);
 }
