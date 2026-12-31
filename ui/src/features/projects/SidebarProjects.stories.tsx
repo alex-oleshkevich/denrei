@@ -1,5 +1,5 @@
 import { fn } from "storybook/test"
-import { sampleProjects } from "@/test/sample-data"
+import { sampleProjects, tenProjects } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { SidebarProjects } from "./SidebarProjects"
 
@@ -18,11 +18,9 @@ const meta = preview.meta({
 
 export const Default = meta.story({})
 
-export const Expanded = meta.story({
-    args: { revealedProjectId: "01900000-0000-7000-8000-0000000000b2" },
+export const TenProjects = meta.story({
+    args: { projects: tenProjects },
 })
-
-export const ExpandsOnClick = meta.story({})
 
 export const Empty = meta.story({
     args: { projects: [] },

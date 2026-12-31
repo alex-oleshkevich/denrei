@@ -66,6 +66,17 @@ export const sampleProjects: ProjectData[] = [
     sampleProject("01900000-0000-7000-8000-0000000000b3", "PAY", "Payments", "blue"),
 ]
 
+export const tenProjects: ProjectData[] = [
+    ...sampleProjects,
+    sampleProject("01900000-0000-7000-8000-0000000000b4", "WEB", "Marketing site", "amber"),
+    sampleProject("01900000-0000-7000-8000-0000000000b5", "DS", "Design system", "pink"),
+    sampleProject("01900000-0000-7000-8000-0000000000b6", "DATA", "Data platform", "indigo"),
+    sampleProject("01900000-0000-7000-8000-0000000000b7", "INF", "Infrastructure", "orange"),
+    sampleProject("01900000-0000-7000-8000-0000000000b8", "SUP", "Customer support", "red"),
+    sampleProject("01900000-0000-7000-8000-0000000000b9", "INT", "Internal tools", "green"),
+    sampleProject("01900000-0000-7000-8000-0000000000ba", "DOC", "Documentation", "blue"),
+]
+
 const MOB = "01900000-0000-7000-8000-0000000000b2"
 const PAY = "01900000-0000-7000-8000-0000000000b3"
 

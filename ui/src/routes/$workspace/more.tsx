@@ -1,7 +1,7 @@
 import { MOBILE_QUERY } from "@denrei/kit/hooks/use-is-mobile"
 import { createFileRoute, Link, redirect } from "@tanstack/react-router"
 import { PageIcon, useFavoritePages } from "@/features/pages"
-import { projectSections, useWorkspaceProjects } from "@/features/projects"
+import { useWorkspaceProjects } from "@/features/projects"
 import { MorePage } from "@/layouts/MorePage"
 import { pageLink } from "@/lib/page-path"
 
@@ -24,7 +24,6 @@ function MoreRoute() {
             workspaces={user.workspaces}
             user={user}
             projects={projects}
-            projectSections={projectSections}
             favorites={favoritePages.map((page) => ({
                 id: page.page_id,
                 label: page.title || "Untitled",

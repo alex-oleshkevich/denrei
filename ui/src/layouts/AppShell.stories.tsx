@@ -91,10 +91,16 @@ export const MobileIssues = meta.story({
     globals: mobile,
 })
 
-export const MobileWithBack = meta.story({
+export const ProjectSection = meta.story({
     render: () => (
         <AppAt to="/$workspace/projects/$key/epics" params={{ workspace: "acme", key: "MOB" }} user={sampleUser} />
     ),
+})
+
+export const MobileProjectSection = meta.story({ ...ProjectSection.input, globals: mobile })
+
+export const MobileWithBack = meta.story({
+    render: () => <AppAt to="/$workspace/issue/$key" params={{ workspace: "acme", key: "MOB-1" }} user={sampleUser} />,
     globals: mobile,
 })
 

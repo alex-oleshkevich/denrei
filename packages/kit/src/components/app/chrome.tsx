@@ -197,7 +197,7 @@ export type TitleHeaderProps = {
 }
 
 export const TitleHeader = memo(function TitleHeader({ title, back, backLabel, menu, actions }: TitleHeaderProps) {
-    const Title = typeof title === "string" ? "h1" : "span"
+    const Title = typeof title === "string" ? "h1" : "div"
     return (
         <header className="flex h-header shrink-0 items-center gap-1 px-2">
             {back && (

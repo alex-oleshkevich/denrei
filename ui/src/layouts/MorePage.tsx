@@ -6,7 +6,6 @@ import {
     Check,
     LayoutTemplate,
     LogOut,
-    type LucideIcon,
     Moon,
     Plug,
     Plus,
@@ -25,43 +24,21 @@ type MoreWorkspace = { name: string; slug: string }
 
 type MoreProject = { project_id: string; key: string; name: string; hue: Hue }
 
-type MoreProjectSection = {
-    id: "overview" | "issues" | "epics" | "releases" | "environments" | "pages" | "sessions"
-    label: string
-    icon: LucideIcon
-}
-
 export type MorePageProps = {
     workspace: MoreWorkspace
     workspaces: readonly MoreWorkspace[]
     user: { user_id: string; name: string }
     projects: readonly MoreProject[]
-    projectSections: readonly MoreProjectSection[]
     favorites: readonly { id: string; label: ReactNode; icon: ReactNode; render: ReactElement }[]
     canSignOut: boolean
 }
 
 const initialOf = (name: string) => name.charAt(0).toUpperCase()
 
-// Outlives the page, so going back from a project section finds the project still open.
-let lastExpandedId: string | undefined
-
-export function MorePage({
-    workspace,
-    workspaces,
-    user,
-    projects,
-    projectSections,
-    favorites,
-    canSignOut,
-}: MorePageProps) {
-    const [expandedId, setExpandedId] = useState(lastExpandedId)
+export function MorePage({ workspace, workspaces, user, projects, favorites, canSignOut }: MorePageProps) {
+    const [isWorkspaceOpen, setIsWorkspaceOpen] = useState(false)
     const isDark = useTheme().resolvedTheme === "dark"
     const runCommand = useRunCommand()
-    const toggleExpanded = (id: string) => {
-        lastExpandedId = expandedId === id ? undefined : id
-        setExpandedId(lastExpandedId)
-    }
     const params = { workspace: workspace.slug }
 
     const workspaceRows: MenuListRow[] = [
@@ -74,10 +51,10 @@ export function MorePage({
                 </span>
             ),
             chevron: "expand",
-            isExpanded: expandedId === "workspace",
-            render: <button type="button" onClick={() => toggleExpanded("workspace")} />,
+            isExpanded: isWorkspaceOpen,
+            render: <button type="button" onClick={() => setIsWorkspaceOpen((open) => !open)} />,
         },
-        ...(expandedId === "workspace"
+        ...(isWorkspaceOpen
             ? [
                   ...workspaces.map((other) => ({
                       id: `workspace:${other.slug}`,
@@ -100,41 +77,17 @@ export function MorePage({
     ]
 
     const projectRows: MenuListRow[] = [
-        ...projects.flatMap((project) => [
-            {
-                id: project.key,
-                label: project.name,
-                icon: <InitialMark name={project.name} hue={project.hue} />,
-                chevron: "expand" as const,
-                isExpanded: expandedId === project.key,
-                render: <button type="button" onClick={() => toggleExpanded(project.key)} />,
-            },
-            ...(expandedId === project.key
-                ? [
-                      ...projectSections.map((section) => ({
-                          id: `${project.key}:${section.id}`,
-                          label: section.label,
-                          icon: <section.icon />,
-                          isIndented: true,
-                          render: (
-                              <Link
-                                  to="/$workspace/projects/$key/$section"
-                                  params={{ ...params, key: project.key, section: section.id }}
-                              />
-                          ),
-                      })),
-                      {
-                          id: `${project.key}:settings`,
-                          label: "Project settings",
-                          icon: <Settings />,
-                          isIndented: true,
-                          render: (
-                              <Link to="/$workspace/settings/projects/$key" params={{ ...params, key: project.key }} />
-                          ),
-                      },
-                  ]
-                : []),
-        ]),
+        ...projects.map((project) => ({
+            id: project.key,
+            label: project.name,
+            icon: <InitialMark name={project.name} hue={project.hue} />,
+            render: (
+                <Link
+                    to="/$workspace/projects/$key/$section"
+                    params={{ ...params, key: project.key, section: "overview" }}
+                />
+            ),
+        })),
         {
             id: "new-project",
             label: "New project",
