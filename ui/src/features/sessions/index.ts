@@ -3,8 +3,10 @@ export { type AgentsState, agentSetupHint } from "./agent-setup-hint"
 export { NewSessionComposer } from "./NewSessionComposer"
 export { NewSessionPage } from "./NewSessionPage"
 export { ProjectChip } from "./SessionChips"
+export { SessionConversation, type SessionConversationHandle } from "./SessionConversation"
 export { SessionPage } from "./SessionPage"
 export { SessionRow } from "./SessionRow"
+export { SessionStop } from "./SessionStop"
 export { SessionsPage } from "./SessionsPage"
 export { StartView } from "./StartView"
 export { SessionStatusIcon, statusLabelOf } from "./session-status"
@@ -13,6 +15,7 @@ export type {
     Choice,
     IssueRef,
     MemberRef,
+    NewSessionInput,
     PermissionOption,
     RunnerChoice,
     RunnerRef,
@@ -24,6 +27,14 @@ export type {
     SessionSummary,
     ToolCall,
 } from "./sessions-data"
-export { isRunnerOffline, useAgentChoices, useSession, useSessions, waitingMessages } from "./sessions-data"
+export {
+    canReleaseQueue,
+    isRunnerOffline,
+    sentEntries,
+    useAgentChoices,
+    useSession,
+    useSessions,
+    waitingMessages,
+} from "./sessions-data"
 export { parseSessionsSearch, type SessionsSearch } from "./sessions-search"
 export { useNewSession } from "./use-new-session"

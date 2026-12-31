@@ -1,13 +1,15 @@
 use std::net::Ipv4Addr;
 
+use app::actions::runner_sessions::dispatch;
 use app::jobs::sync_pull_request::{SyncPullRequest, rollup_checks};
 use app::models::PullRequestChecks::{Failing, Passing, Running};
 use app::models::{
     Activity, AgentSession, CodeHost, CodeHostKind, CodeHostState, Repository, SessionEntry, SessionEntryKind,
-    SessionStatus, Status, StatusCategory, User,
+    SessionStatus, Status, StatusCategory, User, Webhook, WebhookDelivery,
 };
+use app::runner::{RunnerKey, RunnerRegistry};
 use hmac::{Hmac, KeyInit, Mac};
-use laravel::db;
+use laravel::db::{self, Json};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::str::Uuid;
@@ -623,6 +625,16 @@ async fn a_pull_with_failed_ci(
     head_branch: &str,
     annotation: &str,
 ) -> FailedCi {
+    a_pull_with_ci(app, head_repository_id, head_branch, annotation, "failure").await
+}
+
+async fn a_pull_with_ci(
+    app: &Application,
+    head_repository_id: i64,
+    head_branch: &str,
+    annotation: &str,
+    conclusion: &str,
+) -> FailedCi {
     let owner = a_user("owner@example.test").await;
     let workspace = a_workspace(&owner, "acme").await;
     let host = code_host(workspace.id).await;
@@ -648,6 +660,17 @@ async fn a_pull_with_failed_ci(
         .unwrap()
         .id;
     }
+    create!(SessionEntry {
+        workspace_id: workspace.id,
+        session_id: newest_session_id,
+        kind: SessionEntryKind::Prompt,
+        author_id: owner.id,
+        body: json!({ "text": "Start on this" }),
+        sent_at: Some(laravel::now().timestamp()),
+        queue_position: 0,
+    })
+    .await
+    .unwrap();
 
     let mut same_repository = github_pull(1, "DEN-1 Retry webhooks");
     same_repository["head"]["repo"] = json!({"id": 201, "full_name": "acme/api"});
@@ -667,7 +690,7 @@ async fn a_pull_with_failed_ci(
         .with(PR_URL, client::sequence().push(first).when_empty(same_repository))
         .with(
             &format!("{commit}/{CHECK_RUNS_QUERY}"),
-            json!({"total_count": 1, "check_runs": [{"id": 7, "status": "completed", "conclusion": "failure"}]}),
+            json!({"total_count": 1, "check_runs": [{"id": 7, "status": "completed", "conclusion": conclusion}]}),
         )
         .with(
             &format!("{commit}/status"),
@@ -686,6 +709,80 @@ async fn a_pull_with_failed_ci(
     }
 }
 
+async fn a_webhook_for_everything(workspace_id: Uuid) {
+    let owner = User::first_where(User::email.eq("owner@example.test"))
+        .await
+        .unwrap()
+        .unwrap();
+    create!(Webhook {
+        workspace_id,
+        name: "Previews",
+        url: "https://example.com",
+        secret: "whsec_test".to_owned(),
+        events: Json(vec!["*".to_owned()]),
+        created_by: owner.id,
+    })
+    .await
+    .unwrap();
+}
+
+async fn sent_checks() -> Vec<(String, Value)> {
+    WebhookDelivery::query()
+        .get()
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|delivery| delivery.event.starts_with("pull_request.ci_"))
+        .map(|delivery| {
+            let body = delivery.body.expect("a body");
+            (delivery.event, serde_json::from_str(&body).unwrap())
+        })
+        .collect()
+}
+
+// GIVEN a webhook for every event and a pull request from a fork whose checks passed
+// WHEN it syncs twice
+// THEN one message names the commit, the branch and the issue, and says that the code is from a fork
+// AND a close and a reopen before the next sync send it again
+#[laravel::test(app = configured_app)]
+async fn passed_checks_are_sent_once(app: Application) {
+    let ci = a_pull_with_ci(&app, 999, "fix", "", "success").await;
+    a_webhook_for_everything(ci.workspace_id).await;
+
+    ci.sync(&app).await;
+    ci.sync(&app).await;
+
+    let sent = sent_checks().await;
+    assert_eq!(sent.len(), 1);
+    let (event, body) = &sent[0];
+    assert_eq!(event, "pull_request.ci_passed");
+    assert_eq!(body["issue"]["key"], "DEN-1");
+    assert_eq!(body["change"]["url"], "https://github.com/acme/api/pull/1");
+    assert_eq!(body["change"]["sha"], HEAD_SHA);
+    assert_eq!(body["change"]["branch"], "fix");
+    assert_eq!(body["change"]["is_fork"], true);
+
+    for action in ["closed", "reopened"] {
+        let delivery = json!({
+            "action": action, "number": 1, "installation": {"id": 101},
+            "repository": {"id": 201, "full_name": "acme/api"}, "pull_request": {},
+        });
+        signed_delivery(&app, "pull_request", delivery.to_string())
+            .await
+            .assert_status(202);
+    }
+    ci.sync(&app).await;
+    assert_eq!(sent_checks().await.len(), 2);
+}
+
+async fn unsent_prompts() -> Vec<SessionEntry> {
+    SessionEntry::query()
+        .filter(SessionEntry::sent_at.is_null())
+        .get()
+        .await
+        .unwrap()
+}
+
 async fn ci_activity() -> u64 {
     Activity::query()
         .filter(Activity::kind.eq("pull_request.ci_failed"))
@@ -697,8 +794,9 @@ async fn ci_activity() -> u64 {
 // GIVEN a closed newest session on DEN-1 and a pull request with a failed check run
 // AND that session holds a GitHub prompt that was never sent
 // WHEN the pull request syncs twice
-// THEN that session reopens and gets one new prompt, which names the branch to push
-// AND the older session gets none.
+// THEN only the new prompt can run, and it names the branch to push
+// AND the older session gets none
+// AND a webhook gets one message.
 #[laravel::test(app = configured_app)]
 async fn a_ci_failure_prompts_the_newest_session_once(app: Application) {
     let ci = a_pull_with_failed_ci(&app, 201, "fix", "Process completed with exit code 1.").await;
@@ -712,29 +810,84 @@ async fn a_ci_failure_prompts_the_newest_session_once(app: Application) {
         session_id: ci.newest_session_id,
         kind: SessionEntryKind::Prompt,
         author_id: github.id,
-        body: json!({ "text": "Left unsent at the close" }),
+        body: json!({ "text": "Left unsent at the close", "attachments": [] }),
+        queue_position: 1,
+    })
+    .await
+    .unwrap();
+
+    a_webhook_for_everything(ci.workspace_id).await;
+    ci.sync(&app).await;
+    let session = AgentSession::find_or_fail(ci.newest_session_id).await.unwrap();
+    let key = RunnerKey {
+        workspace_id: ci.workspace_id,
+        user_id: session.agent_id,
+    };
+    let registry = laravel::resolve::<RunnerRegistry>().await.unwrap();
+    let (sender, _closed) = tokio::sync::mpsc::channel(1);
+    let generation = registry.register(key.clone(), sender);
+    let sent = dispatch(&key, generation, 1).await.unwrap();
+    assert_eq!(sent.prompts.len(), 1);
+    assert!(sent.prompts[0].text.contains("acme/api#1"));
+    db::query!("UPDATE session_entries SET sent_at = now() WHERE dispatched_at IS NOT NULL")
+        .statement()
+        .await
+        .unwrap();
+    assert!(dispatch(&key, generation, 1).await.unwrap().prompts.is_empty());
+    ci.sync(&app).await;
+
+    let prompts = SessionEntry::query()
+        .filter(SessionEntry::kind.eq(SessionEntryKind::Prompt))
+        .get()
+        .await
+        .unwrap();
+    assert_eq!(prompts.len(), 3);
+    assert!(prompts.iter().all(|prompt| prompt.session_id == ci.newest_session_id));
+    assert!(prompts.iter().any(|prompt| {
+        prompt.body["pull_request"] == json!({ "host_repository_id": 201, "number": 1, "branch": "fix" })
+    }));
+    assert_eq!(session.status, SessionStatus::Idle);
+    assert_eq!(ci_activity().await, 1);
+    let sent = sent_checks().await;
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, "pull_request.ci_failed");
+}
+
+// GIVEN a session of Builder on DEN-1 and a newer one of "Scout" whose only prompt was never sent
+// WHEN a pull request with a failed check run syncs
+// THEN Builder's session gets the CI prompt
+#[laravel::test(app = configured_app)]
+async fn a_ci_failure_skips_a_session_that_never_started(app: Application) {
+    let ci = a_pull_with_failed_ci(&app, 201, "fix", "Process completed with exit code 1.").await;
+    let builders = AgentSession::find_or_fail(ci.newest_session_id).await.unwrap();
+    let scout = a_user("scout@example.test").await;
+    let unstarted = create!(AgentSession {
+        workspace_id: ci.workspace_id,
+        agent_id: scout.id,
+        issue_id: builders.issue_id,
+        started_by_id: builders.started_by_id,
+        title: "DEN-1",
+        status: SessionStatus::Idle,
+        last_activity_at: laravel::now(),
+        started_at: laravel::now(),
+    })
+    .await
+    .unwrap();
+    create!(SessionEntry {
+        workspace_id: ci.workspace_id,
+        session_id: unstarted.id,
+        kind: SessionEntryKind::Prompt,
+        author_id: scout.id,
+        body: json!({ "text": "Not sent yet" }),
         queue_position: 0,
     })
     .await
     .unwrap();
 
     ci.sync(&app).await;
-    // A sent prompt no longer holds back a second one, so only the commit key can.
-    db::query!("UPDATE session_entries SET sent_at = now()")
-        .statement()
-        .await
-        .unwrap();
-    ci.sync(&app).await;
 
-    let prompts = SessionEntry::query().get().await.unwrap();
-    assert_eq!(prompts.len(), 2);
-    assert!(prompts.iter().all(|prompt| prompt.session_id == ci.newest_session_id));
-    assert!(prompts.iter().any(|prompt| {
-        prompt.body["pull_request"] == json!({ "host_repository_id": 201, "number": 1, "branch": "fix" })
-    }));
-    let session = AgentSession::find_or_fail(ci.newest_session_id).await.unwrap();
-    assert_eq!(session.status, SessionStatus::Idle);
-    assert_eq!(ci_activity().await, 1);
+    let prompts = unsent_prompts().await;
+    assert!(prompts.iter().any(|prompt| prompt.session_id == ci.newest_session_id));
 }
 
 // The prompt's branch is what the runner lets the agent push.
@@ -747,7 +900,7 @@ async fn a_ci_prompt_never_names_the_default_branch(app: Application) {
 
     ci.sync(&app).await;
 
-    let prompts = SessionEntry::query().get().await.unwrap();
+    let prompts = unsent_prompts().await;
     assert_eq!(prompts.len(), 1);
     assert!(prompts[0].body.get("pull_request").is_none());
 }
@@ -763,7 +916,7 @@ async fn a_billing_failure_wakes_nobody(app: Application) {
 
     ci.sync(&app).await;
 
-    assert!(SessionEntry::query().get().await.unwrap().is_empty());
+    assert!(unsent_prompts().await.is_empty());
     assert_eq!(ci_activity().await, 0);
 }
 
@@ -778,7 +931,7 @@ async fn a_fork_or_a_switched_off_project_wakes_nobody(app: Application) {
     wake_on_ci_errors(false).await;
     ci.sync(&app).await;
 
-    assert!(SessionEntry::query().get().await.unwrap().is_empty());
+    assert!(unsent_prompts().await.is_empty());
 }
 
 // GIVEN a deleted workspace with a GitHub installation
@@ -831,4 +984,215 @@ async fn a_deleted_workspace_records_no_pull_requests(app: Application) {
     work_queue(&app).await;
 
     assert_eq!(opened().await.expect("a count"), 1);
+}
+
+const PERMISSION_URL: &str = "api.github.com/repos/acme/api/collaborators/octocat/permission";
+const REVIEW_COMMENTS_URL: &str =
+    "api.github.com/repos/acme/api/pulls/1/comments?sort=created&direction=desc&per_page=50";
+
+// DEN-1 with an agent's idle session, reviews switched on, and acme/api linked to its project.
+async fn a_reviewable_issue(app: &Application) -> (Uuid, Uuid) {
+    let owner = a_user("owner@example.test").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    let host = code_host(workspace.id).await;
+    let project = a_project(app, "acme", &owner, "DEN").await;
+    let issue = an_issue(app, "acme", &project, &owner, "Retry webhooks").await;
+    let agent = an_agent_with_runner(&workspace, "Builder", "online").await;
+    db::query!("UPDATE projects SET wake_on_reviews = true")
+        .statement()
+        .await
+        .unwrap();
+    create!(Repository {
+        workspace_id: workspace.id,
+        code_host_id: host.id,
+        host_repository_id: 201,
+        path: "acme/api",
+        project_id: project["project_id"].as_str().unwrap().parse::<Uuid>().unwrap(),
+    })
+    .await
+    .unwrap();
+    let session = create!(AgentSession {
+        workspace_id: workspace.id,
+        agent_id: agent.id,
+        issue_id: issue["issue_id"].as_str().unwrap().parse::<Uuid>().unwrap(),
+        started_by_id: owner.id,
+        title: "DEN-1",
+        status: SessionStatus::Idle,
+        last_activity_at: laravel::now(),
+        started_at: laravel::now(),
+    })
+    .await
+    .unwrap();
+    create!(SessionEntry {
+        workspace_id: workspace.id,
+        session_id: session.id,
+        kind: SessionEntryKind::Prompt,
+        author_id: owner.id,
+        body: json!({ "text": "Start on this" }),
+        sent_at: Some(laravel::now().timestamp()),
+        queue_position: 0,
+    })
+    .await
+    .unwrap();
+
+    (workspace.id, session.id)
+}
+
+fn reviewed_pull() -> Value {
+    let mut pull = github_pull(1, "DEN-1 Retry webhooks");
+    pull["head"]["repo"] = json!({"id": 201, "full_name": "acme/api"});
+    pull["head"]["ref"] = json!("fix");
+    pull["base"]["repo"]["default_branch"] = json!("main");
+    pull
+}
+
+async fn submit_review(app: &Application, pull: Value, access: (u16, &str), user_type: &str) {
+    let expires_at = laravel::now().plus(1.hour()).timestamp();
+    let comment = |review_id: u64, line: Option<u32>, body: &str| {
+        json!({ "path": "src/retry.rs", "line": line, "original_line": 7, "body": body,
+            "pull_request_review_id": review_id })
+    };
+    let _github = client::fake()
+        .prevent_stray_requests()
+        .with(
+            INSTALLATION_TOKEN_URL,
+            json!({"token": "fixture-token", "expires_at": expires_at}),
+        )
+        .with(PR_URL, pull)
+        .with(
+            PERMISSION_URL,
+            client::response()
+                .status(access.0)
+                .json(json!({ "permission": access.1 })),
+        )
+        .with(
+            REVIEW_COMMENTS_URL,
+            json!([
+                comment(99, Some(3), "From another review"),
+                comment(5, None, "Outdated line"),
+                comment(5, Some(12), "One\r\nTwo\u{2028}Thr\u{200b}ee"),
+            ]),
+        );
+    let delivery = json!({
+        "action": "submitted",
+        "installation": {"id": 101}, "repository": {"id": 201, "full_name": "acme/api"},
+        "pull_request": {"number": 1, "title": "DEN-1 Retry webhooks"},
+        "review": {"id": 5, "state": "changes_requested", "body": "Stop after 3 attempts.",
+            "user": {"login": "octocat", "type": user_type}},
+    });
+
+    signed_delivery(app, "pull_request_review", delivery.to_string())
+        .await
+        .assert_status(202);
+    work_queue(app).await;
+}
+
+async fn review_activity() -> Vec<Activity> {
+    Activity::query()
+        .filter(Activity::kind.eq("pull_request.reviewed"))
+        .get()
+        .await
+        .unwrap()
+}
+
+// GIVEN DEN-1 with reviews switched on and a CI prompt that waits, and a draft pull request
+// WHEN a writer requests changes with two comments, and GitHub delivers the review twice
+// THEN the session gets one new prompt with each file, line and text, every line quoted
+// AND the prompt names the branch to push
+// AND the issue records one review by "octocat".
+#[laravel::test(app = configured_app)]
+async fn a_review_by_a_writer_prompts_the_agent_once(app: Application) {
+    let (workspace_id, session_id) = a_reviewable_issue(&app).await;
+    let github = User::first_where(User::email.eq("github@service.invalid"))
+        .await
+        .unwrap()
+        .unwrap();
+    create!(SessionEntry {
+        workspace_id,
+        session_id,
+        kind: SessionEntryKind::Prompt,
+        author_id: github.id,
+        body: json!({ "text": "CI failed" }),
+        queue_position: 1,
+    })
+    .await
+    .unwrap();
+    let mut draft = reviewed_pull();
+    draft["draft"] = json!(true);
+
+    for _ in 0..2 {
+        submit_review(&app, draft.clone(), (200, "write"), "User").await;
+    }
+
+    let prompts = SessionEntry::query()
+        .order_by(SessionEntry::queue_position.asc())
+        .get()
+        .await
+        .unwrap();
+    assert_eq!(prompts.len(), 3);
+    let text = prompts[2].body["text"].as_str().unwrap();
+    let quoted =
+        "> Stop after 3 attempts.\n\n> src/retry.rs:12\n> One\n> Two\n> Three\n\n> src/retry.rs:7\n> Outdated line\n\n";
+    assert!(text.contains(quoted), "{text}");
+    assert!(!text.contains("From another review"));
+    assert_eq!(
+        prompts[2].body["pull_request"],
+        json!({ "host_repository_id": 201, "number": 1, "branch": "fix" })
+    );
+    let activity = review_activity().await;
+    assert_eq!(activity.len(), 1);
+    assert_eq!(activity[0].data["login"], "octocat");
+}
+
+// A review is an instruction from a stranger until each of these is checked.
+// GIVEN DEN-1 with reviews switched on and acme/api linked to its project
+// WHEN the reviewer has "read", "none" or no access or is a bot, the pull request is from a fork,
+//   closed or merged, the switch is off, or the repository is not linked
+// THEN no session gets a prompt
+// AND the issue records nothing.
+#[laravel::test(app = configured_app)]
+async fn an_unchecked_review_wakes_nobody(app: Application) {
+    a_reviewable_issue(&app).await;
+    let changed = |field: &str, value: Value| {
+        let mut pull = reviewed_pull();
+        *pull.pointer_mut(field).unwrap() = value;
+        pull
+    };
+    let mut merged = changed("/state", json!("closed"));
+    merged["merged"] = json!(true);
+    let assert_asleep = async |case: &str| {
+        assert!(unsent_prompts().await.is_empty(), "{case}");
+        assert!(review_activity().await.is_empty(), "{case}");
+    };
+
+    for (case, pull, access, user_type) in [
+        ("read access", reviewed_pull(), (200, "read"), "User"),
+        ("no access", reviewed_pull(), (200, "none"), "User"),
+        ("unknown collaborator", reviewed_pull(), (404, "none"), "User"),
+        ("a bot", reviewed_pull(), (200, "write"), "Bot"),
+        ("a fork", changed("/head/repo/id", json!(999)), (200, "write"), "User"),
+        ("closed", changed("/state", json!("closed")), (200, "write"), "User"),
+        ("merged", merged, (200, "write"), "User"),
+    ] {
+        submit_review(&app, pull, access, user_type).await;
+        assert_asleep(case).await;
+    }
+
+    db::query!("UPDATE projects SET wake_on_reviews = false")
+        .statement()
+        .await
+        .unwrap();
+    submit_review(&app, reviewed_pull(), (200, "write"), "User").await;
+    assert_asleep("switched off").await;
+
+    db::query!("UPDATE projects SET wake_on_reviews = true")
+        .statement()
+        .await
+        .unwrap();
+    db::query!("UPDATE repositories SET project_id = NULL")
+        .statement()
+        .await
+        .unwrap();
+    submit_review(&app, reviewed_pull(), (200, "write"), "User").await;
+    assert_asleep("not linked").await;
 }

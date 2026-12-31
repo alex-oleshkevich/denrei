@@ -6,11 +6,13 @@ use laravel::str::{Uuid, uuid};
 use laravel::time::ToSpan;
 use laravel::{cache, db};
 
-use crate::actions::agent_sessions::{ci_wake_session, wake_for_ci_failure};
+use crate::actions::agent_sessions::{Wake, wake_agent, wake_session};
 use crate::actions::members::lock_workspace;
-use crate::actions::pull_requests::{active_installation, matching_issue_ids, pull_request_title};
-use crate::http::github::{self, GithubCheckRun, GithubPullRequest, GithubRateLimit};
-use crate::models::PullRequestChecks;
+use crate::actions::pull_requests::{
+    active_installation, is_from_fork, matching_issue_ids, pull_request_title, queue_checks_event,
+};
+use crate::http::github::{self, GithubCheckRun, GithubCommitStatus, GithubPullRequest, GithubRateLimit};
+use crate::models::{PullRequest, PullRequestChecks, PullRequestState};
 use crate::sync::{Action, Change, record_change};
 
 const SYNC_LOCK_MINUTES: i64 = 10;
@@ -73,7 +75,8 @@ impl SyncPullRequest {
         )?;
         let synced = lock
             .get(async || {
-                let pull = self.fetch().await?;
+                let pull =
+                    fetch_pull_request(self.installation_id, &self.path, self.repository_id, self.number).await?;
                 let (title, keys) = pull_request_title(&pull.title);
                 let first_issue_id = matching_issue_ids(self.workspace_id, &keys).await?.first().copied();
                 let commit = if first_issue_id.is_none() {
@@ -96,7 +99,11 @@ impl SyncPullRequest {
                     }
 
                     let issue_ids = matching_issue_ids(self.workspace_id, &keys).await?;
-                    let changes = self.replace_links(&pull, &title, issue_ids, checks).await?;
+                    let is_news = pull.state == "open" && !self.has_checks(&pull.head.sha, checks).await?;
+                    let changes = self.replace_links(&pull, &title, issue_ids.clone(), checks).await?;
+                    if is_news {
+                        queue_checks_event(self.workspace_id, &issue_ids, &pull, &title, checks).await?;
+                    }
                     if !changes.is_empty() {
                         record_change(tx, self.workspace_id, &changes).await?;
                     }
@@ -105,8 +112,8 @@ impl SyncPullRequest {
                 .await?;
 
                 // After the commit, so a failed annotation request keeps the links and retries only the wake.
-                if let Some((issue_id, (runs, _))) = first_issue_id.zip(commit.as_ref())
-                    && self.is_ci_failed(&pull, issue_id, runs).await?
+                if let Some((issue_id, (runs, status))) = first_issue_id.zip(commit.as_ref())
+                    && self.is_ci_failed(&pull, issue_id, runs, status).await?
                 {
                     self.wake(&pull, &title, &keys).await?;
                 }
@@ -120,19 +127,6 @@ impl SyncPullRequest {
         Ok(())
     }
 
-    async fn fetch(&self) -> laravel::Result<GithubPullRequest> {
-        let pull = github::pull_request(self.installation_id, &self.path, self.number).await?;
-        if pull.number != self.number
-            || pull.base.repo.id != self.repository_id
-            || github::repository_path(&pull.base.repo.full_name).is_none()
-            || !github::valid_head_sha(&pull.head.sha)
-        {
-            return Err(laravel::Error::msg("GitHub returned invalid pull request data."));
-        }
-
-        Ok(pull)
-    }
-
     async fn wake(&self, pull: &GithubPullRequest, title: &str, keys: &[String]) -> laravel::Result<()> {
         db::transaction(async |tx| {
             lock_workspace(self.workspace_id).await?;
@@ -144,7 +138,7 @@ impl SyncPullRequest {
             let Some(&issue_id) = matching_issue_ids(self.workspace_id, keys).await?.first() else {
                 return Ok(());
             };
-            let changes = wake_for_ci_failure(tx, self.workspace_id, issue_id, pull, title).await?;
+            let changes = wake_agent(tx, self.workspace_id, issue_id, pull, title, &Wake::CiFailure).await?;
             if !changes.is_empty() {
                 record_change(tx, self.workspace_id, &changes).await?;
             }
@@ -158,13 +152,21 @@ impl SyncPullRequest {
         pull: &GithubPullRequest,
         issue_id: Uuid,
         runs: &[GithubCheckRun],
+        status: &GithubCommitStatus,
     ) -> laravel::Result<bool> {
-        let is_from_fork = pull.head.repo.as_ref().is_none_or(|repo| repo.id != pull.base.repo.id);
-        let is_unfinished = runs
-            .iter()
-            .any(|run| matches!(run.status.as_str(), "queued" | "in_progress"));
-        if pull.state != "open" || pull.draft || is_from_fork || is_unfinished {
+        let is_unfinished = (status.total_count > 0 && status.state == "pending")
+            || runs.iter().any(|run| {
+                matches!(
+                    run.status.as_str(),
+                    "queued" | "in_progress" | "waiting" | "requested" | "pending"
+                )
+            });
+        if pull.state != "open" || pull.draft || is_from_fork(&pull.head, pull.base.repo.id) || is_unfinished {
             return Ok(false);
+        }
+
+        if status.total_count > 0 && matches!(status.state.as_str(), "failure" | "error") {
+            return Ok(true);
         }
 
         let failed_ids: Vec<i64> = runs
@@ -173,7 +175,11 @@ impl SyncPullRequest {
             .map(|run| run.id)
             .take(MAX_INSPECTED_FAILED_RUNS)
             .collect();
-        if failed_ids.is_empty() || ci_wake_session(self.workspace_id, issue_id, pull).await?.is_none() {
+        if failed_ids.is_empty()
+            || wake_session(self.workspace_id, issue_id, pull, &Wake::CiFailure)
+                .await?
+                .is_none()
+        {
             return Ok(false);
         }
 
@@ -192,6 +198,23 @@ impl SyncPullRequest {
         }
 
         Ok(false)
+    }
+
+    /// A sync that read the pull request before it reopened can store the old checks again, with the closed state.
+    async fn has_checks(&self, head_sha: &str, checks: Option<PullRequestChecks>) -> laravel::Result<bool> {
+        let Some(pull_request_id) = self.existing_id().await? else {
+            return Ok(false);
+        };
+
+        PullRequest::query()
+            .filter(
+                PullRequest::id.eq(pull_request_id)
+                    & PullRequest::head_sha.eq(head_sha)
+                    & PullRequest::checks.eq(checks)
+                    & PullRequest::state.is_in([PullRequestState::Open, PullRequestState::Draft]),
+            )
+            .exists()
+            .await
     }
 
     async fn existing_id(&self) -> laravel::Result<Option<Uuid>> {
@@ -300,6 +323,24 @@ impl SyncPullRequest {
             })
             .collect())
     }
+}
+
+pub(crate) async fn fetch_pull_request(
+    installation_id: u64,
+    path: &str,
+    repository_id: i64,
+    number: i32,
+) -> laravel::Result<GithubPullRequest> {
+    let pull = github::pull_request(installation_id, path, number).await?;
+    if pull.number != number
+        || pull.base.repo.id != repository_id
+        || github::repository_path(&pull.base.repo.full_name).is_none()
+        || !github::valid_head_sha(&pull.head.sha)
+    {
+        return Err(laravel::Error::msg("GitHub returned invalid pull request data."));
+    }
+
+    Ok(pull)
 }
 
 pub fn rollup_checks<'a>(

@@ -49,7 +49,10 @@ pub const EVENTS: &[&str] = &[
     "pull_request.approved",
     "pull_request.merged",
     "pull_request.closed",
+    "pull_request.reopened",
+    "pull_request.ci_passed",
     "pull_request.ci_failed",
+    "pull_request.reviewed",
     "comment.created",
     "comment.edited",
     "comment.deleted",
@@ -85,7 +88,14 @@ pub const EVENTS: &[&str] = &[
     "page.title_changed",
     "page.icon_changed",
     "page.body_changed",
+    "environment.deleted",
+    "deployment.started",
+    "deployment.succeeded",
+    "deployment.failed",
 ];
+
+/// A subscription to every event, also to the ones added later.
+pub const ALL_EVENTS: &str = "*";
 
 /// `issue.changed` with the field `status_id` is the event `issue.status_changed`; other kinds are their own event.
 pub fn event_name(kind: &str, data: &Value) -> String {
@@ -199,6 +209,10 @@ pub fn allow_private_urls() -> bool {
 }
 
 fn checked_events(events: &[String]) -> laravel::Result<Json<Vec<String>>> {
+    if events.iter().any(|event| event == ALL_EVENTS) {
+        return Ok(Json(vec![ALL_EVENTS.to_owned()]));
+    }
+
     let mut events = events.to_vec();
     events.sort_unstable();
     events.dedup();

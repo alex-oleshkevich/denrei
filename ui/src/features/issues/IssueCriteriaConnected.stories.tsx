@@ -26,6 +26,7 @@ function Connected({ workspace }: { workspace: string }) {
             workspace={workspace}
             project_id={issue?.project_id ?? ""}
             issue_id={issue?.issue_id ?? ""}
+            issueKey="MOB-12"
             isAdding={isAdding}
             onAddingChange={setAdding}
         />

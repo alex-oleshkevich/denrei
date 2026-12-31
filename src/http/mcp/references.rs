@@ -12,7 +12,7 @@ use crate::actions::files::{
     request_upload,
 };
 use crate::actions::references::{
-    NewReference, ReferenceChange, ReferenceView, attach_reference, ensure_reference_room, references_view,
+    NewReference, ReferenceChange, ReferenceView, Target, attach_reference, ensure_reference_room, references_view,
     remove_reference,
 };
 use crate::http::handlers::files::download_url;
@@ -120,7 +120,7 @@ impl Denrei {
         .validate()
         .await?;
         // A confirmed upload cannot be attached by path again, so refuse a full issue before confirming.
-        ensure_reference_room(issue.id, "key").await?;
+        ensure_reference_room(Target::Issue(issue.id), "key").await?;
 
         if let Some(path) = path {
             let mime = canonical_mime(path_extension(&path)).to_owned();

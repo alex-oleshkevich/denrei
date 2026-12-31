@@ -27,8 +27,8 @@ export {
     type PagePickerKind,
     type PaletteProject,
     type PaletteWorkspace,
+    type PlanTab,
     type ReleaseDialogKind,
-    type SessionPickerKind,
     subjectLabel,
 } from "./registry"
 export {

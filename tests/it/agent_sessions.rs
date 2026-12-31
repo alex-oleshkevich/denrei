@@ -7,19 +7,27 @@ use crate::common::agents;
 use app::actions::agent_sessions::close_idle_sessions;
 use app::actions::files::{MAX_ATTACHMENTS_PER_MESSAGE, SESSION_IMAGE_LIMIT_BYTES, TEXT_LIMIT_BYTES, sweep_files};
 use app::actions::runners::delete_runner;
+use app::jobs::assistant::{RunAssistant, recover_interrupted_turns};
 use app::models::{
-    AgentSession, File, Reference, ReferenceKind, SessionEntry, SessionEntryKind, SessionStatus, SteerState, User,
-    UserKind, Workspace,
+    AgentMemory, AgentSession, File, Reference, ReferenceKind, SessionEntry, SessionEntryKind, SessionStatus,
+    SteerState, User, UserKind, Workspace,
 };
 use app::runner::{AgentChoice, AgentOptions, RunnerKey, RunnerRegistry};
-use http::{a_project, an_issue, an_uploaded_file, confirm, issue_url, put_bytes, request_upload};
+use axum::http::StatusCode;
+use axum::routing::post;
+use axum::{Json, Router};
+use http::{
+    a_project, an_issue, an_uploaded_file, app_allowing_private_urls, confirm, issue_url, put_bytes, request_upload,
+};
 use laravel::db;
 use laravel::model::create;
+use laravel::queue;
 use laravel::str::{Uuid, uuid};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use roster::{a_user, a_workspace, join, last_sync_id};
 use serde_json::{Value, json};
+use tokio::net::TcpListener;
 
 fn sessions_url(slug: &str) -> String {
     format!("/api/workspaces/{slug}/sessions")
@@ -85,6 +93,178 @@ async fn session_row(session: &Value) -> AgentSession {
     )
     .await
     .expect("a session")
+}
+
+async fn an_assistant(app: &Application, owner: &User, base: &str) -> Value {
+    let provider = app
+        .post("/api/workspaces/acme/ai-providers")
+        .acting_as(owner)
+        .json(json!({"name":"Local","kind":"openai_compatible","base_url":base,"api_key":uuid().to_string()}))
+        .await
+        .assert_created()
+        .json();
+    app.post("/api/workspaces/acme/agents")
+        .acting_as(owner)
+        .json(json!({"name":"Analyst","provider_id":provider["provider_id"],"model":"analyst","effort":"low"}))
+        .await
+        .assert_created()
+        .json()
+}
+
+#[laravel::test]
+async fn an_interrupted_assistant_turn_fails_without_replaying_the_prompt(app: Application) {
+    let _queue = queue::fake();
+    let ada = a_user("ada@example.com").await;
+    a_workspace(&ada, "acme").await;
+    let agent = an_assistant(&app, &ada, "https://example.com/v1").await;
+    let session = app
+        .post(sessions_url("acme"))
+        .acting_as(&ada)
+        .json(json!({"text":"Create an issue","file_ids":[],"agent_id":agent["user_id"]}))
+        .await
+        .assert_created()
+        .json();
+    let session_id = session_row(&session).await.id;
+    db::query!("UPDATE agent_sessions SET status = 'running' WHERE id = {session_id}")
+        .statement()
+        .await
+        .expect("a running session");
+    db::query!("UPDATE session_entries SET sent_at = now() - interval '6 minutes' WHERE session_id = {session_id}")
+        .statement()
+        .await
+        .expect("an interrupted turn");
+
+    recover_interrupted_turns().await.expect("recovery");
+    let detail = app
+        .get(session_target(&session))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(detail["status"], "error");
+    assert_eq!(detail["entries"][0]["is_queued"], false);
+    assert_eq!(detail["entries"][1]["provider_error"], "interrupted");
+}
+
+#[laravel::test(app = app_allowing_private_urls)]
+async fn an_assistant_cannot_run_again_after_attempting_a_write(app: Application) {
+    let _queue = queue::fake();
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    a_project(&app, "acme", &ada, "PAY").await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
+    let base = format!("http://{}/v1", listener.local_addr().expect("an address"));
+    let handler = |Json(request): Json<Value>| async move {
+        let messages = request["messages"].as_array().expect("messages");
+        if messages.iter().filter(|message| message["role"] == "user").count() == 1
+            || messages.last().expect("a message")["role"] == "tool"
+        {
+            return (StatusCode::BAD_GATEWAY, String::new());
+        }
+        let args = json!({"project":"PAY","text":"Use euros.","kind":"decision"});
+        let call = json!({"index":0,"id":"call_1","type":"function","function":{"name":"memory_record","arguments":args.to_string()}});
+        let event = json!({"choices":[{"delta":{"tool_calls":[call]}}]});
+        (StatusCode::OK, format!("data: {event}\n\ndata: [DONE]\n\n"))
+    };
+    let server = Router::new().route("/v1/chat/completions", post(handler));
+    tokio::spawn(async move { axum::serve(listener, server).await });
+
+    let agent = an_assistant(&app, &ada, &base).await;
+    let session = app
+        .post(sessions_url("acme"))
+        .acting_as(&ada)
+        .json(json!({"text":"Remember the currency","file_ids":[],"agent_id":agent["user_id"]}))
+        .await
+        .assert_created()
+        .json();
+    let session_id = session_row(&session).await.id;
+    let run = || RunAssistant {
+        workspace_id: acme.id,
+        session_id,
+    };
+    let retry = format!("{}/run-again", session_target(&session));
+    run().handle().await.expect("fail before writing");
+    app.post(&retry).acting_as(&ada).await.assert_no_content();
+    run().handle().await.expect("fail after writing");
+
+    assert_eq!(session_row(&session).await.status, SessionStatus::Error);
+    assert_eq!(AgentMemory::query().count().await.expect("memories"), 1);
+    app.post(&retry).acting_as(&ada).await.assert_status(409);
+}
+
+// GIVEN an Assistant with an OpenAI-compatible provider and no runner
+// WHEN the provider calls issue_list and streams a reply based on the result
+// THEN the ordinary session shows the complete reply with the agent's model and effort
+#[laravel::test(app = app_allowing_private_urls)]
+async fn an_assistant_uses_workspace_tools_and_replies_without_a_runner(app: Application) {
+    let queue = queue::fake();
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let project = a_project(&app, "acme", &ada, "PAY").await;
+    an_issue(&app, "acme", &project, &ada, "Fix the login").await;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
+    let base = format!("http://{}/v1", listener.local_addr().expect("an address"));
+    let handler = |Json(request): Json<Value>| async move {
+        assert_eq!(request["model"], "analyst");
+        assert_eq!(request["reasoning_effort"], "low");
+        let last = request["messages"]
+            .as_array()
+            .and_then(|messages| messages.last())
+            .expect("a message");
+        if last["role"] == "tool" {
+            assert_eq!(last["tool_call_id"], "call_1");
+            assert!(
+                last["content"]
+                    .as_str()
+                    .expect("a tool result")
+                    .contains("Fix the login")
+            );
+            return "data: {\"choices\":[{\"delta\":{\"content\":\"Fix the \"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"login\"}}]}\n\ndata: [DONE]\n\n".to_owned();
+        }
+        let call = json!({"index":0,"id":"call_1","type":"function","function":{"name":"issue_list","arguments":"{}"}});
+        let event = json!({"choices":[{"delta":{"tool_calls":[call]}}]});
+        format!("data: {event}\n\ndata: [DONE]\n\n")
+    };
+    let server = Router::new().route("/v1/chat/completions", post(handler));
+    tokio::spawn(async move { axum::serve(listener, server).await });
+
+    let agent = an_assistant(&app, &ada, &base).await;
+    let task = app
+        .post("/api/workspaces/acme/loops")
+        .acting_as(&ada)
+        .json(json!({"title":"Triage","instructions":"List issues","agent_id":agent["user_id"]}))
+        .await
+        .assert_created()
+        .json();
+    let loop_id = task["loop_id"].as_str().expect("a loop");
+    let session = app
+        .post(format!("/api/workspaces/acme/loops/{loop_id}/runs"))
+        .acting_as(&ada)
+        .await
+        .assert_created()
+        .json();
+    let session_id = session_row(&session).await.id;
+    queue.assert_pushed_where::<RunAssistant>(|job| job.session_id == session_id);
+    RunAssistant {
+        workspace_id: acme.id,
+        session_id,
+    }
+    .handle()
+    .await
+    .expect("the assistant turn");
+
+    let detail = app
+        .get(session_target(&session))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(detail["status"], "idle");
+    assert_eq!(detail["loop_id"], loop_id);
+    assert_eq!(detail["is_assistant"], true);
+    assert_eq!(detail["entries"][1]["kind"], "reply");
+    assert_eq!(detail["entries"][1]["text"], "Fix the login");
 }
 
 // GIVEN an agent with a runner that is offline
@@ -225,6 +405,35 @@ async fn the_sweep_closes_a_session_idle_past_the_limit(app: Application) {
         .acting_as(&ada)
         .await
         .assert_status(409);
+}
+
+// GIVEN two started sessions idle for 4 days in a workspace that closes after 3, each with a waiting message,
+// and a Stop that still holds the message of one
+// WHEN the sweep runs
+// THEN the held session closes and the other stays open
+#[laravel::test]
+async fn the_sweep_keeps_a_session_whose_message_waits_for_the_runner(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let held = held_session(&app, &ada, &acme, &builder, true).await;
+    let waiting = held_session(&app, &ada, &acme, &builder, true).await;
+    release(&app, &ada, &waiting).await.assert_status(204);
+    for session in [&held, &waiting] {
+        let session_id = session["session_id"].as_str().expect("an id");
+        db::query!(
+            "UPDATE session_entries SET sent_at = now() WHERE session_id = {session_id}::uuid AND body ->> 'text' = 'A'"
+        )
+        .statement()
+        .await
+        .expect("a started session");
+        age(session_id, 4).await;
+    }
+
+    close_idle_sessions().await.expect("a sweep");
+
+    assert_eq!(session_row(&held).await.status, SessionStatus::Closed);
+    assert_eq!(session_row(&waiting).await.status, SessionStatus::Idle);
 }
 
 // B2
@@ -588,6 +797,51 @@ async fn delegating_an_issue_opens_an_idle_session_with_a_queued_prompt(app: App
     }
 }
 
+// GIVEN an Assistant without a runner
+// WHEN Ada mentions it twice on PAY-1
+// THEN both comments queue prompts in the same issue session
+#[laravel::test]
+async fn mentions_start_and_continue_an_assistant_session(app: Application) {
+    let queue = queue::fake();
+    let ada = a_user("ada@example.com").await;
+    a_workspace(&ada, "acme").await;
+    let project = a_project(&app, "acme", &ada, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &ada, "Fix the login").await;
+    let agent = an_assistant(&app, &ada, "https://example.com/v1").await;
+    let agent_id = agent["user_id"].as_str().expect("an agent");
+
+    for text in ["Review the issue", "Suggest a fix"] {
+        let body = format!("[[user:{agent_id}]] {text}");
+        http::a_comment(&app, "acme", &project, &issue, &ada, json!({ "body": body })).await;
+    }
+
+    let sessions = AgentSession::query().get().await.expect("sessions");
+    assert_eq!(sessions.len(), 1);
+    let session = &sessions[0];
+    assert_eq!(json!(session.issue_id), issue["issue_id"]);
+    assert!(session.provider_id.is_some());
+    queue.assert_pushed_where::<RunAssistant>(|job| job.session_id == session.id);
+    app.delete("/api/workspaces/acme")
+        .acting_as(&ada)
+        .await
+        .assert_no_content();
+    RunAssistant {
+        workspace_id: session.workspace_id,
+        session_id: session.id,
+    }
+    .handle()
+    .await
+    .expect("skip a deleted workspace");
+    assert_eq!(
+        SessionEntry::query()
+            .filter(SessionEntry::session_id.eq(session.id) & SessionEntry::sent_at.is_null())
+            .count()
+            .await
+            .expect("prompts"),
+        2
+    );
+}
+
 // GIVEN an issue delegated to an agent, whose first session is closed and whose second is open
 // WHEN a member comments mentioning the agent
 // THEN the comment becomes a queued prompt of the open session only
@@ -606,6 +860,10 @@ async fn a_mention_continues_the_agents_open_session_on_the_issue(app: Applicati
             .acting_as(&ada)
             .await
             .assert_ok();
+        db::query!("UPDATE session_entries SET sent_at = now()")
+            .statement()
+            .await
+            .expect("an update");
     }
     let mut sessions = AgentSession::query()
         .order_by(AgentSession::id.asc())
@@ -631,34 +889,77 @@ async fn a_mention_continues_the_agents_open_session_on_the_issue(app: Applicati
     let continued: Vec<_> = entries.iter().filter(|entry| entry.session_id == open.id).collect();
     assert_eq!(continued.len(), 2);
     let text = continued[1].body["text"].as_str().expect("a prompt");
-    assert!(text.starts_with(&mention));
+    assert!(text.starts_with("@Builder please add tests"));
     assert!(text.ends_with("/acme/issue/PAY-1"));
     assert!(continued[1].sent_at.is_none());
     assert_eq!(entries.len(), 3);
 }
 
-// GIVEN an issue and an agent whose runner is offline
-// WHEN a member comments mentioning the agent
-// THEN the answer is 409 "Builder is offline." and no comment or session exists
+// GIVEN an issue, an agent "Builder" whose runner is offline and an agent "Scout" without a runner
+// WHEN a member comments mentioning both, then mentions Builder again,
+// and then delegates the issue to Builder, clears the delegate and delegates again
+// THEN each agent has one open session on the issue, and every prompt waits
+// AND Builder's session holds the first mention, the second and then one delegation prompt
 #[laravel::test]
-async fn a_mention_of_an_agent_with_an_offline_runner_is_refused(app: Application) {
+async fn work_for_an_offline_agent_waits_in_one_session(app: Application) {
     let ada = a_user("ada@example.com").await;
     let acme = a_workspace(&ada, "acme").await;
     let builder = an_agent_with_runner(&acme, "Builder").await;
+    let scout = create!(User {
+        name: "Scout",
+        email: "scout@agents.invalid",
+        kind: UserKind::Agent,
+    })
+    .await
+    .expect("an agent");
+    join(&acme, &scout, "member").await;
     let project = a_project(&app, "acme", &ada, "PAY").await;
     let issue = an_issue(&app, "acme", &project, &ada, "Fix the login").await;
-    let before = last_sync_id(&acme).await;
+    let both = format!("[[user:{}]] [[user:{}]] please add tests", builder.id, scout.id);
+    let again = format!("[[user:{}]] and docs", builder.id);
 
-    let response = app
-        .post(http::comments_url("acme", &project, &issue))
-        .json(json!({ "body": format!("[[user:{}]] please add tests", builder.id) }))
+    for body in [&both, &again] {
+        http::a_comment(&app, "acme", &project, &issue, &ada, json!({ "body": body })).await;
+    }
+    for delegate in [json!(builder.id), Value::Null, json!(builder.id)] {
+        app.patch(issue_url("acme", &project, &issue))
+            .json(json!({ "delegate_id": delegate }))
+            .acting_as(&ada)
+            .await
+            .assert_ok();
+    }
+
+    let sessions = AgentSession::query().get().await.expect("sessions");
+    assert_eq!(sessions.len(), 2);
+    assert!(sessions.iter().all(|session| session.closed_at.is_none()));
+    let entries = SessionEntry::query()
+        .order_by(SessionEntry::id.asc())
+        .get()
+        .await
+        .expect("entries");
+    assert!(entries.iter().all(|entry| entry.sent_at.is_none()));
+    assert_eq!(entries.len(), 4);
+    let session_id = sessions
+        .iter()
+        .find(|session| session.agent_id == builder.id)
+        .expect("Builder's session")
+        .id;
+    let queued: Vec<_> = entries.iter().filter(|entry| entry.session_id == session_id).collect();
+    assert_eq!(queued.len(), 3);
+    assert!(
+        queued[1].body["text"]
+            .as_str()
+            .expect("a text")
+            .starts_with("@Builder and docs")
+    );
+    assert_eq!(queued[2].body["is_delegation"], true);
+    let detail = app
+        .get(session_target(&json!({ "session_id": session_id })))
         .acting_as(&ada)
-        .await;
-
-    response.assert_status(409);
-    assert!(response.text().contains("Builder is offline."));
-    assert_eq!(last_sync_id(&acme).await, before);
-    assert!(AgentSession::query().get().await.expect("sessions").is_empty());
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(detail["entries"][2].get("is_delegation"), None);
 }
 
 // GIVEN a session of an agent whose runner is offline

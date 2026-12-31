@@ -2,6 +2,7 @@ import { cn } from "@denrei/kit/lib/utils"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import {
     type MouseEvent,
+    type ReactNode,
     type Ref,
     useCallback,
     useEffect,
@@ -27,6 +28,7 @@ const OVERSCAN_ROWS = 8
 const AT_BOTTOM_PX = 2
 const CHAT_PADDING_PX = 16
 const CLOCK_TICK_MS = 1000
+const SHOWN_ENTRY_MS = 1800
 export const CHAT_SCROLLBAR_VAR = "--chat-scrollbar"
 
 type ChatRow =
@@ -34,18 +36,31 @@ type ChatRow =
     | { key: string; type: "entry"; entry: SessionEntry; nested?: boolean }
     | { key: string; type: "tools"; tools: ToolCall[]; firstId: string }
     | { key: string; type: "working"; startedAt: string; hasActivity: boolean }
+    | { key: string; type: "turn-end"; promptId: string }
 
 const isAtEnd = (element: HTMLElement) => element.scrollHeight - element.scrollTop - element.clientHeight < AT_BOTTOM_PX
 
-const isWorkingNow = (session: SessionDetail) => session.status === "running" && !isRunnerOffline(session.runner)
+const isWorkingNow = (session: SessionDetail) => session.status === "running" && !isRunnerOffline(session)
 
-function chatRows(session: SessionDetail, openIds: ReadonlySet<string>): ChatRow[] {
+function chatRows(
+    session: SessionDetail,
+    openIds: ReadonlySet<string>,
+    turnEnds: ReadonlyMap<string, ReactNode> | undefined,
+): ChatRow[] {
     const rows: ChatRow[] = []
+    let promptId: string | undefined
+    const endTurn = () => {
+        if (promptId && turnEnds?.has(promptId)) rows.push({ key: `end:${promptId}`, type: "turn-end", promptId })
+    }
     const entries = sentEntries(session.entries)
     if (session.has_earlier) rows.push({ key: "earlier", type: "earlier" })
     for (let index = 0; index < entries.length; index++) {
         const entry = entries[index]
         if (!entry) continue
+        if (entry.kind === "prompt") {
+            endTurn()
+            promptId = entry.entry_id
+        }
         if (entry.kind !== "tool") {
             rows.push({ key: `entry:${entry.entry_id}`, type: "entry", entry })
             continue
@@ -66,6 +81,9 @@ function chatRows(session: SessionDetail, openIds: ReadonlySet<string>): ChatRow
         }
     }
 
+    // The last turn has no end while the agent still writes it.
+    if (session.status !== "running" && session.status !== "asking") endTurn()
+
     if (isWorkingNow(session)) {
         const lastPrompt = entries
             .map((entry) => entry.kind === "prompt" && entry.steer !== "requested")
@@ -81,19 +99,21 @@ function chatRows(session: SessionDetail, openIds: ReadonlySet<string>): ChatRow
     return rows
 }
 
-export type SessionChatHandle = { scrollToEnd(): void }
+export type SessionChatHandle = { scrollToEnd(): void; showEntry(entry_id: string): void }
 
 export type SessionChatProps = {
     session: SessionDetail
     workspace: string
     onAnswer: EntryViewProps["onAnswer"]
+    /** What stands after the turn that a prompt started, by the id of the prompt. */
+    turnEnds?: ReadonlyMap<string, ReactNode>
     ref?: Ref<SessionChatHandle>
 }
 
-export function SessionChat({ session, workspace, onAnswer, ref }: SessionChatProps) {
+export function SessionChat({ session, workspace, onAnswer, turnEnds, ref }: SessionChatProps) {
     const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set())
     const [now, setNow] = useState(Date.now)
-    const rows = useMemo(() => chatRows(session, openIds), [session, openIds])
+    const rows = useMemo(() => chatRows(session, openIds, turnEnds), [session, openIds, turnEnds])
     const agentName = agentNameOf(session)
 
     const isWorking = isWorkingNow(session)
@@ -136,13 +156,6 @@ export function SessionChat({ session, workspace, onAnswer, ref }: SessionChatPr
     // biome-ignore lint/correctness/useExhaustiveDependencies: a new height needs a new pin
     useLayoutEffect(settle, [totalSize, settle])
 
-    useImperativeHandle(ref, () => ({
-        scrollToEnd() {
-            atBottom.current = true
-            settle()
-        },
-    }))
-
     useEffect(() => {
         const element = scrollRef.current
         if (!element) return
@@ -157,6 +170,28 @@ export function SessionChat({ session, workspace, onAnswer, ref }: SessionChatPr
         observer.observe(element)
         return () => observer.disconnect()
     }, [settle])
+
+    const [shownKey, setShownKey] = useState<string>()
+    useEffect(() => {
+        if (!shownKey) return
+        const timer = window.setTimeout(() => setShownKey(undefined), SHOWN_ENTRY_MS)
+        return () => window.clearTimeout(timer)
+    }, [shownKey])
+
+    useImperativeHandle(ref, () => ({
+        scrollToEnd() {
+            atBottom.current = true
+            settle()
+        },
+        showEntry(entry_id) {
+            const index = rows.findIndex(({ key }) => key === `entry:${entry_id}`)
+            if (index < 0) return
+            atBottom.current = false
+            restsAtEnd.current = false
+            virtualizer.scrollToIndex(index, { align: "center" })
+            setShownKey(rows[index]?.key)
+        },
+    }))
 
     const onScroll = () => {
         const element = scrollRef.current
@@ -201,12 +236,17 @@ export function SessionChat({ session, workspace, onAnswer, ref }: SessionChatPr
                 key={virtualRow.key}
                 data-index={virtualRow.index}
                 ref={virtualizer.measureElement}
-                className={cn("absolute top-0 right-0 left-0 py-1", row.type === "entry" && row.nested && "pl-6")}
+                className={cn(
+                    "absolute top-0 right-0 left-0 rounded-md py-1 transition-colors duration-150",
+                    row.type === "entry" && row.nested && "pl-6",
+                    row.key === shownKey && "bg-brand/10",
+                )}
                 style={{ transform: `translateY(${virtualRow.start}px)` }}
             >
                 {row.type === "earlier" && (
                     <p className="text-center text-fg-secondary text-ui">Earlier activity is not shown.</p>
                 )}
+                {row.type === "turn-end" && turnEnds?.get(row.promptId)}
                 {row.type === "working" && (
                     <WorkingRow
                         agentName={agentName}
@@ -218,7 +258,7 @@ export function SessionChat({ session, workspace, onAnswer, ref }: SessionChatPr
                 {row.type === "tools" && (
                     <ToolRow
                         tool={row.tools}
-                        isRunnerOffline={isRunnerOffline(session.runner)}
+                        isRunnerOffline={isRunnerOffline(session)}
                         open={openIds.has(row.key)}
                         onOpenChange={(open) =>
                             setExpanded(row.key, open, row.tools.length === 1 ? row.firstId : undefined)
@@ -230,6 +270,7 @@ export function SessionChat({ session, workspace, onAnswer, ref }: SessionChatPr
                         entry={row.entry}
                         agentName={agentName}
                         runner={session.runner}
+                        is_assistant={session.is_assistant}
                         workspace={workspace}
                         open={openIds.has(row.key)}
                         onOpenChange={onOpenChange}

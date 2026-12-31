@@ -82,3 +82,6 @@ export const Mobile = meta.story({
         agents: sampleAgentChoices.map((agent, index) => (index === 0 ? { ...agent, name: "LIVE-claude" } : agent)),
     },
 })
+export const Assistant = meta.story({
+    args: { agents: [{ user_id: "assistant", name: "Reviewer", is_assistant: true, runner: null }] },
+})

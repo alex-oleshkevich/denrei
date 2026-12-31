@@ -178,26 +178,4 @@ export const ItemRowLongText = meta.story({
     ),
 })
 
-export const ItemRowTrailing = meta.story({
-    render: () => (
-        <div className="w-72 p-2">
-            <List aria-label="Items">
-                <ItemRow
-                    tabIndex={0}
-                    indicator={<Circle className="size-3.5 text-fg-tertiary" strokeWidth={1.75} />}
-                    text="Write the migration"
-                    trailing="Always visible"
-                    meta="On hover"
-                />
-                <ItemRow
-                    tabIndex={0}
-                    indicator={<Circle className="size-3.5 text-fg-tertiary" strokeWidth={1.75} />}
-                    text="Review the schema and the indexes with the team"
-                    trailing="Always visible"
-                />
-            </List>
-        </div>
-    ),
-})
-
 export const ItemRowsDark = meta.story({ ...ItemRows.input, globals: { theme: "dark" } })

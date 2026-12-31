@@ -1,7 +1,7 @@
 use jsonwebtoken::jwk::JwkSet;
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header};
 use laravel::cache;
-use laravel::http::client;
+use laravel::http::{StatusCode, client};
 use laravel::model::create;
 use laravel::prelude::*;
 use serde::Deserialize;
@@ -127,7 +127,7 @@ async fn verified_subject(token: &str, clerk: &Clerk, app_url: &str) -> laravel:
     Ok((is_for_us && is_clerk_user_id(&claims.sub)).then_some(claims.sub))
 }
 
-fn is_clerk_user_id(subject: &str) -> bool {
+pub(crate) fn is_clerk_user_id(subject: &str) -> bool {
     subject
         .strip_prefix("user_")
         .is_some_and(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_alphanumeric()))
@@ -147,6 +147,40 @@ async fn jwks(clerk: &Clerk) -> laravel::Result<JwkSet> {
         Ok(response.json()?)
     })
     .await
+}
+
+pub async fn delete_user(external_id: &str, clerk: &Clerk) -> laravel::Result<()> {
+    let secret_key = clerk.secret_key()?;
+    let api_url = clerk.api_url()?;
+    let response = client::delete(format!("{api_url}/users/{external_id}"))
+        .token(secret_key)
+        .timeout(CLERK_TIMEOUT_SECONDS.seconds())
+        .await?;
+
+    if response.status() != StatusCode::NOT_FOUND {
+        response.ensure_successful()?;
+    }
+
+    Ok(())
+}
+
+pub async fn is_user_deleted(external_id: &str, clerk: &Clerk) -> laravel::Result<bool> {
+    let secret_key = clerk.secret_key()?;
+    let api_url = clerk.api_url()?;
+    let response = client::get(format!("{api_url}/users/{external_id}"))
+        .token(secret_key)
+        .timeout(CLERK_TIMEOUT_SECONDS.seconds())
+        .await?;
+
+    // A wrong API address answers 404 too, and an erased account cannot come back.
+    if response.status() == StatusCode::NOT_FOUND
+        && response.json::<serde_json::Value>()?["errors"][0]["code"] == "resource_not_found"
+    {
+        return Ok(true);
+    }
+    response.ensure_successful()?;
+
+    Ok(false)
 }
 
 struct Profile {

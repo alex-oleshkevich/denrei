@@ -15,6 +15,7 @@ use crate::http::github::{repository_path, valid_head_sha};
 use crate::jobs::record_pull_request_activity::RecordPullRequestActivity;
 use crate::jobs::refresh_repository_paths::RefreshRepositoryPaths;
 use crate::jobs::sync_pull_request::SyncPullRequest;
+use crate::jobs::wake_for_review::WakeForReview;
 use crate::models::{CodeHost, CodeHostKind, CodeHostState, Repository};
 
 const FAILED_CHECKS_PER_MINUTE: i64 = 60;
@@ -168,6 +169,9 @@ async fn pull_request(host: &CodeHost, installation_id: u64, event: &str, payloa
             payload["number"].as_i64().and_then(|number| i32::try_from(number).ok()),
         )
     {
+        if payload["action"] == "reopened" {
+            forget_checks(host, repository_id, number).await?;
+        }
         dispatch_sync(host, installation_id, repository_id, path, number).await?;
     }
 
@@ -176,6 +180,25 @@ async fn pull_request(host: &CodeHost, installation_id: u64, event: &str, payloa
         let delay = if job.is_merge() { MERGE_DELAY_SECONDS } else { 0 };
         job.dispatch().delay(delay.seconds()).await?;
     }
+    if event == "pull_request_review"
+        && let Some(job) = WakeForReview::from_delivery(host, installation_id, payload)
+    {
+        job.dispatch().await?;
+    }
+
+    Ok(())
+}
+
+/// The sync then reports the checks again, because the preview went away with the close.
+async fn forget_checks(host: &CodeHost, repository_id: i64, number: i32) -> laravel::Result<()> {
+    let (workspace_id, code_host_id) = (host.workspace_id, host.id);
+    db::query!(
+        "UPDATE pull_requests p SET checks = NULL FROM repositories r
+         WHERE r.id = p.repository_id AND r.workspace_id = {workspace_id} AND r.code_host_id = {code_host_id}
+           AND r.host_repository_id = {repository_id} AND p.workspace_id = {workspace_id} AND p.number = {number}"
+    )
+    .statement()
+    .await?;
 
     Ok(())
 }

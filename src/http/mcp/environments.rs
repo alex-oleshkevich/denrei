@@ -100,7 +100,8 @@ impl Denrei {
 
         if let Some(deployment_id) = params.deployment_id {
             let (project_id, deployment_id) = scoped_deployment(&caller, &deployment_id).await?;
-            let deployment = report_progress(caller.workspace_id, project_id, deployment_id, report).await?;
+            let deployment =
+                report_progress(caller.workspace_id, project_id, deployment_id, caller.user_id, report).await?;
 
             return reply(json!({ "deployment": deployment }));
         }

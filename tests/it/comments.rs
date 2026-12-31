@@ -478,6 +478,41 @@ async fn a_body_claims_only_the_commenters_own_free_uploads(app: Application) {
     assert!(file_with_id(&theirs).await.deleted_at.is_some());
 }
 
+// GIVEN a file the member attached to the issue and named in a comment
+// WHEN the attachment is removed and the sweep runs
+// THEN the file stays, because the comment still shows it
+#[laravel::test]
+async fn a_comment_keeps_its_authors_file_when_the_attachment_goes(app: Application) {
+    let _disk = fake_default_disk();
+    let (_, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
+    let file = an_uploaded_file(&app, &member, "m.png", "image/png", 10).await;
+    let references = format!(
+        "/api/workspaces/acme/projects/{}/issues/{}/references",
+        id_text(&issue["project_id"]),
+        id_text(&issue["issue_id"])
+    );
+    let reference: Value = app
+        .post(&references)
+        .json(json!({ "file_id": file["file_id"] }))
+        .acting_as(&member)
+        .await
+        .assert_created()
+        .json();
+    let body = format!("![m](file:{})", id_text(&file["file_id"]));
+    a_comment(&app, "acme", &project, &issue, &member, json!({ "body": body })).await;
+
+    app.delete(format!("{references}/{}", id_text(&reference["reference_id"])))
+        .acting_as(&member)
+        .await
+        .assert_no_content();
+    app.travel(25.hours());
+    sweep_files().await.expect("a sweep");
+
+    assert!(file_with_id(&file).await.deleted_at.is_none());
+}
+
 // GIVEN 21 files the member uploaded
 // WHEN the member posts a comment naming all 21 in file_ids, or 10 in file_ids and 11 in the body
 // THEN both replies are 422 and no comment is added

@@ -4,30 +4,33 @@ import { ItemRow } from "@denrei/kit/components/app/properties"
 import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Check, Circle, Plus, X } from "lucide-react"
-import { memo, type ReactElement, useCallback, useLayoutEffect, useRef, useState } from "react"
+import {
+    cloneElement,
+    memo,
+    type ReactElement,
+    type ReactNode,
+    useCallback,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react"
 import { OVERLAY_SELECTOR } from "@/commands"
 import type { CriterionStatus } from "@/commands/registry"
-import { CriterionEvidence, type EvidenceSources } from "./CriterionEvidence"
 
 const CRITERION_MAX_LENGTH = 500
-const NOT_LOADED: EvidenceSources = {}
 
-export type CriterionEvidenceData = {
-    evidence_url?: string | null
-    evidence_reference_id?: string | null
-    evidence_note?: string | null
+export type CriterionData = {
+    criterion_id: string
+    text: string
+    status: CriterionStatus
+    evidence_comment_id?: string | null
 }
-
-export type CriterionData = CriterionEvidenceData & { criterion_id: string; text: string; status: CriterionStatus }
 
 export const CRITERION_STATUS_LABELS: Record<CriterionStatus, string> = {
     open: "Open",
     passed: "Passed",
     failed: "Failed",
 }
-
-const hasEvidence = ({ evidence_url, evidence_reference_id, evidence_note }: CriterionData) =>
-    Boolean(evidence_url || evidence_reference_id || evidence_note)
 
 function CriterionStatusIcon({ status }: { status: CriterionStatus }): ReactElement {
     switch (status) {
@@ -86,7 +89,7 @@ function CriterionEdit({ text, onSave, onClose }: CriterionEditProps) {
 type CriterionRowProps = {
     criterion: CriterionData
     isEditing: boolean
-    sources?: EvidenceSources
+    commentLink: IssueCriteriaProps["commentLink"]
     onMark: IssueCriteriaProps["onMark"]
     onEditingChange: IssueCriteriaProps["onEditingChange"]
     onEdit: IssueCriteriaProps["onEdit"]
@@ -97,14 +100,14 @@ type CriterionRowProps = {
 const CriterionRow = memo(function CriterionRow({
     criterion,
     isEditing,
-    sources,
+    commentLink,
     onMark,
     onEditingChange,
     onEdit,
     onFocusChange,
     getActions,
 }: CriterionRowProps) {
-    const { criterion_id, text, status } = criterion
+    const { criterion_id, text, status, evidence_comment_id } = criterion
     const row = useRef<HTMLDivElement>(null)
     const restoreFocus = useRef(false)
     const wasEditing = useRef(false)
@@ -155,18 +158,25 @@ const CriterionRow = memo(function CriterionRow({
                 ) : (
                     <>
                         <span className="sr-only">{CRITERION_STATUS_LABELS[status]}: </span>
-                        <button
-                            type="button"
-                            tabIndex={-1}
-                            onClick={() => onEditingChange(criterion_id)}
-                            className="block w-full cursor-text text-left outline-none"
-                        >
-                            {text}
-                        </button>
+                        {evidence_comment_id && commentLink ? (
+                            cloneElement(commentLink(evidence_comment_id), {
+                                className:
+                                    "block w-full rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus",
+                                children: text,
+                            })
+                        ) : (
+                            <button
+                                type="button"
+                                tabIndex={-1}
+                                onClick={() => onEditingChange(criterion_id)}
+                                className="block w-full cursor-text text-left outline-none"
+                            >
+                                {text}
+                            </button>
+                        )}
                     </>
                 )
             }
-            trailing={sources && <CriterionEvidence criterion={criterion} sources={sources} />}
             meta={<RowMenu label="Criterion actions" getActions={menuActions} />}
         />
     )
@@ -211,7 +221,8 @@ export type IssueCriteriaProps = {
     isLoadingError?: boolean
     isAdding: boolean
     editingId?: string
-    sources?: EvidenceSources
+    /** The link to the comment that proves a criterion. Its text becomes the link's content. */
+    commentLink?: (comment_id: string) => ReactElement<{ className?: string; children?: ReactNode }>
     onAddingChange: (isAdding: boolean) => void
     onEditingChange: (criterion_id: string | undefined) => void
     onAdd: (text: string) => void
@@ -227,7 +238,7 @@ export const IssueCriteria = memo(function IssueCriteria({
     isLoadingError = false,
     isAdding,
     editingId,
-    sources = NOT_LOADED,
+    commentLink,
     onAddingChange,
     onEditingChange,
     onAdd,
@@ -330,7 +341,7 @@ export const IssueCriteria = memo(function IssueCriteria({
                                     key={criterion.criterion_id}
                                     criterion={criterion}
                                     isEditing={criterion.criterion_id === editingId}
-                                    sources={hasEvidence(criterion) ? sources : undefined}
+                                    commentLink={commentLink}
                                     onMark={onMark}
                                     onEditingChange={onEditingChange}
                                     onEdit={onEdit}

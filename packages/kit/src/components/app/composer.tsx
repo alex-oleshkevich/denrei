@@ -47,7 +47,14 @@ export type ComposerProps = {
     ref?: Ref<ComposerHandle>
 }
 
-export type ComposerHandle = { submit(): void; getText(): string; setText(text: string): void; focus(): void }
+export type ComposerHandle = {
+    submit(): void
+    getText(): string
+    setText(text: string): void
+    /** Adds a ready-made prompt after what the person already typed, and never sends it. */
+    fill(prompt: string): void
+    focus(): void
+}
 
 const IGNORE_CHOICE = () => undefined
 const NO_COMMANDS: readonly ComposerCommand[] = []
@@ -199,6 +206,10 @@ export const Composer = memo(function Composer({
         submit: send,
         getText: () => text,
         setText,
+        fill: (prompt) => {
+            setText([text.trim(), prompt].filter(Boolean).join("\n\n"))
+            textarea.current?.focus()
+        },
         focus: () => textarea.current?.focus(),
     }))
 

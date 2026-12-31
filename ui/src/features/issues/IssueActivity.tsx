@@ -11,9 +11,11 @@ import { AVATAR_SIZE } from "./issues-data"
 const PULL_REQUEST_VERBS: Record<string, string> = {
     "pull_request.opened": "opened",
     "pull_request.closed": "closed",
+    "pull_request.reopened": "reopened",
     "pull_request.merged": "merged",
     "pull_request.approved": "approved",
     "pull_request.ci_failed": "woke the agent: CI failed on",
+    "pull_request.reviewed": "woke the agent: review on",
 }
 
 export type IssueActivityProps = ActivityLookups &

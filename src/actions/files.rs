@@ -12,7 +12,8 @@ use serde::Serialize;
 use tracing::error;
 
 use crate::actions::members::lock_workspace;
-use crate::models::{Comment, File, Issue, Page, Reference};
+use crate::actions::projects::ProjectScope;
+use crate::models::{Comment, File, Issue, Page, Plan, PlanItem, Reference};
 use crate::rules::NoHiddenCharacters;
 
 const BYTES_PER_MB: i64 = 1024 * 1024;
@@ -247,7 +248,17 @@ fn is_named_by_another_body() -> Condition {
         "issues.workspace_id = files.workspace_id AND issues.id IS DISTINCT FROM files.issue_id AND issues.description LIKE '%file:' || files.id::text || '%'"
     ))) | db::exists(db::table("pages").filter(db::raw!(
         "pages.workspace_id = files.workspace_id AND pages.id IS DISTINCT FROM files.page_id AND pages.body LIKE '%file:' || files.id::text || '%'"
-    )))
+    ))) | db::exists(db::table("comments").filter(db::raw!(
+        "comments.workspace_id = files.workspace_id AND comments.id IS DISTINCT FROM files.comment_id AND comments.author_id = files.uploader_id AND comments.body LIKE '%file:' || files.id::text || '%'"
+    ))) | is_named_by_a_plan()
+}
+
+/// An image on a board or a file in the scratchpad, of a live or a trashed plan.
+fn is_named_by_a_plan() -> Condition {
+    db::exists(db::table("plan_items").filter(col("plan_items.file_id").eq(col("files.id"))))
+        | db::exists(db::table("plans").filter(db::raw!(
+            "plans.workspace_id = files.workspace_id AND plans.scratchpad LIKE '%file:' || files.id::text || '%'"
+        )))
 }
 
 fn is_named_by_its_owner() -> Condition {
@@ -344,15 +355,68 @@ fn body_file_ids(text: &str) -> Vec<Uuid> {
     file_ids
 }
 
-fn is_claimable_by(workspace_id: Uuid, uploader_id: Uuid, file_ids: &[Uuid]) -> Condition {
-    File::workspace_id.eq(workspace_id)
-        & File::uploader_id.eq(uploader_id)
-        & File::id.is_in(file_ids)
-        & File::issue_id.is_null()
+fn is_unattached() -> Condition {
+    File::issue_id.is_null()
         & File::comment_id.is_null()
         & File::page_id.is_null()
         & File::session_entry_id.is_null()
         & !is_referenced()
+}
+
+fn is_claimable_by(workspace_id: Uuid, uploader_id: Uuid, file_ids: &[Uuid]) -> Condition {
+    File::workspace_id.eq(workspace_id) & File::uploader_id.eq(uploader_id) & File::id.is_in(file_ids) & is_unattached()
+}
+
+/// The files that the boards of plans which the caller may open already show.
+async fn files_on_open_boards(
+    workspace_id: Uuid,
+    file_ids: &[Uuid],
+    scope: &ProjectScope,
+) -> laravel::Result<Vec<Uuid>> {
+    let items = PlanItem::query()
+        .filter(
+            PlanItem::workspace_id.eq(workspace_id)
+                & PlanItem::file_id.is_in(file_ids)
+                & PlanItem::deleted_at.is_null(),
+        )
+        .get()
+        .await?;
+    let plan_ids: Vec<Uuid> = items.iter().map(|item| item.plan_id).collect();
+    let open_plan_ids: HashSet<Uuid> = Plan::query()
+        .filter(Plan::id.is_in(plan_ids) & Plan::deleted_at.is_null())
+        .get()
+        .await?
+        .into_iter()
+        .filter(|plan| scope.allows_home(plan.project_id))
+        .map(|plan| plan.id)
+        .collect();
+
+    Ok(items
+        .into_iter()
+        .filter(|item| open_plan_ids.contains(&item.plan_id))
+        .filter_map(|item| item.file_id)
+        .collect())
+}
+
+/// The files that the caller may show where a download link is given out. Who sees the whole workspace can open
+/// every file of it; a project-limited key gets its own loose uploads and what an open board already shows.
+pub async fn usable_files(
+    workspace_id: Uuid,
+    user_id: Uuid,
+    file_ids: &[Uuid],
+    scope: &ProjectScope,
+) -> laravel::Result<Vec<File>> {
+    let is_usable = if *scope == ProjectScope::All {
+        File::deleted_at.is_null() | is_unattached()
+    } else {
+        let shown = files_on_open_boards(workspace_id, file_ids, scope).await?;
+        (is_claimable_by(workspace_id, user_id, file_ids) & !is_named_by_another_body()) | File::id.is_in(shown)
+    };
+
+    File::query()
+        .filter(File::workspace_id.eq(workspace_id) & File::id.is_in(file_ids) & is_usable)
+        .get()
+        .await
 }
 
 pub async fn attachable_files(
@@ -420,6 +484,17 @@ pub async fn detach_files_from_entry(entry_id: Uuid, kept_ids: &[Uuid]) -> larav
         .filter(File::session_entry_id.eq(entry_id) & File::id.is_not_in(kept_ids))
         .update()
         .session_entry_id(None::<Uuid>)
+        .await?;
+
+    Ok(())
+}
+
+/// Keeps a file of the writer's own that the sweep marked while no text named it.
+pub async fn restore_named_files(workspace_id: Uuid, user_id: Uuid, text: &str) -> laravel::Result<()> {
+    File::query()
+        .filter(is_claimable_by(workspace_id, user_id, &body_file_ids(text)))
+        .update()
+        .deleted_at(None::<Timestamp>)
         .await?;
 
     Ok(())
@@ -571,7 +646,8 @@ pub async fn delete_orphan_reference(reference: &Reference, cutoff: Timestamp) -
                         & File::page_id.is_null()
                         & File::session_entry_id.is_null()
                         & File::deleted_at.is_null()
-                        & !is_referenced(),
+                        & !is_referenced()
+                        & !is_named_by_another_body(),
                 )
                 .update()
                 .deleted_at(Some(laravel::now().timestamp()))
@@ -633,14 +709,58 @@ pub async fn purge_file(file: File, cutoff: Timestamp) -> laravel::Result<()> {
             .filter(File::id.eq(file.id) & File::deleted_at.lt(cutoff))
             .exists()
             .await?;
-        if is_still_deleted {
-            storage::disk(&file.disk)?.delete(&file.path).await?;
-            File::query().filter(File::id.eq(file.id)).delete().await?;
+        if !is_still_deleted {
+            return Ok(());
+        }
+
+        // Its owner let it go, such as with a deleted project, but a text or a reference that stays can name it.
+        let is_named = File::query()
+            .filter(File::id.eq(file.id) & (is_referenced() | is_named_by_another_body()))
+            .exists()
+            .await?;
+        if is_named {
+            File::query()
+                .filter(File::id.eq(file.id))
+                .update()
+                .deleted_at(None::<Timestamp>)
+                .await?;
+        } else {
+            delete_stored_file(&file).await?;
         }
 
         Ok(())
     })
     .await
+}
+
+async fn delete_stored_file(file: &File) -> laravel::Result<()> {
+    storage::disk(&file.disk)?.delete(&file.path).await?;
+    File::query().filter(File::id.eq(file.id)).delete().await?;
+
+    Ok(())
+}
+
+// Nothing outlives the workspace, so a file goes even if a text or a plan of it still names it.
+pub async fn purge_workspace_files(workspace_id: Uuid) -> laravel::Result<()> {
+    let mut last_id = Uuid::nil();
+    loop {
+        let files = File::query()
+            .filter(File::workspace_id.eq(workspace_id) & File::id.gt(last_id))
+            .order_by(File::id.asc())
+            .limit(SWEEP_BATCH)
+            .get()
+            .await?;
+        let Some(last) = files.last() else {
+            return Ok(());
+        };
+        last_id = last.id;
+
+        for file in files {
+            if let Err(error) = delete_stored_file(&file).await {
+                error!(file_id = %file.id, error = %format_args!("{error:#}"), "file purge before workspace delete failed");
+            }
+        }
+    }
 }
 
 async fn delete_pending_uploads() -> laravel::Result<()> {

@@ -4,8 +4,18 @@ import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Switch } from "@denrei/kit/components/ui/switch"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router"
-import { Boxes, CircleDashed, GitMerge, KeyRound, Lightbulb, ListChecks, Tag, Wrench } from "lucide-react"
-import { useMemo, useRef } from "react"
+import {
+    Boxes,
+    CircleDashed,
+    GitMerge,
+    KeyRound,
+    Lightbulb,
+    ListChecks,
+    MessageSquareReply,
+    Tag,
+    Wrench,
+} from "lucide-react"
+import { useMemo, useRef, useState } from "react"
 import { usePageCommandContext } from "@/commands"
 import {
     type ProjectChange,
@@ -16,6 +26,7 @@ import {
     VersionSchemeSettings,
 } from "@/features/projects"
 import { useProjectReleases } from "@/features/releases"
+import { RepositoriesSection, type RepositoryPicking, useAvailableRepositories, useGithub } from "@/features/settings"
 import { SettingsPage } from "@/layouts/SettingsLayout"
 import { useWorkspaceAccess } from "@/layouts/use-live-sync"
 import { MANAGER_ROLES } from "@/lib/roles"
@@ -38,6 +49,9 @@ function ProjectSettingsRoute() {
         setCloseOnMerge,
         setRequirePassedCriteria,
         setWakeOnCiErrors,
+        setWakeOnReviews,
+        addRepository,
+        removeRepository,
         deleteProject,
     } = useWorkspaceProjects(workspace)
     const rekeyedProjectId = useRef<string | undefined>(undefined)
@@ -45,8 +59,16 @@ function ProjectSettingsRoute() {
         projects.find((candidate) => candidate.key === key) ??
         projects.find((candidate) => candidate.project_id === rekeyedProjectId.current)
     const home = <Link to="/" />
+    const role = user.workspaces.find((membership) => membership.slug === workspace)?.role ?? ""
+    const canManage = MANAGER_ROLES.includes(role)
+    const github = useGithub(workspace)
+    const isConnected = github.isLoading
+        ? undefined
+        : github.error !== undefined || github.accounts.some((account) => account.state === "active")
+    const [picking, setPicking] = useState<RepositoryPicking>()
+    const available = useAvailableRepositories(workspace, project?.project_id, picking === "add")
 
-    const toggle = async (save: (current: ProjectData) => Promise<unknown>) => {
+    const saveOrToast = async (save: (current: ProjectData) => Promise<unknown>) => {
         if (!project) return
         try {
             await save(project)
@@ -55,15 +77,26 @@ function ProjectSettingsRoute() {
         }
     }
     const toggleCloseOnMerge = () =>
-        toggle(({ project_id, close_on_merge }) => setCloseOnMerge(project_id, !close_on_merge))
+        saveOrToast(({ project_id, close_on_merge }) => setCloseOnMerge(project_id, !close_on_merge))
     const toggleRequirePassedCriteria = () =>
-        toggle(({ project_id, require_passed_criteria }) =>
+        saveOrToast(({ project_id, require_passed_criteria }) =>
             setRequirePassedCriteria(project_id, !require_passed_criteria),
         )
     const toggleWakeOnCiErrors = () =>
-        toggle(({ project_id, wake_on_ci_errors }) => setWakeOnCiErrors(project_id, !wake_on_ci_errors))
+        saveOrToast(({ project_id, wake_on_ci_errors }) => setWakeOnCiErrors(project_id, !wake_on_ci_errors))
+    const toggleWakeOnReviews = () =>
+        saveOrToast(({ project_id, wake_on_reviews }) => setWakeOnReviews(project_id, !wake_on_reviews))
+    const hasRepository = project !== undefined && project.repositories.length > 0
+    const canToggleReviews = hasRepository || project?.wake_on_reviews
     usePageCommandContext({
-        projectSettings: project && { toggleCloseOnMerge, toggleRequirePassedCriteria, toggleWakeOnCiErrors },
+        projectSettings: project && {
+            toggleCloseOnMerge,
+            toggleRequirePassedCriteria,
+            toggleWakeOnCiErrors,
+            toggleWakeOnReviews: canToggleReviews ? toggleWakeOnReviews : undefined,
+            addRepository: canManage && isConnected ? () => setPicking("add") : undefined,
+            removeRepository: canManage && project.repositories.length > 0 ? () => setPicking("remove") : undefined,
+        },
     })
 
     if (!hasAccess) {
@@ -96,7 +129,6 @@ function ProjectSettingsRoute() {
         }
     }
 
-    const role = user.workspaces.find((membership) => membership.slug === workspace)?.role ?? ""
     const remove = async () => {
         try {
             await deleteProject(project.project_id)
@@ -112,6 +144,22 @@ function ProjectSettingsRoute() {
         <SettingsPage>
             <ProjectGeneralSettings key={project.project_id} project={project} onSave={save} />
             <ProjectVersions key={project.project_id} workspace={workspace} project={project} onSave={save} />
+            <RepositoriesSection
+                repositories={project.repositories}
+                projects={projects}
+                canManage={canManage}
+                isConnected={isConnected}
+                settingsLink={<Link to="/$workspace/settings/integrations/github" params={{ workspace }} />}
+                available={available.repositories}
+                hasLoadError={available.hasLoadError}
+                onRetry={available.retry}
+                picking={picking}
+                onPickingChange={setPicking}
+                onAdd={(link) => void saveOrToast(({ project_id }) => addRepository(project_id, link))}
+                onRemove={(repository_id) =>
+                    void saveOrToast(({ project_id }) => removeRepository(project_id, repository_id))
+                }
+            />
             <SettingsGroup title="Issues">
                 <SettingsBox>
                     <SettingsRow
@@ -137,6 +185,24 @@ function ProjectSettingsRoute() {
                                 aria-label="Fix CI errors"
                                 checked={project.wake_on_ci_errors}
                                 onCheckedChange={toggleWakeOnCiErrors}
+                            />
+                        }
+                    />
+                    <SettingsRow
+                        icon={<MessageSquareReply />}
+                        title="Act on reviews"
+                        description={
+                            hasRepository
+                                ? "Wake the issue's agent when a person with write access reviews its pull request."
+                                : "Link a repository to this project first."
+                        }
+                        columns
+                        control={
+                            <Switch
+                                aria-label="Act on reviews"
+                                checked={project.wake_on_reviews}
+                                disabled={!canToggleReviews}
+                                onCheckedChange={toggleWakeOnReviews}
                             />
                         }
                     />

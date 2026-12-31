@@ -10,8 +10,8 @@ use crate::http::handlers::{
     activity, agent_sessions, agents, comment_reactions, comments, config, connections, criteria, epic_activity,
     epic_comments, epic_pages, epics, favorites, files, github, invitations, issue_labels, issue_mentions,
     issue_relations, issue_restores, issues, label_merges, labels, link_targets, live, loops, mcp_servers, me, members,
-    memories, oauth, overviews, pages, password_resets, projects, references, registrations, repositories, runners,
-    search, sessions, spa, uploads, webhooks, workspaces,
+    memories, mockups, oauth, overviews, pages, password_resets, plan_board, plan_content, plan_round, plans, projects,
+    references, registrations, repositories, runners, search, sessions, spa, uploads, webhooks, workspaces,
 };
 use crate::http::middleware::reject_nul_bytes;
 use crate::http::principal::authenticate_token;
@@ -117,6 +117,13 @@ fn label_routes(route: &mut Router) {
     route.delete("/workspaces/{slug}/labels/{label_id}", labels::destroy);
     route.post("/workspaces/{slug}/labels/{label_id}/restore", labels::restore);
     route.post("/workspaces/{slug}/labels/{label_id}/merge", label_merges::store);
+}
+
+fn account_routes(route: &mut Router) {
+    route.get("/me", me::show);
+    route.patch("/me", me::update);
+    route.delete("/me", me::destroy);
+    route.get("/me/deletion", me::deletion);
 }
 
 fn repository_routes(route: &mut Router) {
@@ -277,6 +284,7 @@ fn page_routes(route: &mut Router) {
 fn issue_link_routes(route: &mut Router) {
     route.get("/workspaces/{slug}/issues/{key}/pull-requests", issues::pull_requests);
     route.get("/workspaces/{slug}/issues/{key}/environments", issues::environments);
+    route.get("/workspaces/{slug}/issues/{key}/mockups", issues::mockups);
     route.get("/workspaces/{slug}/issues/{key}/agents", issues::agents);
     let path = "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/relations/{kind}/{other_issue_id}";
     route.put(path, issue_relations::update);
@@ -347,6 +355,15 @@ fn workspace_routes(route: &mut Router) {
     route.post("/workspaces/{slug}/members", members::store);
     route.patch("/workspaces/{slug}/members/{user_id}", members::update);
     route.post("/workspaces/{slug}/agents", agents::store);
+    route.get("/workspaces/{slug}/agent-settings", agents::settings);
+    route.put("/workspaces/{slug}/agents/{agent_id}/settings", agents::set_settings);
+    route.get("/workspaces/{slug}/ai-providers", agents::providers);
+    route.post("/workspaces/{slug}/ai-providers", agents::add_provider);
+    route.put(
+        "/workspaces/{slug}/ai-providers/{provider_id}/key",
+        agents::replace_provider_key,
+    );
+    route.delete("/workspaces/{slug}/ai-providers/{provider_id}", agents::delete_provider);
     route.delete("/workspaces/{slug}/agents/{agent_id}", agents::destroy);
     route.get("/workspaces/{slug}/runners", runners::index);
     route.delete("/workspaces/{slug}/runners/{runner_id}", runners::destroy);
@@ -400,6 +417,123 @@ fn loop_routes(route: &mut Router) {
     route.post("/workspaces/{slug}/loops/{loop_id}/runs", loops::run);
     route.get("/workspaces/{slug}/overview", overviews::show);
     route.put("/workspaces/{slug}/overview", overviews::update);
+}
+
+fn project_routes(route: &mut Router) {
+    route.get("/workspaces/{slug}/projects", projects::index);
+    route.post("/workspaces/{slug}/projects", projects::store);
+    route.patch("/workspaces/{slug}/projects/{project_id}", projects::update);
+    route.delete("/workspaces/{slug}/projects/{project_id}", projects::destroy);
+}
+
+fn plan_routes(route: &mut Router) {
+    let plans_path = "/workspaces/{slug}/plans";
+    let plan_path = "/workspaces/{slug}/plans/{plan_id}";
+    let item_path = "/workspaces/{slug}/plans/{plan_id}/items/{plan_item_id}";
+    route.get(plans_path, plans::index);
+    route.post(plans_path, plans::store);
+    route.get(plan_path, plans::show);
+    route.patch(plan_path, plans::update);
+    route.delete(plan_path, plans::destroy);
+    route.post("/workspaces/{slug}/plans/{plan_id}/restore", plans::restore);
+    route.post("/workspaces/{slug}/plans/{plan_id}/session", plans::session);
+    route.post("/workspaces/{slug}/plans/{plan_id}/items", plans::store_item);
+    route.patch(item_path, plans::update_item);
+    route.delete(item_path, plans::destroy_item);
+    route.post(
+        "/workspaces/{slug}/plans/{plan_id}/items/{plan_item_id}/restore",
+        plans::restore_removed_item,
+    );
+    route.post("/workspaces/{slug}/plans/{plan_id}/create", plans::create);
+    route.post("/workspaces/{slug}/plans/{plan_id}/create/undo", plans::undo);
+    route.get("/workspaces/{slug}/plans/{plan_id}/replies", plans::replies);
+    route.post(
+        "/workspaces/{slug}/plans/{plan_id}/replies/{change_id}/undo",
+        plans::undo_reply_changes,
+    );
+    plan_tab_routes(route);
+}
+
+fn plan_tab_routes(route: &mut Router) {
+    let board_path = "/workspaces/{slug}/plans/{plan_id}/board";
+    let fact_path = "/workspaces/{slug}/plans/{plan_id}/facts/{plan_item_id}";
+    let round_path = "/workspaces/{slug}/plans/{plan_id}/round";
+    let scratchpad_path = "/workspaces/{slug}/plans/{plan_id}/scratchpad";
+    let reference_path = "/workspaces/{slug}/plans/{plan_id}/references/{reference_id}";
+    route.get(board_path, plan_board::show);
+    route.patch(board_path, plan_board::update);
+    route.get("/workspaces/{slug}/plans/{plan_id}/facts", plan_content::facts);
+    route.post("/workspaces/{slug}/plans/{plan_id}/facts", plan_content::store_fact);
+    route.patch(fact_path, plan_content::update_fact);
+    route.delete(fact_path, plan_content::destroy_fact);
+    route.post(
+        "/workspaces/{slug}/plans/{plan_id}/facts/{plan_item_id}/restore",
+        plan_content::restore_fact,
+    );
+    route.get(round_path, plan_round::show);
+    route.post(round_path, plan_round::end);
+    route.post(
+        "/workspaces/{slug}/plans/{plan_id}/round/{plan_item_id}",
+        plan_round::answer,
+    );
+    route.get(scratchpad_path, plan_content::scratchpad);
+    route.put(scratchpad_path, plan_content::update_scratchpad);
+    route.get(
+        "/workspaces/{slug}/plans/{plan_id}/references",
+        plan_content::references,
+    );
+    route.post(
+        "/workspaces/{slug}/plans/{plan_id}/references",
+        plan_content::store_reference,
+    );
+    route.patch(reference_path, plan_content::update_reference);
+    route.delete(reference_path, plan_content::destroy_reference);
+}
+
+fn mockup_routes(route: &mut Router) {
+    let mockups_path = "/workspaces/{slug}/mockups";
+    let plan_path = "/workspaces/{slug}/plans/{plan_id}/mockups";
+    let mockup_path = "/workspaces/{slug}/mockups/{mockup_ref}";
+    let comment_path = "/workspaces/{slug}/mockups/{mockup_ref}/comments/{comment_id}";
+    route.get(mockups_path, mockups::index);
+    route.get("/workspaces/{slug}/mockup-previews", mockups::preview_index);
+    route.post(mockups_path, mockups::store);
+    route.get(plan_path, mockups::plan_index);
+    route.post(plan_path, mockups::plan_store);
+    route.get(mockup_path, mockups::show);
+    route.patch(mockup_path, mockups::update);
+    route.delete(mockup_path, mockups::destroy);
+    route.post("/workspaces/{slug}/mockups/{mockup_ref}/restore", mockups::restore);
+    route.post("/workspaces/{slug}/mockups/{mockup_ref}/edits", mockups::edits);
+    route.post("/workspaces/{slug}/mockups/{mockup_ref}/duplicate", mockups::duplicate);
+    route.post("/workspaces/{slug}/mockups/{mockup_ref}/variants", mockups::variant);
+    route.post("/workspaces/{slug}/mockups/{mockup_ref}/use", mockups::use_this);
+    route.post("/workspaces/{slug}/mockups/{mockup_ref}/use/undo", mockups::undo_use);
+    route.get("/workspaces/{slug}/mockups/{mockup_ref}/versions", mockups::versions);
+    route.post(
+        "/workspaces/{slug}/mockups/{mockup_ref}/versions",
+        mockups::store_version,
+    );
+    route.get(
+        "/workspaces/{slug}/mockups/{mockup_ref}/versions/{number}",
+        mockups::version,
+    );
+    route.post(
+        "/workspaces/{slug}/mockups/{mockup_ref}/versions/{number}/restore",
+        mockups::use_version,
+    );
+    route.post("/workspaces/{slug}/mockups/{mockup_ref}/approve", mockups::approve);
+    route.post("/workspaces/{slug}/mockups/{mockup_ref}/unapprove", mockups::unapprove);
+    route.post(
+        "/workspaces/{slug}/mockups/{mockup_ref}/comments",
+        mockups::store_comment,
+    );
+    route.patch(comment_path, mockups::update_comment);
+    route.delete(comment_path, mockups::destroy_comment);
+    route.post(
+        "/workspaces/{slug}/mockups/{mockup_ref}/comments/{comment_id}/restore",
+        mockups::restore_comment,
+    );
 }
 
 fn consent_routes(route: &mut Router) {
@@ -482,21 +616,19 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                 .middleware(authenticate_token)
                 .middleware(Authenticate::via::<AppGuard>())
                 .group(|route| {
-                    route.get("/me", me::show);
-                    route.patch("/me", me::update);
+                    account_routes(route);
                     route.post("/workspaces", workspaces::store);
                     workspace_routes(route);
                     session_routes(route);
                     loop_routes(route);
+                    plan_routes(route);
+                    mockup_routes(route);
                     route.post(
                         "/workspaces/{slug}/invitations/{invitation_id}/resend",
                         invitations::resend,
                     );
                     route.delete("/workspaces/{slug}/invitations/{invitation_id}", invitations::destroy);
-                    route.get("/workspaces/{slug}/projects", projects::index);
-                    route.post("/workspaces/{slug}/projects", projects::store);
-                    route.patch("/workspaces/{slug}/projects/{project_id}", projects::update);
-                    route.delete("/workspaces/{slug}/projects/{project_id}", projects::destroy);
+                    project_routes(route);
                     repository_routes(route);
                     route.get("/workspaces/{slug}/projects/{project_id}/issues", issues::index);
                     route.post("/workspaces/{slug}/projects/{project_id}/issues", issues::store);

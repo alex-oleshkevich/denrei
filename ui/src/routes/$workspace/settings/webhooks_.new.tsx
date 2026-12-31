@@ -1,7 +1,7 @@
 import { ErrorState } from "@denrei/kit/components/app/route-states"
 import { SettingsTitle } from "@denrei/kit/components/app/settings/layout"
 import { cn } from "@denrei/kit/lib/utils"
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
+import { createFileRoute, Link, useBlocker, useNavigate } from "@tanstack/react-router"
 import { ChevronLeft } from "lucide-react"
 import { useState } from "react"
 import { useWorkspaceProjects } from "@/features/projects"
@@ -30,6 +30,7 @@ function NewWebhookRoute() {
     const { projects } = useWorkspaceProjects(workspace)
     const [saving, setSaving] = useState<Saving>({})
     const [created, setCreated] = useState<{ webhook_id: string; secret: string }>()
+    useBlocker({ disabled: !saving.isSubmitting || !!created, shouldBlockFn: () => true })
     const toList = () => navigate({ to: "/$workspace/settings/webhooks", params: { workspace } })
 
     if (!hasAccess) {

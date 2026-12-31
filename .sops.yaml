@@ -1,4 +1,9 @@
 creation_rules:
+  # The owner's key, then the key a runner release tag holds as SOPS_AGE_KEY: it opens nothing else.
+  - path_regex: ^deploy/secrets/release\.env\.enc$
+    age: >-
+      age1u7yj3etxy9qg4flxzppqf5v0eu39hxxf4nrd99x7mmn8a9z5lfwq5hctt5,
+      age1ku4qe9ajcm5adw8d8t4cjgc8aefgvkdgzk83tyr88xsguvj5cegqm0r4za
   # The owner's key, then the key GitHub Actions holds as SOPS_AGE_KEY.
   - path_regex: ^deploy/secrets/
     age: >-
