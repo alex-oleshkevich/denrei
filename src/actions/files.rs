@@ -248,6 +248,8 @@ fn is_named_by_another_body() -> Condition {
         "issues.workspace_id = files.workspace_id AND issues.id IS DISTINCT FROM files.issue_id AND issues.description LIKE '%file:' || files.id::text || '%'"
     ))) | db::exists(db::table("pages").filter(db::raw!(
         "pages.workspace_id = files.workspace_id AND pages.id IS DISTINCT FROM files.page_id AND pages.body LIKE '%file:' || files.id::text || '%'"
+    ))) | db::exists(db::table("comments").filter(db::raw!(
+        "comments.workspace_id = files.workspace_id AND comments.id IS DISTINCT FROM files.comment_id AND comments.author_id = files.uploader_id AND comments.body LIKE '%file:' || files.id::text || '%'"
     ))) | is_named_by_a_plan()
 }
 

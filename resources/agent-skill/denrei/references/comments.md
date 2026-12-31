@@ -1,6 +1,6 @@
 # Comments: kinds, examples and reviews
 
-Post a comment only to record a state change, answer a direct question, link a review or post a correction. Denrei already logs changes to status, assignee, delegate, relations and criteria as activity, so a comment never repeats them ("Moved to In Progress", "Added ABC-14 as a blocker").
+Post a comment only to record a state change, answer a direct question, link a review, post a correction or give the proof of a live check. Denrei already logs changes to status, assignee, delegate, relations and criteria as activity, so a comment never repeats them ("Moved to In Progress", "Added ABC-14 as a blocker").
 
 Write each comment as a short note to a teammate, in your own words. Each kind below says what the comment must cover, then shows a good and a bad example. The good examples show the tone. Do not copy their wording, and do not turn them into "Field: value" lines.
 
@@ -43,6 +43,22 @@ Blocker: ABC-14
 Question: currency?
 Who: Dana
 Paused: ledger
+```
+
+## Proof
+
+Post it once after a live check that passes criteria, before you mark them, and pass its `comment_id` as `evidence_comment_id` to `criteria_update`. One comment can prove several criteria. In at most 80 words, say what you ran and what you saw. To show a picture, call `reference_upload` and `reference_add`, then put `![name](file:<file_id>)` on its own line.
+
+Good:
+
+```
+I refunded 12.50 EUR from a EUR order on staging, and the ledger shows 12.50 EUR. A refund of 20.00 on the same order failed with "Refund exceeds the payment."
+```
+
+Bad, no facts:
+
+```
+Verified, works as expected.
 ```
 
 ## Closing comment

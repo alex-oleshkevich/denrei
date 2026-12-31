@@ -119,9 +119,7 @@ impl CreateRun<'_> {
                     text: text.clone(),
                     status: None,
                     position: None,
-                    evidence_url: None,
-                    evidence_reference_id: None,
-                    evidence_note: None,
+                    evidence_comment_id: None,
                 })
                 .collect();
             let changes = CriteriaChanges {

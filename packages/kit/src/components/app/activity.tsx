@@ -103,7 +103,7 @@ export function CommentReply({ id, isMarked, body, onDelete, ...header }: Commen
     )
 
     return (
-        <div id={id} className="group/reply mt-6 scroll-mt-4 border-line-secondary border-t pt-4">
+        <div id={id} tabIndex={-1} className="group/reply mt-6 scroll-mt-4 border-line-secondary border-t pt-4">
             <div
                 data-marked={isMarked || undefined}
                 className="-m-2 rounded-card p-2 data-marked:outline-2 data-marked:outline-brand"
@@ -187,6 +187,7 @@ export function CommentCard({
     return (
         <div
             id={id}
+            tabIndex={-1}
             data-marked={isMarked || undefined}
             className="group/comment my-3 flex scroll-mt-4 flex-col rounded-card border border-line-secondary bg-card p-card shadow-card data-marked:outline-2 data-marked:outline-brand data-marked:outline-offset-2"
         >

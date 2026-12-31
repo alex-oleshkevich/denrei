@@ -90,6 +90,7 @@ export function ActivityFeed<Entry extends FeedEntry>({
         const linked = document.getElementById(`comment-${linkedCommentId}`)
         if (linkedCommentId && !linked) return
         linked?.scrollIntoView()
+        linked?.focus({ preventScroll: true })
         scrolledCommentId.current = linkedCommentId
     }, [linkedCommentId, comments])
 

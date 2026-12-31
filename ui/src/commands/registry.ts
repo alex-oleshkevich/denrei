@@ -207,6 +207,7 @@ export type CommandContext = {
         isFirst: boolean
         isLast: boolean
         mark(status: CriterionStatus): void
+        goToComment?(): void
         edit(): void
         move(offset: -1 | 1): void
         remove(): void
@@ -1422,6 +1423,15 @@ export const commands: readonly Command[] = [
         run: ({ issue }) => issue.runAgain?.(),
     },
     ...criterionMarkCommands,
+    {
+        id: "criterion-go-to-comment",
+        title: "Go to comment",
+        section: "Criterion",
+        movesFocus: true,
+        scope: "criterion",
+        when: ({ criterion }) => criterion?.goToComment !== undefined,
+        run: ({ criterion }) => criterion.goToComment?.(),
+    },
     {
         id: "criterion-edit",
         title: "Edit criterion",

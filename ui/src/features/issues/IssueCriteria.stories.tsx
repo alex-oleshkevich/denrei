@@ -8,6 +8,7 @@ import { type CriterionData, IssueCriteria, type IssueCriteriaProps } from "./Is
 const STORAGE_KEY = "denrei.issue.criteria"
 const FULL_COUNT = 50
 const LONG_TEXT_LENGTH = 500
+const PROOF_COMMENT_ID = "proof-comment"
 const STATUS_CYCLE: CriterionStatus[] = ["open", "passed", "failed"]
 
 const [first, second, third] = sampleCriteria as [CriterionData, CriterionData, CriterionData, CriterionData]
@@ -165,6 +166,18 @@ export const Editing = meta.story({
 
 export const Collapsed = meta.story({
     beforeEach: () => localStorage.setItem(STORAGE_KEY, "0"),
+})
+
+export const WithProof = meta.story({
+    args: {
+        criteria: [
+            { ...first, status: "passed", evidence_comment_id: PROOF_COMMENT_ID },
+            { ...second, evidence_comment_id: PROOF_COMMENT_ID },
+            third,
+        ],
+        // biome-ignore lint/a11y/useAnchorContent: the row puts the criterion text into the link
+        commentLink: (comment_id) => <a href={`#comment-${comment_id}`} />,
+    },
 })
 
 export const LoadError = meta.story({
