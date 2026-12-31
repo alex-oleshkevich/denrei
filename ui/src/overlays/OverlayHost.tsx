@@ -38,6 +38,7 @@ const SUBJECT_SCOPES: readonly CommandScope[] = [
     "session",
     "mcpServer",
     "app",
+    "label",
 ]
 
 const subjectRank = (scope: CommandScope) => {
