@@ -8,6 +8,7 @@ import { SettingsBox, SettingsRow, SettingsToolbar } from "@denrei/kit/component
 import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
+import { toast } from "@denrei/kit/components/ui/toast"
 import { KeyRound, Plug, Plus } from "lucide-react"
 import { useState } from "react"
 import { type ProjectAccess, ProjectAccessField, type ProjectData } from "@/features/projects"
@@ -67,6 +68,36 @@ function projectsText(project_ids: string[] | null, projects: readonly ProjectDa
     return names.length > 0 ? names.join(", ") : "No projects"
 }
 
+type TokenDialogProps = {
+    token: string
+    onClose: () => void
+}
+
+function TokenDialog({ token, onClose }: TokenDialogProps) {
+    return (
+        <DialogShell
+            open
+            onOpenChange={(next) => !next && onClose()}
+            title="Copy your new key"
+            width={480}
+            secondary={false}
+            primary={{ label: "Done", onClick: onClose }}
+        >
+            <p className="text-fg-secondary text-ui">It can't be shown again. Store it in a secret manager.</p>
+            <div className="flex items-center gap-1.5">
+                <input
+                    readOnly
+                    aria-label="API key"
+                    value={token}
+                    className={`${inputClass} font-mono max-md:hidden`}
+                />
+                <code className="min-w-0 flex-1 break-all font-mono text-fg-primary md:hidden">{token}</code>
+                <CopyButton text={token} what="key" />
+            </div>
+        </DialogShell>
+    )
+}
+
 export function NewKeyDialog({ open, onOpenChange, projects, onCreate }: NewKeyDialogProps) {
     return open ? <NewKeyForm projects={projects} onClose={() => onOpenChange(false)} onCreate={onCreate} /> : null
 }
@@ -104,30 +135,7 @@ function NewKeyForm({ projects, onClose, onCreate }: NewKeyFormProps) {
         }
     }
 
-    if (token) {
-        return (
-            <DialogShell
-                open
-                onOpenChange={(next) => !next && onClose()}
-                title="Copy your new key"
-                width={480}
-                secondary={false}
-                primary={{ label: "Done", onClick: onClose }}
-            >
-                <p className="text-fg-secondary text-ui">It can't be shown again. Store it in a secret manager.</p>
-                <div className="flex items-center gap-1.5">
-                    <input
-                        readOnly
-                        aria-label="API key"
-                        value={token}
-                        className={`${inputClass} font-mono max-md:hidden`}
-                    />
-                    <code className="min-w-0 flex-1 break-all font-mono text-fg-primary md:hidden">{token}</code>
-                    <CopyButton text={token} what="key" />
-                </div>
-            </DialogShell>
-        )
-    }
+    if (token) return <TokenDialog token={token} onClose={onClose} />
 
     return (
         <DialogShell
@@ -188,6 +196,7 @@ export type ConnectionsSectionProps = {
     projects: readonly ProjectData[]
     onCreate: (input: NewKeyInput) => Promise<string>
     onEditProjects: (connection_id: string, project_ids: ProjectAccess) => Promise<void>
+    onRotate: (connection_id: string) => Promise<string>
     onRevoke: (connection_id: string) => void
 }
 
@@ -198,12 +207,19 @@ export function ConnectionsSection({
     projects,
     onCreate,
     onEditProjects,
+    onRotate,
     onRevoke,
 }: ConnectionsSectionProps) {
     const [createOpen, setCreateOpen] = useState(false)
     const [editing, setEditing] = useState<ConnectionData>()
     const [revoking, setRevoking] = useState<ConnectionData>()
+    const [rotatedToken, setRotatedToken] = useState<string>()
     const shown = connections
+
+    const rotate = (connection_id: string) =>
+        onRotate(connection_id).then(setRotatedToken, (failure) =>
+            toast.add({ title: apiErrorMessage(failure), type: "error" }),
+        )
 
     return (
         <div className="@container/panel flex flex-col gap-4">
@@ -288,6 +304,15 @@ export function ConnectionsSection({
                                                           onSelect: () => setEditing(connection),
                                                       },
                                                   ]),
+                                            ...(connection.client_name || connection.agent_name
+                                                ? []
+                                                : [
+                                                      {
+                                                          id: "rotate",
+                                                          label: "Rotate",
+                                                          onSelect: () => rotate(connection.connection_id),
+                                                      },
+                                                  ]),
                                             {
                                                 id: "revoke",
                                                 label: "Revoke",
@@ -303,6 +328,7 @@ export function ConnectionsSection({
                 </SettingsBox>
             )}
             <NewKeyDialog open={createOpen} onOpenChange={setCreateOpen} projects={projects} onCreate={onCreate} />
+            {rotatedToken && <TokenDialog token={rotatedToken} onClose={() => setRotatedToken(undefined)} />}
             <EditProjectsDialog
                 connection={editing}
                 projects={projects}
