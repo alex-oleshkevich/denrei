@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use laravel::db;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -5,7 +7,7 @@ use laravel::time::civil::Date;
 use laravel::validation::{Sometimes, Validate};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::{schemars, tool, tool_router};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::criteria::new_criteria;
@@ -22,8 +24,8 @@ use crate::actions::criteria::{CriteriaChanges, change_criteria, criteria_view, 
 use crate::actions::environments::issue_environments;
 use crate::actions::epics::{EpicTrash, project_epics};
 use crate::actions::issues::{
-    IssueChange, NewIssue, create_issue, find_issue, issue_summaries, issue_summary, project_statuses, release_filter,
-    set_deleted_at, update_issue,
+    IssueChange, IssueSummary, NewIssue, create_issue, find_issue, issue_summaries, issue_summary, project_statuses,
+    release_filter, set_deleted_at, update_issue,
 };
 use crate::actions::labels::{ensure_label_cap, set_issue_labels, usable_labels};
 use crate::actions::members::{MemberView, member_views};
@@ -31,6 +33,7 @@ use crate::actions::mockups::links::issue_mockups;
 use crate::actions::projects::{ProjectChange, ProjectScope, ProjectView, list_projects, update_project};
 use crate::actions::relations::{contains_pattern, relations_view};
 use crate::actions::release_statuses::{ReleaseStatusView, release_status_rows};
+use crate::actions::search::{TextMatch, has_text, issue_text_query, text_matches};
 use crate::models::{App, Issue, Label, Project, Status, UserKind};
 
 const OPEN_CATEGORIES: &[&str] = &["backlog", "unstarted", "started"];
@@ -68,6 +71,13 @@ fn matches_query(query: &str) -> db::Condition {
         "(issues.title ILIKE {pattern} OR EXISTS (SELECT 1 FROM projects p WHERE p.id = issues.project_id AND p.key || '-' || issues.number ILIKE {pattern}))"
     )
     .into()
+}
+
+#[derive(Serialize)]
+struct ListedIssue {
+    #[serde(flatten)]
+    summary: IssueSummary,
+    text_match: Option<TextMatch>,
 }
 
 fn parse_updated_since(text: &str) -> Result<Timestamp, ToolError> {
@@ -238,7 +248,9 @@ struct IssueListParams {
     app: Option<AppFilter>,
     /// A parent issue key or `none`.
     parent: Option<String>,
-    /// Text in the title, or part of the key.
+    /// Text in the title, part of the key, or word prefixes in the title, description, or comments.
+    /// Uses the first 100 characters and up to 8 alphanumeric terms of at least 2 characters.
+    /// All terms must match within the title and description together or within one comment.
     query: Option<String>,
     /// `open`, `ready` (unblocked, by priority) or `blocked`.
     filter: Option<String>,
@@ -484,6 +496,11 @@ impl Denrei {
             Some("only") => Some(Issue::deleted_at.is_not_null()),
             Some(_) => return Err(invalid("trashed must be include or only.")),
         };
+        let tsquery = params.query.as_deref().and_then(issue_text_query);
+        let text_filter = params.query.as_deref().map(|query| match &tsquery {
+            Some(tsquery) => matches_query(query) | has_text(workspace_id, tsquery),
+            None => matches_query(query),
+        });
         let mut query = db::table("issues")
             .filter(Issue::workspace_id.eq(workspace_id))
             .filter(trashed)
@@ -511,7 +528,7 @@ impl Denrei {
                 Some(id) => Issue::parent_id.eq(id),
                 None => Issue::parent_id.is_null(),
             }))
-            .filter(params.query.as_deref().map(matches_query))
+            .filter(text_filter)
             .filter(state);
         if is_ready {
             query = query
@@ -528,7 +545,24 @@ impl Denrei {
             .await?;
         let (issues, next_cursor) = split_page(page, params.cursor.as_deref())?;
 
-        reply(json!({ "issues": issue_summaries(&issues).await?, "next_cursor": next_cursor }))
+        let mut matches = match &tsquery {
+            Some(tsquery) => {
+                let issue_ids: Vec<Uuid> = issues.iter().map(|issue| issue.id).collect();
+                text_matches(workspace_id, &issue_ids, tsquery).await?
+            }
+            None => HashMap::new(),
+        };
+        let listed: Vec<ListedIssue> = issue_summaries(&issues)
+            .await?
+            .into_iter()
+            .zip(&issues)
+            .map(|(summary, issue)| ListedIssue {
+                summary,
+                text_match: matches.remove(&issue.id),
+            })
+            .collect();
+
+        reply(json!({ "issues": listed, "next_cursor": next_cursor }))
     }
 
     #[tool(
