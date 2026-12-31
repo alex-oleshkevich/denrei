@@ -1,5 +1,6 @@
 import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
 import { FieldServerError, submitApiForm, useApiForm } from "@denrei/kit/components/app/form"
+import { Field } from "@denrei/kit/components/app/settings/controls"
 import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { Switch } from "@denrei/kit/components/ui/switch"
 import { useStore } from "@tanstack/react-form"
@@ -52,6 +53,7 @@ function ModelField({ providerId, providerModels, runnerModels = [], value, onCh
                       : "No models. Type a model ID."
             }
             maxLength={MAX_OPTION_LENGTH}
+            className="w-full"
         />
     )
 }
@@ -136,18 +138,20 @@ export function NewAgentDialog({
                     {!agent && !providers.length && (
                         <p className="text-ui text-fg-secondary">Add a provider in Agents to create an Assistant.</p>
                     )}
-                    <form.Field name="model">
-                        {(field) => (
-                            <ModelField
-                                providerId={providerId}
-                                providerModels={providerModels}
-                                runnerModels={agent?.runner?.models}
-                                value={field.state.value}
-                                onChange={field.handleChange}
-                            />
-                        )}
-                    </form.Field>
-                    <FieldServerError form={form} name="model" />
+                    <Field group label="Model">
+                        <form.Field name="model">
+                            {(field) => (
+                                <ModelField
+                                    providerId={providerId}
+                                    providerModels={providerModels}
+                                    runnerModels={agent?.runner?.models}
+                                    value={field.state.value}
+                                    onChange={field.handleChange}
+                                />
+                            )}
+                        </form.Field>
+                        <FieldServerError form={form} name="model" />
+                    </Field>
                     <form.AppField name="effort">
                         {(field) => {
                             const value = field.state.value
