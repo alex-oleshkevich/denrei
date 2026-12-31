@@ -3,23 +3,35 @@ import { SettingsTitle } from "@denrei/kit/components/app/settings/layout"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { useDropOverlayRequest } from "@/commands"
-import { useLabelSettings } from "@/features/issues"
-import { LabelsSettings } from "@/features/settings"
+import { useLabelSettings, useTrashedLabels } from "@/features/issues"
+import { LabelsSettings, parseLabelsSearch } from "@/features/settings"
 import { SettingsPage } from "@/layouts/SettingsLayout"
 import { useWorkspaceAccess } from "@/layouts/use-live-sync"
 
 export const Route = createFileRoute("/$workspace/settings/labels")({
     staticData: { title: "Labels · Settings" },
+    validateSearch: parseLabelsSearch,
     component: LabelsRoute,
 })
 
 function LabelsRoute() {
     const { workspace } = Route.useParams()
     const hasAccess = useWorkspaceAccess(workspace)
-    const { labels, groups, mergeTargets, isLoading, error, createLabel, updateLabel, mergeLabel } = useLabelSettings(
-        workspace,
-        null,
-    )
+    const search = Route.useSearch()
+    const navigate = Route.useNavigate()
+    const trash = useTrashedLabels(workspace, null, search.trashed === true)
+    const {
+        labels,
+        groups,
+        mergeTargets,
+        isLoading,
+        error,
+        createLabel,
+        updateLabel,
+        mergeLabel,
+        deleteLabel,
+        restoreLabel,
+    } = useLabelSettings(workspace, null)
     const home = <Link to="/" />
     useDropOverlayRequest("createLabel", !hasAccess || Boolean(error))
 
@@ -47,6 +59,16 @@ function LabelsRoute() {
                     onCreate={createLabel}
                     onUpdate={updateLabel}
                     onMerge={mergeLabel}
+                    onDelete={deleteLabel}
+                    onRestore={restoreLabel}
+                    search={search}
+                    onSearchChange={(next) => navigate({ search: next, replace: true })}
+                    trash={{
+                        labels: trash.labels,
+                        isLoading: trash.isLoading,
+                        error: trash.error?.message,
+                        onRetry: trash.retry,
+                    }}
                 />
             )}
         </SettingsPage>

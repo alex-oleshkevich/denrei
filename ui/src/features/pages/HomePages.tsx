@@ -13,7 +13,7 @@ import { PageFilters } from "./PageFilters"
 import { PageList } from "./PageList"
 import { PagesLoading, PagesNotFound } from "./PageStates"
 import { type PageSummaryData, useHomePages, useMovePage, usePageActions } from "./pages-data"
-import { PAGE_TAB_ITEMS, type PagesSearch } from "./pages-search"
+import { PAGE_TAB_ITEMS, type PagesSearch, pagesViewOf, searchOfPagesView } from "./pages-search"
 import { useHome, useHomes } from "./use-home"
 import { useNewPage } from "./use-new-page"
 
@@ -89,10 +89,8 @@ function HomePagesList({ workspace, projectKey, project_id, viewerId, search, on
                         left={
                             <ResponsiveTabs
                                 items={PAGE_TAB_ITEMS}
-                                value={search.author ?? "all"}
-                                onChange={(author) =>
-                                    onSearchChange({ ...search, author: author === "me" ? "me" : undefined })
-                                }
+                                value={pagesViewOf(search)}
+                                onChange={(view) => onSearchChange(searchOfPagesView(view))}
                                 aria-label="Page views"
                             />
                         }
@@ -119,7 +117,7 @@ function HomePagesList({ workspace, projectKey, project_id, viewerId, search, on
                 isTrash={search.trashed === true}
                 onClearFilters={() => {
                     setQuery("")
-                    onSearchChange({})
+                    onSearchChange({ trashed: search.trashed })
                 }}
                 onCreate={() => newPage()}
                 workspace={workspace}

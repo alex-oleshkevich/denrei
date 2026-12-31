@@ -66,6 +66,10 @@ export const AllTab = meta.story({
     args: { search: { tab: "all" } },
 })
 
+export const TrashedTab = meta.story({
+    args: { search: { tab: "trashed" } },
+})
+
 export const BoardLayout = meta.story({
     args: { search: { layout: "board" } },
 })

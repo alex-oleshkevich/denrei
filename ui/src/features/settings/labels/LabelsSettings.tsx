@@ -3,7 +3,10 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { closeOverlay, useOverlayRequest, usePageCommandContext } from "@/commands"
 import type { LabelChange, LabelInput, WorkspaceLabel } from "@/features/issues"
 import { LabelsSection } from "./LabelsSection"
+import { LabelsTabs } from "./LabelsTabs"
 import { GroupDialog, LabelDialog, MergeDialog } from "./label-dialogs"
+import type { LabelsSearch } from "./labels-search"
+import { TrashedLabels, type TrashedLabelsProps } from "./TrashedLabels"
 
 export type LabelsSettingsProps = {
     labels: readonly WorkspaceLabel[]
@@ -13,14 +16,34 @@ export type LabelsSettingsProps = {
     onCreate: (input: LabelInput) => Promise<unknown>
     onUpdate: (label_id: string, change: LabelChange) => Promise<unknown>
     onMerge: (label_id: string, into_label_id: string) => Promise<unknown>
+    onDelete: (label_id: string) => Promise<unknown>
+    onRestore: (label_id: string) => Promise<unknown>
+    search: LabelsSearch
+    onSearchChange: (next: LabelsSearch) => void
+    trash: Pick<TrashedLabelsProps, "labels" | "isLoading" | "error" | "onRetry">
 }
+
+const reportFailure = (error: unknown) =>
+    toast.add({ title: error instanceof Error ? error.message : "Something went wrong", type: "error" })
 
 type OpenDialog =
     | { kind: "label"; label?: WorkspaceLabel; group_name?: string }
     | { kind: "merge"; label: WorkspaceLabel }
     | { kind: "group" }
 
-export function LabelsSettings({ labels, groups, mergeTargets, onCreate, onUpdate, onMerge }: LabelsSettingsProps) {
+export function LabelsSettings({
+    labels,
+    groups,
+    mergeTargets,
+    onCreate,
+    onUpdate,
+    onMerge,
+    onDelete,
+    onRestore,
+    search,
+    onSearchChange,
+    trash,
+}: LabelsSettingsProps) {
     const [dialog, setDialog] = useState<OpenDialog>()
     const close = useCallback(() => setDialog(undefined), [])
     usePageCommandContext({ labels: { create: () => setDialog({ kind: "label" }) } })
@@ -33,18 +56,33 @@ export function LabelsSettings({ labels, groups, mergeTargets, onCreate, onUpdat
 
     const sectionActions = useMemo(() => {
         const setArchivedAt = (label_id: string, archived_at: string | null) =>
-            onUpdate(label_id, { archived_at }).catch((error) =>
-                toast.add({ title: error instanceof Error ? error.message : "Something went wrong", type: "error" }),
-            )
+            onUpdate(label_id, { archived_at }).catch(reportFailure)
         return {
             onNew: () => setDialog({ kind: "label" }),
             onNewGroup: () => setDialog({ kind: "group" }),
             onEdit: (label: WorkspaceLabel) => setDialog({ kind: "label", label }),
             onMerge: (label: WorkspaceLabel) => setDialog({ kind: "merge", label }),
+            onDelete: (label: WorkspaceLabel) =>
+                void onDelete(label.label_id).then(
+                    () =>
+                        toast.add({
+                            title: `Deleted “${label.name}”`,
+                            actionProps: {
+                                children: "Undo",
+                                onClick: () => onRestore(label.label_id).catch(reportFailure),
+                            },
+                        }),
+                    reportFailure,
+                ),
             onArchive: (label_id: string) => void setArchivedAt(label_id, new Date().toISOString()),
             onUnarchive: (label_id: string) => void setArchivedAt(label_id, null),
         }
-    }, [onUpdate])
+    }, [onUpdate, onDelete, onRestore])
+
+    const restore = useCallback(
+        (label: WorkspaceLabel) => void onRestore(label.label_id).catch(reportFailure),
+        [onRestore],
+    )
 
     let openDialog = null
     if (dialog?.kind === "label") {
@@ -85,7 +123,12 @@ export function LabelsSettings({ labels, groups, mergeTargets, onCreate, onUpdat
 
     return (
         <>
-            <LabelsSection labels={labels} {...sectionActions} />
+            <LabelsTabs search={search} onSearchChange={onSearchChange} />
+            {search.trashed ? (
+                <TrashedLabels {...trash} onRestore={restore} />
+            ) : (
+                <LabelsSection labels={labels} {...sectionActions} />
+            )}
             {openDialog}
         </>
     )

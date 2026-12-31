@@ -9,6 +9,7 @@ import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { cn } from "@denrei/kit/lib/utils"
 import { ArrowUpDown, ChevronRight, FolderPlus, ListFilter, Plus, Tag } from "lucide-react"
 import { type ComponentProps, useDeferredValue, useMemo, useState } from "react"
+import { commandActions } from "@/commands"
 import type { WorkspaceLabel } from "@/features/issues"
 import { withContextMenu } from "@/hoc/withContextMenu"
 
@@ -27,6 +28,7 @@ export type LabelsSectionProps = {
     onMerge: (label: WorkspaceLabel) => void
     onArchive: (label_id: string) => void
     onUnarchive: (label_id: string) => void
+    onDelete: (label: WorkspaceLabel) => void
 }
 
 type LabelActions = Omit<LabelsSectionProps, "labels" | "onNew" | "onNewGroup">
@@ -42,6 +44,7 @@ export function LabelsSection({
     onMerge,
     onArchive,
     onUnarchive,
+    onDelete,
 }: LabelsSectionProps) {
     const isMobile = useIsMobile()
     const [query, setQuery] = useState("")
@@ -50,8 +53,8 @@ export function LabelsSection({
     const deferredQuery = useDeferredValue(query.trim().toLowerCase())
 
     const actions = useMemo<LabelActions>(
-        () => ({ onEdit, onMerge, onArchive, onUnarchive }),
-        [onEdit, onMerge, onArchive, onUnarchive],
+        () => ({ onEdit, onMerge, onArchive, onUnarchive, onDelete }),
+        [onEdit, onMerge, onArchive, onUnarchive, onDelete],
     )
 
     const { groups, archived } = useMemo(() => {
@@ -177,14 +180,18 @@ export function LabelsSection({
 }
 
 function labelActions(label: WorkspaceLabel, actions: LabelActions): RowMenuAction[] {
+    const remove = commandActions(["label-delete"], {
+        label: { isTrashed: false, remove: () => actions.onDelete(label), restore: () => undefined },
+    })
     if (label.archived_at) {
-        return [{ id: "unarchive", label: "Unarchive", onSelect: () => actions.onUnarchive(label.label_id) }]
+        return [{ id: "unarchive", label: "Unarchive", onSelect: () => actions.onUnarchive(label.label_id) }, ...remove]
     }
     return [
         { id: "edit", label: "Edit…", movesFocus: true, onSelect: () => actions.onEdit(label) },
         { id: "merge", label: "Merge…", movesFocus: true, onSelect: () => actions.onMerge(label) },
         { type: "separator", id: "separator" },
-        { id: "archive", label: "Archive", destructive: true, onSelect: () => actions.onArchive(label.label_id) },
+        { id: "archive", label: "Archive", onSelect: () => actions.onArchive(label.label_id) },
+        ...remove,
     ]
 }
 

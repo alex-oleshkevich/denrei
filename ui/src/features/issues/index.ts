@@ -3,7 +3,14 @@ export { CreateIssueHost, type CreateIssueHostProps } from "./CreateIssueHost"
 export { DisplayOptions } from "./DisplayOptions"
 export { epicOptions } from "./EpicPicker"
 export { EPIC_STATE_LABEL, EpicStateIcon } from "./epic-icons"
-export { type EpicChange, type EpicData, type EpicInput, useEpicsOfProjects, useProjectEpics } from "./epics-data"
+export {
+    type EpicChange,
+    type EpicData,
+    type EpicInput,
+    useEpicsOfProjects,
+    useProjectEpics,
+    useTrashedEpics,
+} from "./epics-data"
 export type { CriterionData } from "./IssueCriteria"
 export { IssueListLoading } from "./IssueList"
 export { IssuePage } from "./IssuePage"
@@ -29,6 +36,7 @@ export {
     type LabelInput,
     projectLabels,
     useLabelSettings,
+    useTrashedLabels,
     useWorkspaceLabels,
     type WorkspaceLabel,
 } from "./labels-data"
@@ -43,5 +51,6 @@ export { ProjectIssues } from "./ProjectIssues"
 export { ReleasePicker } from "./ReleasePicker"
 export { type ReferenceData, type ReferenceItem, useReferences } from "./references-data"
 export { SectionStatus } from "./SectionStatus"
+export { TrashedIssues } from "./TrashedIssues"
 export { createPickerStore, type PickerStore, usePickerOpen, usePickerSheet } from "./use-issue-properties"
 export { clearIssueFilters, hasIssueFilters, type IssueViewSearch, parseIssueViewSearch } from "./view-search"

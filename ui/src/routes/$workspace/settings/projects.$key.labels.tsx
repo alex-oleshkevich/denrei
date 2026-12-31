@@ -1,13 +1,14 @@
 import { ErrorState } from "@denrei/kit/components/app/route-states"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { useLabelSettings } from "@/features/issues"
+import { useLabelSettings, useTrashedLabels } from "@/features/issues"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
-import { LabelsSettings } from "@/features/settings"
+import { LabelsSettings, parseLabelsSearch } from "@/features/settings"
 import { SettingsDialog } from "@/layouts/SettingsLayout"
 
 export const Route = createFileRoute("/$workspace/settings/projects/$key/labels")({
     staticData: { title: "Project labels · Settings" },
+    validateSearch: parseLabelsSearch,
     component: ProjectLabelsRoute,
 })
 
@@ -27,10 +28,21 @@ function ProjectLabelsRoute() {
 type ProjectLabelsProps = { workspace: string; project: ProjectData }
 
 function ProjectLabels({ workspace, project }: ProjectLabelsProps) {
-    const { labels, groups, mergeTargets, isLoading, error, createLabel, updateLabel, mergeLabel } = useLabelSettings(
-        workspace,
-        project.project_id,
-    )
+    const search = Route.useSearch()
+    const navigate = Route.useNavigate()
+    const trash = useTrashedLabels(workspace, project.project_id, search.trashed === true)
+    const {
+        labels,
+        groups,
+        mergeTargets,
+        isLoading,
+        error,
+        createLabel,
+        updateLabel,
+        mergeLabel,
+        deleteLabel,
+        restoreLabel,
+    } = useLabelSettings(workspace, project.project_id)
 
     if (error)
         return <ErrorState line="Could not load labels." onReload={() => location.reload()} home={<Link to="/" />} />
@@ -45,6 +57,16 @@ function ProjectLabels({ workspace, project }: ProjectLabelsProps) {
             onCreate={createLabel}
             onUpdate={updateLabel}
             onMerge={mergeLabel}
+            onDelete={deleteLabel}
+            onRestore={restoreLabel}
+            search={search}
+            onSearchChange={(next) => navigate({ search: next, replace: true })}
+            trash={{
+                labels: trash.labels,
+                isLoading: trash.isLoading,
+                error: trash.error?.message,
+                onRetry: trash.retry,
+            }}
         />
     )
 }

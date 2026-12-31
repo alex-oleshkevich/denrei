@@ -190,6 +190,7 @@ async fn epic_rows(
     let epic_ids = epic_ids.map(joined_ids);
     let is_live = trash != EpicTrash::Only;
     let is_trashed = trash != EpicTrash::Live;
+    let is_trash_only = trash == EpicTrash::Only;
 
     db::query!(
         "SELECT e.id AS epic_id, e.project_id, p.key AS project_key, e.title, e.description, e.lead_id, e.start_date, e.target_date, e.hue, \
@@ -207,7 +208,7 @@ async fn epic_rows(
            AND ({project_id}::uuid IS NULL OR e.project_id = {project_id}) \
            AND ({epic_ids}::text IS NULL OR e.id = ANY(string_to_array({epic_ids}, ',')::uuid[])) \
          GROUP BY e.id, p.key \
-         ORDER BY e.target_date NULLS LAST, e.title, e.id \
+         ORDER BY CASE WHEN {is_trash_only} THEN e.deleted_at END DESC, e.target_date NULLS LAST, e.title, e.id \
          LIMIT {limit}"
     )
     .select_as::<EpicRow>()

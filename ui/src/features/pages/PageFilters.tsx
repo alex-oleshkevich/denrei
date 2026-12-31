@@ -3,7 +3,12 @@ import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { Switch } from "@denrei/kit/components/ui/switch"
 import { ListFilter } from "lucide-react"
 import { memo } from "react"
-import { PAGE_TAB_ITEMS, type PagesSearch } from "./pages-search"
+import type { PagesSearch } from "./pages-search"
+
+const AUTHOR_OPTIONS = [
+    { value: "all", label: "All" },
+    { value: "me", label: "Created by me" },
+]
 
 export type PageFiltersProps = {
     search: PagesSearch
@@ -17,7 +22,7 @@ export const PageFilters = memo(function PageFilters({ search, onSearchChange }:
                 <OptionSelect
                     label="Created by"
                     value={search.author ?? "all"}
-                    options={PAGE_TAB_ITEMS}
+                    options={AUTHOR_OPTIONS}
                     onChange={(value) => onSearchChange({ ...search, author: value === "me" ? "me" : undefined })}
                 />
             </OptionRow>
