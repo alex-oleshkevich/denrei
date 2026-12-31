@@ -42,7 +42,7 @@ function splitReplies(replies: readonly PlanReply[], { status, entries }: Sessio
         .filter(({ kind }) => kind === "prompt")
         .map(({ entry_id }) => entry_id)
     // The server takes no reply back while the agent still works on it.
-    const isWorking = status === "running" || status === "asking"
+    const isWorking = status === "running"
     const openId = isWorking ? promptIds.at(-1) : undefined
     const shown = new Set<string | null>(promptIds)
 

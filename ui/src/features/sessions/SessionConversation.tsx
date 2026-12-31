@@ -1,6 +1,7 @@
 import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { type ReactElement, type ReactNode, type Ref, useImperativeHandle, useRef, useState } from "react"
+import { usePageCommandContext } from "@/commands"
 import { apiErrorMessage } from "@/lib/api"
 import { CHAT_SCROLLBAR_VAR, SessionChat, type SessionChatHandle, type SessionChatProps } from "./SessionChat"
 import { SessionDock, type SessionDockHandle } from "./SessionDock"
@@ -51,7 +52,14 @@ export function SessionConversation({
         fill: (text) => dock.current?.fill(text),
         scrollToEnd: () => chat.current?.scrollToEnd(),
         showEntry: (entry_id) => chat.current?.showEntry(entry_id),
+        focusEntry: (entry_id) => chat.current?.focusEntry(entry_id),
     }))
+    const openQuestion = session.entries.find(
+        (entry) => entry.kind === "question" && !entry.answer && entry.options.length > 0,
+    )
+    usePageCommandContext({
+        sessionQuestion: openQuestion && { answer: () => chat.current?.focusEntry(openQuestion.entry_id) },
+    })
     if (editedSessionId !== session.session_id) {
         setEditedSessionId(session.session_id)
         setEditing(undefined)
@@ -65,7 +73,7 @@ export function SessionConversation({
                 session={session}
                 workspace={workspace}
                 turnEnds={turnEnds}
-                onAnswer={(entryId, optionId) => actions.onAnswer(entryId, optionId).catch(notifyFailure)}
+                onAnswer={(entryId, text) => actions.onAnswer(entryId, text).catch(notifyFailure)}
             />
             <KeyboardInset>
                 <div

@@ -75,7 +75,7 @@ export const sampleOverview = (overrides: Partial<OverviewView> = {}): OverviewV
         {
             kind: "answer",
             session_id: "session-2",
-            title: "Who may invite guests to a shared cart?",
+            question: "Who may invite guests to a shared cart?",
             agent_name: "Codex",
             project_key: "MOB",
             since: hoursAgo(5),

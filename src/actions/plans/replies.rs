@@ -383,7 +383,7 @@ async fn is_running(workspace_id: Uuid, prompt_entry_id: Uuid) -> laravel::Resul
              SELECT 1 FROM session_entries e \
              JOIN agent_sessions s ON s.workspace_id = e.workspace_id AND s.id = e.session_id \
              WHERE e.workspace_id = {workspace_id} AND e.id = {prompt_entry_id} AND s.closed_at IS NULL \
-             AND s.status IN ('running', 'asking') AND NOT EXISTS ( \
+             AND s.status = 'running' AND NOT EXISTS ( \
                  SELECT 1 FROM session_entries later WHERE later.workspace_id = e.workspace_id \
                  AND later.session_id = e.session_id AND later.kind = 'prompt' AND later.sent_at > e.sent_at))"
     )

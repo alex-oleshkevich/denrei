@@ -16,7 +16,6 @@ export type {
     IssueRef,
     MemberRef,
     NewSessionInput,
-    PermissionOption,
     RunnerChoice,
     RunnerRef,
     SendInput,

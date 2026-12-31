@@ -20,6 +20,7 @@ use crate::actions::oauth::app_url;
 use crate::actions::projects::{ProjectView, ensure_project, find_project, projects_by_id};
 use crate::actions::pull_requests::{PullRequestHead, ci_event_key, github_user_id, pull_request_data};
 use crate::actions::runners::{AgentRow, active_agents};
+use crate::actions::session_questions::{open_question, resting_status};
 use crate::http::github::GithubPullRequest;
 use crate::jobs::assistant::RunAssistant;
 use crate::models::{
@@ -42,12 +43,35 @@ const UUID_LENGTH: usize = 36;
 const MICRO_USD_PER_USD: f64 = 1_000_000.0;
 const MAX_SELECTED_ITEMS: usize = 200;
 const MAX_SELECTED_ID_BYTES: usize = 128;
+const MAX_ANSWER_CHARS: usize = 200;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "lowercase")]
 pub enum SendMode {
     Queue,
     Steer,
+}
+
+pub struct NewPrompt<'a> {
+    pub text: &'a str,
+    pub file_ids: &'a [Uuid],
+    /// What the person selected on the board of the plan.
+    pub plan_item_ids: &'a [String],
+    pub mode: SendMode,
+    /// The open question that this message answers.
+    pub question_id: Option<Uuid>,
+}
+
+impl<'a> NewPrompt<'a> {
+    pub fn queued(text: &'a str) -> Self {
+        Self {
+            text,
+            file_ids: &[],
+            plan_item_ids: &[],
+            mode: SendMode::Queue,
+            question_id: None,
+        }
+    }
 }
 
 #[laravel::input]
@@ -410,16 +434,29 @@ pub async fn send_prompt(
     workspace_id: Uuid,
     session_id: Uuid,
     user_id: Uuid,
-    text: &str,
-    file_ids: &[Uuid],
-    plan_item_ids: &[String],
-    mode: SendMode,
+    prompt: NewPrompt<'_>,
 ) -> laravel::Result<Uuid> {
+    let NewPrompt {
+        text,
+        file_ids,
+        plan_item_ids,
+        mode,
+        question_id,
+    } = prompt;
     first_line(text)?;
 
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let session = open_session(workspace_id, session_id).await?;
+        if let Some(question_id) = question_id {
+            if User::find_or_fail(user_id).await?.kind == UserKind::Agent {
+                return Err(laravel::abort(403));
+            }
+            let open = open_question(workspace_id, session_id).await?;
+            if open.is_none_or(|question| question.id != question_id) {
+                return Err(laravel::abort_with(409, "This question is already answered."));
+            }
+        }
         let files = attachable_files(workspace_id, user_id, file_ids, None).await?;
         let body = with_selection(&session, prompt_body(&session, text, &files)?, plan_item_ids);
         let changes = append_prompt(workspace_id, session, user_id, text, &files, mode).await?;
@@ -480,7 +517,7 @@ pub async fn stop_session(workspace_id: Uuid, session_id: Uuid, user_id: Uuid) -
         if has_pending_stop(workspace_id, session.id).await? {
             return Err(laravel::abort_with(409, "The session is already stopping."));
         }
-        if !matches!(session.status, SessionStatus::Running | SessionStatus::Asking) {
+        if session.status != SessionStatus::Running {
             return Err(laravel::abort_with(409, "The session is not running."));
         }
 
@@ -507,8 +544,9 @@ pub async fn stop_session(workspace_id: Uuid, session_id: Uuid, user_id: Uuid) -
         };
         let registry = laravel::resolve::<RunnerRegistry>().await?;
         if !registry.accepts_work(&key) {
+            let status = resting_status(&session).await?;
             update!(session {
-                status: SessionStatus::Idle,
+                status,
                 last_activity_at: laravel::now(),
             })
             .await?;
@@ -573,11 +611,10 @@ pub async fn change_prompt(
             let mut body = prompt_body(&session, &text, &files)?;
             detach_files_from_entry(entry.id, &file_ids).await?;
             attach_files_to_entry(entry.id, &files).await?;
-            if let Some(plan_item_ids) = entry.body.get(PLAN_ITEM_IDS) {
-                body[PLAN_ITEM_IDS] = plan_item_ids.clone();
-            }
-            if let Some(is_delegation) = entry.body.get("is_delegation") {
-                body["is_delegation"] = is_delegation.clone();
+            for field in [PLAN_ITEM_IDS, QUESTION, "is_delegation"] {
+                if let Some(value) = entry.body.get(field) {
+                    body[field] = value.clone();
+                }
             }
             update!(entry {
                 body,
@@ -924,8 +961,9 @@ pub(crate) async fn wake_agent(
 pub(crate) async fn reopen(session: &mut AgentSession) -> laravel::Result<()> {
     // A stop that was pending at the close never ends by itself, and it blocks dispatch.
     clear_stop_flag(session.workspace_id, session.id, "is_pending").await?;
+    let status = resting_status(session).await?;
     update!(session {
-        status: SessionStatus::Idle,
+        status,
         error_reason: None,
         closed_at: None,
         last_activity_at: laravel::now(),
@@ -1000,7 +1038,12 @@ pub async fn close_idle_sessions() -> laravel::Result<()> {
         "agent_sessions.last_activity_at < now() - interval '1 day' AND agent_sessions.last_activity_at < now() - (SELECT make_interval(days => w.session_close_days) FROM workspaces w WHERE w.id = agent_sessions.workspace_id)"
     );
     let overdue = AgentSession::query()
-        .filter(AgentSession::closed_at.is_null() & !awaits_runner() & idle)
+        .filter(
+            AgentSession::closed_at.is_null()
+                & AgentSession::status.ne(SessionStatus::Asking)
+                & !awaits_runner()
+                & idle,
+        )
         .distinct()
         .limit(MAX_SWEPT_WORKSPACES)
         .pluck(AgentSession::workspace_id)
@@ -1011,7 +1054,8 @@ pub async fn close_idle_sessions() -> laravel::Result<()> {
             let workspace = lock_workspace(workspace_id).await?;
             let close_days = i32::from(workspace.session_close_days);
             let idle = db::raw!("agent_sessions.last_activity_at < now() - make_interval(days => {close_days}::int)");
-            let changes = close_sessions(workspace_id, !awaits_runner() & idle).await?;
+            let resting = AgentSession::status.ne(SessionStatus::Asking) & !awaits_runner() & idle;
+            let changes = close_sessions(workspace_id, resting).await?;
 
             record_change(tx, workspace_id, &changes).await?;
 
@@ -1166,7 +1210,15 @@ async fn append_prompt(
     } else {
         (waiting.last().map_or(0, |last| last.queue_position + 1), None)
     };
-    let body = prompt_body(&session, text, files)?;
+    let question = if is_person {
+        open_question(workspace_id, session.id).await?
+    } else {
+        None
+    };
+    let mut body = prompt_body(&session, text, files)?;
+    if let Some(question) = &question {
+        body[QUESTION] = question.body["question"].clone();
+    }
     let entry = insert_prompt(workspace_id, &session, user_id, body, queue_position, steer).await?;
     attach_files_to_entry(entry.id, files).await?;
     let mut changes = vec![
@@ -1178,7 +1230,19 @@ async fn append_prompt(
         changes.extend(shifted.into_iter().map(|id| entry_change(id, Action::Update)));
     }
     changes.extend(released.into_iter().map(|id| entry_change(id, Action::Update)));
+    let mut status = session.status;
+    if let Some(mut question) = question {
+        let mut body = question.body.take();
+        let answer: String = text.chars().take(MAX_ANSWER_CHARS).collect();
+        body["answer"] = json!({ "text": answer, "user_id": user_id });
+        update!(question { body }).await?;
+        changes.push(entry_change(question.id, Action::Update));
+        if status == SessionStatus::Asking {
+            status = SessionStatus::Idle;
+        }
+    }
     update!(session {
+        status,
         last_activity_at: laravel::now(),
     })
     .await?;
@@ -1211,6 +1275,8 @@ pub(crate) async fn insert_prompt(
 
 /// What a message in a plan's chat is about.
 const PLAN_ITEM_IDS: &str = "plan_item_ids";
+/// The agent's question that a message answers.
+const QUESTION: &str = "question";
 
 async fn wake_session_executor(session: &AgentSession) -> laravel::Result<()> {
     if session.provider_id.is_some() {
@@ -1672,8 +1738,16 @@ fn token_usage(session: &AgentSession) -> Option<TokenUsage> {
     })
 }
 
+fn answerer_id(answer: &Value) -> Option<Uuid> {
+    answer["user_id"].as_str()?.parse().ok()
+}
+
 async fn entry_views(entries: Vec<SessionEntry>) -> laravel::Result<Vec<Value>> {
-    let people = member_refs(entries.iter().filter_map(|entry| entry.author_id).collect()).await?;
+    let user_ids = entries
+        .iter()
+        .filter_map(|entry| entry.author_id.or_else(|| answerer_id(&entry.body["answer"])))
+        .collect();
+    let people = member_refs(user_ids).await?;
 
     Ok(entries
         .into_iter()
@@ -1694,6 +1768,7 @@ async fn entry_views(entries: Vec<SessionEntry>) -> laravel::Result<Vec<Value>> 
                     view.remove("tool_write_started");
                     view.remove("pull_request");
                     view.remove("is_delegation");
+                    view.remove(QUESTION);
                     view.insert("author".into(), author);
                     view.insert("is_queued".into(), json!(entry.sent_at.is_none()));
                     view.insert("queue_position".into(), json!(entry.queue_position));
@@ -1701,6 +1776,12 @@ async fn entry_views(entries: Vec<SessionEntry>) -> laravel::Result<Vec<Value>> 
                 }
                 SessionEntryKind::Options | SessionEntryKind::Stop => {
                     view.insert("by".into(), author);
+                }
+                SessionEntryKind::Question => {
+                    if let Some(answer) = view.get_mut("answer").filter(|answer| answer.is_object()) {
+                        let by = answerer_id(answer).and_then(|user_id| people.get(&user_id));
+                        *answer = json!({ "text": answer["text"], "by": by });
+                    }
                 }
                 _ => {}
             }

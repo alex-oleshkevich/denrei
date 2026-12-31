@@ -40,7 +40,7 @@ export type Waiting =
     | {
           kind: "answer"
           session_id: string
-          title: string
+          question: string
           agent_name: string
           project_key: string | null
           since: string

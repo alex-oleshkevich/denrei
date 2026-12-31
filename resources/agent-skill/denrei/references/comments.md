@@ -22,7 +22,7 @@ I'm now beginning to look into this issue and will analyze the codebase to under
 
 ## Blocked
 
-Post it once, when you cannot go on, after you add the relation. For a question to a person, first create the blocking issue and assign it to them (see the workflow in `SKILL.md`). In at most 80 words, say which issue blocks you, ask the exact question, name who can answer, and say what waits and what still moves.
+Post it once, when you cannot go on, after you add the relation. In a Denrei session, ask a person with `question_ask` instead. Elsewhere, for a question to a person, first create the blocking issue and assign it to them (see the workflow in `SKILL.md`). In at most 80 words, say which issue blocks you, ask the exact question, name who can answer, and say what waits and what still moves.
 
 Good:
 

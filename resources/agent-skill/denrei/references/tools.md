@@ -18,6 +18,7 @@ Parameters, enums, limits, return shapes and errors for the Denrei tools. A `?` 
 - Memory
 - Webhooks
 - Overview
+- Questions
 - Errors
 
 ## Conventions
@@ -367,6 +368,10 @@ A page an agent writes for a busy owner: one for the workspace and one for each 
   - `link` is what the row opens: `issue:ABC-12`, `epic:<id>`, `release:<id>` or `pull_request:<id>`. No web addresses.
   - Every id and link must name a live thing, in that project for a project Overview.
 - **Write** plain US English for a busy owner: no technical words, no issue keys in the text, each thing once. The title says where things stand now in at most 8 words, with no list of features. A project page has lists headed Now (being worked on), Next and Done (the last 7 days), at most 5 rows each, each row a few plain words that name the thing, with its link; leave out an empty list. Then goals, and releases or pull requests aside. Finished work is not live until its release is out, so never write that customers have it before. A workspace page has the title and releases aside; add a list only for something that concerns several projects. Denrei shows the issues in `waiting` and each project's title, so leave them out of every list.
+
+## Questions
+
+- **`question_ask {question, options?, recommended?, session?}`** asks the person who started your Denrei session one question and returns `{asked: true, next}`. End your turn right after: the answer arrives as your next message. Ask only what you cannot decide from the work itself. `question` is one line of up to 500 characters. `options` is 2 to 4 `{label, hint?}`, and `recommended` is then required, counted from 0. Pass `session` (the id in the path of your working folder) when you have several running sessions. It works only in a running Denrei session, not in a plan's chat.
 
 ## Errors
 

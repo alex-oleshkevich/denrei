@@ -5,6 +5,7 @@ use laravel::{cache, db, mail, url};
 use crate::actions::agent_sessions::find_session;
 use crate::actions::issues::find_issue;
 use crate::actions::projects::find_project;
+use crate::actions::session_questions::open_question;
 use crate::config::auth::{Auth, AuthMode};
 use crate::http::handlers::live::presence_key;
 use crate::http::principal::is_active_member;
@@ -51,7 +52,10 @@ impl EmailAgentStopped {
         let Some(session) = find_session(workspace_id, session_id).await? else {
             return Ok(None);
         };
-        let is_stopped = matches!(session.status, SessionStatus::Idle | SessionStatus::Error);
+        let is_stopped = matches!(
+            session.status,
+            SessionStatus::Idle | SessionStatus::Asking | SessionStatus::Error
+        );
         let Some(issue_id) = session.issue_id.filter(|_| is_stopped) else {
             return Ok(None);
         };
@@ -81,23 +85,30 @@ impl EmailAgentStopped {
             return Ok(None);
         };
         let workspace = Workspace::find_or_fail(workspace_id).await?;
-        let reply = SessionEntry::query()
-            .filter(
-                SessionEntry::workspace_id.eq(workspace_id)
-                    & SessionEntry::session_id.eq(session_id)
-                    & SessionEntry::kind.eq(SessionEntryKind::Reply),
-            )
-            .order_by(SessionEntry::id.desc())
-            .first()
-            .await?;
+        let is_asking = session.status == SessionStatus::Asking;
+        let excerpt = if is_asking {
+            open_question(workspace_id, session_id)
+                .await?
+                .and_then(|question| question.body["question"].as_str().map(plain_text))
+        } else {
+            SessionEntry::query()
+                .filter(
+                    SessionEntry::workspace_id.eq(workspace_id)
+                        & SessionEntry::session_id.eq(session_id)
+                        & SessionEntry::kind.eq(SessionEntryKind::Reply),
+                )
+                .order_by(SessionEntry::id.desc())
+                .first()
+                .await?
+                .and_then(|reply| reply.body["text"].as_str().map(last_sentences))
+        };
         let title: String = plain_text(&issue.title).chars().take(TITLE_LIMIT).collect();
         let email = AgentStoppedEmail {
             agent_name: User::find_or_fail(session.agent_id).await?.name,
             issue: format!("{}-{}: {title}", project.key, issue.number),
+            is_asking,
             is_failed: session.status == SessionStatus::Error,
-            excerpt: reply
-                .and_then(|reply| reply.body["text"].as_str().map(last_sentences))
-                .unwrap_or_default(),
+            excerpt: excerpt.unwrap_or_default(),
             url: url::to(&format!("/{}/sessions/{session_id}", workspace.slug)),
             settings_url: url::to(&format!("/{}/settings/profile", workspace.slug)),
         };

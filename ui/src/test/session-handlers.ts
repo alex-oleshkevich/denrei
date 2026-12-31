@@ -70,13 +70,22 @@ export const mockSession = (initial: SessionDetail, record?: RecordRequest) => {
         http.post(`${SESSION_PATH}/messages`, async ({ request }) => {
             const body = (await request.json()) as SendInput
             record?.("messages", body)
+            const isAnswered = session.entries.some(
+                (entry) => entry.kind === "question" && entry.entry_id === body.question_id && entry.answer,
+            )
+            if (isAnswered)
+                return HttpResponse.json({ message: "This question is already answered." }, { status: CONFLICT })
+            const answer = { text: body.text, by: session.started_by ?? FALLBACK_MEMBER }
             nextEntry += 1
             const isQueued = session.status === "running"
             const isSteer = isQueued && body.mode === "steer"
             session = {
                 ...session,
+                status: session.status === "asking" ? "running" : session.status,
                 entries: [
-                    ...session.entries,
+                    ...session.entries.map((entry) =>
+                        entry.kind === "question" && !entry.answer ? { ...entry, answer } : entry,
+                    ),
                     {
                         kind: "prompt",
                         entry_id: `sent-${nextEntry}`,
@@ -127,20 +136,6 @@ export const mockSession = (initial: SessionDetail, record?: RecordRequest) => {
         }),
         http.patch(SESSION_PATH, async ({ request }) => {
             record?.("options", await request.json())
-            return HttpResponse.json({})
-        }),
-        http.post(`${SESSION_PATH}/approvals/:entry_id`, async ({ params, request }) => {
-            const body = (await request.json()) as { option_id: string }
-            record?.(`approval:${params.entry_id}`, body)
-            session = {
-                ...session,
-                status: "running",
-                entries: session.entries.map((entry) =>
-                    entry.kind === "approval" && entry.entry_id === params.entry_id
-                        ? { ...entry, answer: { option_id: body.option_id, by: session.started_by ?? FALLBACK_MEMBER } }
-                        : entry,
-                ),
-            }
             return HttpResponse.json({})
         }),
         http.post(`${SESSION_PATH}/stop`, () => {

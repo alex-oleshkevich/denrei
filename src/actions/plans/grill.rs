@@ -8,7 +8,7 @@ use laravel::str::Uuid;
 use laravel::validation::{Validate, invalid};
 use serde::{Deserialize, Serialize};
 
-use crate::actions::agent_sessions::{SendMode, send_prompt};
+use crate::actions::agent_sessions::{NewPrompt, send_prompt};
 use crate::actions::members::lock_workspace;
 use crate::actions::plans::facts::fact_rows;
 use crate::actions::plans::replies::{Author, running_prompt};
@@ -21,7 +21,7 @@ use crate::rules::{NoHiddenCharacters, is_hidden};
 const MAX_QUESTIONS: usize = 5;
 const OPTION_COUNT: RangeInclusive<usize> = 2..=4;
 // The question and its answer become one fact, which holds 1,000 characters.
-const MAX_QUESTION_CHARS: usize = 500;
+pub(crate) const MAX_QUESTION_CHARS: usize = 500;
 const MAX_FACT_CHARS: usize = 1000;
 const MAX_LABEL_CHARS: usize = 100;
 const MAX_HINT_CHARS: usize = 200;
@@ -122,7 +122,7 @@ pub async fn round_view(plan: &Plan) -> laravel::Result<Vec<QuestionView>> {
     Ok(round_rows(plan).await?.iter().filter_map(question_of).collect())
 }
 
-fn is_line(text: &str, max_chars: usize) -> bool {
+pub(crate) fn is_line(text: &str, max_chars: usize) -> bool {
     !text.trim().is_empty() && text.chars().count() <= max_chars && !text.chars().any(is_hidden)
 }
 
@@ -135,7 +135,7 @@ pub async fn ensure_answers_chat(author: &Author, plan_id: Uuid) -> laravel::Res
     Ok(())
 }
 
-fn ensure_valid(options: &[AnswerOption], recommended: Option<usize>) -> laravel::Result<usize> {
+pub(crate) fn ensure_valid(options: &[AnswerOption], recommended: Option<usize>) -> laravel::Result<usize> {
     let is_valid = |option: &AnswerOption| {
         is_line(&option.label, MAX_LABEL_CHARS) && option.hint.as_ref().is_none_or(|hint| is_line(hint, MAX_HINT_CHARS))
     };
@@ -302,7 +302,7 @@ pub async fn end_round(workspace_id: Uuid, user_id: Uuid, plan_id: Uuid, input: 
         }
         save_content(tx, &mut plan, MODEL).await?;
         let text = message_of(&round, end);
-        send_prompt(workspace_id, session.id, user_id, &text, &[], &[], SendMode::Queue).await?;
+        send_prompt(workspace_id, session.id, user_id, NewPrompt::queued(&text)).await?;
 
         Ok(())
     })

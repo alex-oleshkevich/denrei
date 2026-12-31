@@ -82,7 +82,7 @@ function chatRows(
     }
 
     // The last turn has no end while the agent still writes it.
-    if (session.status !== "running" && session.status !== "asking") endTurn()
+    if (session.status !== "running") endTurn()
 
     if (isWorkingNow(session)) {
         const lastPrompt = entries
@@ -99,7 +99,11 @@ function chatRows(
     return rows
 }
 
-export type SessionChatHandle = { scrollToEnd(): void; showEntry(entry_id: string): void }
+export type SessionChatHandle = {
+    scrollToEnd(): void
+    showEntry(entry_id: string): void
+    focusEntry(entry_id: string): void
+}
 
 export type SessionChatProps = {
     session: SessionDetail
@@ -191,6 +195,13 @@ export function SessionChat({ session, workspace, onAnswer, turnEnds, ref }: Ses
             virtualizer.scrollToIndex(index, { align: "center" })
             setShownKey(rows[index]?.key)
         },
+        focusEntry(entry_id) {
+            this.showEntry(entry_id)
+            // A frame later the row is mounted and the command menu has given the focus back.
+            requestAnimationFrame(() =>
+                scrollRef.current?.querySelector<HTMLElement>(`[data-key="entry:${entry_id}"] button`)?.focus(),
+            )
+        },
     }))
 
     const onScroll = () => {
@@ -235,6 +246,7 @@ export function SessionChat({ session, workspace, onAnswer, turnEnds, ref }: Ses
             <div
                 key={virtualRow.key}
                 data-index={virtualRow.index}
+                data-key={row.key}
                 ref={virtualizer.measureElement}
                 className={cn(
                     "absolute top-0 right-0 left-0 rounded-md py-1 transition-colors duration-150",

@@ -18,6 +18,7 @@ use crate::actions::oauth::app_url;
 use crate::actions::plans::note::{plan_note, references_note, selection_note};
 use crate::actions::references::plan_references;
 use crate::actions::runners::{refresh_state, running_count};
+use crate::actions::session_questions::resting_status;
 use crate::jobs::email_agent_stopped::EmailAgentStopped;
 use crate::models::{
     AgentSession, Reference, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, SteerState,
@@ -56,6 +57,7 @@ struct PromptBody {
     attachments: Vec<PromptFile>,
     #[serde(default)]
     plan_item_ids: Vec<String>,
+    question: Option<String>,
 }
 
 #[derive(Default)]
@@ -143,7 +145,7 @@ async fn waiting_rows(key: &RunnerKey, max_running: u8) -> laravel::Result<(Vec<
     .await?;
 
     let prompting = db::query!(
-        "SELECT count(DISTINCT e.session_id) FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.provider_id IS NULL AND s.status IN ('idle', 'error') AND e.kind = 'prompt' AND e.sent_at IS NULL AND e.dispatched_at IS NOT NULL"
+        "SELECT count(DISTINCT e.session_id) FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.provider_id IS NULL AND s.status IN ('idle', 'asking', 'error') AND e.kind = 'prompt' AND e.sent_at IS NULL AND e.dispatched_at IS NOT NULL"
     )
     .scalar::<i64>()
     .await?
@@ -156,7 +158,7 @@ async fn waiting_rows(key: &RunnerKey, max_running: u8) -> laravel::Result<(Vec<
 
     let limit = free as i64;
     let prompts = db::query!(
-        "SELECT * FROM (SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, s.model, s.effort, s.project_id, s.plan_id, p.title AS plan_title FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id LEFT JOIN plans p ON p.id = s.plan_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.provider_id IS NULL AND s.status IN ('idle', 'error') AND e.kind = 'prompt' AND e.sent_at IS NULL AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND ((h.body ->> 'holds_queue' = 'true' AND (h.body ->> 'earlier_only' IS DISTINCT FROM 'true' OR e.id < h.id)) OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id) q ORDER BY q.id LIMIT {limit}"
+        "SELECT * FROM (SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, s.model, s.effort, s.project_id, s.plan_id, p.title AS plan_title FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id LEFT JOIN plans p ON p.id = s.plan_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.provider_id IS NULL AND s.status IN ('idle', 'asking', 'error') AND e.kind = 'prompt' AND e.sent_at IS NULL AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND ((h.body ->> 'holds_queue' = 'true' AND (h.body ->> 'earlier_only' IS DISTINCT FROM 'true' OR e.id < h.id)) OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id) q ORDER BY q.id LIMIT {limit}"
     )
     .select_as::<QueuedPrompt>()
     .await?;
@@ -460,7 +462,8 @@ pub async fn apply_state(key: &RunnerKey, generation: u64, state: SessionState) 
         match state.state {
             State::Running => set_status(&mut session, SessionStatus::Running, None).await?,
             State::Idle => {
-                set_status(&mut session, SessionStatus::Idle, None).await?;
+                let status = resting_status(&session).await?;
+                set_status(&mut session, status, None).await?;
                 let stop_reason = state
                     .stop_reason
                     .filter(|reason| !matches!(reason, StopReason::EndTurn | StopReason::Cancelled));
@@ -607,7 +610,7 @@ pub async fn interrupt_lost_turns(key: &RunnerKey, running: &[String]) -> larave
             AgentSession::workspace_id.eq(key.workspace_id)
                 & AgentSession::agent_id.eq(key.user_id)
                 & AgentSession::closed_at.is_null()
-                & AgentSession::status.is_in([SessionStatus::Running, SessionStatus::Asking])
+                & AgentSession::status.eq(SessionStatus::Running)
                 & AgentSession::id.is_not_in(live_ids),
         )
         .get()
@@ -619,7 +622,8 @@ pub async fn interrupt_lost_turns(key: &RunnerKey, running: &[String]) -> larave
         if ended.is_empty() {
             set_status(&mut session, SessionStatus::Error, Some(SessionErrorReason::TurnFailed)).await?;
         } else {
-            set_status(&mut session, SessionStatus::Idle, None).await?;
+            let status = resting_status(&session).await?;
+            set_status(&mut session, status, None).await?;
         }
         let error = insert_error(&session, ErrorReason::TurnFailed, Some(StopReason::Interrupted)).await?;
         changes.push(session_change(session.id, Action::Update));
@@ -735,6 +739,11 @@ fn into_prompt(
 ) -> laravel::Result<Prompt> {
     let references = queued.plan_id.and_then(|plan_id| references.get(&plan_id));
     let body: PromptBody = serde_json::from_value(queued.body)?;
+    // The agent may have restarted since it asked, and then it remembers nothing.
+    let text = match body.question {
+        Some(question) => format!("[This answers your question: {question}]\n\n{}", body.text),
+        None => body.text,
+    };
 
     Ok(Prompt {
         session_id: queued.session_id.to_string(),
@@ -743,7 +752,7 @@ fn into_prompt(
             queued.plan_id.zip(queued.plan_title),
             references.map_or(&[], Vec::as_slice),
             &body.plan_item_ids,
-            body.text,
+            text,
         )?,
         files: body.attachments,
         model: queued.model,

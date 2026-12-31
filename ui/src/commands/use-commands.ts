@@ -42,6 +42,7 @@ const SCOPE_RANK: Record<CommandScope, number> = {
     release: 0,
     environment: 0,
     session: 0,
+    sessionQuestion: 0,
     sessionSend: 0,
     sessionEdit: 0,
     waitingMessage: 0,
