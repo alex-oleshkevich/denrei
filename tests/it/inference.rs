@@ -64,7 +64,7 @@ async fn anthropic_continues_after_parallel_tools(_app: Application) {
 }
 
 // A manager picks from the provider's own models.
-// GIVEN a provider that lists a named model, an unnamed one and one with a 101-character id
+// GIVEN a provider that lists a named model, an unnamed one twice and one with a 101-character id
 // WHEN the owner asks for its models
 // THEN the two usable models arrive sorted by name, the unnamed one named by its id
 // AND when the provider answers 401 the reply is 502, not 401
@@ -80,6 +80,7 @@ async fn only_a_manager_lists_the_models_of_a_provider(app: Application) {
     let base = format!("http://{}", listener.local_addr().expect("an address"));
     let models = || async {
         Json(json!({"data":[
+            {"id":"zeta"},
             {"id":"zeta"},
             {"id":"alpha-1","display_name":"Alpha"},
             {"id":"x".repeat(101)},

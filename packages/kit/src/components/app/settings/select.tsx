@@ -7,6 +7,8 @@ import { PickerList, type PickerOption, PickerPopover } from "../pickers/PickerL
 const SEARCH_THRESHOLD = 7
 const MAX_SHOWN_OPTIONS = 50
 const OPTIONS_BEFORE_CURRENT = 3
+// cmdk never matches or highlights an item whose value is empty.
+const EMPTY_VALUE = "__empty__"
 
 export const selectTriggerClass =
     "flex h-control min-w-0 max-w-full items-center gap-1.5 rounded-md bg-settings-control px-2 text-fg-secondary text-ui outline-none transition-colors duration-150 hover:bg-settings-control-hover hover:text-fg-primary hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-settings-control-hover disabled:pointer-events-none disabled:text-fg-tertiary"
@@ -66,7 +68,8 @@ export function OptionSelect<T extends string>({
         setOpen(next)
         if (!next) setSearch("")
     }
-    const onSelect = (next: string) => {
+    const onSelect = (picked: string) => {
+        const next = picked === EMPTY_VALUE ? "" : picked
         changeOpen(false)
         if (next !== value) onChange(next as T)
     }
@@ -107,8 +110,8 @@ export function OptionSelect<T extends string>({
             >
                 <PickerList
                     searchable={allowCustom || options.length > SEARCH_THRESHOLD}
-                    options={shown}
-                    isSelected={(optionValue) => optionValue === value}
+                    options={shown.map((option) => (option.value ? option : { ...option, value: EMPTY_VALUE }))}
+                    isSelected={(optionValue) => optionValue === (value || EMPTY_VALUE)}
                     onSelect={onSelect}
                     placeholder={`${label}…`}
                     shouldFilter={isLong ? false : undefined}
