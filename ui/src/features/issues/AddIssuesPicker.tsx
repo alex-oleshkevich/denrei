@@ -77,7 +77,11 @@ export const AddIssuesPicker = memo(function AddIssuesPicker({
     }
     const pick = (issue_id: string) => {
         if (picked.has(issue_id)) {
-            onChange(issue_id, previousGroups.get(issue_id) ?? null)
+            const offeredIssue = offered.find((issue) => issue.issue_id === issue_id)
+            onChange(
+                issue_id,
+                (previousGroups.has(issue_id) ? previousGroups.get(issue_id) : offeredIssue?.[field]) ?? null,
+            )
             return
         }
         const groupId = issues.find((issue) => issue.issue_id === issue_id)?.[field] ?? null
