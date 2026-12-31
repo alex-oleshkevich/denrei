@@ -1,6 +1,7 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { GroupBand, List, type ListRowProps, positionStyle } from "@denrei/kit/components/app/list"
 import { type PersonOption, PersonPicker } from "@denrei/kit/components/app/pickers"
+import type { PullRequestLinkProps } from "@denrei/kit/components/app/pull-requests"
 import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
@@ -60,6 +61,7 @@ export type IssueListProps = {
     epics: readonly EpicData[]
     releases: readonly ReleaseView[]
     apps: readonly AppView[]
+    pullRequests?: ReadonlyMap<string, PullRequestLinkProps>
     search?: IssueViewSearch
     isLoading?: boolean
     error?: string
@@ -85,6 +87,7 @@ export function IssueList({
     epics,
     releases,
     apps,
+    pullRequests,
     search = NO_SEARCH,
     isLoading,
     error,
@@ -321,6 +324,7 @@ export function IssueList({
                             release={release && releaseLabel(release)}
                             releaseStatus={release?.status}
                             apps={appNames(issue.app_ids, apps)}
+                            pullRequest={pullRequests?.size ? (pullRequests.get(issue.issue_id) ?? null) : undefined}
                             hide={hide}
                             focused={rowKey === cursorKey && (cursor?.isByKeyboard ? "keyboard" : true)}
                             showMenu={isMobile}
@@ -369,6 +373,7 @@ type ConnectedRowProps = {
     release: string | undefined
     releaseStatus: StatusIconData | undefined
     apps: string
+    pullRequest: PullRequestLinkProps | null | undefined
     hide: IssueViewSearch["hide"]
     focused: ListRowProps["focused"]
     showMenu: boolean
@@ -390,6 +395,7 @@ function ConnectedRowView({
     release,
     releaseStatus,
     apps,
+    pullRequest,
     hide,
     focused,
     showMenu,
@@ -473,6 +479,7 @@ function ConnectedRowView({
             release={release}
             releaseStatus={releaseStatus}
             apps={apps}
+            pullRequest={pullRequest}
             hide={hide}
             updated={compactAgo(issue.updated_at)}
             link={link}

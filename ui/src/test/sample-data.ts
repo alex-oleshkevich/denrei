@@ -12,6 +12,7 @@ import {
     type WorkspaceLabel,
     withStartedFill,
 } from "@/features/issues"
+import type { ProjectPullRequest } from "@/features/issues/pull-requests-data"
 import type { ProjectData } from "@/features/projects"
 import type { ReleaseActivity, ReleaseDetail, ReleaseView } from "@/features/releases"
 import { releaseStatusData } from "@/features/releases/release-statuses-data"
@@ -370,6 +371,26 @@ export const sampleCriteria: CriterionData[] = [
 
 export const sampleIssues = sampleIssuesFor(12)
 export const sampleIssue = sampleIssues[0] as IssueData
+
+const SAMPLE_PULL_REQUESTS = [
+    ["open", "passing"],
+    null,
+    ["open", "running"],
+    ["open", "failing"],
+    ["closed", null],
+    ["draft", null],
+    ["merged", "passing"],
+    ["open", null],
+] as const
+
+export const sampleProjectPullRequests: ProjectPullRequest[] = sampleIssues.flatMap((issue, index) => {
+    const sample = SAMPLE_PULL_REQUESTS[index % SAMPLE_PULL_REQUESTS.length]
+    if (!sample) return []
+    const [state, checks] = sample
+    const number = 80 + index
+    const link = `https://github.com/acme/mobile/pull/${number}`
+    return [{ issue_id: issue.issue_id, state, checks, number, title: issue.title, link, code_host_state: "active" }]
+})
 
 export const sampleRichDescription = `Checkout breaks for [[user:${sampleMembers[1]?.user_id}]] since [[issue:${sampleIssues[1]?.issue_id}]] shipped.
 

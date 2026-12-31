@@ -1,5 +1,6 @@
 import type {
     PullRequestChecks,
+    PullRequestLinkProps,
     PullRequestState,
     PullRequestsGroupProps,
 } from "@denrei/kit/components/app/pull-requests"
@@ -13,7 +14,6 @@ import { workspaceQueryKey } from "@/lib/live/sync"
 const MODEL = "issue_pull_requests"
 
 type PullRequestData = {
-    pull_request_id: string
     state: PullRequestState
     checks: PullRequestChecks | null
     number: number
@@ -22,7 +22,32 @@ type PullRequestData = {
     code_host_state: "active" | "suspended" | "disconnected"
 }
 
-type PullRequestsResponse = { issue_id: string; pull_requests: PullRequestData[] }
+type PullRequestsResponse = { issue_id: string; pull_requests: (PullRequestData & { pull_request_id: string })[] }
+
+export type ProjectPullRequest = PullRequestData & { issue_id: string }
+
+export function pullRequestLink(pullRequest: PullRequestData): PullRequestLinkProps {
+    return {
+        state: pullRequest.state,
+        checks: pullRequest.checks,
+        number: pullRequest.number,
+        title: pullRequest.title,
+        href: pullRequest.link,
+        isLastKnown: pullRequest.code_host_state !== "active",
+    }
+}
+
+export function useProjectPullRequests(workspace: string, projectId: string) {
+    const { getToken } = useAuthAdapter()
+    const path = `/api/workspaces/${encodeURIComponent(workspace)}/projects/${projectId}/pull-requests`
+    // Keyed by issue, so React Query keeps the object of each unchanged pull request.
+    const { data } = useLiveFetch(workspace, [MODEL, "code_hosts"], projectId, async () => {
+        const pullRequests = await api<ProjectPullRequest[]>("GET", path, undefined, getToken)
+        return Object.fromEntries(pullRequests.map((item) => [item.issue_id, pullRequestLink(item)]))
+    })
+
+    return useMemo(() => new Map(Object.entries(data ?? {})), [data])
+}
 
 export function useIssuePullRequests(workspace: string, issueKey: string, issueId: string): PullRequestsGroupProps {
     const { getToken } = useAuthAdapter()
@@ -49,12 +74,7 @@ export function useIssuePullRequests(workspace: string, issueKey: string, issueI
         () =>
             (data?.pull_requests ?? []).map((pullRequest) => ({
                 id: pullRequest.pull_request_id,
-                state: pullRequest.state,
-                checks: pullRequest.checks,
-                number: pullRequest.number,
-                title: pullRequest.title,
-                href: pullRequest.link,
-                isLastKnown: pullRequest.code_host_state !== "active",
+                ...pullRequestLink(pullRequest),
             })),
         [data],
     )

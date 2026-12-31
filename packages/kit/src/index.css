@@ -38,6 +38,10 @@
     --color-hue-indigo-solid: var(--hue-indigo-solid);
     --color-hue-purple-solid: var(--hue-purple-solid);
     --color-hue-pink-solid: var(--hue-pink-solid);
+    --color-hue-green-icon: var(--hue-green-icon);
+    --color-hue-amber-icon: var(--hue-amber-icon);
+    --color-hue-blue-icon: var(--hue-blue-icon);
+    --color-hue-purple-icon: var(--hue-purple-icon);
     --color-error: var(--error);
     --color-hover: var(--hover);
     --color-status-backlog: var(--status-backlog);

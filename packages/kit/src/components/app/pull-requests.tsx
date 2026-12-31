@@ -1,13 +1,13 @@
 import {
-    CircleCheck,
-    CircleX,
     GitMerge,
     GitPullRequestArrow,
     GitPullRequestClosed,
     GitPullRequestDraft,
-    LoaderCircle,
+    type LucideIcon,
+    X,
 } from "lucide-react"
-import { memo, type ReactNode } from "react"
+import { memo } from "react"
+import { cn } from "../../lib/utils"
 import { LoadedPropGroup } from "./properties"
 
 export type PullRequestState = "draft" | "open" | "merged" | "closed"
@@ -23,51 +23,89 @@ export type PullRequestItem = {
     isLastKnown: boolean
 }
 
-const STATES: Record<PullRequestState, { icon: ReactNode; label: string }> = {
-    draft: { icon: <GitPullRequestDraft className="text-fg-tertiary" />, label: "Draft" },
-    open: { icon: <GitPullRequestArrow className="text-hue-green-solid" />, label: "Open" },
-    merged: { icon: <GitMerge className="text-hue-purple-solid" />, label: "Merged" },
-    closed: { icon: <GitPullRequestClosed className="text-fg-quaternary" />, label: "Closed" },
+const STATES: Record<PullRequestState, { Icon: LucideIcon; color: string; label: string }> = {
+    draft: { Icon: GitPullRequestDraft, color: "text-fg-tertiary", label: "Draft" },
+    open: { Icon: GitPullRequestArrow, color: "text-hue-blue-icon", label: "Open" },
+    merged: { Icon: GitMerge, color: "text-hue-purple-icon", label: "Merged" },
+    closed: { Icon: GitPullRequestClosed, color: "text-fg-tertiary", label: "Closed" },
 }
 
-const CHECKS: Record<PullRequestChecks, { icon: ReactNode; label: string }> = {
-    passing: { icon: <CircleCheck className="text-hue-green-solid" />, label: "Checks passing" },
-    failing: { icon: <CircleX className="text-error" />, label: "Checks failing" },
-    running: { icon: <LoaderCircle className="text-hue-amber-solid" />, label: "Checks running" },
+const CHECKS: Record<PullRequestChecks, { color: string; label: string }> = {
+    passing: { color: "text-hue-green-icon", label: "Checks passing" },
+    failing: { color: "text-error", label: "Checks failing" },
+    running: { color: "text-hue-amber-icon", label: "Checks running" },
 }
 
-const PullRequestRow = memo(function PullRequestRow({
-    state,
-    checks,
-    number,
-    title,
-    href,
-    isLastKnown,
-}: PullRequestItem) {
+export type PullRequestLinkProps = Omit<PullRequestItem, "id">
+
+function pullRequestName({ state, checks, number, title, isLastKnown }: PullRequestLinkProps) {
+    const { label } = STATES[state]
+    const checksLabel = checks ? CHECKS[checks].label.toLowerCase() : state === "open" && "no checks"
+    const status = checksLabel ? `${label}, ${checksLabel}` : label
+    return `#${number} ${title}. ${status}${isLastKnown ? ", last known state" : ""}`
+}
+
+type PullRequestIconProps = Pick<PullRequestItem, "state" | "checks"> & { className?: string }
+
+function PullRequestIcon({ state, checks, className }: PullRequestIconProps) {
+    const { Icon, color } = STATES[state]
+    const openChecks = state === "open" ? checks : null
+    const isFailing = openChecks === "failing"
+
+    return (
+        <span
+            className={cn(
+                "relative grid size-5 shrink-0 place-items-center",
+                openChecks ? CHECKS[openChecks].color : color,
+                className,
+            )}
+        >
+            <Icon
+                aria-hidden
+                className={cn(
+                    "size-3.5",
+                    isFailing && "[mask-image:radial-gradient(circle_at_80%_80%,transparent_5px,black_5px)]",
+                )}
+            />
+            {isFailing && <X aria-hidden className="absolute right-px bottom-px size-2.5" strokeWidth={4} />}
+        </span>
+    )
+}
+
+export const PullRequestLink = memo(function PullRequestLink(props: PullRequestLinkProps) {
+    const name = pullRequestName(props)
+
     return (
         <a
-            href={href}
+            href={props.href}
             target="_blank"
             rel="noreferrer"
-            className="flex min-w-0 gap-2.5 rounded-lg px-2 py-1.5 font-medium text-fg-secondary text-ui outline-none transition-colors duration-150 hover:bg-band hover:text-fg-primary hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus [&_svg]:size-3.5 [&_svg]:shrink-0"
+            title={name}
+            aria-label={name}
+            // A draggable card around the link would take the pointer as the start of a drag.
+            onPointerDown={(event) => event.stopPropagation()}
+            className="relative z-[1] flex shrink-0 rounded-md outline-none after:absolute after:-inset-0.5 transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus"
         >
-            <span className="grid h-lh w-4 shrink-0 place-items-center">{STATES[state].icon}</span>
-            <span className="flex min-w-0 flex-1 flex-col">
-                <span className="flex min-w-0 gap-2">
-                    <span className="truncate">{title}</span>
-                    <span className="ml-auto shrink-0 text-fg-tertiary tabular-nums">#{number}</span>
-                </span>
-                <span className="flex flex-wrap items-center gap-x-2 text-fg-tertiary text-meta">
-                    {STATES[state].label}
-                    {checks && (
-                        <span className="flex items-center gap-1">
-                            {CHECKS[checks].icon}
-                            {CHECKS[checks].label}
-                        </span>
-                    )}
-                    {isLastKnown && <span>Last known state</span>}
-                </span>
-            </span>
+            <PullRequestIcon state={props.state} checks={props.checks} />
+        </a>
+    )
+})
+
+const PullRequestRow = memo(function PullRequestRow(props: PullRequestItem) {
+    const name = pullRequestName(props)
+
+    return (
+        <a
+            href={props.href}
+            target="_blank"
+            rel="noreferrer"
+            title={name}
+            aria-label={name}
+            className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 font-medium text-fg-secondary text-ui outline-none transition-colors duration-150 hover:bg-band hover:text-fg-primary hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus"
+        >
+            <PullRequestIcon state={props.state} checks={props.checks} className="-mx-0.5" />
+            <span className="truncate">{props.title}</span>
+            <span className="ml-auto shrink-0 text-fg-tertiary tabular-nums">#{props.number}</span>
         </a>
     )
 })

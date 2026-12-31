@@ -1,6 +1,12 @@
 import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { type PullRequestChecks, type PullRequestItem, type PullRequestState, PullRequestsGroup } from "./pull-requests"
+import {
+    type PullRequestChecks,
+    type PullRequestItem,
+    PullRequestLink,
+    type PullRequestState,
+    PullRequestsGroup,
+} from "./pull-requests"
 
 const STATES: PullRequestState[] = ["draft", "open", "merged", "closed"]
 const CHECKS: (PullRequestChecks | null)[] = ["passing", "failing", "running", null]
@@ -77,3 +83,15 @@ export const Mobile = meta.story({
     ),
     globals: { viewport: { value: "mobile1", isRotated: false } },
 })
+
+export const Links = meta.story({
+    render: () => (
+        <div className="grid w-fit grid-cols-4 gap-3 p-2">
+            {everyPair.map(({ id, ...link }) => (
+                <PullRequestLink key={id} {...link} />
+            ))}
+        </div>
+    ),
+})
+
+export const LinksDark = meta.story({ ...Links.input, globals: { theme: "dark" } })

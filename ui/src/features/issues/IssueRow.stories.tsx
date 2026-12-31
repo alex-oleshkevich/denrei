@@ -157,3 +157,21 @@ export const LongReleaseAndApps = meta.story({
         apps: "Web, iOS, Android, Desktop, Public API",
     },
 })
+
+const pullRequest = {
+    state: "open",
+    checks: "failing",
+    number: 90,
+    title: "Remove low-value tests",
+    href: "https://github.com/acme/pay/pull/90",
+    isLastKnown: false,
+} as const
+
+export const WithPullRequest = meta.story({ args: { ...picking, labels, pullRequest, delegate: buildAgent } })
+
+export const WithMergedPullRequestNarrow = meta.story({
+    ...Narrow.input,
+    args: { ...Narrow.input.args, pullRequest: { ...pullRequest, state: "merged" } },
+})
+
+export const PullRequestColumnEmpty = meta.story({ args: { pullRequest: null } })
