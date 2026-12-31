@@ -359,6 +359,9 @@
             change-in 350ms ease,
             change-tint 1.5s ease-in;
     }
+    .change-tint.change-again {
+        animation-name: change-tint-again;
+    }
     .change-pop {
         animation: change-pop 350ms ease;
     }
@@ -380,6 +383,12 @@
         background-color: var(--change-tint);
     }
 }
+@keyframes change-tint-again {
+    from {
+        background-color: var(--change-tint);
+    }
+}
+
 /* No `scale` on a row: a virtual list measures the row while it rises and would store a short height. */
 @keyframes change-in {
     from {

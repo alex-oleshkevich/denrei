@@ -154,7 +154,8 @@ export const IssueRow = memo(function IssueRow({
     className,
     ...props
 }: IssueRowProps) {
-    const motion = useAgentMotion(changeValue, change, "right-auto left-0")
+    // On a phone the title starts at the left edge, so the avatar moves up onto the row's edge.
+    const motion = useAgentMotion(changeValue, change, "right-auto left-0 max-md:top-0")
     const priorityLabel = PRIORITY_LABELS[priority] ?? PRIORITY_LABELS[0]
     const assigneeMark = (
         <>
