@@ -208,7 +208,8 @@ export type EntryViewProps = {
     workspace: string
     open: boolean
     onOpenChange: (entryId: string, open: boolean) => void
-    onAnswer: (entryId: string, text: string) => Promise<unknown> | undefined
+    /** Nothing in a closed session, where nobody can answer any more. */
+    onAnswer?: (entryId: string, text: string) => Promise<unknown> | undefined
 }
 
 export const EntryView = memo(function EntryView({
@@ -269,8 +270,12 @@ export const EntryView = memo(function EntryView({
                         hint,
                         isRecommended: index === entry.recommended,
                     }))}
-                    onChoose={(index) => onAnswer(entry.entry_id, entry.options[Number(index)]?.label ?? "")}
-                    note={entry.options.length > 0 ? "Or write your own answer below." : "Write your answer below."}
+                    onChoose={(index) => onAnswer?.(entry.entry_id, entry.options[Number(index)]?.label ?? "")}
+                    note={
+                        onAnswer &&
+                        (entry.options.length > 0 ? "Or write your own answer below." : "Write your answer below.")
+                    }
+                    disabled={!onAnswer}
                 />
             )
         }

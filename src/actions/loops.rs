@@ -35,7 +35,8 @@ const DEFAULT_RECURRENCE: &str = "FREQ=DAILY;BYHOUR=9;BYMINUTE=0";
 const IN_FLIGHT: &str = "EXISTS (
     SELECT 1 FROM agent_sessions s
     WHERE s.workspace_id = l.workspace_id AND s.loop_id = l.id AND s.closed_at IS NULL
-      AND (s.status IN ('running', 'asking')
+      AND (s.status = 'running'
+           OR EXISTS (SELECT 1 FROM session_entries q WHERE q.session_id = s.id AND q.kind = 'question' AND q.body ->> 'answer' IS NULL)
            OR (EXISTS (SELECT 1 FROM session_entries e WHERE e.session_id = s.id AND e.kind = 'prompt' AND e.sent_at IS NULL)
                AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = s.id AND h.kind = 'stop' AND h.body ->> 'holds_queue' = 'true')))
 )";

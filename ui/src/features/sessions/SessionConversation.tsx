@@ -6,11 +6,7 @@ import { apiErrorMessage } from "@/lib/api"
 import { CHAT_SCROLLBAR_VAR, SessionChat, type SessionChatHandle, type SessionChatProps } from "./SessionChat"
 import { SessionDock, type SessionDockHandle } from "./SessionDock"
 import type { PromptEntry, SessionDetail, useSession } from "./sessions-data"
-import { WaitingMessagesConnected } from "./WaitingMessagesConnected"
-
-function notifyFailure() {
-    toast.add({ title: "That did not go through. Try again." })
-}
+import { reportFailure, WaitingMessagesConnected } from "./WaitingMessagesConnected"
 
 function rethrowWithToast(error: unknown): never {
     toast.add({ title: apiErrorMessage(error, "text") })
@@ -54,8 +50,9 @@ export function SessionConversation({
         showEntry: (entry_id) => chat.current?.showEntry(entry_id),
         focusEntry: (entry_id) => chat.current?.focusEntry(entry_id),
     }))
+    const isClosed = session.status === "closed"
     const openQuestion = session.entries.find(
-        (entry) => entry.kind === "question" && !entry.answer && entry.options.length > 0,
+        (entry) => !isClosed && entry.kind === "question" && !entry.answer && entry.options.length > 0,
     )
     usePageCommandContext({
         sessionQuestion: openQuestion && { answer: () => chat.current?.focusEntry(openQuestion.entry_id) },
@@ -73,7 +70,9 @@ export function SessionConversation({
                 session={session}
                 workspace={workspace}
                 turnEnds={turnEnds}
-                onAnswer={(entryId, text) => actions.onAnswer(entryId, text).catch(notifyFailure)}
+                onAnswer={
+                    isClosed ? undefined : (entryId, text) => actions.onAnswer(entryId, text).catch(reportFailure)
+                }
             />
             <KeyboardInset>
                 <div

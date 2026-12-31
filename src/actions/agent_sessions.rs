@@ -20,7 +20,7 @@ use crate::actions::oauth::app_url;
 use crate::actions::projects::{ProjectView, ensure_project, find_project, projects_by_id};
 use crate::actions::pull_requests::{PullRequestHead, ci_event_key, github_user_id, pull_request_data};
 use crate::actions::runners::{AgentRow, active_agents};
-use crate::actions::session_questions::{open_question, resting_status};
+use crate::actions::session_questions::{has_open_question, open_question, resting_status, set_answer};
 use crate::http::github::GithubPullRequest;
 use crate::jobs::assistant::RunAssistant;
 use crate::models::{
@@ -43,7 +43,6 @@ const UUID_LENGTH: usize = 36;
 const MICRO_USD_PER_USD: f64 = 1_000_000.0;
 const MAX_SELECTED_ITEMS: usize = 200;
 const MAX_SELECTED_ID_BYTES: usize = 128;
-const MAX_ANSWER_CHARS: usize = 200;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "lowercase")]
@@ -623,6 +622,10 @@ pub async fn change_prompt(
             })
             .await?;
             changed.push(entry.id);
+            if let Some(question_id) = answered_question_id(&entry.body) {
+                set_answer(workspace_id, question_id, Some((&text, editor_id))).await?;
+                changed.push(question_id);
+            }
         } else if steer != entry.steer {
             update!(entry { steer }).await?;
             changed.push(entry.id);
@@ -645,21 +648,27 @@ pub async fn change_prompt(
 pub async fn remove_prompt(workspace_id: Uuid, session_id: Uuid, entry_id: Uuid) -> laravel::Result<()> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
-        let session = open_session(workspace_id, session_id).await?;
+        let mut session = open_session(workspace_id, session_id).await?;
         let entry = changeable_prompt(workspace_id, &session, entry_id).await?;
         SessionEntry::query()
             .filter(SessionEntry::id.eq(entry.id))
             .delete()
             .await?;
-        record_change(
-            tx,
-            workspace_id,
-            &[
-                entry_change(entry.id, Action::Delete),
-                session_change(session_id, Action::Update),
-            ],
-        )
-        .await?;
+        let mut changes = vec![
+            entry_change(entry.id, Action::Delete),
+            session_change(session_id, Action::Update),
+        ];
+        if let Some(question_id) = answered_question_id(&entry.body) {
+            set_answer(workspace_id, question_id, None).await?;
+            changes.push(entry_change(question_id, Action::Update));
+            if session.status == SessionStatus::Idle {
+                update!(session {
+                    status: SessionStatus::Asking,
+                })
+                .await?;
+            }
+        }
+        record_change(tx, workspace_id, &changes).await?;
 
         Ok(())
     })
@@ -1038,12 +1047,7 @@ pub async fn close_idle_sessions() -> laravel::Result<()> {
         "agent_sessions.last_activity_at < now() - interval '1 day' AND agent_sessions.last_activity_at < now() - (SELECT make_interval(days => w.session_close_days) FROM workspaces w WHERE w.id = agent_sessions.workspace_id)"
     );
     let overdue = AgentSession::query()
-        .filter(
-            AgentSession::closed_at.is_null()
-                & AgentSession::status.ne(SessionStatus::Asking)
-                & !awaits_runner()
-                & idle,
-        )
+        .filter(AgentSession::closed_at.is_null() & !has_open_question() & !awaits_runner() & idle)
         .distinct()
         .limit(MAX_SWEPT_WORKSPACES)
         .pluck(AgentSession::workspace_id)
@@ -1054,7 +1058,7 @@ pub async fn close_idle_sessions() -> laravel::Result<()> {
             let workspace = lock_workspace(workspace_id).await?;
             let close_days = i32::from(workspace.session_close_days);
             let idle = db::raw!("agent_sessions.last_activity_at < now() - make_interval(days => {close_days}::int)");
-            let resting = AgentSession::status.ne(SessionStatus::Asking) & !awaits_runner() & idle;
+            let resting = !has_open_question() & !awaits_runner() & idle;
             let changes = close_sessions(workspace_id, resting).await?;
 
             record_change(tx, workspace_id, &changes).await?;
@@ -1217,7 +1221,7 @@ async fn append_prompt(
     };
     let mut body = prompt_body(&session, text, files)?;
     if let Some(question) = &question {
-        body[QUESTION] = question.body["question"].clone();
+        body[QUESTION] = json!({ "entry_id": question.id, "text": question.body["question"] });
     }
     let entry = insert_prompt(workspace_id, &session, user_id, body, queue_position, steer).await?;
     attach_files_to_entry(entry.id, files).await?;
@@ -1231,11 +1235,8 @@ async fn append_prompt(
     }
     changes.extend(released.into_iter().map(|id| entry_change(id, Action::Update)));
     let mut status = session.status;
-    if let Some(mut question) = question {
-        let mut body = question.body.take();
-        let answer: String = text.chars().take(MAX_ANSWER_CHARS).collect();
-        body["answer"] = json!({ "text": answer, "user_id": user_id });
-        update!(question { body }).await?;
+    if let Some(question) = question {
+        set_answer(workspace_id, question.id, Some((text, user_id))).await?;
         changes.push(entry_change(question.id, Action::Update));
         if status == SessionStatus::Asking {
             status = SessionStatus::Idle;
@@ -1277,6 +1278,10 @@ pub(crate) async fn insert_prompt(
 const PLAN_ITEM_IDS: &str = "plan_item_ids";
 /// The agent's question that a message answers.
 const QUESTION: &str = "question";
+
+fn answered_question_id(prompt: &Value) -> Option<Uuid> {
+    prompt[QUESTION]["entry_id"].as_str()?.parse().ok()
+}
 
 async fn wake_session_executor(session: &AgentSession) -> laravel::Result<()> {
     if session.provider_id.is_some() {

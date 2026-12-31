@@ -57,7 +57,12 @@ struct PromptBody {
     attachments: Vec<PromptFile>,
     #[serde(default)]
     plan_item_ids: Vec<String>,
-    question: Option<String>,
+    question: Option<AnsweredQuestion>,
+}
+
+#[derive(Deserialize)]
+struct AnsweredQuestion {
+    text: String,
 }
 
 #[derive(Default)]
@@ -741,7 +746,7 @@ fn into_prompt(
     let body: PromptBody = serde_json::from_value(queued.body)?;
     // The agent may have restarted since it asked, and then it remembers nothing.
     let text = match body.question {
-        Some(question) => format!("[This answers your question: {question}]\n\n{}", body.text),
+        Some(question) => format!("[This answers your question: {}]\n\n{}", question.text, body.text),
         None => body.text,
     };
 

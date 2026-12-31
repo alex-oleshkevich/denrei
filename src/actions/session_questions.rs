@@ -1,5 +1,5 @@
-use laravel::db;
-use laravel::model::create;
+use laravel::db::{self, Condition};
+use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::json;
@@ -10,6 +10,8 @@ use crate::actions::plans::grill::{MAX_QUESTION_CHARS, ensure_valid, is_line};
 use crate::actions::plans::replies::{Author, Origin};
 use crate::models::{AgentSession, AnswerOption, SessionEntry, SessionEntryKind, SessionStatus};
 use crate::sync::{Action, record_change};
+
+const MAX_ANSWER_CHARS: usize = 200;
 
 pub async fn ask_question(
     author: &Author,
@@ -68,9 +70,36 @@ pub async fn open_question(workspace_id: Uuid, session_id: Uuid) -> laravel::Res
         SessionEntry::workspace_id.eq(workspace_id)
             & SessionEntry::session_id.eq(session_id)
             & SessionEntry::kind.eq(SessionEntryKind::Question)
-            & db::Condition::from(db::raw!("body ->> 'answer' IS NULL")),
+            & Condition::from(db::raw!("body ->> 'answer' IS NULL")),
     )
     .await
+}
+
+/// `None` opens the question again.
+pub async fn set_answer(workspace_id: Uuid, question_id: Uuid, answer: Option<(&str, Uuid)>) -> laravel::Result<()> {
+    let filter = SessionEntry::workspace_id.eq(workspace_id) & SessionEntry::id.eq(question_id);
+    let mut question = SessionEntry::first_where(filter)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    let mut body = question.body.take();
+    body["answer"] = json!(answer.map(|(text, user_id)| {
+        let mut shown: String = text.chars().take(MAX_ANSWER_CHARS).collect();
+        if shown.len() < text.len() {
+            shown.push('…');
+        }
+
+        json!({ "text": shown, "user_id": user_id })
+    }));
+    update!(question { body }).await?;
+
+    Ok(())
+}
+
+pub fn has_open_question() -> Condition {
+    db::raw!(
+        "EXISTS (SELECT 1 FROM session_entries q WHERE q.workspace_id = agent_sessions.workspace_id AND q.session_id = agent_sessions.id AND q.kind = 'question' AND q.body ->> 'answer' IS NULL)"
+    )
+    .into()
 }
 
 /// The status of a session with no turn running.

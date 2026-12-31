@@ -108,7 +108,7 @@ export type SessionChatHandle = {
 export type SessionChatProps = {
     session: SessionDetail
     workspace: string
-    onAnswer: EntryViewProps["onAnswer"]
+    onAnswer?: EntryViewProps["onAnswer"]
     /** What stands after the turn that a prompt started, by the id of the prompt. */
     turnEnds?: ReadonlyMap<string, ReactNode>
     ref?: Ref<SessionChatHandle>
