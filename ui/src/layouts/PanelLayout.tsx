@@ -67,6 +67,8 @@ export function PanelLayout({ isZen, children }: PanelLayoutProps) {
     )
 }
 
+export const useHasPanel = () => useContext(PanelSlotsContext) !== null
+
 export type ShellHeaderProps = {
     crumbs: readonly BreadcrumbItem[]
     phoneTitle?: ReactNode
