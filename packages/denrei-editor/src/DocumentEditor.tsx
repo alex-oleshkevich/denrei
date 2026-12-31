@@ -1,24 +1,22 @@
+import type { Editor } from "@tiptap/core"
 import { lazy, type ReactNode, Suspense } from "react"
 import type { EditorImplProps } from "./editor-impl"
 import { RichTextView } from "./RichTextView"
-import type { DocumentEditorProps } from "./types"
+import type { CollaborativeEditorProps, DocumentEditorProps } from "./types"
 
 const EditorImpl = lazy(() => import("./editor-impl"))
+const CollaborativeImpl = lazy(() => import("./collaborative-impl"))
 
 export function lazyEditor(props: EditorImplProps, fallback: ReactNode) {
-    // The pickers are built per trigger when the editor mounts, so a new set of triggers remounts it.
-    const triggers = props.references?.map((source) => source.trigger).join("\n")
-
     return (
         <Suspense fallback={fallback}>
-            <EditorImpl key={triggers} {...props} />
+            <EditorImpl {...props} />
         </Suspense>
     )
 }
 
-export function DocumentEditor(props: DocumentEditorProps) {
-    return lazyEditor(
-        props,
+function loading(props: DocumentEditorProps) {
+    return (
         <div
             className={`min-w-0 ${props.handles === false ? "" : "pointer-coarse:pl-6"}`}
             style={{ minHeight: props.minHeight }}
@@ -28,6 +26,23 @@ export function DocumentEditor(props: DocumentEditorProps) {
                 renderReference={props.renderReference}
                 resolveFile={props.resolveFile}
             />
-        </div>,
+        </div>
     )
 }
+
+export function DocumentEditor(props: DocumentEditorProps) {
+    return lazyEditor(props, loading(props))
+}
+
+export function CollaborativeEditor(props: CollaborativeEditorProps) {
+    return (
+        <Suspense fallback={loading(props)}>
+            <CollaborativeImpl key={props.collaboration.document.guid} {...props} />
+        </Suspense>
+    )
+}
+
+type EditorElement = HTMLElement & { editor?: Editor }
+
+export const editorMarkdown = (container: HTMLElement) =>
+    container.querySelector<EditorElement>(".ProseMirror")?.editor?.getMarkdown()

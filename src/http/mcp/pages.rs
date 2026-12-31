@@ -10,14 +10,16 @@ use super::{
     Caller, Denrei, ToolError, ToolResult, clearable, invalid, invalid_cursor, not_found, page_limit, parse_id,
     parse_optional_id, present, project_named, reply, resolve_titles,
 };
+use crate::actions::links::resolve_page_titles;
 use crate::actions::pages::{
-    NewPage, PageChange, PageTrash, PageWrite, create_page, duplicate_page, find_page, page_children, page_summary,
-    restore_page, search_pages_from, trash_page, update_page,
+    NewPage, PageChange, PageTrash, PageWrite, TextEdit, create_page, duplicate_page, find_page, page_children,
+    page_summary, restore_page, save_open_page, search_pages_from, trash_page, update_page,
 };
 use crate::actions::projects::ProjectScope;
 use crate::models::Page;
 
 const WIKI: &str = "wiki";
+const EDITS_PER_UPDATE: usize = 100;
 
 async fn home_project_id(caller: &Caller, home: &str) -> Result<Option<Uuid>, ToolError> {
     match home {
@@ -121,8 +123,10 @@ struct PageUpdateParams {
     /// The version you read; required with `body`.
     base_version: Option<i32>,
     title: Option<String>,
-    /// Markdown.
+    /// Markdown that replaces the whole body.
     body: Option<String>,
+    /// Replacements in the current body, applied in order, instead of `body`. They need no `base_version`.
+    edits: Option<Vec<TextEdit>>,
     /// One emoji, or none to clear.
     icon: Option<String>,
     /// Show the page across the whole content area instead of the reading width.
@@ -255,10 +259,22 @@ impl Denrei {
         page_reply(&caller, &page).await
     }
 
-    #[tool(description = "Update a page; omitted fields stay as they are. Changing the body needs base_version.")]
+    #[tool(
+        description = "Update a page; omitted fields stay as they are. Change the body with edits, which never conflict while people type. Replacing the whole body needs base_version."
+    )]
     async fn page_update(&self, Parameters(params): Parameters<PageUpdateParams>, caller: Caller) -> ToolResult {
         let page_id = parse_id("page", &params.page)?;
         ensure_pages_in_scope(&caller, [page_id]).await?;
+        if params.body.is_some() && params.edits.is_some() {
+            return Err(invalid("edits: Send body or edits, not both."));
+        }
+        let mut edits = params.edits.unwrap_or_default();
+        if edits.len() > EDITS_PER_UPDATE {
+            return Err(invalid("edits: Send fewer edits."));
+        }
+        for edit in &mut edits {
+            edit.new_text = resolve_page_titles(caller.workspace_id, &edit.new_text, "edits", &caller.projects).await?;
+        }
         let change = PageChange {
             title: present(params.title),
             icon: present(clearable(params.icon.as_deref(), |icon| Ok(icon.to_owned()))?),
@@ -270,8 +286,21 @@ impl Denrei {
             full_width: present(params.full_width),
         };
         change.validate().await?;
+        // Edits must meet the text as people see it.
+        if !edits.is_empty() {
+            save_open_page(caller.workspace_id, page_id).await?;
+        }
 
-        match update_page(caller.workspace_id, caller.user_id, page_id, change, &caller.projects).await? {
+        match update_page(
+            caller.workspace_id,
+            caller.user_id,
+            page_id,
+            change,
+            &edits,
+            &caller.projects,
+        )
+        .await?
+        {
             PageWrite::Saved(page) => page_reply(&caller, &page).await,
             PageWrite::Conflict(page) => Ok(CallToolResult::structured_error(json!({
                 "message": format!("This page changed since version {}.", params.base_version.unwrap_or_default()),
@@ -311,7 +340,16 @@ impl Denrei {
             full_width: Sometimes::Missing,
         };
 
-        match update_page(caller.workspace_id, caller.user_id, page_id, change, &caller.projects).await? {
+        match update_page(
+            caller.workspace_id,
+            caller.user_id,
+            page_id,
+            change,
+            &[],
+            &caller.projects,
+        )
+        .await?
+        {
             PageWrite::Saved(page) | PageWrite::Conflict(page) => page_reply(&caller, &page).await,
         }
     }

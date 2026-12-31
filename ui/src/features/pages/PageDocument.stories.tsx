@@ -40,7 +40,6 @@ const meta = preview.meta({
         upload: () => Promise.resolve({ file_id: "f1" }),
         resolveFile: () => Promise.resolve(undefined),
         onChange: fn(),
-        onReload: fn(),
         onCopyMine: fn(),
     },
     parameters: { layout: "fullscreen" },
@@ -54,10 +53,6 @@ const meta = preview.meta({
 })
 
 export const Default = meta.story({})
-
-export const SavesBodyOnBlur = meta.story({})
-
-export const UnchangedBodySendsNothing = meta.story({})
 
 export const TitleSavesOnBlur = meta.story({})
 
@@ -131,14 +126,6 @@ export const PickIcon = meta.story({
 export const RemoveIcon = meta.story({})
 
 export const NoEmojiMatch = meta.story({})
-
-export const Conflict = meta.story({
-    args: { conflict: { message: "This page changed since version 3.", version: 4, body: "Their text" } },
-})
-
-export const ConflictHoldsSaves = meta.story({
-    args: { conflict: { message: "This page changed since version 3.", version: 4, body: "Their text" } },
-})
 
 export const Trashed = meta.story({
     args: { page: samplePageDetail({ deleted_at: "2026-12-05T09:00:00Z" }) },

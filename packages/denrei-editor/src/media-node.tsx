@@ -5,12 +5,16 @@ import { createContext, type RefObject, use } from "react"
 import { MediaBlock, type MediaState } from "./MediaBlock"
 import { mediaTokenizer } from "./syntax"
 import type { ResolveFile, UploadFile } from "./types"
+import { uploadsInThisTab } from "./uploads"
 
 export type MediaFiles = { upload?: UploadFile; resolveFile?: ResolveFile }
 
 export const MediaContext = createContext<ResolveFile | undefined>(undefined)
 
 const UNSAFE_NAME = /[\][\r\n]/g
+
+const isElsewhere = (attrs: Record<string, unknown>) =>
+    attrs.state !== "ready" && uploadsInThisTab.get(String(attrs.file_id)) !== attrs.state
 
 function MediaView({ node, editor, deleteNode }: NodeViewProps) {
     const resolveFile = use(MediaContext)
@@ -33,7 +37,9 @@ function setState(editor: Editor, key: string, attrs: { file_id?: string; state:
     if (editor.isDestroyed) return
     editor.state.doc.descendants((node, pos) => {
         if (node.type.name !== "media" || node.attrs.file_id !== key) return true
-        editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...attrs }))
+        // The upload ending is no step of the person's: undo must not take the file back to "Uploading…".
+        const tr = editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...attrs })
+        editor.view.dispatch(tr.setMeta("addToHistory", false))
         return false
     })
 }
@@ -44,6 +50,7 @@ export function uploadFiles(editor: Editor, files: readonly File[], upload: Uplo
         key: `upload-${crypto.randomUUID()}`,
         name: file.name.replace(UNSAFE_NAME, ""),
     }))
+    for (const { key } of pending) uploadsInThisTab.set(key, "pending")
     const content = pending.map(({ key, name }) => ({
         type: "media",
         attrs: { file_id: key, name, state: "pending" },
@@ -56,8 +63,14 @@ export function uploadFiles(editor: Editor, files: readonly File[], upload: Uplo
 
     for (const { file, key } of pending) {
         upload(file).then(
-            ({ file_id }) => setState(editor, key, { file_id, state: "ready" }),
-            () => setState(editor, key, { state: "error" }),
+            ({ file_id }) => {
+                uploadsInThisTab.delete(key)
+                setState(editor, key, { file_id, state: "ready" })
+            },
+            () => {
+                uploadsInThisTab.set(key, "error")
+                setState(editor, key, { state: "error" })
+            },
         )
     }
 }
@@ -83,7 +96,9 @@ export function mediaExtensions(files: RefObject<MediaFiles>) {
         },
 
         addNodeView() {
-            return ReactNodeViewRenderer(MediaView)
+            return ReactNodeViewRenderer(MediaView, {
+                attrs: ({ node }) => ({ "data-elsewhere": String(isElsewhere(node.attrs)) }),
+            })
         },
 
         markdownTokenizer: mediaTokenizer,

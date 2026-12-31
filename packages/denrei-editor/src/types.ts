@@ -1,4 +1,7 @@
 import type { ReactNode } from "react"
+import type { Awareness } from "y-protocols/awareness"
+import type { Doc } from "yjs"
+import type { RemotePerson } from "./remote-caret"
 
 export type Reference = { kind: string; id: string }
 
@@ -47,3 +50,11 @@ export type CommentEditorProps = {
     editable?: boolean
     "aria-label": string
 }
+
+export type Collaboration = {
+    document: Doc
+    awareness: Awareness
+    personOf: (clientId: number) => RemotePerson
+}
+
+export type CollaborativeEditorProps = Omit<DocumentEditorProps, "onCommit"> & { collaboration: Collaboration }

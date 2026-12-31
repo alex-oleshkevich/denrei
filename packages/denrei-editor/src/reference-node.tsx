@@ -1,4 +1,4 @@
-import { InputRule, mergeAttributes, Node } from "@tiptap/core"
+import { type Editor, InputRule, mergeAttributes, Node } from "@tiptap/core"
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react"
 import { createContext, type RefObject, use } from "react"
 import { referenceElement } from "./ReferenceChip"
@@ -35,9 +35,22 @@ function suggestionItem({ kind, id, label, hint, icon, group = "" }: ReferenceIt
     }
 }
 
-export function referenceNode(sources: RefObject<readonly ReferenceSource[]>) {
-    const source = (trigger: string) => sources.current.find((candidate) => candidate.trigger === trigger)
+export function referencePicker(
+    editor: Editor,
+    { trigger, allowSpaces, label, empty }: ReferenceSource,
+    sources: RefObject<readonly ReferenceSource[]>,
+) {
+    const source = () => sources.current.find((candidate) => candidate.trigger === trigger)
+    return suggestion(editor, `reference-${trigger}`, {
+        char: trigger,
+        allowSpaces,
+        label,
+        empty,
+        items: async (query) => ((await source()?.search(query)) ?? []).map(suggestionItem),
+    })
+}
 
+export function referenceNode(sources: RefObject<readonly ReferenceSource[]>) {
     return Node.create({
         name: "reference",
         group: "inline",
@@ -84,15 +97,7 @@ export function referenceNode(sources: RefObject<readonly ReferenceSource[]>) {
         renderMarkdown: (node) => `[[${node.attrs?.kind}:${node.attrs?.id}]]`,
 
         addProseMirrorPlugins() {
-            return sources.current.map(({ trigger, allowSpaces, label, empty }) =>
-                suggestion(this.editor, `reference-${trigger}`, {
-                    char: trigger,
-                    allowSpaces,
-                    label,
-                    empty,
-                    items: async (query) => ((await source(trigger)?.search(query)) ?? []).map(suggestionItem),
-                }),
-            )
+            return sources.current.map((source) => referencePicker(this.editor, source, sources))
         },
 
         addInputRules() {

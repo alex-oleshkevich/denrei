@@ -25,6 +25,10 @@
     contain-intrinsic-size: auto 1lh;
     overflow-clip-margin: --spacing(1);
 }
+/* Chromium types the first letter into a skipped block behind the caret, and skipping clips a remote caret's label. */
+[data-slot="rich-editor"] .ProseMirror > :nth-child(n + 30):is(.has-focus, :has(.remote-caret)) {
+    content-visibility: visible;
+}
 :is([data-slot="rich-text"], [data-slot="rich-editor"] .ProseMirror) {
     --doc-gap: calc(var(--doc-size) * 0.875);
     > :where(:not(:first-child)),
@@ -226,4 +230,56 @@
 [data-slot="rich-editor"] .ProseMirror p.is-editor-empty:first-child::before {
     @apply pointer-events-none text-fg-tertiary;
     content: attr(data-placeholder);
+}
+/* A remote caret takes no width: the padding is a hover target, cancelled by the margins. */
+.remote-caret {
+    margin-inline: -4px;
+    padding-inline: 4px;
+    background: linear-gradient(var(--remote-hue), var(--remote-hue)) center / 2px 100% no-repeat;
+    anchor-name: --remote-caret;
+    anchor-scope: --remote-caret;
+}
+/* Anchored to the caret, so the label flips inside the editor at its top and right edges instead of overflowing. */
+.remote-caret-label {
+    @apply pointer-events-none max-w-40 truncate rounded-sm px-1 font-medium text-meta text-on-solid leading-4;
+    position: absolute;
+    position-anchor: --remote-caret;
+    position-area: block-start span-inline-end;
+    margin-inline-start: 3px;
+    position-try-fallbacks:
+        flip-inline,
+        flip-block,
+        flip-block flip-inline;
+    background: var(--remote-hue);
+    animation: remote-caret-idle 300ms ease-out 3s forwards;
+}
+.remote-caret:hover .remote-caret-label {
+    animation: none;
+}
+/* A hidden label leaves the layout: an anchored one is laid out again on every keystroke. */
+@keyframes remote-caret-idle {
+    to {
+        display: none;
+        opacity: 0;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .remote-caret-label {
+        animation-duration: 0s;
+    }
+}
+@supports not (anchor-name: --remote-caret) {
+    .remote-caret {
+        position: relative;
+    }
+    .remote-caret-label {
+        bottom: 100%;
+        left: 3px;
+    }
+}
+[data-elsewhere="true"] {
+    display: none;
+}
+.remote-selection {
+    background: color-mix(in oklch, var(--remote-hue) 22%, transparent);
 }

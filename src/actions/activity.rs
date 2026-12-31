@@ -1,5 +1,5 @@
 use laravel::db::{self, Condition, Json};
-use laravel::model::{create, update};
+use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str::{Uuid, uuid};
 use laravel::time::Timestamp;
@@ -101,6 +101,7 @@ pub fn field_changes(fields: impl IntoIterator<Item = (&'static str, Value, Valu
 }
 
 async fn merge_text_edit(
+    workspace_id: Uuid,
     subject: Condition,
     actor_id: Uuid,
     kind: &str,
@@ -113,22 +114,33 @@ async fn merge_text_edit(
     }
 
     let window_start = laravel::now().minus(TEXT_EDIT_WINDOW_MINUTES.minutes()).timestamp();
+    let in_workspace = Activity::workspace_id.eq(workspace_id);
     let field = data["field"].as_str();
+    let mut candidates =
+        in_workspace.clone() & subject & Activity::kind.eq(kind) & Activity::created_at.gt(window_start);
+    if data.get("to").is_none() {
+        candidates &= Activity::actor_id.eq(actor_id);
+    }
+
     let recent = Activity::query()
-        .filter(subject & Activity::kind.eq(kind) & Activity::created_at.gt(window_start))
+        .filter(candidates)
         .filter(Condition::from(db::raw!("data->>'field' IS NOT DISTINCT FROM {field}")))
         .order_by(Activity::created_at.desc())
         .order_by(Activity::id.desc())
         .first()
         .await?;
-    let Some(mut activity) = recent.filter(|row| row.actor_id == actor_id) else {
+    let Some(activity) = recent.filter(|row| row.actor_id == actor_id) else {
         return Ok(None);
     };
 
     if let Some(to) = data.get("to") {
-        let mut data = activity.data.clone();
+        let mut data = activity.data;
         data["to"] = to.clone();
-        update!(activity { data }).await?;
+        Activity::query()
+            .filter(in_workspace & Activity::id.eq(activity.id))
+            .update()
+            .data(data)
+            .await?;
     }
 
     Ok(Some(Change {
@@ -147,7 +159,7 @@ pub async fn record_activity(
     data: Value,
     created_at: Option<Timestamp>,
 ) -> laravel::Result<Option<Change>> {
-    if let Some(change) = merge_text_edit(Activity::issue_id.eq(issue_id), actor_id, kind, &data).await? {
+    if let Some(change) = merge_text_edit(workspace_id, Activity::issue_id.eq(issue_id), actor_id, kind, &data).await? {
         return Ok(Some(change));
     }
 
@@ -191,7 +203,7 @@ pub async fn record_subject_activity(
         Subject::Release(id) => (Activity::release_id.eq(id), None, Some(id), None),
         Subject::Page(id) => (Activity::page_id.eq(id), None, None, Some(id)),
     };
-    if let Some(change) = merge_text_edit(is_subject, actor_id, kind, &data).await? {
+    if let Some(change) = merge_text_edit(workspace_id, is_subject, actor_id, kind, &data).await? {
         return Ok(change);
     }
 

@@ -27,8 +27,10 @@ pub struct PageListFilters {
 }
 
 #[laravel::query]
-pub struct PageVersion {
-    known_version: Option<i32>,
+pub struct PageParts {
+    /// An open editor holds the text already.
+    #[default]
+    skip_body: bool,
 }
 
 pub async fn index(
@@ -94,7 +96,7 @@ pub async fn store(
     let is_blank = input.title.is_none() && input.body.is_none() && input.icon.is_none();
     let page = create_page(workspace.id, user.id, input, is_blank, &scope).await?;
 
-    Ok(Created(page_detail(workspace.id, &page, None).await?))
+    Ok(Created(page_detail(workspace.id, &page).await?))
 }
 
 pub async fn show(
@@ -103,7 +105,7 @@ pub async fn show(
         slug: SlugParam(slug),
         page_id,
     }): Params<PageParams>,
-    Query(version): Query<PageVersion>,
+    Query(parts): Query<PageParts>,
 ) -> laravel::Result<Json<PageDetail>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
@@ -112,7 +114,12 @@ pub async fn show(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    Ok(Json(page_detail(workspace.id, &page, version.known_version).await?))
+    let mut detail = page_detail(workspace.id, &page).await?;
+    if parts.skip_body && page.deleted_at.is_none() {
+        detail.body = None;
+    }
+
+    Ok(Json(detail))
 }
 
 pub async fn update(
@@ -128,8 +135,8 @@ pub async fn update(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    match update_page(workspace.id, user.id, page_id, change, &scope).await? {
-        PageWrite::Saved(page) => Ok(Json(page_detail(workspace.id, &page, None).await?).into_response()),
+    match update_page(workspace.id, user.id, page_id, change, &[], &scope).await? {
+        PageWrite::Saved(page) => Ok(Json(page_detail(workspace.id, &page).await?).into_response()),
         PageWrite::Conflict(page) => Ok((StatusCode::CONFLICT, Json(PageConflict::from(page))).into_response()),
     }
 }
@@ -161,7 +168,7 @@ pub async fn restore(
         .ok_or_else(|| laravel::abort(404))?;
     let page = restore_page(workspace.id, user.id, page_id).await?;
 
-    Ok(Json(page_detail(workspace.id, &page, None).await?))
+    Ok(Json(page_detail(workspace.id, &page).await?))
 }
 
 pub async fn duplicate(
@@ -177,7 +184,7 @@ pub async fn duplicate(
         .ok_or_else(|| laravel::abort(404))?;
     let page = duplicate_page(workspace.id, user.id, page_id, &scope).await?;
 
-    Ok(Created(page_detail(workspace.id, &page, None).await?))
+    Ok(Created(page_detail(workspace.id, &page).await?))
 }
 
 pub async fn forever(

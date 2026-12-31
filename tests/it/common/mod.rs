@@ -3,6 +3,7 @@ pub mod http;
 pub mod logs;
 pub mod mcp;
 pub mod roster;
+pub mod ws;
 
 use laravel::config::database::{ConnectionConfig, Source};
 use laravel::db::{self, Connection};

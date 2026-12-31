@@ -1,6 +1,7 @@
 use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
 use laravel::http::middleware::{LimitUploads, TrimStrings};
+use laravel::prelude::*;
 use laravel::{Application, model};
 
 use crate::actions::files::VIDEO_LIMIT_BYTES;
@@ -14,9 +15,17 @@ use crate::http::middleware::{
 };
 use crate::mail::{self, Smtp, SmtpTransport};
 use crate::models::User;
+use crate::page_rooms::Rooms;
 use crate::routes;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
+
+// The server only stops after this many days, so the tick in practice runs at shutdown.
+const ROOMS_TICK_DAYS: i64 = 365;
+
+async fn close_page_rooms(rooms: Inject<Rooms>) -> laravel::Result<()> {
+    rooms.close_all().await
+}
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
@@ -54,6 +63,13 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_errors(|errors, _| {
             errors.respond(api_errors_are_json);
+        })
+        .with_ticks(|ticks, _| {
+            ticks
+                .every(ROOMS_TICK_DAYS.days(), close_page_rooms)
+                .name("close-page-rooms")
+                .when(|host| host.is_server())
+                .run_on_shutdown();
         })
         .with_commands(|commands, _| {
             commands.add::<Serve>();

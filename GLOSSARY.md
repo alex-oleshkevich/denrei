@@ -197,6 +197,10 @@ only. A new term goes here before a schema or code uses it.
   agent can read and edit every page. A trashed page is deleted after 30 days.
   _Avoid_: doc, document, note
 
+**Page document**
+: The shared Yjs document of a page that people edit together. It is kept while the page was edited
+  recently. The page's markdown body stays its text.
+
 **Subpage**
 : A page under another page, its parent, in the same home. Pages under one parent keep the order
   people give them. Trashing, restoring, deleting or moving a page takes its subpages with it.

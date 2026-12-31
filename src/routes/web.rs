@@ -10,8 +10,9 @@ use crate::http::handlers::{
     activity, agent_sessions, agents, comment_reactions, comments, config, connections, criteria, epic_activity,
     epic_comments, epic_pages, epics, favorites, files, github, invitations, issue_labels, issue_mentions,
     issue_relations, issue_restores, issues, label_merges, labels, link_targets, live, loops, mcp_servers, me, members,
-    memories, mockups, oauth, overviews, pages, password_resets, plan_board, plan_content, plan_round, plans, projects,
-    references, registrations, repositories, runners, search, sessions, spa, uploads, webhooks, workspaces,
+    memories, mockups, oauth, overviews, page_socket, pages, password_resets, plan_board, plan_content, plan_round,
+    plans, projects, references, registrations, repositories, runners, search, sessions, spa, uploads, webhooks,
+    workspaces,
 };
 use crate::http::middleware::reject_nul_bytes;
 use crate::http::principal::authenticate_token;
@@ -567,6 +568,15 @@ fn github_routes(route: &mut Router) {
     });
 }
 
+// Not behind Authenticate: a Clerk socket proves itself with its first frame.
+fn socket_routes(route: &mut Router) {
+    route.get("/workspaces/{slug}/ws", live::show);
+    // Reads a token only to refuse it: a read-only key passes every GET.
+    route.middleware(authenticate_token).group(|route| {
+        route.get("/workspaces/{slug}/pages/{page_id}/ws", page_socket::show);
+    });
+}
+
 pub fn routes(route: &mut Router, auth: &Auth) {
     // The SPA's JSON endpoints live here, not in api.rs: password mode needs the web group's session cookie and CSRF check.
     route
@@ -600,8 +610,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
 
             route.get("/invitations/{token}", invitations::show);
 
-            // Not behind Authenticate: a Clerk socket proves itself with its first frame.
-            route.get("/workspaces/{slug}/ws", live::show);
+            socket_routes(route);
 
             route.middleware(Authenticate::via::<AppGuard>()).group(|route| {
                 connection_routes(route);
