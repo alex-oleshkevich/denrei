@@ -422,17 +422,17 @@ const WorkspaceSettingsProjectsKeySecretsRoute =
     path: '/secrets',
     getParentRoute: () => WorkspaceSettingsProjectsKeyRoute,
   } as any)
-const WorkspaceSettingsProjectsKeyStatusesRoute =
-  WorkspaceSettingsProjectsKeyStatusesRouteImport.update({
-    id: '/statuses',
-    path: '/statuses',
-    getParentRoute: () => WorkspaceSettingsProjectsKeyRoute,
-  } as any)
 const WorkspaceSettingsWebhooksWebhook_idEditRoute =
   WorkspaceSettingsWebhooksWebhook_idEditRouteImport.update({
     id: '/webhooks_/$webhook_id/edit',
     path: '/webhooks/$webhook_id/edit',
     getParentRoute: () => WorkspaceSettingsRouteRoute,
+  } as any)
+const WorkspaceSettingsProjectsKeyStatusesRoute =
+  WorkspaceSettingsProjectsKeyStatusesRouteImport.update({
+    id: '/statuses',
+    path: '/statuses',
+    getParentRoute: () => WorkspaceSettingsProjectsKeyRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -1295,19 +1295,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceSettingsProjectsKeySecretsRouteImport
       parentRoute: typeof WorkspaceSettingsProjectsKeyRoute
     }
-    '/$workspace/settings/projects/$key/statuses': {
-      id: '/$workspace/settings/projects/$key/statuses'
-      path: '/statuses'
-      fullPath: '/$workspace/settings/projects/$key/statuses'
-      preLoaderRoute: typeof WorkspaceSettingsProjectsKeyStatusesRouteImport
-      parentRoute: typeof WorkspaceSettingsProjectsKeyRoute
-    }
     '/$workspace/settings/webhooks_/$webhook_id/edit': {
       id: '/$workspace/settings/webhooks_/$webhook_id/edit'
       path: '/webhooks/$webhook_id/edit'
       fullPath: '/$workspace/settings/webhooks/$webhook_id/edit'
       preLoaderRoute: typeof WorkspaceSettingsWebhooksWebhook_idEditRouteImport
       parentRoute: typeof WorkspaceSettingsRouteRoute
+    }
+    '/$workspace/settings/projects/$key/statuses': {
+      id: '/$workspace/settings/projects/$key/statuses'
+      path: '/statuses'
+      fullPath: '/$workspace/settings/projects/$key/statuses'
+      preLoaderRoute: typeof WorkspaceSettingsProjectsKeyStatusesRouteImport
+      parentRoute: typeof WorkspaceSettingsProjectsKeyRoute
     }
   }
 }

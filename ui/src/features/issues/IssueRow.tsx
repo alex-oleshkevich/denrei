@@ -81,12 +81,17 @@ export function PropertyPill({ name, value, status }: PropertyPillProps) {
 export type SpendTextProps = { spend: IssueSpendData; className?: string }
 
 export function SpendText({ spend, className }: SpendTextProps) {
-    const text = `${rowUsageText(spend)}${spend.is_cost_partial ? "+" : ""}`
-    const hint = spend.is_cost_partial ? ". Some sessions did not report a cost." : ""
+    const hint = spend.is_cost_partial ? "Some sessions did not report a cost." : undefined
     return (
-        <span title={`Spend: ${text}${hint}`} className={cn("tabular shrink-0 whitespace-nowrap", className)}>
+        // The row's link covers the text, so the hint needs a layer above it to show on hover.
+        <span title={hint} className={cn("tabular shrink-0 whitespace-nowrap", hint && "relative z-[1]", className)}>
             <span className="sr-only">Spend: </span>
-            {text}
+            {rowUsageText(spend)}
+            {hint && (
+                <>
+                    +<span className="sr-only">. {hint}</span>
+                </>
+            )}
         </span>
     )
 }
