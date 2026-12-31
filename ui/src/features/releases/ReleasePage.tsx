@@ -186,18 +186,7 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
                 phoneTitle="Releases"
                 wideActions={
                     canFill &&
-                    (pickerError ? (
-                        <Button
-                            variant="ghost"
-                            title={pickerError.message}
-                            onClick={() => {
-                                projectIssues.retry()
-                                projectReleases.retry()
-                            }}
-                        >
-                            Reload issues
-                        </Button>
-                    ) : (
+                    !pickerError && (
                         <AddIssuesPicker
                             projectKey={project.key}
                             field="release_id"
@@ -223,7 +212,7 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
                                 <CollapsibleLabel>Add issues</CollapsibleLabel>
                             </Button>
                         </AddIssuesPicker>
-                    ))
+                    )
                 }
                 create={
                     canFill && (
@@ -240,11 +229,25 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
                     )
                 }
                 actions={
-                    <RowMenu
-                        label="Release actions"
-                        className="size-8"
-                        getActions={() => commandActions(PAGE_COMMAND_IDS, { workspace, release: commands })}
-                    />
+                    <>
+                        {canFill && pickerError && (
+                            <Button
+                                variant="ghost"
+                                title={pickerError.message}
+                                onClick={() => {
+                                    projectIssues.retry()
+                                    projectReleases.retry()
+                                }}
+                            >
+                                Reload issues
+                            </Button>
+                        )}
+                        <RowMenu
+                            label="Release actions"
+                            className="size-8"
+                            getActions={() => commandActions(PAGE_COMMAND_IDS, { workspace, release: commands })}
+                        />
+                    </>
                 }
             />
             <ReleaseBody
