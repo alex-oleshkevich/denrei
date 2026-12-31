@@ -1,5 +1,6 @@
 import { type ComponentProps, memo, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
+import { type AgentChange, CORNER_BADGE, useAgentMotion, ValueSwap } from "./agent-change"
 import { type Hue, hueSolidClass } from "./initial-mark"
 
 export type PillTone = "neutral" | "brand" | "danger"
@@ -47,25 +48,45 @@ export type ChipProps = Omit<ComponentProps<"button">, "children"> & {
     icon?: ReactNode
     iconClassName?: string
     label: ReactNode
+    /** What an agent just changed. The chip shows it when `changeValue` is what changed. */
+    change?: AgentChange
+    changeValue?: string | number | null
 }
 
 /** 30px property chip rendered as a `<button>` that spreads props and ref, so it can be a picker or menu trigger. */
-export const Chip = memo(function Chip({ icon, iconClassName, label, className, ...props }: ChipProps) {
+export const Chip = memo(function Chip({
+    icon,
+    iconClassName,
+    label,
+    change,
+    changeValue,
+    className,
+    ...props
+}: ChipProps) {
+    const motion = useAgentMotion(changeValue, change, CORNER_BADGE)
     return (
         <button
             type="button"
             className={cn(
-                "flex h-control max-w-[220px] items-center gap-1.5 rounded-lg border border-line-secondary bg-panel px-2 text-fg-secondary text-ui hover:bg-band hover:text-fg-primary aria-expanded:bg-band disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
+                "relative flex h-control max-w-[220px] items-center gap-1.5 rounded-lg border border-line-secondary bg-panel px-2 text-fg-secondary text-ui hover:bg-band hover:text-fg-primary aria-expanded:bg-band disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
+                motion.className,
                 className,
             )}
             {...props}
         >
             {icon && (
                 <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center", iconClassName)}>
-                    {icon}
+                    <ValueSwap value={changeValue} change={change}>
+                        {icon}
+                    </ValueSwap>
                 </span>
             )}
-            <span className="min-w-0 truncate">{label}</span>
+            <span className="min-w-0 truncate">
+                <ValueSwap value={changeValue} change={change} truncates>
+                    {label}
+                </ValueSwap>
+            </span>
+            {motion.badge}
         </button>
     )
 })

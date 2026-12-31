@@ -1,3 +1,4 @@
+import { SampleChange } from "@denrei/kit/components/app/agent-change-sample"
 import { GroupBand, List, RowTitleLink } from "@denrei/kit/components/app/list"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
@@ -189,4 +190,8 @@ export const WithSpendTokensOnly = meta.story({ args: { spend: { ...spend, cost_
 export const WithSpendNarrow = meta.story({
     ...Narrow.input,
     args: { ...Narrow.input.args, pullRequest, spend },
+})
+
+export const ByAnAgent = meta.story({
+    render: (args) => <SampleChange>{(change) => <IssueRow {...args} change={change} />}</SampleChange>,
 })

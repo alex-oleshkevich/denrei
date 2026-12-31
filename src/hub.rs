@@ -34,7 +34,7 @@ use crate::actions::relations::relations_view;
 use crate::actions::release_statuses::release_status_view;
 use crate::actions::releases::release_view;
 use crate::actions::runners::runner_view;
-use crate::models::{Comment, EpicComment, Project, Workspace, WorkspaceInvitation};
+use crate::models::{Comment, EpicComment, Project, User, UserKind, Workspace, WorkspaceInvitation};
 use crate::page_rooms::{AgentEdit, Rooms};
 use crate::runner::{RunnerKey, RunnerRegistry};
 
@@ -66,8 +66,19 @@ struct Notification {
     changes: Vec<Change>,
 }
 
+/// The agent that made a delta, for open screens to show it.
+#[derive(Serialize)]
+pub struct AgentWriter {
+    user_id: Uuid,
+    name: String,
+}
+
 pub enum Event {
-    Delta { sync_id: i64, changes: Vec<Change> },
+    Delta {
+        sync_id: i64,
+        agent: Option<AgentWriter>,
+        changes: Vec<Change>,
+    },
     Resync(&'static str),
 }
 
@@ -267,7 +278,12 @@ impl Hub {
                 _ => load(&change.model, change.id, workspace_id).await?,
             };
         }
-        let _ = channel.send(Arc::new(Event::Delta { sync_id, changes }));
+        let agent = writing_agent(&changes).await?;
+        let _ = channel.send(Arc::new(Event::Delta {
+            sync_id,
+            agent,
+            changes,
+        }));
 
         Ok(())
     }
@@ -332,6 +348,23 @@ async fn connect() -> laravel::Result<Listener> {
         _client: client,
         connection,
     })
+}
+
+// Every write adds activity in its own transaction, so that row names the writer of the whole delta.
+async fn writing_agent(changes: &[Change]) -> laravel::Result<Option<AgentWriter>> {
+    let Some(actor_id) = changes
+        .iter()
+        .filter(|change| change.model == "activity")
+        .find_map(|change| change.data.as_ref()?["actor_id"].as_str()?.parse::<Uuid>().ok())
+    else {
+        return Ok(None);
+    };
+    let agent = User::first_where(User::id.eq(actor_id) & User::kind.eq(UserKind::Agent)).await?;
+
+    Ok(agent.map(|user| AgentWriter {
+        user_id: user.id,
+        name: user.name,
+    }))
 }
 
 async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Option<Value>> {

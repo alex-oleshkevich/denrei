@@ -11,6 +11,7 @@ import { type IssuePickerKind, usePageCommandContext } from "@/commands"
 import type { AppView } from "@/features/apps"
 import { releaseStatusLabel } from "@/features/releases/release-parts"
 import type { ReleaseView } from "@/features/releases/releases-data"
+import { useAgentChange } from "@/lib/live"
 import { useFileTransfer } from "@/lib/uploads"
 import { AppPicker, appNames } from "./AppPicker"
 import { EpicLink } from "./EpicLink"
@@ -78,6 +79,7 @@ export const IssuePeekBody = memo(function IssuePeekBody({
     onDelete,
 }: IssuePeekBodyProps) {
     const { open, setOpen, openChange } = useIssueProperties()
+    const change = useAgentChange(issue.issue_id)
     const [isAddingCriterion, setAddingCriterion] = useState(false)
     usePageCommandContext({
         issue: issueCommandContext({
@@ -147,21 +149,39 @@ export const IssuePeekBody = memo(function IssuePeekBody({
                         onOpenChange={openChange}
                         trigger={(property, { status: current, assignee, delegate, reporter }) => {
                             if (property === "status")
-                                return <Chip icon={<StatusIcon status={current} />} label={current?.name ?? "Status"} />
+                                return (
+                                    <Chip
+                                        icon={<StatusIcon status={current} />}
+                                        label={current?.name ?? "Status"}
+                                        change={change}
+                                        changeValue={issue.status_id}
+                                    />
+                                )
                             if (property === "priority")
                                 return (
                                     <Chip
                                         icon={<PriorityIcon priority={issue.priority} />}
                                         label={PRIORITY_LABELS[issue.priority]}
+                                        change={change}
+                                        changeValue={issue.priority}
                                     />
                                 )
                             if (property === "type")
-                                return <Chip icon={<TypeIcon type={issue.type} />} label={TYPE_LABELS[issue.type]} />
+                                return (
+                                    <Chip
+                                        icon={<TypeIcon type={issue.type} />}
+                                        label={TYPE_LABELS[issue.type]}
+                                        change={change}
+                                        changeValue={issue.type}
+                                    />
+                                )
                             if (property === "delegate")
                                 return (
                                     <Chip
                                         icon={<Person person={delegate} size={AVATAR_SIZE} />}
                                         label={delegate?.name ?? "Delegate"}
+                                        change={change}
+                                        changeValue={issue.delegate_id}
                                     />
                                 )
                             const person = property === "assignee" ? assignee : reporter
@@ -176,6 +196,8 @@ export const IssuePeekBody = memo(function IssuePeekBody({
                                                 : person.name
                                             : fallback
                                     }
+                                    change={change}
+                                    changeValue={property === "assignee" ? issue.assignee_id : issue.reporter_id}
                                 />
                             )
                         }}
@@ -188,11 +210,13 @@ export const IssuePeekBody = memo(function IssuePeekBody({
                             open={open === "epic"}
                             onOpenChange={openChange("epic")}
                         >
-                            {epic ? (
-                                <Chip icon={<HueDot hue={epic.hue} />} label={epic.title} title={epic.title} />
-                            ) : (
-                                <Chip icon={<Layers className="text-fg-tertiary" />} label="Epic" />
-                            )}
+                            <Chip
+                                icon={epic ? <HueDot hue={epic.hue} /> : <Layers className="text-fg-tertiary" />}
+                                label={epic?.title ?? "Epic"}
+                                title={epic?.title}
+                                change={change}
+                                changeValue={issue.epic_id}
+                            />
                         </EpicPicker>
                         {epic && <EpicLink workspace={workspace} projectKey={projectKey} epic_id={epic.epic_id} />}
                     </span>
@@ -203,11 +227,13 @@ export const IssuePeekBody = memo(function IssuePeekBody({
                         open={open === "apps"}
                         onOpenChange={openChange("apps")}
                     >
-                        {issueApps ? (
-                            <Chip icon={<Boxes />} label={issueApps} title={issueApps} />
-                        ) : (
-                            <Chip icon={<Boxes className="text-fg-tertiary" />} label="Apps" />
-                        )}
+                        <Chip
+                            icon={<Boxes className={issueApps ? undefined : "text-fg-tertiary"} />}
+                            label={issueApps || "Apps"}
+                            title={issueApps || undefined}
+                            change={change}
+                            changeValue={issue.app_ids.join()}
+                        />
                     </AppPicker>
                     <span className="flex items-center">
                         <ReleasePicker
@@ -217,15 +243,19 @@ export const IssuePeekBody = memo(function IssuePeekBody({
                             open={open === "release"}
                             onOpenChange={openChange("release")}
                         >
-                            {release ? (
-                                <Chip
-                                    icon={<StatusIcon status={release.status} />}
-                                    label={releaseStatusLabel(release)}
-                                    title={releaseStatusLabel(release)}
-                                />
-                            ) : (
-                                <Chip icon={<Rocket className="text-fg-tertiary" />} label="Release" />
-                            )}
+                            <Chip
+                                icon={
+                                    release ? (
+                                        <StatusIcon status={release.status} />
+                                    ) : (
+                                        <Rocket className="text-fg-tertiary" />
+                                    )
+                                }
+                                label={release ? releaseStatusLabel(release) : "Release"}
+                                title={release && releaseStatusLabel(release)}
+                                change={change}
+                                changeValue={issue.release_id}
+                            />
                         </ReleasePicker>
                         {release && (
                             <ReleaseLink
@@ -240,6 +270,7 @@ export const IssuePeekBody = memo(function IssuePeekBody({
                         labels={offered}
                         picked={issueLabels}
                         onChange={(label_ids) => onChange({ label_ids })}
+                        change={change}
                         open={open === "labels"}
                         onOpenChange={openChange("labels")}
                     />

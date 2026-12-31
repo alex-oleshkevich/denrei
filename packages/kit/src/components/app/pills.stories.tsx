@@ -1,5 +1,6 @@
 import { Ban, CircleCheck, Rocket, ShieldCheck } from "lucide-react"
 import preview from "../../../.storybook/preview"
+import { SampleChange } from "./agent-change-sample"
 import { HUES } from "./initial-mark"
 import { Chip, HueDot, type LabelData, LabelPill, LabelPills, Pill, PillList } from "./pills"
 
@@ -85,6 +86,14 @@ export const PropertyChip = meta.story({
 
 export const DisabledChip = meta.story({
     render: () => <Chip icon={<Rocket />} label="Release" disabled />,
+})
+
+export const ChipChangedByAnAgent = meta.story({
+    render: () => (
+        <SampleChange>
+            {(change) => <Chip icon={<Rocket />} label="Release" change={change} changeValue="release" />}
+        </SampleChange>
+    ),
 })
 
 export const LabelPerHue = meta.story({

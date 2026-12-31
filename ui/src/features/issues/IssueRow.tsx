@@ -1,3 +1,4 @@
+import { type AgentChange, useAgentMotion, ValueSwap } from "@denrei/kit/components/app/agent-change"
 import { ListRow, RowTitleLink } from "@denrei/kit/components/app/list"
 import { Person, type PersonData } from "@denrei/kit/components/app/people"
 import { type LabelData, LabelPills, Pill } from "@denrei/kit/components/app/pills"
@@ -118,6 +119,9 @@ export type IssueRowProps = Omit<ComponentProps<typeof ListRow>, "title" | "chil
     link?: ReactElement
     wrapProperty?: WrapProperty
     actions?: ReactNode
+    /** What an agent just changed. The row shows it when `changeValue` is what changed. */
+    change?: AgentChange
+    changeValue?: string
 }
 
 /**
@@ -145,9 +149,13 @@ export const IssueRow = memo(function IssueRow({
     link,
     wrapProperty,
     actions,
+    change,
+    changeValue,
     className,
     ...props
 }: IssueRowProps) {
+    // On a phone the title starts at the left edge, so the avatar moves up onto the row's edge.
+    const motion = useAgentMotion(changeValue, change, "right-auto left-0 max-md:top-0")
     const priorityLabel = PRIORITY_LABELS[priority] ?? PRIORITY_LABELS[0]
     const assigneeMark = (
         <>
@@ -166,15 +174,19 @@ export const IssueRow = memo(function IssueRow({
             {...props}
             className={cn(
                 "@max-md/panel:h-auto @max-md/panel:min-h-[calc(var(--spacing-row)*1.6)] max-md:h-auto max-md:min-h-[calc(var(--spacing-row)*1.6)] max-md:py-2.5",
+                motion.className,
                 className,
             )}
         >
+            {motion.badge}
             {propertyTrigger(
                 wrapProperty,
                 "priority",
                 `Priority: ${priorityLabel}`,
                 "-m-1 grid shrink-0 place-items-center p-1 max-md:hidden",
-                <PriorityIcon priority={priority} />,
+                <ValueSwap value={priority} change={change}>
+                    <PriorityIcon priority={priority} />
+                </ValueSwap>,
             )}
             <IssueKeyColumn issueKey={issueKey} className="max-md:hidden" />
             {propertyTrigger(
@@ -182,7 +194,9 @@ export const IssueRow = memo(function IssueRow({
                 "status",
                 `Status: ${status?.name ?? "None"}`,
                 "-m-1 grid shrink-0 place-items-center p-1 max-md:hidden",
-                <StatusIcon status={status} />,
+                <ValueSwap value={status?.name} change={change}>
+                    <StatusIcon status={status} />
+                </ValueSwap>,
             )}
             <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="flex min-w-0 items-center gap-2">
@@ -256,7 +270,9 @@ export const IssueRow = memo(function IssueRow({
                             "assignee",
                             `Assignee: ${assignee?.name ?? "Unassigned"}`,
                             "flex rounded-full p-0.5",
-                            <Person person={assignee} />,
+                            <ValueSwap value={assignee?.name} change={change}>
+                                <Person person={assignee} />
+                            </ValueSwap>,
                         )}
                     </span>
                 </RowColumn>

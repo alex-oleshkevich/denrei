@@ -5,6 +5,7 @@ import { type ComponentProps, createContext, type MouseEventHandler, memo, type 
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
 import { Skeleton } from "../ui/skeleton"
+import { type AgentChange, CORNER_BADGE, useAgentMotion, ValueSwap } from "./agent-change"
 import { BottomSheet } from "./bottom-sheet"
 import { usePickerOpen } from "./pickers/PickerList"
 
@@ -108,18 +109,24 @@ export type PropRowProps = useRender.ComponentProps<"button"> & {
     label?: string
     /** Shown in the muted tone when `children` is empty, e.g. "No epic"; next to a visible `label` it is "None". */
     emptyText?: string
+    /** What an agent just changed. The row shows it when `changeValue` is what changed. */
+    change?: AgentChange
+    changeValue?: string | number | null
 }
 
 export const PropRow = memo(function PropRow({
     icon,
     label,
     emptyText = "None",
+    change,
+    changeValue,
     className,
     children,
     render,
     ...props
 }: PropRowProps) {
     const strip = usePropStrip()
+    const motion = useAgentMotion(changeValue, change, CORNER_BADGE)
     const name = label && <span className="shrink-0 text-fg-tertiary md:sr-only">{label}</span>
     return useRender({
         defaultTagName: "button",
@@ -130,23 +137,30 @@ export const PropRow = memo(function PropRow({
                 className: cn(
                     "flex h-control w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left font-medium text-fg-secondary text-ui transition-colors duration-150 hover:bg-band hover:text-fg-primary hover:duration-0 disabled:hover:bg-transparent disabled:hover:text-fg-secondary aria-expanded:bg-band aria-expanded:text-fg-primary",
                     strip && "h-touch w-auto max-w-full rounded-full border border-line-secondary px-3",
+                    motion.className,
+                    "relative",
                     className,
                 ),
                 children: (
                     <>
                         {strip && name}
                         <span aria-hidden className="grid size-4 shrink-0 place-items-center [&_svg]:size-3.5">
-                            {icon}
+                            <ValueSwap value={changeValue} change={change}>
+                                {icon}
+                            </ValueSwap>
                         </span>
                         {!strip && name}
                         <span className={cn("min-w-0 flex-1 truncate", label && !strip && "max-md:text-right")}>
-                            {children ?? (
-                                <span className="text-fg-tertiary">
-                                    <span className={cn(label && "max-md:hidden")}>{emptyText}</span>
-                                    {label && <span className="md:hidden">None</span>}
-                                </span>
-                            )}
+                            <ValueSwap value={changeValue} change={change} truncates>
+                                {children ?? (
+                                    <span className="text-fg-tertiary">
+                                        <span className={cn(label && "max-md:hidden")}>{emptyText}</span>
+                                        {label && <span className="md:hidden">None</span>}
+                                    </span>
+                                )}
+                            </ValueSwap>
                         </span>
+                        {motion.badge}
                     </>
                 ),
             },
@@ -156,6 +170,11 @@ export const PropRow = memo(function PropRow({
 })
 
 export type ItemRowProps = Omit<ComponentProps<"div">, "children"> & {
+    /** What an agent just changed. The row shows it when `changeValue` is what changed. */
+    change?: AgentChange
+    changeValue?: string
+    /** Takes the row out with a fade. */
+    isLeaving?: boolean
     indicator: ReactNode
     indicatorLabel?: string
     onIndicatorClick?: MouseEventHandler<HTMLButtonElement>
@@ -171,18 +190,24 @@ export const ItemRow = memo(function ItemRow({
     text,
     meta,
     muted,
+    change,
+    changeValue,
+    isLeaving,
     className,
     ...props
 }: ItemRowProps) {
+    const motion = useAgentMotion(changeValue, change, CORNER_BADGE)
     return (
         <div
             data-list-row
             className={cn(
-                "group/row -mx-2 flex min-h-prop w-[calc(100%+1rem)] items-start gap-2.5 rounded-lg px-2 text-ui outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus",
+                "group/row relative -mx-2 flex min-h-prop w-[calc(100%+1rem)] items-start gap-2.5 rounded-lg px-2 text-ui outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus",
+                isLeaving ? "change-out" : motion.className,
                 className,
             )}
             {...props}
         >
+            {motion.badge}
             {onIndicatorClick ? (
                 <button
                     type="button"
