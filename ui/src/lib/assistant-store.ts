@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react"
-import { createStore } from "@/lib/create-store"
+import { createStore } from "./create-store"
 
 type AssistantState = {
     isOpen: boolean

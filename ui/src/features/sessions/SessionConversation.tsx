@@ -1,3 +1,4 @@
+import type { ComposerDraft } from "@denrei/kit/components/app/composer"
 import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { type ReactElement, type ReactNode, type Ref, useImperativeHandle, useRef, useState } from "react"

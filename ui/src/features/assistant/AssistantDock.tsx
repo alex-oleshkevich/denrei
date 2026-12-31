@@ -5,8 +5,8 @@ import { Sparkles, TextSelect } from "lucide-react"
 import { type ReactNode, Suspense, useRef, useState } from "react"
 import { CommandButton, commands, usePageCommandContext } from "@/commands"
 import { HotkeyHint } from "@/commands/HotkeyHint"
+import { assistantDraft, assistantStore, chatKeyOf, useAssistantChat, useIsAssistantOpen } from "@/lib/assistant-store"
 import { lazyPart } from "@/lib/lazy-part"
-import { assistantDraft, assistantStore, chatKeyOf, useAssistantChat, useIsAssistantOpen } from "./assistant-store"
 
 const MAX_SELECTED_TEXT_CHARS = 20_000
 const SELECTION_LABEL_CHARS = 40
@@ -117,6 +117,8 @@ export function AssistantDock({ workspace, projectId, subject, selectionWithin, 
             {isOpen && (
                 <Suspense fallback={null}>
                     <AssistantPanel
+                        // The message box reads its draft once, so another chat key needs another box.
+                        key={chatKey}
                         workspace={workspace}
                         projectId={projectId}
                         sessionId={sessionId}
