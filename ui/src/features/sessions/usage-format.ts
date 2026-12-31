@@ -51,7 +51,7 @@ export function resetTime(iso: string, now = Date.now()): string {
 
 export const asOfText = (reportedAt: string) => `As of ${ago(reportedAt)}`
 
-export function rowUsageText({ cost_usd, tokens: tokenUsage }: SessionSummary): string {
+export function rowUsageText({ cost_usd, tokens: tokenUsage }: Pick<SessionSummary, "cost_usd" | "tokens">): string {
     if (cost_usd !== null) return costText(cost_usd)
     return tokenUsage ? `${tokens(tokenUsage.input + tokenUsage.output)} tokens` : ""
 }

@@ -8,6 +8,7 @@ import {
     sampleLabels,
     sampleMembers,
     sampleProjectPullRequests,
+    sampleProjectSpend,
     sampleReleasedIssues,
     sampleReleaseViews,
     sampleStatuses,
@@ -94,6 +95,10 @@ export const WithPullRequests = meta.story({
         agents: [buildAgent],
         issues: labelled.map((issue, index) => ({ ...issue, delegate_id: index % 3 ? null : buildAgent.id })),
     },
+})
+
+export const WithSpend = meta.story({
+    args: { ...WithPullRequests.input.args, spend: new Map(sampleProjectSpend.map((item) => [item.issue_id, item])) },
 })
 
 export const Empty = meta.story({

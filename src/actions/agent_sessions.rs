@@ -40,7 +40,7 @@ const MAX_WAKES_PER_DAY: i64 = 20;
 const CI_PROMPT_START: &str = "CI failed on pull request";
 const MENTION_OPEN: &str = "[[user:";
 const UUID_LENGTH: usize = 36;
-const MICRO_USD_PER_USD: f64 = 1_000_000.0;
+pub(crate) const MICRO_USD_PER_USD: f64 = 1_000_000.0;
 const MAX_SELECTED_ITEMS: usize = 200;
 const MAX_SELECTED_ID_BYTES: usize = 128;
 
@@ -106,10 +106,10 @@ struct ContextUsage {
 }
 
 #[derive(Serialize)]
-struct TokenUsage {
-    input: i64,
-    output: i64,
-    cached_input: i64,
+pub(crate) struct TokenUsage {
+    pub(crate) input: i64,
+    pub(crate) output: i64,
+    pub(crate) cached_input: i64,
 }
 
 #[derive(Serialize)]

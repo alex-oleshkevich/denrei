@@ -39,4 +39,5 @@ export {
     waitingMessages,
 } from "./sessions-data"
 export { parseSessionsSearch, type SessionsSearch } from "./sessions-search"
+export { UsageRows } from "./UsageRows"
 export { useNewSession } from "./use-new-session"

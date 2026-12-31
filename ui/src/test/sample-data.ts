@@ -12,6 +12,7 @@ import {
     type WorkspaceLabel,
     withStartedFill,
 } from "@/features/issues"
+import type { IssueSpendData } from "@/features/issues/issue-spend-data"
 import type { ProjectPullRequest } from "@/features/issues/pull-requests-data"
 import type { ProjectData } from "@/features/projects"
 import type { ReleaseActivity, ReleaseDetail, ReleaseView } from "@/features/releases"
@@ -390,6 +391,18 @@ export const sampleProjectPullRequests: ProjectPullRequest[] = sampleIssues.flat
     const number = 80 + index
     const link = `https://github.com/acme/mobile/pull/${number}`
     return [{ issue_id: issue.issue_id, state, checks, number, title: issue.title, link, code_host_state: "active" }]
+})
+
+const SAMPLE_SPEND: IssueSpendData[] = [
+    { tokens: { input: 698_000, output: 62_000, cached_input: 2_100_000 }, cost_usd: 4.96, is_cost_partial: false },
+    { tokens: { input: 412_000, output: 38_000, cached_input: 1_200_000 }, cost_usd: 3.12, is_cost_partial: true },
+    { tokens: { input: 520_000, output: 61_000, cached_input: 1_800_000 }, cost_usd: null, is_cost_partial: false },
+]
+
+/** Every fourth issue has no spend. */
+export const sampleProjectSpend = sampleIssues.flatMap(({ issue_id }, index) => {
+    const spend = SAMPLE_SPEND[index % (SAMPLE_SPEND.length + 1)]
+    return spend ? [{ issue_id, ...spend }] : []
 })
 
 export const sampleRichDescription = `Checkout breaks for [[user:${sampleMembers[1]?.user_id}]] since [[issue:${sampleIssues[1]?.issue_id}]] shipped.

@@ -56,6 +56,7 @@ import { IssueListError, IssueListLoading } from "./IssueList"
 import { issueCommandContext } from "./issue-command-context"
 import { issueKey } from "./issue-format"
 import { groupIssues, NO_EPIC, NO_LABEL } from "./issue-groups"
+import type { IssueSpendData } from "./issue-spend-data"
 import type { IssueChange, IssueData, StatusData } from "./issues-data"
 import { labelMap, labelsOf, type WorkspaceLabel } from "./labels-data"
 import { type GroupBy, type IssueViewSearch, NO_APP, NO_RELEASE, UNASSIGNED } from "./view-search"
@@ -127,6 +128,7 @@ type BoardContext = GroupLookups & {
     labelById: ReadonlyMap<string, WorkspaceLabel>
     apps: readonly AppView[]
     pullRequests: ReadonlyMap<string, PullRequestLinkProps> | undefined
+    spend: ReadonlyMap<string, IssueSpendData> | undefined
     hide: IssueViewSearch["hide"]
     getActions?: (issue: IssueData) => readonly RowMenuAction[]
 }
@@ -156,6 +158,7 @@ const BoardCard = memo(function BoardCard({ issue, board, ...props }: BoardCardP
             releaseStatus={release?.status}
             apps={appNames(issue.app_ids, board.apps)}
             pullRequest={board.pullRequests?.get(issue.issue_id)}
+            spend={board.spend?.get(issue.issue_id)}
             hide={board.hide}
             updated={compactAgo(issue.updated_at)}
             link={link}
@@ -322,6 +325,7 @@ export type IssueBoardProps = {
     releases: readonly ReleaseView[]
     apps: readonly AppView[]
     pullRequests?: ReadonlyMap<string, PullRequestLinkProps>
+    spend?: ReadonlyMap<string, IssueSpendData>
     search?: IssueViewSearch
     isLoading?: boolean
     error?: string
@@ -349,6 +353,7 @@ export function IssueBoard({
     releases,
     apps,
     pullRequests,
+    spend,
     search = NO_SEARCH,
     isLoading,
     error,
@@ -419,6 +424,7 @@ export function IssueBoard({
             appById: new Map(apps.map((app) => [app.app_id, app])),
             apps,
             pullRequests,
+            spend,
             hide,
             getActions: isMobile ? getActions : undefined,
         }),
@@ -432,6 +438,7 @@ export function IssueBoard({
             releases,
             apps,
             pullRequests,
+            spend,
             hide,
             isMobile,
             getActions,
