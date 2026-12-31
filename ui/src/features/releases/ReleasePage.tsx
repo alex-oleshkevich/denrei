@@ -46,7 +46,7 @@ import {
 import { useReleaseCommands } from "./use-release-commands"
 
 const RELEASE_COMMAND_IDS = commandIdsOf("release")
-const PHONE_RELEASE_COMMAND_IDS = ["new-issue", ...RELEASE_COMMAND_IDS]
+const PAGE_COMMAND_IDS = ["new-issue", ...RELEASE_COMMAND_IDS]
 const NOT_FOUND = 404
 const NO_ACTIVITY: ReleaseActivity[] = []
 
@@ -98,7 +98,8 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
     const isMobile = useIsMobile()
     const [isPickerOpen, setPickerOpen] = useState(false)
     const { detail, error, retry } = useRelease(workspace, project.project_id, release_id)
-    const { releases, reloadRelease, isLoading: areReleasesLoading } = useProjectReleases(workspace, project.project_id)
+    const projectReleases = useProjectReleases(workspace, project.project_id)
+    const { releases, reloadRelease } = projectReleases
     const projectIssues = useProjectIssues(workspace, project.project_id)
     const { issues, statuses, updateIssue } = projectIssues
     const { save, lateFix } = useReleaseChange({ releases, reloadRelease, projectKey: project.key, issues, statuses })
@@ -109,7 +110,12 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
     )
     const { releaseCommands, statusPicker, dialogs } = useReleaseCommands(workspace, project, leave)
     const canFill = detail?.release.deleted_at === null && isOpenRelease(detail.release)
-    const canPickIssues = canFill && !projectIssues.isLoading && !areReleasesLoading
+    const canPickIssues =
+        canFill &&
+        !projectIssues.isLoading &&
+        !projectIssues.error &&
+        !projectReleases.isLoading &&
+        !projectReleases.error
     const commands = detail && {
         ...releaseCommands(detail.release),
         isSubject: true as const,
@@ -229,12 +235,7 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
                     <RowMenu
                         label="Release actions"
                         className="size-8"
-                        getActions={() =>
-                            commandActions(isMobile ? PHONE_RELEASE_COMMAND_IDS : RELEASE_COMMAND_IDS, {
-                                workspace,
-                                release: commands,
-                            })
-                        }
+                        getActions={() => commandActions(PAGE_COMMAND_IDS, { workspace, release: commands })}
                     />
                 }
             />
