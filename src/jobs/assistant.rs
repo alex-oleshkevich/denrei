@@ -6,7 +6,7 @@ use laravel::queue::{Queueable, job};
 use laravel::str::{Uuid, uuid7};
 use serde_json::{Value, json};
 
-use crate::actions::agent_sessions::{entry_change, find_session, session_change, waiting_prompts};
+use crate::actions::agent_sessions::{entry_change, find_session, page_note, session_change, waiting_prompts};
 use crate::actions::agents::{agent_setting, find_active_agent};
 use crate::actions::members::lock_workspace;
 use crate::actions::plans::note::{plan_note, references_note, selection_note};
@@ -247,10 +247,9 @@ impl RunAssistant {
             let selected: Vec<String> = serde_json::from_value(entry.body["plan_item_ids"].clone()).unwrap_or_default();
             let text = entry.body["text"].as_str().or_else(|| entry.body["question"].as_str());
             let text = text.unwrap_or_default();
-            let content = match selection_note(&selected) {
-                Some(note) => format!("{note}\n\n{text}"),
-                None => text.to_owned(),
-            };
+            let notes = [selection_note(&selected), page_note(&entry.body)];
+            let content: Vec<String> = notes.into_iter().flatten().chain([text.to_owned()]).collect();
+            let content = content.join("\n\n");
             messages.push(json!({"role":role,"content":content}));
         }
         Ok(messages)

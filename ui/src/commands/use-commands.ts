@@ -21,6 +21,7 @@ const SCOPE_RANK: Record<CommandScope, number> = {
     issue: 0,
     criterion: 0,
     page: 0,
+    assistant: 0,
     epic: 0,
     loop: 0,
     plan: 0,

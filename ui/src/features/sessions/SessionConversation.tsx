@@ -1,3 +1,4 @@
+import type { ComposerDraft } from "@denrei/kit/components/app/composer"
 import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { type ReactElement, type ReactNode, type Ref, useImperativeHandle, useRef, useState } from "react"
@@ -26,6 +27,9 @@ export type SessionConversationProps = {
     /** Sits between the waiting messages and the message box. */
     beforeDock?: ReactNode
     turnEnds?: SessionChatProps["turnEnds"]
+    /** What the next message is about, in the message box. */
+    context?: ReactNode
+    draft?: ComposerDraft
     ref?: Ref<SessionConversationHandle>
 }
 
@@ -37,6 +41,8 @@ export function SessionConversation({
     newSession,
     beforeDock,
     turnEnds,
+    context,
+    draft,
     ref,
 }: SessionConversationProps) {
     const [editing, setEditing] = useState<PromptEntry>()
@@ -98,6 +104,8 @@ export function SessionConversation({
                             session={session}
                             workspace={workspace}
                             newSession={newSession}
+                            context={context}
+                            draft={draft}
                             editing={editing}
                             onSend={(input) =>
                                 actions.onSend(input).then(() => chat.current?.scrollToEnd(), rethrowWithToast)

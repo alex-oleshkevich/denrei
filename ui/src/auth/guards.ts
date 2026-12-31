@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query"
 import { redirect } from "@tanstack/react-router"
 import { ApiError } from "@/lib/api"
+import { assistantStore, CLOSED_ASSISTANT } from "@/lib/assistant-store"
 import type { AuthAdapter } from "./adapter"
 import { type AppConfig, type CurrentUser, configQuery, meQuery, meQueryKey } from "./queries"
 
@@ -70,6 +71,8 @@ export async function requireGuest(context: GuardContext, config: AppConfig, red
     const target = safeRedirect(redirectTo)
     const signedIn = config.auth_mode === "none" || (await currentUser(context))
     if (signedIn) throw target ? redirect({ href: target }) : redirect({ to: "/" })
+    // A session can also end without a sign-out, and the next person signs in from here.
+    assistantStore.set(CLOSED_ASSISTANT)
 }
 
 export const loadConfig = (queryClient: QueryClient) => queryClient.ensureQueryData(configQuery)

@@ -583,6 +583,30 @@ export const sampleSessionSummaries: SessionSummary[] = sampleSessionDetails.map
     }) => summary,
 )
 
+const assistant: MemberRef = { user_id: "01900000-0000-7000-8000-0000000007a4", name: "Assistant" }
+
+export const sampleAssistantChoice: AgentChoice = { ...assistant, is_assistant: true, runner: null }
+
+export const sampleAssistantSession = detail(
+    {
+        session_id: "session-assistant",
+        title: "Make this shorter and clearer",
+        status: "idle",
+        is_assistant: true,
+        agent: assistant,
+        runner: null,
+        started_by: user,
+        model: null,
+        effort: null,
+        commands: [],
+    },
+    [
+        prompt("assistant-e1", user, "Make this shorter and clearer. Fix the last step too.", 2),
+        reply("assistant-e2", "I made the merge rule two short sentences and said where to tell people.", 1),
+    ],
+    1,
+)
+
 const runnerChoice = (runner: RunnerRef, models: Choice[]): RunnerChoice => ({ ...runner, models, efforts })
 
 export const sampleAgentChoices: AgentChoice[] = [

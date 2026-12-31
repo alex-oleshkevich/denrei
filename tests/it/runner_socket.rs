@@ -4,8 +4,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use app::actions::agent_sessions::{
-    NewPrompt, NewSession, SendMode, agent_choices, release_queue, send_prompt, session_detail, session_summary,
-    set_options, start_session, steer_prompt, stop_session,
+    NewPrompt, NewSession, PromptContext, SendMode, agent_choices, release_queue, send_prompt, session_detail,
+    session_summary, set_options, start_session, steer_prompt, stop_session,
 };
 use app::actions::agents::create_agent;
 use app::actions::connections::{
@@ -841,7 +841,7 @@ async fn queued_in(
             agent_id,
             text: text.to_owned(),
             file_ids: Vec::new(),
-            plan_item_ids: Vec::new(),
+            context: PromptContext::default(),
             model: None,
             effort: None,
             title: None,
@@ -941,7 +941,7 @@ async fn runner_choices_reach_the_composer_and_return_on_the_prompt(app: Applica
             agent_id: agent.id,
             text: "Hello".into(),
             file_ids: Vec::new(),
-            plan_item_ids: Vec::new(),
+            context: PromptContext::default(),
             model: Some("sonnet".into()),
             effort: Some("low".into()),
             title: None,
@@ -971,7 +971,7 @@ async fn a_plan_chat_names_its_plan_to_the_agent_only(app: Application) {
         agent_id: agent.id,
         text: "Draft it".into(),
         file_ids: Vec::new(),
-        plan_item_ids: Vec::new(),
+        context: PromptContext::default(),
         model: None,
         effort: None,
         title: Some("Offline".into()),
@@ -1918,7 +1918,7 @@ async fn releasing_an_agents_prompts_leaves_other_agents_and_workspaces_alone(ap
             agent_id: foreign_agent.id,
             text: "Elsewhere".to_owned(),
             file_ids: Vec::new(),
-            plan_item_ids: Vec::new(),
+            context: PromptContext::default(),
             model: None,
             effort: None,
             title: None,
