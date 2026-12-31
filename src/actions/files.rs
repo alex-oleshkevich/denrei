@@ -723,13 +723,42 @@ pub async fn purge_file(file: File, cutoff: Timestamp) -> laravel::Result<()> {
                 .deleted_at(None::<Timestamp>)
                 .await?;
         } else {
-            storage::disk(&file.disk)?.delete(&file.path).await?;
-            File::query().filter(File::id.eq(file.id)).delete().await?;
+            delete_stored_file(&file).await?;
         }
 
         Ok(())
     })
     .await
+}
+
+async fn delete_stored_file(file: &File) -> laravel::Result<()> {
+    storage::disk(&file.disk)?.delete(&file.path).await?;
+    File::query().filter(File::id.eq(file.id)).delete().await?;
+
+    Ok(())
+}
+
+// Nothing outlives the workspace, so a file goes even if a text or a plan of it still names it.
+pub async fn purge_workspace_files(workspace_id: Uuid) -> laravel::Result<()> {
+    let mut last_id = Uuid::nil();
+    loop {
+        let files = File::query()
+            .filter(File::workspace_id.eq(workspace_id) & File::id.gt(last_id))
+            .order_by(File::id.asc())
+            .limit(SWEEP_BATCH)
+            .get()
+            .await?;
+        let Some(last) = files.last() else {
+            return Ok(());
+        };
+        last_id = last.id;
+
+        for file in files {
+            if let Err(error) = delete_stored_file(&file).await {
+                error!(file_id = %file.id, error = %format_args!("{error:#}"), "file purge before workspace delete failed");
+            }
+        }
+    }
 }
 
 async fn delete_pending_uploads() -> laravel::Result<()> {
