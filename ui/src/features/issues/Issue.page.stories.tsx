@@ -23,6 +23,7 @@ import preview from "../../../.storybook/preview"
 import { sampleIssueEnvironments } from "../environments/environments-sample"
 import type { CriterionData } from "./IssueCriteria"
 import { IssuePage } from "./IssuePage"
+import type { CommentData } from "./issue-feed-data"
 import type { IssueSessionData } from "./issue-sessions-data"
 import type { IssueData } from "./issues-data"
 
@@ -292,82 +293,45 @@ export const WithAFailedSessionMobile = meta.story({
     globals: { viewport: { value: "mobile1", isRotated: false } },
 })
 
-const EVIDENCE_PULL_REQUEST = "https://github.com/acme/mobile/pull/88"
-const EVIDENCE_PREVIEW = "https://pr-88.preview.example.com"
-const EVIDENCE_IMAGE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="#6366f1"/></svg>')}`
-const evidenceCriteria: CriterionData[] = [
+const [firstComment, secondComment] = sampleComments as [CommentData, CommentData]
+const provenCriteria: CriterionData[] = [
     {
-        criterion_id: "evidence-pull-request",
+        criterion_id: "proven-retry",
         text: "A failed payment is retried once",
         status: "passed",
-        evidence_url: EVIDENCE_PULL_REQUEST,
-        evidence_note: "The new test payment_retries_once covers it.",
+        evidence_comment_id: firstComment.comment_id,
     },
     {
-        criterion_id: "evidence-preview",
+        criterion_id: "proven-cart",
         text: "The cart keeps its items after a failed payment",
         status: "passed",
-        evidence_url: `${EVIDENCE_PREVIEW}/cart`,
+        evidence_comment_id: firstComment.comment_id,
     },
     {
-        criterion_id: "evidence-file",
+        criterion_id: "proven-phone",
         text: "The error message fits on a phone",
         status: "passed",
-        evidence_reference_id: "evidence-screenshot",
+        evidence_comment_id: secondComment.comment_id,
     },
-    { criterion_id: "evidence-open", text: "The support team gets a message", status: "open" },
+    { criterion_id: "proven-open", text: "The support team gets a message", status: "open" },
 ]
 
-export const WithEvidence = meta.story({
-    render: issueAt("issue-evidence", "MOB-12"),
+export const WithProofComments = meta.story({
+    render: issueAt("issue-proof", "MOB-12"),
     beforeEach({ msw }) {
         msw.use(
-            http.get("/api/workspaces/issue-evidence/projects/:projectId/issues/:issueId/criteria", () =>
-                HttpResponse.json({ issue_id: issue.issue_id, criteria: evidenceCriteria }),
+            http.get("/api/workspaces/issue-proof/projects/:projectId/issues/:issueId/criteria", () =>
+                HttpResponse.json({ issue_id: issue.issue_id, criteria: provenCriteria }),
             ),
-            http.get("/api/workspaces/issue-evidence/issues/:key/pull-requests", () =>
-                HttpResponse.json({ issue_id: issue.issue_id, pull_requests: [pullRequest(88, "open", "failing")] }),
-            ),
-            http.get("/api/workspaces/issue-evidence/issues/:key/environments", () =>
-                HttpResponse.json(
-                    sampleIssueEnvironments.slice(0, 1).map((environment) => ({
-                        ...environment,
-                        url: EVIDENCE_PREVIEW,
-                        pull_request_url: EVIDENCE_PULL_REQUEST,
-                    })),
-                ),
-            ),
-            http.get("/api/workspaces/issue-evidence/projects/:projectId/issues/:issueId/references", () =>
-                HttpResponse.json({
-                    issue_id: issue.issue_id,
-                    references: [
-                        {
-                            reference_id: "evidence-screenshot",
-                            file_id: "evidence-file",
-                            url: null,
-                            name: "Checkout error, 375 px, dark.png",
-                            kind: "image",
-                            summary: "",
-                            added_by: sampleUser.user_id,
-                        },
-                    ],
-                }),
-            ),
-            http.get("/api/workspaces/issue-evidence/files/:fileId", () =>
-                HttpResponse.json({
-                    file_id: "evidence-file",
-                    name: "Checkout error, 375 px, dark.png",
-                    mime: "image/png",
-                    size: 1024,
-                    url: EVIDENCE_IMAGE,
-                }),
+            http.get("/api/workspaces/issue-proof/projects/:projectId/issues/:issueId/comments", () =>
+                HttpResponse.json(sampleComments),
             ),
         )
     },
 })
 
-export const WithEvidenceMobile = meta.story({
-    ...WithEvidence.input,
+export const WithProofCommentsMobile = meta.story({
+    ...WithProofComments.input,
     globals: { viewport: { value: "mobile1", isRotated: false } },
 })
 

@@ -4,7 +4,6 @@ use crate::common::http;
 
 use crate::common::mcp;
 
-use app::models::User;
 use http::{a_project, an_api_key, an_issue, issue_url};
 use laravel::db;
 use laravel::testing::prelude::*;
@@ -34,16 +33,19 @@ fn id_of(criterion: &Value) -> &str {
     criterion["criterion_id"].as_str().expect("an id")
 }
 
-async fn a_reference(app: &Application, user: &User, project: &Value, issue: &Value) -> String {
-    let reference: Value = app
-        .post(format!("{}/references", issue_url("acme", project, issue)))
-        .json(json!({ "url": "https://example.com/report", "name": "Report" }))
-        .acting_as(user)
-        .await
-        .assert_created()
-        .json();
+async fn a_comment(app: &Application, token: &str, key: &str, parent_comment_id: Option<&str>) -> String {
+    let created = tool(
+        app,
+        token,
+        "comment_create",
+        json!({ "key": key, "body": "Ran it", "parent_comment_id": parent_comment_id }),
+    )
+    .await;
 
-    reference["reference_id"].as_str().expect("an id").to_owned()
+    created["structuredContent"]["comment"]["comment_id"]
+        .as_str()
+        .expect("an id")
+        .to_owned()
 }
 
 // AC-20
@@ -293,40 +295,32 @@ async fn a_switched_off_project_moves_with_open_criteria(app: Application) {
     assert_eq!(moved["structuredContent"]["issue"]["status"], "Done");
 }
 
-// Evidence is stored with a passed criterion, replaced as a whole, and dropped when it leaves passed.
-// GIVEN criterion A of DEN-1 and a link reference on DEN-1
-// WHEN it is marked passed with a link and a note, then with that reference, then with only a note, then failed
-// THEN each reply holds only the newest evidence, and none after failed
-// AND each call records one criterion.marked whose data has only the evidence keys that are set
-// AND when the reference is removed from the issue, only the note stays
+// The evidence comment is stored with a passed criterion, replaced, and dropped when it leaves passed.
+// GIVEN criterion A of DEN-1, and a comment and a reply on DEN-1
+// WHEN it is marked passed with the comment, then with the reply, then passed again with none, then failed
+// THEN the replies show the comment, the reply, the reply and none
+// AND each change records one criterion.marked that holds evidence_comment_id only when it is set
 #[laravel::test]
 async fn evidence_is_stored_replaced_and_cleared(app: Application) {
     let owner = a_user("owner@example.com").await;
     a_workspace(&owner, "acme").await;
     let project = a_project(&app, "acme", &owner, "DEN").await;
-    let issue = an_issue(&app, "acme", &project, &owner, "First").await;
+    an_issue(&app, "acme", &project, &owner, "First").await;
     let token = an_api_key(&app, &owner, "write").await;
-    let reference = a_reference(&app, &owner, &project, &issue).await;
     tool(&app, &token, "criteria_update", json!({ "key": "DEN-1", "add": ["A"] })).await;
     let criteria = criteria_of(&app, &token, "DEN-1").await;
     let id = id_of(&criteria[0]);
-    let link = "https://ci.example.com/run/1";
+    let comment = a_comment(&app, &token, "DEN-1", None).await;
+    let reply = a_comment(&app, &token, "DEN-1", Some(&comment)).await;
     let calls = [
-        ("passed", json!({ "evidence_url": link, "evidence_note": " Ran it " })),
-        ("passed", json!({ "evidence_reference_id": reference })),
-        ("passed", json!({ "evidence_note": "Seen" })),
-        ("failed", json!({})),
-    ];
-    let expected = [
-        json!({ "evidence_url": link, "evidence_reference_id": null, "evidence_note": "Ran it" }),
-        json!({ "evidence_url": null, "evidence_reference_id": reference, "evidence_note": null }),
-        json!({ "evidence_url": null, "evidence_reference_id": null, "evidence_note": "Seen" }),
-        json!({ "evidence_url": null, "evidence_reference_id": null, "evidence_note": null }),
+        ("passed", Some(&comment), Some(&comment)),
+        ("passed", Some(&reply), Some(&reply)),
+        ("passed", None, Some(&reply)),
+        ("failed", None, None),
     ];
 
-    for ((status, mut mark), expected) in calls.into_iter().zip(expected) {
-        mark["criterion_id"] = json!(id);
-        mark["status"] = json!(status);
+    for (status, sent, shown) in calls {
+        let mark = json!({ "criterion_id": id, "status": status, "evidence_comment_id": sent });
         let marked = tool(
             &app,
             &token,
@@ -336,9 +330,7 @@ async fn evidence_is_stored_replaced_and_cleared(app: Application) {
         .await;
 
         let criterion = &marked["structuredContent"]["criteria"]["criteria"][0];
-        for field in ["evidence_url", "evidence_reference_id", "evidence_note"] {
-            assert_eq!(criterion[field], expected[field], "{field}");
-        }
+        assert_eq!(criterion["evidence_comment_id"], json!(shown));
     }
 
     let data = db::query!("SELECT jsonb_agg(data ORDER BY created_at) FROM activity WHERE kind = 'criterion.marked'")
@@ -347,16 +339,29 @@ async fn evidence_is_stored_replaced_and_cleared(app: Application) {
         .expect("the activity");
     let marked = |from: &str, to: &str| json!({ "criterion_id": id, "text": "A", "from": from, "to": to });
     let mut first = marked("open", "passed");
-    first["evidence_url"] = json!(link);
-    first["evidence_note"] = json!("Ran it");
+    first["evidence_comment_id"] = json!(comment);
     let mut second = marked("passed", "passed");
-    second["evidence_reference_id"] = json!(reference);
-    let mut third = marked("passed", "passed");
-    third["evidence_note"] = json!("Seen");
-    assert_eq!(data, Some(json!([first, second, third, marked("passed", "failed")])));
+    second["evidence_comment_id"] = json!(reply);
+    assert_eq!(data, Some(json!([first, second, marked("passed", "failed")])));
+}
 
-    let mark =
-        json!({ "criterion_id": id, "status": "passed", "evidence_reference_id": reference, "evidence_note": "Seen" });
+// Trashed evidence is hidden until the comment is restored.
+// GIVEN criterion A of DEN-1 passed with a reply to a comment
+// WHEN the comment, and so the reply, is moved to the trash and then restored
+// THEN A shows no evidence_comment_id while in the trash, and the reply again after it
+// AND A stays passed
+#[laravel::test]
+async fn trashed_evidence_is_hidden_until_it_is_restored(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let project = a_project(&app, "acme", &owner, "DEN").await;
+    an_issue(&app, "acme", &project, &owner, "First").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    tool(&app, &token, "criteria_update", json!({ "key": "DEN-1", "add": ["A"] })).await;
+    let criteria = criteria_of(&app, &token, "DEN-1").await;
+    let comment = a_comment(&app, &token, "DEN-1", None).await;
+    let reply = a_comment(&app, &token, "DEN-1", Some(&comment)).await;
+    let mark = json!({ "criterion_id": id_of(&criteria[0]), "status": "passed", "evidence_comment_id": reply });
     tool(
         &app,
         &token,
@@ -364,58 +369,44 @@ async fn evidence_is_stored_replaced_and_cleared(app: Application) {
         json!({ "key": "DEN-1", "mark": [mark] }),
     )
     .await;
-    app.delete(format!(
-        "{}/references/{reference}",
-        issue_url("acme", &project, &issue)
-    ))
-    .acting_as(&owner)
-    .await
-    .assert_no_content();
-    let left = criteria_of(&app, &token, "DEN-1").await;
-    assert_eq!(left[0]["evidence_note"], "Seen");
-    assert!(left[0]["evidence_reference_id"].is_null());
+
+    for (name, shown) in [("comment_delete", None), ("comment_restore", Some(&reply))] {
+        tool(&app, &token, name, json!({ "comment_id": comment })).await;
+
+        let criteria = criteria_of(&app, &token, "DEN-1").await;
+        assert_eq!(criteria[0]["evidence_comment_id"], json!(shown));
+        assert_eq!(criteria[0]["status"], "passed");
+    }
 }
 
-// Evidence must belong to a passed criterion and point at this issue or a safe link.
-// GIVEN open criterion A of DEN-1 and a link reference on DEN-2
-// WHEN A is marked with that reference, a javascript: link, a link and a reference, or evidence on failed
+// Evidence must be a live comment of the same issue, on a passed criterion.
+// GIVEN open criterion A of DEN-1, a comment on DEN-2, and a live and a trashed comment on DEN-1
+// WHEN A is marked passed with the DEN-2 or the trashed comment, or failed with the live one
 // THEN each call is refused and A stays open with no activity
 #[laravel::test]
 async fn unfit_evidence_is_refused(app: Application) {
     let owner = a_user("owner@example.com").await;
     a_workspace(&owner, "acme").await;
     let project = a_project(&app, "acme", &owner, "DEN").await;
-    let issue = an_issue(&app, "acme", &project, &owner, "First").await;
-    let other = an_issue(&app, "acme", &project, &owner, "Second").await;
+    an_issue(&app, "acme", &project, &owner, "First").await;
+    an_issue(&app, "acme", &project, &owner, "Second").await;
     let token = an_api_key(&app, &owner, "write").await;
-    let own = a_reference(&app, &owner, &project, &issue).await;
-    let foreign = a_reference(&app, &owner, &project, &other).await;
+    let live = a_comment(&app, &token, "DEN-1", None).await;
+    let trashed = a_comment(&app, &token, "DEN-1", None).await;
+    let foreign = a_comment(&app, &token, "DEN-2", None).await;
+    tool(&app, &token, "comment_delete", json!({ "comment_id": trashed })).await;
     tool(&app, &token, "criteria_update", json!({ "key": "DEN-1", "add": ["A"] })).await;
     let criteria = criteria_of(&app, &token, "DEN-1").await;
     let id = id_of(&criteria[0]);
-    let link = "https://ci.example.com/run/1";
+    let not_this_issue = "evidence_comment_id: Choose a comment of this issue.";
     let cases = [
-        (
-            "passed",
-            json!({ "evidence_reference_id": foreign }),
-            "evidence_reference_id:",
-        ),
-        (
-            "passed",
-            json!({ "evidence_url": "javascript:alert(1)" }),
-            "evidence_url:",
-        ),
-        (
-            "passed",
-            json!({ "evidence_url": link, "evidence_reference_id": own }),
-            "evidence_url:",
-        ),
-        ("failed", json!({ "evidence_note": "Seen" }), "status:"),
+        ("passed", foreign, not_this_issue),
+        ("passed", trashed, not_this_issue),
+        ("failed", live, "status: Only a passed criterion takes evidence."),
     ];
 
-    for (status, mut mark, field) in cases {
-        mark["criterion_id"] = json!(id);
-        mark["status"] = json!(status);
+    for (status, comment, refusal) in cases {
+        let mark = json!({ "criterion_id": id, "status": status, "evidence_comment_id": comment });
         let refused = tool(
             &app,
             &token,
@@ -424,7 +415,7 @@ async fn unfit_evidence_is_refused(app: Application) {
         )
         .await;
 
-        assert!(failure_text(&refused).starts_with(field), "{}", failure_text(&refused));
+        assert_eq!(failure_text(&refused), refusal);
     }
 
     assert_eq!(criteria_of(&app, &token, "DEN-1").await, criteria);
