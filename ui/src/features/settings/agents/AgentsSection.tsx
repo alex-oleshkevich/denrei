@@ -40,7 +40,8 @@ export type AgentsSectionProps = {
     providers: readonly Provider[]
     providerModels: ProviderModels
     onAddProvider: (input: ProviderInput) => Promise<unknown>
-    onReplaceKey: (id: string, key: string) => Promise<unknown>
+    onEditProvider: (id: string, input: ProviderInput) => Promise<unknown>
+    onCheckProvider: (id: string) => Promise<unknown>
     onDeleteProvider: (id: string) => Promise<void>
     onEdit: (id: string, settings: AgentSettings) => Promise<unknown>
     onCreate: (name: string, input: AgentSettings) => Promise<unknown>
@@ -56,7 +57,8 @@ export function AgentsSection({
     providers,
     providerModels,
     onAddProvider,
-    onReplaceKey,
+    onEditProvider,
+    onCheckProvider,
     onDeleteProvider,
     onEdit,
 }: AgentsSectionProps) {
@@ -194,9 +196,26 @@ export function AgentsSection({
                                             label={`Actions for ${provider.name}`}
                                             getActions={() => [
                                                 {
-                                                    id: "replace-key",
-                                                    label: "Replace API key",
+                                                    id: "edit",
+                                                    label: "Edit",
                                                     onSelect: () => setProviderDialog(provider),
+                                                },
+                                                {
+                                                    id: "check",
+                                                    label: "Check connection",
+                                                    onSelect: () =>
+                                                        void onCheckProvider(provider.provider_id).then(
+                                                            () =>
+                                                                toast.add({
+                                                                    type: "success",
+                                                                    title: `${provider.name} is connected.`,
+                                                                }),
+                                                            (error) =>
+                                                                toast.add({
+                                                                    type: "error",
+                                                                    title: apiErrorMessage(error),
+                                                                }),
+                                                        ),
                                                 },
                                                 {
                                                     id: "remove",
@@ -217,10 +236,10 @@ export function AgentsSection({
                 <ProviderDialog
                     onClose={() => setProviderDialog(undefined)}
                     provider={providerDialog === "new" ? undefined : providerDialog}
-                    onAdd={
+                    onSave={
                         providerDialog === "new"
                             ? onAddProvider
-                            : ({ api_key }) => onReplaceKey(providerDialog.provider_id, api_key)
+                            : (input) => onEditProvider(providerDialog.provider_id, input)
                     }
                 />
             )}

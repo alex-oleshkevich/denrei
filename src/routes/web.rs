@@ -365,10 +365,7 @@ fn workspace_routes(route: &mut Router) {
     route.put("/workspaces/{slug}/agents/{agent_id}/settings", agents::set_settings);
     route.get("/workspaces/{slug}/ai-providers", agents::providers);
     route.post("/workspaces/{slug}/ai-providers", agents::add_provider);
-    route.put(
-        "/workspaces/{slug}/ai-providers/{provider_id}/key",
-        agents::replace_provider_key,
-    );
+    route.patch("/workspaces/{slug}/ai-providers/{provider_id}", agents::update_provider);
     route.get(
         "/workspaces/{slug}/ai-providers/{provider_id}/models",
         agents::provider_models,
