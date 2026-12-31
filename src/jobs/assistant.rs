@@ -257,10 +257,9 @@ impl RunAssistant {
     }
 
     async fn can_read_code(session: &AgentSession) -> laravel::Result<bool> {
-        Ok(session.project_id.is_some()
-            && agent_setting(session.workspace_id, session.agent_id)
-                .await?
-                .is_some_and(|s| s.can_read_code && s.provider_id == session.provider_id))
+        Ok(agent_setting(session.workspace_id, session.agent_id)
+            .await?
+            .is_some_and(|s| s.can_read_code && s.provider_id == session.provider_id))
     }
 
     async fn run(&self, session: &AgentSession, prompt: &SessionEntry) -> laravel::Result<(i64, i64)> {
@@ -334,11 +333,10 @@ impl RunAssistant {
                     continue;
                 };
                 let result = if name.starts_with("repository_") {
-                    let project_id = session.project_id.ok_or_else(|| laravel::abort(403))?;
                     if !Self::can_read_code(session).await? {
                         return Err(laravel::abort(403));
                     }
-                    assistant_code::call(workspace_id, project_id, name, arguments).await
+                    assistant_code::call(session, prompt.id, name, arguments).await
                 } else {
                     if assistant::writes(name) {
                         self.mark_tool_write(prompt.id).await?;
