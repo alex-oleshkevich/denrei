@@ -5,7 +5,7 @@ import {
     PickerPopover,
     usePickerOpen,
 } from "@denrei/kit/components/app/pickers"
-import { memo, useMemo, useRef, useState } from "react"
+import { memo, useMemo, useState } from "react"
 import { issueKey } from "./issue-format"
 import type { IssueData } from "./issues-data"
 
@@ -39,7 +39,7 @@ export const AddIssuesPicker = memo(function AddIssuesPicker({
     const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
     const [search, setSearch] = useState("")
     const [offered, setOffered] = useState<readonly IssueData[]>([])
-    const previousGroups = useRef(new Map<string, string | null>())
+    const [previousGroups, setPreviousGroups] = useState<ReadonlyMap<string, string | null>>(new Map())
     const options = useMemo<PickerOption[]>(() => {
         const needle = search.trim().toLowerCase()
         const currentIssues = new Map(issues.map((issue) => [issue.issue_id, issue]))
@@ -66,20 +66,22 @@ export const AddIssuesPicker = memo(function AddIssuesPicker({
     const [wasOpen, setWasOpen] = useState(false)
     if (isOpen !== wasOpen) {
         setWasOpen(isOpen)
-        if (isOpen)
+        if (isOpen) {
+            setPreviousGroups(new Map())
             setOffered(
                 issues
                     .filter((issue) => issue[field] !== targetId && (canOffer?.(issue) ?? true))
                     .sort((a, b) => b.number - a.number),
             )
-        else setSearch("")
+        } else setSearch("")
     }
     const pick = (issue_id: string) => {
         if (picked.has(issue_id)) {
-            onChange(issue_id, previousGroups.current.get(issue_id) ?? null)
+            onChange(issue_id, previousGroups.get(issue_id) ?? null)
             return
         }
-        previousGroups.current.set(issue_id, issues.find((issue) => issue.issue_id === issue_id)?.[field] ?? null)
+        const groupId = issues.find((issue) => issue.issue_id === issue_id)?.[field] ?? null
+        setPreviousGroups((groups) => new Map(groups).set(issue_id, groupId))
         onChange(issue_id, targetId)
     }
 
