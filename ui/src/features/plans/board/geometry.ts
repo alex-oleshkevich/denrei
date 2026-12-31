@@ -11,6 +11,8 @@ export const FRAME_PADDING = 24
 /** The name of a screen stands above it. */
 export const SCREEN_HEAD = 48
 export const SCREEN_GAP = 96
+/** The least space between two cards at which the arrow between them still shows. */
+const ARROW_ROOM = 48
 /** How large each text is, and the note or shape around it, beside the medium one. */
 export const TEXT_SCALE: Record<TextSize, number> = { small: 1, medium: 1, large: 1.25, title: 2.5, display: 5 }
 /** At this zoom the medium text can just be read. */
@@ -86,6 +88,14 @@ export function freeSpot(box: Box, others: readonly Box[], side: "right" | "bott
                 : { ...spot, y: snap(hit.y + hit.h + GRID) }
     }
     return spot
+}
+
+/** `box`, moved right until an arrow has room between it and each of `others`. */
+export function clearRight(box: Box, others: readonly Box[]): Box {
+    const hit = others.find(({ x, y, w, h }) =>
+        overlaps(box, { x: x - ARROW_ROOM, y: y - ARROW_ROOM, w: w + 2 * ARROW_ROOM, h: h + 2 * ARROW_ROOM }),
+    )
+    return hit ? clearRight({ ...box, x: hit.x + hit.w + ARROW_ROOM }, others) : box
 }
 
 type Line = { start: number; middle: number; end: number }

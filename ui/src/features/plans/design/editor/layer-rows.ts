@@ -1,7 +1,7 @@
 import { catalogEntry } from "../catalog/catalog"
 import type { Mockup, Part, Parts } from "../design-types"
 import { endOf, hasMainSlot, type Spot } from "./part-changes"
-import { childrenOf, idsIn, MAIN_SLOT, pathTo, SCREEN_SLOT, type Slot, siblingsOf, slotsOf } from "./part-tree"
+import { childrenOf, idsIn, MAIN_SLOT, SCREEN_SLOT, type Slot, siblingsOf, slotsOf } from "./part-tree"
 
 type RowBase = { id: string; mockup_id: string; level: number }
 export type LayerRow = RowBase &
@@ -16,28 +16,25 @@ type LayerRowsInput = {
     mockups: readonly Mockup[]
     /** The screen whose parts are listed. */
     open_id: string | undefined
-    selected_id: string | null
     collapsed: ReadonlySet<string>
 }
 
 export const rowIdOf = (mockup_id: string, part_id: string | null) => (part_id ? `${mockup_id}/${part_id}` : mockup_id)
 
-export function layerRows({ mockups, open_id, selected_id, collapsed }: LayerRowsInput): LayerRow[] {
+export function layerRows({ mockups, open_id, collapsed }: LayerRowsInput): LayerRow[] {
     return mockups.flatMap((mockup): LayerRow[] => {
         const { mockup_id, content } = mockup
         const isExpanded = mockup_id === open_id && content.parts !== null
         const row: LayerRow = { kind: "screen", id: mockup_id, mockup_id, level: 1, mockup, isExpanded }
         if (!isExpanded || !content.parts) return [row]
-        return [row, ...partRows({ mockup_id, parts: content.parts, selected_id, collapsed })]
+        return [row, ...partRows({ mockup_id, parts: content.parts, collapsed })]
     })
 }
 
-type PartRowsInput = Pick<LayerRowsInput, "selected_id" | "collapsed"> & { mockup_id: string; parts: Parts }
+type PartRowsInput = Pick<LayerRowsInput, "collapsed"> & { mockup_id: string; parts: Parts }
 
-function partRows({ mockup_id, parts, selected_id, collapsed }: PartRowsInput): LayerRow[] {
+function partRows({ mockup_id, parts, collapsed }: PartRowsInput): LayerRow[] {
     const rows: LayerRow[] = []
-    // The selected part is always in the list, whatever is collapsed around it.
-    const above = new Set(selected_id && parts[selected_id] ? pathTo(parts, selected_id).slice(0, -1) : [])
 
     const addSlot = (slot: Slot, level: number) => {
         for (const part_id of idsIn(parts, slot)) addPart(part_id, level)
@@ -45,7 +42,7 @@ function partRows({ mockup_id, parts, selected_id, collapsed }: PartRowsInput): 
     const addPart = (part_id: string, level: number) => {
         const part = parts[part_id]
         if (!part) return
-        const isExpanded = !collapsed.has(part_id) || above.has(part_id)
+        const isExpanded = !collapsed.has(part_id)
         const hasChildren = childrenOf(parts, part_id).length > 0
         rows.push({
             kind: "part",
@@ -60,11 +57,9 @@ function partRows({ mockup_id, parts, selected_id, collapsed }: PartRowsInput): 
 
         for (const { name, label } of slotsOf(parts, part_id)) {
             const slot = { parent: part_id, slot: name }
-            const isFilled = idsIn(parts, slot).length > 0
-            if (isFilled && !isExpanded) continue
-            // An empty place is only of interest while a person works on the part.
-            if (!isFilled && part_id !== selected_id) continue
-            if (name === MAIN_SLOT && isFilled) {
+            if (!isExpanded) continue
+            // The part's own row stands for its main place, also while that is empty.
+            if (name === MAIN_SLOT) {
                 addSlot(slot, level + 1)
                 continue
             }

@@ -1,7 +1,7 @@
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { createRouter, type ErrorComponentProps, Link, useMatch, useParams, useRouter } from "@tanstack/react-router"
 import { sessionAdapter } from "@/auth/adapter"
-import { ShellHeader } from "@/layouts/PanelLayout"
+import { ShellHeader, useHasPanel } from "@/layouts/PanelLayout"
 import { queryClient } from "@/lib/query-client"
 import { routeTree } from "./routeTree.gen"
 
@@ -18,10 +18,11 @@ function useOverviewLink() {
 // A `notFoundComponent` on the root route would win the not-found lookup and drop the shell, so keep it a router default.
 export function RouteNotFound() {
     const inShell = useMatch({ strict: false, select: ({ routeId }) => isInShell(routeId) })
+    const hasPanel = useHasPanel()
     const home = useOverviewLink()
     return (
         <>
-            {inShell && <ShellHeader crumbs={[{ label: "Page not found" }]} />}
+            {hasPanel && <ShellHeader crumbs={[{ label: "Page not found" }]} />}
             <NotFoundState fullScreen={!inShell} home={home} />
         </>
     )
@@ -30,6 +31,7 @@ export function RouteNotFound() {
 export function RouteError({ error, reset }: ErrorComponentProps) {
     // An error in the shell route itself replaces the shell; only its descendants render inside the panel.
     const inShell = useMatch({ strict: false, select: ({ routeId }) => isShellDescendant(routeId) })
+    const hasPanel = useHasPanel()
     const home = useOverviewLink()
     const router = useRouter()
     const reload = () => {
@@ -38,7 +40,7 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
     }
     return (
         <>
-            {inShell && <ShellHeader crumbs={[{ label: "Something went wrong" }]} />}
+            {hasPanel && <ShellHeader crumbs={[{ label: "Something went wrong" }]} />}
             <ErrorState
                 fullScreen={!inShell}
                 message={error instanceof Error ? error.message || error.name : String(error)}
