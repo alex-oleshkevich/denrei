@@ -147,7 +147,11 @@ fn is_open_to_limited(project_ids: &[Uuid], method: &Method, path: &str, workspa
         | ["members"]
         | ["projects"]
         | ["issues", _]
-        | ["issues", _, "pull-requests" | "environments" | "agents" | "mockups" | "spend"]
+        | [
+            "issues",
+            _,
+            "pull-requests" | "environments" | "agents" | "mockups" | "spend",
+        ]
         | ["mockup-previews"] => is_read,
         ["projects", project_id, _, ..] => project_id.parse::<Uuid>().is_ok_and(|id| project_ids.contains(&id)),
         // The list and the new plan check the project in their handlers.

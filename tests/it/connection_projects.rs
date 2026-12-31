@@ -491,25 +491,16 @@ async fn the_api_answers_404_outside_the_scope(app: Application) {
         .token(token)
         .await
         .assert_ok();
-    app.get(format!("{workspace}/issues/PAY-1/pull-requests"))
-        .token(&site.read_token)
-        .await
-        .assert_ok();
-    app.get(format!("{workspace}/issues/PAY-1/agents"))
-        .token(&site.read_token)
-        .await
-        .assert_ok();
-    app.get(format!("{workspace}/issues/PAY-1/spend"))
-        .token(&site.read_token)
-        .await
-        .assert_ok();
+    for path in ["pull-requests", "agents", "spend"] {
+        app.get(format!("{workspace}/issues/PAY-1/{path}"))
+            .token(&site.read_token)
+            .await
+            .assert_ok();
+    }
     let outsider = a_user("outsider@example.com").await;
     a_workspace(&outsider, "other").await;
-    app.get(format!("{workspace}/issues/PAY-1/pull-requests"))
-        .acting_as(&outsider)
-        .await
-        .assert_not_found();
     for path in [
+        format!("{workspace}/issues/PAY-1/pull-requests"),
         format!("{workspace}/issues/PAY-1/spend"),
         format!("{}/spend", project_path(&site.pay)),
     ] {
