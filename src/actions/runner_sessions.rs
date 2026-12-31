@@ -755,6 +755,7 @@ fn into_prompt(
         prompt_id: queued.id.to_string(),
         text: with_plan_note(
             queued.plan_id.zip(queued.plan_title),
+            queued.id,
             references.map_or(&[], Vec::as_slice),
             &body.plan_item_ids,
             text,
@@ -770,6 +771,7 @@ fn into_prompt(
 // Added on the way to the runner only, so the chat never shows it as the person's words.
 fn with_plan_note(
     plan: Option<(Uuid, String)>,
+    entry_id: Uuid,
     references: &[Reference],
     selected: &[String],
     text: String,
@@ -783,7 +785,7 @@ fn with_plan_note(
         app_url()
     );
     let notes = [
-        Some(plan_note(plan_id, &title, &guide)),
+        Some(plan_note(plan_id, &title, entry_id, &guide)),
         selection_note(selected),
         references_note(references)?,
     ];
