@@ -253,6 +253,43 @@ pub async fn pull_requests_view(workspace_id: Uuid, issue_id: Uuid) -> laravel::
     })
 }
 
+#[derive(FromRow, Serialize)]
+pub struct IssuePullRequest {
+    issue_id: Uuid,
+    state: String,
+    checks: Option<String>,
+    number: i32,
+    title: String,
+    link: String,
+    code_host_state: String,
+}
+
+// Trashed issues stay in: a restore sends no pull request change, so the open list must already have theirs.
+pub async fn project_pull_requests(
+    workspace_id: Uuid,
+    project_id: Uuid,
+    issue_limit: i64,
+) -> laravel::Result<Vec<IssuePullRequest>> {
+    db::query!(
+        "SELECT DISTINCT ON (i.number) i.id AS issue_id, pr.state, pr.checks, pr.number, pr.title,
+                'https://github.com/' || r.path || '/pull/' || pr.number AS link, c.state AS code_host_state
+         FROM issues i
+         JOIN pull_request_issues links ON links.issue_id = i.id
+         JOIN pull_requests pr ON pr.id = links.pull_request_id AND pr.workspace_id = {workspace_id}
+         JOIN repositories r ON r.id = pr.repository_id AND r.workspace_id = {workspace_id}
+         JOIN code_hosts c ON c.id = r.code_host_id AND c.workspace_id = {workspace_id}
+         WHERE i.workspace_id = {workspace_id} AND i.project_id = {project_id}
+         ORDER BY i.number DESC,
+             CASE WHEN pr.state = 'draft' THEN 4 WHEN pr.state = 'merged' THEN 5 WHEN pr.state = 'closed' THEN 6
+                  WHEN pr.checks = 'failing' THEN 0 WHEN pr.checks = 'running' THEN 1
+                  WHEN pr.checks IS NULL THEN 2 ELSE 3 END,
+             pr.created_at DESC, pr.id DESC
+         LIMIT {issue_limit}"
+    )
+    .select_as::<IssuePullRequest>()
+    .await
+}
+
 pub async fn record_code_host_change(
     tx: &mut Transaction<'_>,
     workspace_id: Uuid,

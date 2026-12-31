@@ -1,6 +1,7 @@
 import { RowTitleLink } from "@denrei/kit/components/app/list"
 import { Person, type PersonData } from "@denrei/kit/components/app/people"
 import { type LabelData, LabelPills } from "@denrei/kit/components/app/pills"
+import { PullRequestLink, type PullRequestLinkProps } from "@denrei/kit/components/app/pull-requests"
 import { cn } from "@denrei/kit/lib/utils"
 import type { ComponentProps, ReactElement, ReactNode } from "react"
 import { memo } from "react"
@@ -23,6 +24,7 @@ export type IssueCardProps = Omit<ComponentProps<"div">, "title" | "children"> &
     release?: string
     releaseStatus?: StatusIconData
     apps?: string
+    pullRequest?: PullRequestLinkProps
     hide?: IssueViewSearch["hide"]
     updated: string
     link?: ReactElement
@@ -41,6 +43,7 @@ export const IssueCard = memo(function IssueCard({
     release,
     releaseStatus,
     apps,
+    pullRequest,
     hide,
     updated,
     link,
@@ -65,9 +68,12 @@ export const IssueCard = memo(function IssueCard({
                         <TypeIcon type="bug" />
                     </span>
                 )}
-                <span className="ml-auto flex items-center -space-x-1">
-                    {delegate && <Person person={delegate} />}
-                    <Person person={assignee} />
+                <span className="ml-auto flex items-center gap-1.5">
+                    {pullRequest && !hide?.includes("pull_request") && <PullRequestLink {...pullRequest} />}
+                    <span className="flex items-center -space-x-1">
+                        {delegate && <Person person={delegate} />}
+                        <Person person={assignee} />
+                    </span>
                 </span>
                 {menu && <span className="-my-2 -mr-2 ml-1 relative z-[1] flex">{menu}</span>}
             </div>

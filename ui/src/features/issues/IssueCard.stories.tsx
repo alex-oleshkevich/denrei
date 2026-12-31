@@ -59,3 +59,16 @@ export const LongReleaseAndAppsDark = meta.story({
     },
     globals: { theme: "dark" },
 })
+
+export const WithPullRequest = meta.story({
+    args: {
+        pullRequest: {
+            state: "open",
+            checks: "failing",
+            number: 90,
+            title: "Remove low-value tests",
+            href: "https://github.com/acme/mobile/pull/90",
+            isLastKnown: false,
+        },
+    },
+})

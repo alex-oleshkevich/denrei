@@ -1,6 +1,7 @@
 import { ListRow, RowTitleLink } from "@denrei/kit/components/app/list"
 import { Person, type PersonData } from "@denrei/kit/components/app/people"
 import { type LabelData, LabelPills, Pill } from "@denrei/kit/components/app/pills"
+import { PullRequestLink, type PullRequestLinkProps } from "@denrei/kit/components/app/pull-requests"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
 import { cn } from "@denrei/kit/lib/utils"
 import { Bot } from "lucide-react"
@@ -89,6 +90,8 @@ export type IssueRowProps = Omit<ComponentProps<typeof ListRow>, "title" | "chil
     release?: string
     releaseStatus?: StatusIconData
     apps?: string
+    /** `null` keeps the column of a row without one; leave it out for no column. */
+    pullRequest?: PullRequestLinkProps | null
     hide?: IssueViewSearch["hide"]
     /** Relative time, e.g. "2h". */
     updated: string
@@ -115,6 +118,7 @@ export const IssueRow = memo(function IssueRow({
     release,
     releaseStatus,
     apps,
+    pullRequest,
     hide,
     updated,
     link,
@@ -131,6 +135,10 @@ export const IssueRow = memo(function IssueRow({
         </>
     )
     const wrapDelegate = canDelegate ? wrapProperty : undefined
+    const hasPullRequestSlot = pullRequest !== undefined && !hide?.includes("pull_request")
+    const pullRequestSlot =
+        hasPullRequestSlot &&
+        (pullRequest ? <PullRequestLink {...pullRequest} /> : <span className="size-5 shrink-0" />)
     return (
         <ListRow
             {...props}
@@ -171,7 +179,14 @@ export const IssueRow = memo(function IssueRow({
                         <StatusIcon status={status} />
                     </span>
                     <span className="tabular whitespace-nowrap tracking-[-0.02em]">{issueKey}</span>
-                    <span className="ml-auto flex shrink-0 items-center -space-x-1">{assigneeMark}</span>
+                    <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                        {pullRequestSlot}
+                        <span
+                            className={cn("flex items-center justify-end -space-x-1", hasPullRequestSlot && "min-w-8")}
+                        >
+                            {assigneeMark}
+                        </span>
+                    </span>
                 </span>
             </span>
             <span className="ml-auto flex shrink-0 items-center gap-3 max-md:hidden">
@@ -190,6 +205,7 @@ export const IssueRow = memo(function IssueRow({
                         <PropertyPill name="Apps" value={apps} />
                     </RowColumn>
                 )}
+                {pullRequestSlot && <RowColumn priority={1}>{pullRequestSlot}</RowColumn>}
                 <RowColumn priority={3}>
                     <span className="-my-0.5 -mr-0.5 ml-1 flex items-center">
                         {(delegate || wrapDelegate) &&
