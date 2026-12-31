@@ -35,6 +35,7 @@ const SUBJECT_SCOPES: readonly CommandScope[] = [
     "planBoard",
     "planDesign",
     "plan",
+    "sessionQuestion",
     "session",
     "mcpServer",
     "app",

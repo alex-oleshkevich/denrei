@@ -20,7 +20,7 @@ use http::{
     a_project, an_issue, an_uploaded_file, app_allowing_private_urls, confirm, issue_url, put_bytes, request_upload,
 };
 use laravel::db;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::queue;
 use laravel::str::{Uuid, uuid};
 use laravel::testing::TestResponse;
@@ -366,7 +366,7 @@ async fn another_workspaces_member_gets_404_for_a_session(app: Application) {
 }
 
 // GIVEN a started session idle for 4 days in a workspace that closes after 3, one idle for 2 days,
-// and one idle for 4 days whose prompt was never sent
+// one idle for 4 days whose prompt was never sent, and one that has waited 4 days for an answer to its question
 // WHEN the sweep runs
 // THEN only the older started one is closed with closed_at set, a change is recorded, and prompts and
 // option changes to it are 409
@@ -375,16 +375,33 @@ async fn the_sweep_closes_a_session_idle_past_the_limit(app: Application) {
     let ada = a_user("ada@example.com").await;
     let acme = a_workspace(&ada, "acme").await;
     let builder = an_agent_with_runner(&acme, "Builder").await;
-    let (stale, fresh, waiting) = (
+    let (stale, fresh, waiting, asking) = (
         start(&app, &ada, &builder, "Old").await,
         start(&app, &ada, &builder, "New").await,
         start(&app, &ada, &builder, "Unsent").await,
+        start(&app, &ada, &builder, "Asking").await,
     );
+    let mut asking_row = session_row(&asking).await;
+    create!(SessionEntry {
+        workspace_id: acme.id,
+        session_id: asking_row.id,
+        kind: SessionEntryKind::Question,
+        body: json!({ "question": "Which currency?", "options": [], "answer": null }),
+    })
+    .await
+    .expect("a question");
+    update!(asking_row {
+        status: SessionStatus::Asking
+    })
+    .await
+    .expect("an update");
+    mark_sent(&asking).await;
     mark_sent(&stale).await;
     mark_sent(&fresh).await;
     age(stale["session_id"].as_str().expect("an id"), 4).await;
     age(fresh["session_id"].as_str().expect("an id"), 2).await;
     age(waiting["session_id"].as_str().expect("an id"), 4).await;
+    age(asking["session_id"].as_str().expect("an id"), 4).await;
     let before = last_sync_id(&acme).await;
 
     close_idle_sessions().await.expect("a sweep");
@@ -394,6 +411,7 @@ async fn the_sweep_closes_a_session_idle_past_the_limit(app: Application) {
     assert!(closed.closed_at.is_some());
     assert_eq!(session_row(&fresh).await.status, SessionStatus::Idle);
     assert_eq!(session_row(&waiting).await.status, SessionStatus::Idle);
+    assert_eq!(session_row(&asking).await.status, SessionStatus::Asking);
     assert_eq!(last_sync_id(&acme).await, before + 1);
     app.post(format!("{}/messages", session_target(&stale)))
         .json(json!({ "text": "Hi", "file_ids": [] }))
