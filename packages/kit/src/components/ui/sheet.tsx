@@ -6,6 +6,7 @@ import { cn } from "cn"
 
 import { Button } from "./button"
 import { XIcon } from "lucide-react"
+import { mobileSheetBackdrop } from "./mobile-sheet"
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />
@@ -50,7 +51,7 @@ function SheetContent({
 }) {
   return (
     <SheetPortal keepMounted={keepMounted}>
-      <SheetOverlay />
+      <SheetOverlay className={side === "bottom" ? mobileSheetBackdrop : undefined} />
       <SheetPrimitive.Popup
         data-slot="sheet-content"
         data-side={side}

@@ -2,11 +2,24 @@ import * as React from "react"
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu"
 import { cn } from "cn"
 
-import { MobileSheetHeader, MobileSheetPortal, mobileSheetMenu, mobileSheetPopup, mobileSheetPositioner } from "./mobile-sheet"
+import {
+  MobileSheetHeader,
+  MobileSheetPortal,
+  mobileSheetMenu,
+  mobileSheetPopup,
+  mobileSheetPositioner,
+  SheetActions,
+  useSheetActions,
+} from "./mobile-sheet"
 import { ChevronRightIcon, CheckIcon } from "lucide-react"
 
-function ContextMenu({ ...props }: ContextMenuPrimitive.Root.Props) {
-  return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />
+function ContextMenu({ actionsRef, ...props }: ContextMenuPrimitive.Root.Props) {
+  const sheetActionsRef = useSheetActions(actionsRef)
+  return (
+    <SheetActions value={sheetActionsRef}>
+      <ContextMenuPrimitive.Root data-slot="context-menu" actionsRef={sheetActionsRef} {...props} />
+    </SheetActions>
+  )
 }
 
 function ContextMenuPortal({ ...props }: ContextMenuPrimitive.Portal.Props) {
@@ -111,9 +124,12 @@ function ContextMenuItem({
   )
 }
 
-function ContextMenuSub({ ...props }: ContextMenuPrimitive.SubmenuRoot.Props) {
+function ContextMenuSub({ actionsRef, ...props }: ContextMenuPrimitive.SubmenuRoot.Props) {
+  const sheetActionsRef = useSheetActions(actionsRef)
   return (
-    <ContextMenuPrimitive.SubmenuRoot data-slot="context-menu-sub" {...props} />
+    <SheetActions value={sheetActionsRef}>
+      <ContextMenuPrimitive.SubmenuRoot data-slot="context-menu-sub" actionsRef={sheetActionsRef} {...props} />
+    </SheetActions>
   )
 }
 

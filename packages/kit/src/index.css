@@ -206,6 +206,9 @@
     @media (max-width: 767px) {
         --control-height: var(--spacing-touch);
     }
+    --sheet-enter-duration: 380ms;
+    --sheet-exit-duration: 250ms;
+    --sheet-ease: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 /* Surface roles per mode: light frame is darker than the panel, dark frame is darker too but via lower lightness. */
@@ -342,6 +345,53 @@
 /* The bottom edge of a phone screen or sheet: clears the home indicator, except while the keyboard covers it. */
 @utility pb-safe-keyboard {
     padding-bottom: max(--spacing(2), calc(env(safe-area-inset-bottom) - var(--keyboard-inset, 0px)));
+}
+
+/* Not inherited, so a drag restyles the sheet alone and not every row in it. */
+@property --sheet-drag {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
+
+/* Motion of phone sheets and full-screen dialogs. Unlayered, so it beats the desktop popup's utilities. */
+@media (max-width: 767px) {
+    .phone-sheet,
+    .phone-backdrop {
+        animation: none;
+        transition:
+            transform var(--sheet-enter-duration) var(--sheet-ease),
+            opacity var(--sheet-enter-duration) var(--sheet-ease);
+    }
+    .phone-sheet {
+        translate: none;
+        transform: translateY(var(--sheet-drag));
+    }
+    .phone-backdrop {
+        backdrop-filter: none;
+    }
+    :is(.phone-sheet, .phone-backdrop)[data-ending-style] {
+        transition-duration: var(--sheet-exit-duration);
+    }
+    .phone-backdrop:is([data-starting-style], [data-ending-style]) {
+        opacity: 0;
+    }
+    .phone-sheet[data-dragging] {
+        transition: none;
+    }
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+    .phone-sheet:is([data-starting-style], [data-ending-style]) {
+        opacity: 1;
+        transform: translateY(calc(100% + var(--keyboard-inset, 0px)));
+    }
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: reduce) {
+    .phone-sheet:is([data-starting-style], [data-ending-style]) {
+        opacity: 0;
+    }
 }
 
 /* Unlayered on purpose: unlayered rules beat every @layer (including Tailwind's duration/animate utilities)

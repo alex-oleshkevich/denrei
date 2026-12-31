@@ -1,3 +1,4 @@
+import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { PanelLeftClose } from "lucide-react"
 import {
     type KeyboardEvent,
@@ -11,7 +12,7 @@ import {
 } from "react"
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
-import { SheetHandle } from "../ui/mobile-sheet"
+import { SheetActions, SheetHandle } from "../ui/mobile-sheet"
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "../ui/sheet"
 import { useStoredFlag } from "./responsive"
 
@@ -129,6 +130,7 @@ export function SidePane({
     const [isCollapsed, toggleCollapsed] = useStoredFlag(`${storageKey}.collapsed`, false)
     const [width, resize] = useStoredWidth(`${storageKey}.width`)
     const root = useRef<HTMLDivElement>(null)
+    const sheetActionsRef = useRef<DialogPrimitive.Root.Actions>(null)
     const isBeside = placement === "beside"
 
     useLayoutEffect(() => {
@@ -198,30 +200,32 @@ export function SidePane({
             )}
             <div className="@container/main flex min-w-0 flex-1 flex-col overflow-auto">{children}</div>
             {placement && !isBeside && (
-                <Sheet open={isSheetOpen} onOpenChange={onSheetOpenChange}>
-                    <SheetContent
-                        side={placement}
-                        keepMounted
-                        showCloseButton={placement === "left"}
-                        className={cn(
-                            "gap-0",
-                            placement === "bottom"
-                                ? "rounded-t-xl data-[side=bottom]:h-[80svh]"
-                                : "data-[side=left]:w-[min(25rem,90vw)] data-[side=left]:sm:max-w-none",
-                        )}
-                    >
-                        {placement === "bottom" && (
-                            <div className="flex shrink-0 pt-2">
-                                <SheetHandle />
-                                <SheetClose className="sr-only">Close</SheetClose>
-                            </div>
-                        )}
-                        <SheetTitle className="flex h-header shrink-0 items-center px-4 text-ui max-md:h-9">
-                            {label}
-                        </SheetTitle>
-                        <div className="@container/panel flex min-h-0 flex-1 flex-col">{pane}</div>
-                    </SheetContent>
-                </Sheet>
+                <SheetActions value={isSheetOpen ? sheetActionsRef : null}>
+                    <Sheet actionsRef={sheetActionsRef} open={isSheetOpen} onOpenChange={onSheetOpenChange}>
+                        <SheetContent
+                            side={placement}
+                            keepMounted
+                            showCloseButton={placement === "left"}
+                            className={cn(
+                                "gap-0",
+                                placement === "bottom"
+                                    ? "phone-sheet rounded-t-xl data-[side=bottom]:h-[80svh]"
+                                    : "data-[side=left]:w-[min(25rem,90vw)] data-[side=left]:sm:max-w-none",
+                            )}
+                        >
+                            {placement === "bottom" && (
+                                <div className="flex shrink-0 pt-2">
+                                    <SheetHandle />
+                                    <SheetClose className="sr-only">Close</SheetClose>
+                                </div>
+                            )}
+                            <SheetTitle className="flex h-header shrink-0 items-center px-4 text-ui max-md:h-9">
+                                {label}
+                            </SheetTitle>
+                            <div className="@container/panel flex min-h-0 flex-1 flex-col">{pane}</div>
+                        </SheetContent>
+                    </Sheet>
+                </SheetActions>
             )}
         </div>
     )

@@ -4,11 +4,24 @@ import * as React from "react"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { cn } from "cn"
 
-import { MobileSheetHeader, MobileSheetPortal, mobileSheetMenu, mobileSheetPopup, mobileSheetPositioner } from "./mobile-sheet"
+import {
+  MobileSheetHeader,
+  MobileSheetPortal,
+  mobileSheetMenu,
+  mobileSheetPopup,
+  mobileSheetPositioner,
+  SheetActions,
+  useSheetActions,
+} from "./mobile-sheet"
 import { ChevronRightIcon, CheckIcon } from "lucide-react"
 
-function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
-  return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+function DropdownMenu({ actionsRef, ...props }: MenuPrimitive.Root.Props) {
+  const sheetActionsRef = useSheetActions(actionsRef)
+  return (
+    <SheetActions value={sheetActionsRef}>
+      <MenuPrimitive.Root data-slot="dropdown-menu" actionsRef={sheetActionsRef} {...props} />
+    </SheetActions>
+  )
 }
 
 function DropdownMenuPortal({ ...props }: MenuPrimitive.Portal.Props) {
@@ -106,8 +119,13 @@ function DropdownMenuItem({
   )
 }
 
-function DropdownMenuSub({ ...props }: MenuPrimitive.SubmenuRoot.Props) {
-  return <MenuPrimitive.SubmenuRoot data-slot="dropdown-menu-sub" {...props} />
+function DropdownMenuSub({ actionsRef, ...props }: MenuPrimitive.SubmenuRoot.Props) {
+  const sheetActionsRef = useSheetActions(actionsRef)
+  return (
+    <SheetActions value={sheetActionsRef}>
+      <MenuPrimitive.SubmenuRoot data-slot="dropdown-menu-sub" actionsRef={sheetActionsRef} {...props} />
+    </SheetActions>
+  )
 }
 
 function DropdownMenuSubTrigger({

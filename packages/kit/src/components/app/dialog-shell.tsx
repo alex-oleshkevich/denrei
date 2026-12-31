@@ -3,7 +3,7 @@ import { type FormEvent, memo, type ReactNode, type RefObject, useCallback, useL
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog"
-import { KeyboardInset } from "../ui/mobile-sheet"
+import { KeyboardInset, mobileSheetBackdrop } from "../ui/mobile-sheet"
 import { Switch } from "../ui/switch"
 
 const DEFAULT_WIDTH_PX = 640
@@ -200,12 +200,13 @@ export const DialogShell = memo(function DialogShell({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent
                 showCloseButton={false}
+                overlayClassName={compact ? undefined : mobileSheetBackdrop}
                 initialFocus={initialFocus}
                 style={{ maxWidth: `min(${width}px, calc(100% - 2rem))` }}
                 className={cn(
                     "top-[12%] flex max-h-[76dvh] w-full translate-y-0 flex-col gap-0 p-0 text-fg-secondary text-ui shadow-high ring-line-primary sm:max-w-none",
                     !compact &&
-                        "max-md:inset-0 max-md:max-h-none max-md:max-w-none! max-md:translate-x-0 max-md:rounded-none max-md:ring-0",
+                        "phone-sheet max-md:inset-0 max-md:max-h-none max-md:max-w-none! max-md:translate-x-0 max-md:rounded-none max-md:ring-0",
                     className,
                 )}
             >

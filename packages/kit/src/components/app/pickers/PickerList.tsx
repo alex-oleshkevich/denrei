@@ -61,7 +61,7 @@ export function usePickerOpen(open: boolean | undefined, onOpenChange: ((open: b
 }
 
 export const paletteDialogClass =
-    "top-[16%] w-[min(460px,100cqw-2rem)] max-w-none translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-none max-md:inset-0 max-md:w-auto max-md:h-auto max-md:translate-x-0 max-md:rounded-none max-md:ring-0 max-md:pt-[env(safe-area-inset-top)]"
+    "phone-sheet top-[16%] w-[min(460px,100cqw-2rem)] max-w-none translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-none max-md:inset-0 max-md:w-auto max-md:h-auto max-md:translate-x-0 max-md:rounded-none max-md:ring-0 max-md:pt-[env(safe-area-inset-top)]"
 
 const pickerSurface =
     "w-[260px] min-w-(--anchor-width) gap-0 overflow-hidden rounded-lg bg-popover p-0 text-fg-secondary text-ui shadow-high ring-line-secondary max-md:px-0 max-md:[--sheet-title-inset:--spacing(4)]"

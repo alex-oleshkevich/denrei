@@ -17,6 +17,8 @@ import {
 
 const onSignOut = fn()
 
+const people = Array.from({ length: 30 }, (_, index) => `Person ${index + 1}`)
+
 const meta = preview.meta({
     component: DropdownMenu,
     title: "Primitives/Dropdown menu",
@@ -79,4 +81,19 @@ export const OpenMobile = meta.story({
     args: { defaultOpen: true },
     parameters: { layout: "fullscreen" },
     globals: { viewport: { value: "mobile1", isRotated: false } },
+})
+
+export const LongMobile = meta.story({
+    parameters: { layout: "fullscreen" },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    render: () => (
+        <DropdownMenu defaultOpen>
+            <DropdownMenuTrigger render={<Button variant="outline" />}>Assign</DropdownMenuTrigger>
+            <DropdownMenuContent sheetTitle="Assign">
+                {people.map((person) => (
+                    <DropdownMenuItem key={person}>{person}</DropdownMenuItem>
+                ))}
+            </DropdownMenuContent>
+        </DropdownMenu>
+    ),
 })
