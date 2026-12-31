@@ -1,5 +1,6 @@
 import type { RemovableChip } from "@denrei/kit/components/app/removable-chips"
 import { SelectionToolbar } from "@denrei/kit/components/app/selection-toolbar"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { useNavigate } from "@tanstack/react-router"
 import { Sparkles, TextSelect } from "lucide-react"
 import { type ReactNode, Suspense, useRef, useState } from "react"
@@ -18,13 +19,15 @@ const quoted = (text: string) =>
 
 export function AssistantButton() {
     const isOpen = useIsAssistantOpen()
+    // On a phone it is an icon beside the other header icons, and the open sheet covers it.
+    const isMobile = useIsMobile()
     return (
         <CommandButton
             commandId="ask-assistant"
-            variant="toggle"
-            size="sm"
+            variant={isMobile ? "ghost" : "toggle"}
+            size={isMobile ? "icon" : "sm"}
             aria-pressed={isOpen}
-            className="max-md:border-transparent"
+            className={isMobile ? "text-fg-tertiary" : undefined}
         >
             <Sparkles />
             <span className="max-md:sr-only">Assistant</span>
@@ -104,7 +107,7 @@ export function AssistantDock({ workspace, projectId, subject, selectionWithin, 
                     selected.current = text
                 }}
             >
-                <CommandButton commandId="ask-assistant" variant="ghost" size="sm" className="text-brand">
+                <CommandButton commandId="ask-assistant" variant="ghost" size="sm" className="text-primary">
                     <Sparkles />
                     Ask assistant
                     {askHotkey && (
