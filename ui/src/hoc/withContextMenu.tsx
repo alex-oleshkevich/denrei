@@ -10,8 +10,9 @@ import {
     ContextMenuSubTrigger,
     ContextMenuTrigger,
 } from "@denrei/kit/components/ui/context-menu"
+import { isFocusInMenu, useSheetMenu } from "@denrei/kit/components/ui/mobile-sheet"
 import { Check } from "lucide-react"
-import { type ComponentType, memo, useRef, useState } from "react"
+import { type ComponentType, memo, useRef } from "react"
 
 export type ContextMenuAction = RowMenuAction
 
@@ -83,19 +84,20 @@ export function withContextMenu<P extends object>(
     getActions: (props: P) => readonly ContextMenuAction[],
 ) {
     function WithContextMenu(props: P) {
-        const [open, setOpen] = useState(false)
+        const menu = useSheetMenu()
         const actionMovedFocus = useRef(false)
 
         return (
             <ContextMenu
                 onOpenChange={(next) => {
                     if (next) actionMovedFocus.current = false
-                    setOpen(next)
+                    menu.setOpen(next)
                 }}
+                onOpenChangeComplete={menu.onOpenChangeComplete}
             >
                 <ContextMenuTrigger render={<Component {...props} />} />
-                {open && (
-                    <ContextMenuContent finalFocus={() => !actionMovedFocus.current}>
+                {menu.isRendered && (
+                    <ContextMenuContent finalFocus={() => !actionMovedFocus.current && isFocusInMenu()}>
                         <LazyActions
                             props={props}
                             getActions={getActions}

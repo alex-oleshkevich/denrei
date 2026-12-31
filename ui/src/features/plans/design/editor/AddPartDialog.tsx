@@ -1,5 +1,6 @@
 import { PickerList, paletteDialogClass } from "@denrei/kit/components/app/pickers"
 import { Dialog, DialogContent, DialogTitle } from "@denrei/kit/components/ui/dialog"
+import { mobileSheetBackdrop } from "@denrei/kit/components/ui/mobile-sheet"
 import { cn } from "@denrei/kit/lib/utils"
 import { useMemo, useState } from "react"
 import type { Mockup } from "../design-types"
@@ -32,6 +33,7 @@ export function AddPartDialog({ title, components, onAdd, onClose }: AddPartDial
         <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
             <DialogContent
                 showCloseButton={false}
+                overlayClassName={mobileSheetBackdrop}
                 finalFocus={false}
                 className={cn(paletteDialogClass, "[--available-height:56vh]")}
             >
