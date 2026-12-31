@@ -5,6 +5,7 @@ use crate::common::http;
 use crate::common::mcp;
 
 use app::actions::connections::create_api_key;
+use app::actions::web_search::{SearchFailure, search_web};
 use app::jobs::assistant::RunAssistant;
 use app::models::{SearchProvider, SearchProviderKind, User, WebSearch, Workspace};
 use axum::routing::post;
@@ -34,6 +35,9 @@ fn exa_reply() -> Value {
                 "publishedDate": "2026-01-01T00:00:00.000Z",
             },
             { "title": "Trap", "url": "javascript:alert(1)", "highlights": [] },
+            { "title": null, "url": "https://example.com/bare", "highlights": null, "publishedDate": null },
+            { "title": "No link", "url": null },
+            { "title": 42, "url": "https://example.com/odd" },
         ],
         "costDollars": { "total": 0.007 },
     })
@@ -73,18 +77,30 @@ async fn agent_key(app: &Application) -> (User, String) {
 // GIVEN Exa as the default and Brave at 3000 micro-dollars, and an agent with a write key
 // WHEN the agent searches, and searches again after Brave becomes the default
 // THEN each reply has the title, link and text of the web results, as one line each
+// AND a result with null fields is kept, and one without a readable link or title is not
 // AND the rows hold the agent, the provider and the cost: Exa's 7000 and Brave's saved 3000
+// AND removing Brave, the default, makes Exa the default again
 #[laravel::test]
 async fn an_agent_searches_through_exa_and_brave_and_each_search_is_recorded(app: Application) {
     let (owner, token) = agent_key(&app).await;
     let providers_fake = client::fake().prevent_stray_requests().with(EXA, exa_reply()).with(
         BRAVE,
-        json!({ "web": { "results": [{
+        json!({ "web": { "results": [
+            {
                 "title": "Tokio",
                 "url": "https://tokio.rs/",
                 "description": "An async runtime.",
                 "extra_snippets": ["Reliable."],
-            }] } }),
+            },
+            {
+                "title": null,
+                "url": "https://example.com/bare",
+                "description": null,
+                "extra_snippets": null,
+                "page_age": null,
+            },
+            { "title": "No link" },
+        ] } }),
     );
     let brave = add_provider(
         &app,
@@ -93,9 +109,10 @@ async fn an_agent_searches_through_exa_and_brave_and_each_search_is_recorded(app
     )
     .await;
 
+    let bare = json!({ "title": "", "url": "https://example.com/bare", "text": "", "published_at": null });
     let through_exa = search(&app, &token).await;
     let brave_url = format!("{PROVIDERS}/{}", brave["search_provider_id"].as_str().expect("an id"));
-    app.patch(brave_url)
+    app.patch(&brave_url)
         .acting_as(&owner)
         .json(json!({ "is_default": true }))
         .await
@@ -109,7 +126,7 @@ async fn an_agent_searches_through_exa_and_brave_and_each_search_is_recorded(app
             "url": "https://doc.rust-lang.org/book",
             "text": "Ownership Borrowing",
             "published_at": "2026-01-01T00:00:00.000Z",
-        }] })
+        }, bare] })
     );
     assert_eq!(
         through_brave["structuredContent"],
@@ -118,7 +135,7 @@ async fn an_agent_searches_through_exa_and_brave_and_each_search_is_recorded(app
             "url": "https://tokio.rs/",
             "text": "An async runtime. Reliable.",
             "published_at": null,
-        }] })
+        }, bare] })
     );
     providers_fake.assert_sent(|request| request.has_header("x-api-key", "exa-secret"));
     providers_fake.assert_sent(|request| request.has_header("x-subscription-token", "brave-secret"));
@@ -137,6 +154,13 @@ async fn an_agent_searches_through_exa_and_brave_and_each_search_is_recorded(app
             (SearchProviderKind::Brave, Some(3000), None),
         ]
     );
+
+    app.delete(&brave_url).acting_as(&owner).await.assert_no_content();
+
+    let left = providers(&app, &owner).await;
+    assert_eq!(left.as_array().map(Vec::len), Some(1));
+    assert_eq!(left[0]["kind"], "exa");
+    assert_eq!(left[0]["is_default"], true);
 }
 
 // A key that the provider refuses is not saved.
@@ -193,10 +217,18 @@ async fn a_refused_key_saves_nothing(app: Application) {
 // WHEN Exa answers 401 to a search, and answers the next one
 // THEN the agent gets one sentence and the provider is key_rejected, with no row for that search
 // AND the next search makes it connected again
+// AND a late 401 to a search that used a key since replaced leaves the new key connected
 #[laravel::test]
 async fn a_key_refused_during_a_search_marks_the_provider(app: Application) {
     let (owner, token) = agent_key(&app).await;
-    let _providers = client::fake().with(EXA, client::sequence().push(401).push(exa_reply()));
+    let _providers = client::fake().with(
+        EXA,
+        client::sequence()
+            .push(401)
+            .push(exa_reply())
+            .push(exa_reply())
+            .push(401),
+    );
 
     let refused = search(&app, &token).await;
 
@@ -210,12 +242,25 @@ async fn a_key_refused_during_a_search_marks_the_provider(app: Application) {
     search(&app, &token).await;
 
     assert_eq!(providers(&app, &owner).await[0]["status"], "connected");
+
+    // A search that loaded the provider before its key was replaced, and is answered after.
+    let stale = SearchProvider::query().first().await.expect("a query").expect("Exa");
+    app.put(format!("{PROVIDERS}/{}/key", stale.id))
+        .acting_as(&owner)
+        .json(json!({ "api_key": "new-secret" }))
+        .await
+        .assert_no_content();
+
+    let late = search_web(&stale, owner.id, None, "rust", 5).await.expect("a search");
+
+    assert!(matches!(late, Err(SearchFailure::KeyRejected)));
+    assert_eq!(providers(&app, &owner).await[0]["status"], "connected");
 }
 
-// Only owners and admins who are people manage providers, and no reply holds a key.
-// GIVEN Exa in "acme", a member, an agent with the admin role and its write key, and an outsider
+// Only owners and admins in their own session manage providers, and no reply holds a key.
+// GIVEN Exa in "acme", a member, an agent with the admin role and its write key, the owner's write key, and an outsider
 // WHEN each of them reads or changes the providers
-// THEN the member and the agent get 403 and the outsider gets 404
+// THEN the member and both keys get 403 and the outsider gets 404
 // AND the owner's list holds no key
 #[laravel::test]
 async fn only_people_who_manage_the_workspace_manage_search_providers(app: Application) {
@@ -245,6 +290,26 @@ async fn only_people_who_manage_the_workspace_manage_search_providers(app: Appli
         .token(&agent_token)
         .await
         .assert_forbidden();
+    // An agent can hold its owner's key, and a provider spends money.
+    let owner_token = an_api_key(&app, &owner, "write").await;
+    let one = format!("{PROVIDERS}/{provider_id}");
+    app.get(PROVIDERS).token(&owner_token).await.assert_forbidden();
+    app.post(PROVIDERS)
+        .token(&owner_token)
+        .json(json!({ "kind": "brave", "api_key": "brave-secret" }))
+        .await
+        .assert_forbidden();
+    app.patch(&one)
+        .token(&owner_token)
+        .json(json!({ "is_default": true }))
+        .await
+        .assert_forbidden();
+    app.put(format!("{one}/key"))
+        .token(&owner_token)
+        .json(json!({ "api_key": "other-secret" }))
+        .await
+        .assert_forbidden();
+    app.delete(&one).token(&owner_token).await.assert_forbidden();
     app.get(PROVIDERS).acting_as(&outsider).await.assert_not_found();
     app.delete(format!("/api/workspaces/beta/search-providers/{provider_id}"))
         .acting_as(&outsider)

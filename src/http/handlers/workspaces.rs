@@ -203,6 +203,19 @@ pub async fn active_membership(slug: &str, user_id: Uuid) -> laravel::Result<Opt
     Ok(member.map(|member| (workspace, member)))
 }
 
+/// A key in an agent's hands must not change what costs money or runs code: this needs a person's session.
+pub(super) async fn managed_workspace(user: &User, slug: &SlugParam, request: &Request) -> laravel::Result<Uuid> {
+    let (workspace, membership) = active_membership(&slug.0, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    if request.extension::<Principal>().is_some() {
+        return Err(laravel::abort(403));
+    }
+    user.authorize(MemberPolicy::manage, &membership).await?;
+
+    Ok(workspace.id)
+}
+
 pub async fn human_workspace(user: &User, slug: &str) -> laravel::Result<Workspace> {
     ensure_human(user)?;
     let (workspace, _) = active_membership(slug, user.id)

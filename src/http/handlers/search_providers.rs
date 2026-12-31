@@ -3,14 +3,13 @@ use laravel::http::{Created, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use laravel::validation::{Sometimes, invalid};
+use laravel::validation::{Sometimes, ValidRequest, invalid};
 use serde::{Deserialize, Serialize};
 
-use crate::actions::members::{lock_workspace, manager};
+use crate::actions::members::lock_workspace;
 use crate::actions::web_search::{SearchFailure, ask_provider};
-use crate::http::handlers::workspaces::SlugParam;
-use crate::http::principal::ensure_human;
-use crate::models::{SearchProvider, SearchProviderKind, SearchProviderStatus, User, Workspace};
+use crate::http::handlers::workspaces::{SlugParam, managed_workspace};
+use crate::models::{SearchProvider, SearchProviderKind, SearchProviderStatus, User};
 use crate::sync::{Action, Change, record_change};
 
 const DEFAULT_BRAVE_PRICE_MICRO_USD: i64 = 5_000;
@@ -69,11 +68,12 @@ pub struct SearchProviderParams {
 
 pub async fn index(
     Authenticated(user): Authenticated<User>,
-    Params(SlugParam(slug)): Params<SlugParam>,
+    Params(slug): Params<SlugParam>,
+    request: Request,
 ) -> laravel::Result<Json<Vec<SearchProviderView>>> {
-    let workspace = managed_workspace(&user, &slug).await?;
+    let workspace_id = managed_workspace(&user, &slug, &request).await?;
     let providers = SearchProvider::query()
-        .filter(SearchProvider::workspace_id.eq(workspace.id))
+        .filter(SearchProvider::workspace_id.eq(workspace_id))
         .order_by(SearchProvider::id.asc())
         .get()
         .await?;
@@ -83,10 +83,11 @@ pub async fn index(
 
 pub async fn store(
     Authenticated(user): Authenticated<User>,
-    Params(SlugParam(slug)): Params<SlugParam>,
-    Valid(input): Valid<NewSearchProvider>,
+    Params(slug): Params<SlugParam>,
+    request: ValidRequest<NewSearchProvider>,
 ) -> laravel::Result<Created<SearchProviderView>> {
-    let workspace = managed_workspace(&user, &slug).await?;
+    let (input, request) = request.into_parts();
+    let workspace_id = managed_workspace(&user, &slug, &request).await?;
     let price_micro_usd = match input.kind {
         SearchProviderKind::Brave => Some(input.price_micro_usd.unwrap_or(DEFAULT_BRAVE_PRICE_MICRO_USD)),
         SearchProviderKind::Exa => {
@@ -96,29 +97,27 @@ pub async fn store(
             None
         }
     };
+    // Checked before the paid test search, and again under the lock.
+    ensure_new_kind(workspace_id, input.kind).await?;
     check_key(input.kind, &input.api_key).await?;
 
     let provider = db::transaction(async |tx| {
-        lock_workspace(workspace.id).await?;
-        let providers = SearchProvider::query().filter(SearchProvider::workspace_id.eq(workspace.id));
-        if providers
-            .clone()
-            .filter(SearchProvider::kind.eq(input.kind))
+        lock_workspace(workspace_id).await?;
+        ensure_new_kind(workspace_id, input.kind).await?;
+        let is_first = !SearchProvider::query()
+            .filter(SearchProvider::workspace_id.eq(workspace_id))
             .exists()
-            .await?
-        {
-            invalid!(kind => "This workspace already has this provider.");
-        }
+            .await?;
         let provider = create!(SearchProvider {
-            workspace_id: workspace.id,
+            workspace_id,
             kind: input.kind,
             encrypted_api_key: input.api_key,
             price_micro_usd,
             status: SearchProviderStatus::Connected,
-            is_default: !providers.exists().await?,
+            is_default: is_first,
         })
         .await?;
-        record_change(tx, workspace.id, &[provider_change(provider.id, Action::Insert)]).await?;
+        record_change(tx, workspace_id, &[provider_change(provider.id, Action::Insert)]).await?;
 
         Ok(provider)
     })
@@ -130,15 +129,16 @@ pub async fn store(
 pub async fn update(
     Authenticated(user): Authenticated<User>,
     Params(SearchProviderParams {
-        slug: SlugParam(slug),
+        slug,
         search_provider_id,
     }): Params<SearchProviderParams>,
-    Valid(input): Valid<SearchProviderChange>,
+    request: ValidRequest<SearchProviderChange>,
 ) -> laravel::Result<NoContent> {
-    let workspace = managed_workspace(&user, &slug).await?;
+    let (input, request) = request.into_parts();
+    let workspace_id = managed_workspace(&user, &slug, &request).await?;
     db::transaction(async |tx| {
-        lock_workspace(workspace.id).await?;
-        let mut provider = find_provider(workspace.id, search_provider_id).await?;
+        lock_workspace(workspace_id).await?;
+        let mut provider = find_provider(workspace_id, search_provider_id).await?;
         let mut changes = vec![provider_change(provider.id, Action::Update)];
         if let Sometimes::Present(price_micro_usd) = input.price_micro_usd {
             if provider.kind != SearchProviderKind::Brave {
@@ -154,7 +154,7 @@ pub async fn update(
                 invalid!(is_default => "Make another provider the default instead.");
             }
             let other_default = SearchProvider::first_where(
-                SearchProvider::workspace_id.eq(workspace.id)
+                SearchProvider::workspace_id.eq(workspace_id)
                     & SearchProvider::is_default.eq(true)
                     & SearchProvider::id.ne(provider.id),
             )
@@ -165,7 +165,7 @@ pub async fn update(
             }
             update!(provider { is_default: true }).await?;
         }
-        record_change(tx, workspace.id, &changes).await
+        record_change(tx, workspace_id, &changes).await
     })
     .await?;
 
@@ -175,24 +175,25 @@ pub async fn update(
 pub async fn replace_key(
     Authenticated(user): Authenticated<User>,
     Params(SearchProviderParams {
-        slug: SlugParam(slug),
+        slug,
         search_provider_id,
     }): Params<SearchProviderParams>,
-    Valid(input): Valid<SearchProviderKey>,
+    request: ValidRequest<SearchProviderKey>,
 ) -> laravel::Result<NoContent> {
-    let workspace = managed_workspace(&user, &slug).await?;
-    let provider = find_provider(workspace.id, search_provider_id).await?;
+    let (input, request) = request.into_parts();
+    let workspace_id = managed_workspace(&user, &slug, &request).await?;
+    let provider = find_provider(workspace_id, search_provider_id).await?;
     check_key(provider.kind, &input.api_key).await?;
 
     db::transaction(async |tx| {
-        lock_workspace(workspace.id).await?;
-        let mut provider = find_provider(workspace.id, search_provider_id).await?;
+        lock_workspace(workspace_id).await?;
+        let mut provider = find_provider(workspace_id, search_provider_id).await?;
         update!(provider {
             encrypted_api_key: input.api_key,
             status: SearchProviderStatus::Connected,
         })
         .await?;
-        record_change(tx, workspace.id, &[provider_change(provider.id, Action::Update)]).await
+        record_change(tx, workspace_id, &[provider_change(provider.id, Action::Update)]).await
     })
     .await?;
 
@@ -202,14 +203,15 @@ pub async fn replace_key(
 pub async fn destroy(
     Authenticated(user): Authenticated<User>,
     Params(SearchProviderParams {
-        slug: SlugParam(slug),
+        slug,
         search_provider_id,
     }): Params<SearchProviderParams>,
+    request: Request,
 ) -> laravel::Result<NoContent> {
-    let workspace = managed_workspace(&user, &slug).await?;
+    let workspace_id = managed_workspace(&user, &slug, &request).await?;
     db::transaction(async |tx| {
-        lock_workspace(workspace.id).await?;
-        let provider = find_provider(workspace.id, search_provider_id).await?;
+        lock_workspace(workspace_id).await?;
+        let provider = find_provider(workspace_id, search_provider_id).await?;
         let mut changes = vec![provider_change(provider.id, Action::Delete)];
         SearchProvider::query()
             .filter(SearchProvider::id.eq(provider.id))
@@ -217,7 +219,7 @@ pub async fn destroy(
             .await?;
         if provider.is_default {
             let oldest = SearchProvider::query()
-                .filter(SearchProvider::workspace_id.eq(workspace.id))
+                .filter(SearchProvider::workspace_id.eq(workspace_id))
                 .order_by(SearchProvider::id.asc())
                 .first()
                 .await?;
@@ -226,19 +228,23 @@ pub async fn destroy(
                 changes.push(provider_change(oldest.id, Action::Update));
             }
         }
-        record_change(tx, workspace.id, &changes).await
+        record_change(tx, workspace_id, &changes).await
     })
     .await?;
 
     Ok(NoContent)
 }
 
-// A role alone would let an agent with the admin role in.
-async fn managed_workspace(user: &User, slug: &str) -> laravel::Result<Workspace> {
-    ensure_human(user)?;
-    let (workspace, _) = manager(user, slug).await?;
+async fn ensure_new_kind(workspace_id: Uuid, kind: SearchProviderKind) -> laravel::Result<()> {
+    let is_added = SearchProvider::query()
+        .filter(SearchProvider::workspace_id.eq(workspace_id) & SearchProvider::kind.eq(kind))
+        .exists()
+        .await?;
+    if is_added {
+        invalid!(kind => "This workspace already has this provider.");
+    }
 
-    Ok(workspace)
+    Ok(())
 }
 
 async fn find_provider(workspace_id: Uuid, search_provider_id: Uuid) -> laravel::Result<SearchProvider> {
@@ -259,12 +265,20 @@ fn provider_change(search_provider_id: Uuid, action: Action) -> Change {
 
 /// One paid test search, so a key that does not work is never saved.
 async fn check_key(kind: SearchProviderKind, api_key: &str) -> laravel::Result<()> {
+    // Anything else cannot go in a header, and would read as a provider that did not answer.
+    if !api_key.bytes().all(|byte| byte.is_ascii_graphic()) {
+        invalid!(api_key => "This key has a space or a character that a key cannot hold.");
+    }
     if let Err(failure) = ask_provider(kind, api_key, "test", 1).await {
         let name = kind.name();
         let message = match failure {
             SearchFailure::KeyRejected => format!("{name} rejected this key."),
             SearchFailure::OutOfCredit => format!("This {name} account has no credit left."),
             SearchFailure::Busy | SearchFailure::NoAnswer => format!("{name} did not answer. Try again."),
+            SearchFailure::Refused => format!("{name} refused the test search."),
+            SearchFailure::Unreadable => {
+                format!("{name} answered the test search, but Denrei could not read the answer.")
+            }
         };
         invalid!(api_key => message);
     }
