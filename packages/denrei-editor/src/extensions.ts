@@ -1,6 +1,6 @@
-import { Extension, InputRule } from "@tiptap/core"
+import { type AnyExtension, Extension, InputRule, type MarkdownTokenizer, type Node } from "@tiptap/core"
 import { TaskItem, TaskList } from "@tiptap/extension-list"
-import { Placeholder } from "@tiptap/extensions"
+import { Focus, Placeholder } from "@tiptap/extensions"
 import { Markdown } from "@tiptap/markdown"
 import { StarterKit } from "@tiptap/starter-kit"
 import type { RefObject } from "react"
@@ -49,13 +49,66 @@ const MarkdownLink = Extension.create({
     },
 })
 
+// Numbers only: upstream also makes lists of "a." and "it.", and no markdown reader but this one does.
+// It also keeps one space too many under a number, so a code block there gains one on every save.
+function numberedList(list: AnyExtension) {
+    const tokenizer = list.config.markdownTokenizer as MarkdownTokenizer
+    const tokenize: MarkdownTokenizer["tokenize"] = (source, tokens, lexer) => {
+        let column = 0
+        let fenced = false
+        const shifted = source.split("\n").map((line) => {
+            const marker = line.match(/^\s*\d+[.)]/)
+            if (marker) column = marker[0].length
+            if (/^\s*(```|~~~)/.test(line)) fenced = !fenced
+            const text = fenced ? line : line.replace(/^(\s*[a-z]+)([.)]\s)/i, "$1\\$2")
+            return !marker && text.search(/\S/) > column ? text.slice(1) : text
+        })
+        const token = tokenizer.tokenize(shifted.join("\n"), tokens, lexer)
+        return token && { ...token, raw: source.split("\n", token.raw?.split("\n").length).join("\n") }
+    }
+    return (list as Node).extend({
+        addAttributes() {
+            return { ...this.parent?.(), type: { default: null, parseHTML: () => null } }
+        },
+        // Upstream's paste handler makes lists of "a." lines too.
+        addProseMirrorPlugins() {
+            const plugins = this.parent?.() ?? []
+            for (const { props } of plugins) {
+                const paste = props.handlePaste
+                props.handlePaste = function (view, event, slice) {
+                    const isLettered = /^\s*[a-z]+[.)]\s/im.test(event.clipboardData?.getData("text/plain") ?? "")
+                    return isLettered ? false : paste?.call(this, view, event, slice)
+                }
+            }
+            return plugins
+        },
+        markdownTokenizer: { ...tokenizer, tokenize },
+    })
+}
+
+// Code goes together with other marks. It ranks last, so that markdown puts it inside them.
+const Starter = StarterKit.extend({
+    addExtensions() {
+        const extensions = this.parent?.() ?? []
+        const code = extensions.filter((item) => item.name === "code")
+        return [
+            ...extensions
+                .filter((item) => !code.includes(item))
+                .map((item) => (item.name === "orderedList" ? numberedList(item) : item)),
+            ...code.map((item) => item.extend({ excludes: "code" })),
+        ]
+    },
+})
+
 export function documentExtensions(
     placeholder: string,
     references: RefObject<readonly ReferenceSource[]>,
     files: RefObject<MediaFiles>,
+    isShared = false,
 ) {
     return [
-        StarterKit.configure({
+        Starter.configure({
+            undoRedo: isShared ? false : undefined,
             heading: { levels: [1, 2, 3] },
             underline: false,
             codeBlock: false,
@@ -63,8 +116,9 @@ export function documentExtensions(
             link: { openOnClick: false, isAllowedUri: (url) => SAFE_LINK.test(url) },
         }),
         TaskList,
-        TaskItem.configure({ nested: false }),
+        TaskItem.configure({ nested: true }),
         Placeholder.configure({ placeholder }),
+        Focus.configure({ mode: "shallowest" }),
         Markdown,
         MarkdownLink,
         SlashMenu.configure({ files }),

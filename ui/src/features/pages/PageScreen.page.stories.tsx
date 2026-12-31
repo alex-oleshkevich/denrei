@@ -9,7 +9,7 @@ import { PageScreen } from "./PageScreen"
 import { LONG_PAGE_TITLE, samplePage, samplePageDetail, sampleTreePages } from "./pages-sample"
 
 const page = samplePageDetail()
-const blank = samplePageDetail({ title: "Untitled", icon: null, body: "", version: 1, discardable: true })
+const blank = samplePageDetail({ title: "Untitled", icon: null, body: "", discardable: true })
 const trashed = samplePageDetail({ deleted_at: "2026-12-05T09:00:00Z" })
 const onPatch = fn()
 const onSaved = fn()
@@ -101,7 +101,7 @@ export const RenameKeepsTheScreen = meta.story({
             http.patch("/api/workspaces/acme/pages/:pageId", async ({ request }) => {
                 const change = (await request.json()) as object
                 onPatch(change)
-                return HttpResponse.json({ ...page, ...change, version: 4 })
+                return HttpResponse.json({ ...page, ...change })
             }),
             http.post("/api/workspaces/acme/pages/:pageId/discard", () => {
                 onDiscard()
@@ -192,7 +192,6 @@ export const CopyLinkFromTheCommandMenu = meta.story({
 const copy = samplePageDetail({
     page_id: "01900000-0000-7000-8000-000000000098",
     title: "Release checklist (copy)",
-    version: 1,
 })
 
 export const DuplicateFromTheMenu = meta.story({
@@ -334,7 +333,7 @@ const slowTitleSave = http.patch("/api/workspaces/acme/pages/:pageId", async ({ 
     onPatch(change)
     await delay(PATCH_DELAY_MS)
     onSaved()
-    return HttpResponse.json({ ...blank, ...change, version: 2 })
+    return HttpResponse.json({ ...blank, ...change })
 })
 const recordDiscard = http.post("/api/workspaces/acme/pages/:pageId/discard", () => {
     onDiscard()
@@ -388,7 +387,7 @@ export const RenamedSubpageNeverShowsUntitled = meta.story({
                 isTitled = true
                 const change = (await request.json()) as object
                 onPatch(change)
-                return HttpResponse.json({ ...subpage, ...change, version: 2 })
+                return HttpResponse.json({ ...subpage, ...change })
             }),
         )
     },

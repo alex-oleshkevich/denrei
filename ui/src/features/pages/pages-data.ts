@@ -19,7 +19,6 @@ export type PageSummaryData = {
     sort_order: number
     title: string
     icon: string | null
-    version: number
     author_id: string
     created_at: string
     updated_at: string
@@ -44,50 +43,37 @@ type PageDetailWire = Omit<PageDetailData, "body"> & { body: string | null }
 export type PageChange = Partial<{
     title: string
     icon: string | null
-    body: string
-    base_version: number
     project_id: string | null
     parent_id: string | null
     after_page_id: string | null
     full_width: boolean
 }>
 
-export type PageConflict = { message: string; version: number; body: string }
-
-export function pageConflict(error: unknown): PageConflict | undefined {
-    return error instanceof ApiError && error.status === 409 ? (error.body as PageConflict) : undefined
-}
-
-export function mergePageBody(wire: PageDetailWire, cached: PageDetailData | undefined): PageDetailData {
-    return { ...wire, body: wire.body ?? cached?.body ?? "" }
-}
-
 const pagesPath = (slug: string) => `/api/workspaces/${encodeURIComponent(slug)}/pages`
-
-const withKnownVersion = (path: string, cached: PageDetailData | undefined) =>
-    cached ? `${path}${path.includes("?") ? "&" : "?"}known_version=${cached.version}` : path
 
 export const pageQueryKey = (slug: string, scope: string) => workspaceQueryKey(slug, PAGES_MODEL, scope)
 
-function usePageQuery(workspace: string, scope: string, path: string) {
+export function usePage(workspace: string, page_id: string) {
     const { getToken } = useAuthAdapter()
     const queryClient = useQueryClient()
+    const openedAt = useRef(Date.now())
     const query = useLiveFetch(
         workspace,
         [PAGES_MODEL, "epic_pages", "epics"],
-        scope,
+        page_id,
         async () => {
-            const cached = queryClient.getQueryData<PageDetailData>(pageQueryKey(workspace, scope))
-            const wire = await api<PageDetailWire>("GET", withKnownVersion(path, cached), undefined, getToken)
-            return mergePageBody(wire, cached)
+            // The open page's text comes from the shared document, so a refetch leaves out the saved body.
+            // A cached body may be old, so the first fetch of each opening takes the saved one.
+            const key = pageQueryKey(workspace, page_id)
+            const hasBody = (queryClient.getQueryState(key)?.dataUpdatedAt ?? 0) > openedAt.current
+            const url = `${pagesPath(workspace)}/${page_id}${hasBody ? "?skip_body=true" : ""}`
+            const wire = await api<PageDetailWire>("GET", url, undefined, getToken)
+            const cached = queryClient.getQueryData<PageDetailData>(key)
+            return { ...wire, body: wire.body ?? cached?.body ?? "" }
         },
         { retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < MAX_RETRIES },
     )
     return { page: query.data, isLoading: query.isLoading, error: query.error ?? undefined }
-}
-
-export function usePage(workspace: string, page_id: string) {
-    return usePageQuery(workspace, page_id, `${pagesPath(workspace)}/${page_id}`)
 }
 
 export function useHomePages(workspace: string, project_id: string | null, trashed: boolean, enabled = true) {
@@ -156,8 +142,7 @@ export function usePageActions(workspace: string) {
             createPage: (project_id: string | null, parent_id?: string) =>
                 send<PageDetailData>("POST", path, { project_id, parent_id }),
             updatePage: async (page_id: string, change: PageChange) => {
-                const wire = await send<PageDetailWire>("PATCH", `${path}/${page_id}`, change)
-                const page = mergePageBody(wire, undefined)
+                const page = await send<PageDetailData>("PATCH", `${path}/${page_id}`, change)
                 queryClient.setQueryData(pageQueryKey(workspace, page_id), page)
                 if (page.parent_id) {
                     queryClient.setQueryData<PageDetailData>(

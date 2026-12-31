@@ -1,8 +1,10 @@
 export { CommentEditor } from "./CommentEditor"
-export { DocumentEditor } from "./DocumentEditor"
+export { CollaborativeEditor, DocumentEditor, editorMarkdown } from "./DocumentEditor"
 export { ReferenceChip, type ReferenceChipProps } from "./ReferenceChip"
 export { RichTextView, type RichTextViewProps } from "./RichTextView"
 export type {
+    Collaboration,
+    CollaborativeEditorProps,
     CommentEditorProps,
     DocumentEditorProps,
     Reference,
@@ -13,3 +15,4 @@ export type {
     ResolveFile,
     UploadFile,
 } from "./types"
+export { isUploadingHere } from "./uploads"

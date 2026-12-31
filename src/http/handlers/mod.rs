@@ -38,6 +38,7 @@ pub mod memories;
 pub mod mockups;
 pub mod oauth;
 pub mod overviews;
+pub mod page_socket;
 pub mod pages;
 pub mod password_resets;
 pub mod plan_board;

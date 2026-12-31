@@ -67,8 +67,8 @@ export function ConfirmDialog({
                         size="sm"
                         onClick={() => {
                             if (!open) return
-                            setOpen(false)
                             onConfirm()
+                            setOpen(false)
                         }}
                     >
                         {confirmLabel}

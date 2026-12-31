@@ -7,7 +7,7 @@ use crate::actions::loops::run_due_loops;
 use crate::actions::mcp_oauth::queue_expiring_mcp_tokens;
 use crate::actions::mcp_servers::queue_mcp_server_listings;
 use crate::actions::oauth::sweep_oauth;
-use crate::actions::pages::{discard_blank_pages, purge_trashed_pages};
+use crate::actions::pages::{delete_stale_page_documents, discard_blank_pages, purge_trashed_pages};
 use crate::actions::plans::replies::purge_plan_changes;
 use crate::actions::trash::purge_trash;
 use crate::actions::webhook_deliveries::{delete_old_deliveries, requeue_lost_deliveries};
@@ -23,6 +23,7 @@ pub use serve::Serve;
 fn schedule(schedule: &mut Schedule) {
     schedule.call(purge_deleted_issues).daily();
     schedule.call(purge_trashed_pages).daily();
+    schedule.call(delete_stale_page_documents).daily();
     schedule.call(purge_trash).daily();
     schedule.call(purge_deleted_workspaces).daily();
     schedule.call(purge_plan_changes).daily();

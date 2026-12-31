@@ -1,4 +1,6 @@
 import {
+    type Collaboration,
+    CollaborativeEditor,
     DocumentEditor,
     type ReferenceSource,
     type RenderReference,
@@ -7,12 +9,11 @@ import {
 } from "@denrei/editor"
 import { EmojiPicker } from "@denrei/kit/components/app/emoji-picker"
 import { DocumentOutline, DocumentOutlineSheet } from "@denrei/kit/components/app/outline"
-import { Button } from "@denrei/kit/components/ui/button"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { cn } from "@denrei/kit/lib/utils"
-import { TriangleAlert } from "lucide-react"
 import { memo, type ReactNode, useEffect, useRef } from "react"
-import type { PageChange, PageConflict, PageDetailData } from "./pages-data"
+import { PageSyncNotice, type PageSyncState } from "./PageSyncNotice"
+import type { PageChange, PageDetailData } from "./pages-data"
 import { takeTypedTitle } from "./title-draft"
 
 const MAX_TITLE_LENGTH = 255
@@ -26,10 +27,11 @@ export type PageDocumentProps = {
     renderReference?: RenderReference
     upload: UploadFile
     resolveFile: ResolveFile
-    conflict?: PageConflict
-    onChange: (change: PageChange) => unknown
-    onReload: () => void
+    collaboration?: Collaboration
+    notice?: PageSyncState
+    editable?: boolean
     onCopyMine: () => void
+    onChange: (change: PageChange) => unknown
     subpages?: ReactNode
 }
 
@@ -39,10 +41,11 @@ export const PageDocument = memo(function PageDocument({
     renderReference,
     upload,
     resolveFile,
-    conflict,
-    onChange,
-    onReload,
+    collaboration,
+    notice,
+    editable = true,
     onCopyMine,
+    onChange,
     subpages,
 }: PageDocumentProps) {
     const isMobile = useIsMobile()
@@ -51,6 +54,7 @@ export const PageDocument = memo(function PageDocument({
     const saveTimer = useRef<number>(undefined)
     const latestOnChange = useRef(onChange)
     latestOnChange.current = onChange
+
     useEffect(() => {
         const field = titleField.current
         if (!field || !page.discardable) return
@@ -101,26 +105,10 @@ export const PageDocument = memo(function PageDocument({
             <article
                 className={cn(
                     page.full_width ? "doc-column-full" : "doc-column",
-                    "flex min-h-full flex-col pt-8 pb-12 max-md:pt-4",
+                    "flex min-h-full shrink-0 flex-col pt-8 pb-12 max-md:pt-4",
                 )}
             >
-                {conflict && (
-                    <div
-                        role="alert"
-                        className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-band px-3 py-2 text-fg-secondary text-ui"
-                    >
-                        <TriangleAlert aria-hidden className="size-4 text-hue-amber-solid" />
-                        <span className="min-w-0 flex-1">This page changed since you opened it.</span>
-                        <div className="flex w-full gap-2 @md/main:ml-auto @md/main:w-auto">
-                            <Button variant="outline" size="sm" onClick={onCopyMine}>
-                                Copy my text
-                            </Button>
-                            <Button size="sm" onClick={onReload}>
-                                Reload
-                            </Button>
-                        </div>
-                    </div>
-                )}
+                {notice && <PageSyncNotice state={notice} onCopyMine={onCopyMine} />}
                 <div className="group/reveal flex flex-col">
                     <EmojiPicker
                         value={page.icon}
@@ -180,21 +168,39 @@ export const PageDocument = memo(function PageDocument({
                 </div>
                 {isMobile && <DocumentOutlineSheet container={bodyRef} className="-ml-2 mt-1 self-start" />}
                 <div className="mt-3 flex flex-col">
-                    <div ref={bodyRef} className="flex min-h-24 flex-col">
-                        <DocumentEditor
-                            key={page.page_id}
-                            value={page.body}
-                            onCommit={(body) =>
-                                !conflict && body !== page.body && onChange({ body, base_version: page.version })
-                            }
-                            references={references}
-                            renderReference={renderReference}
-                            upload={upload}
-                            resolveFile={resolveFile}
-                            editable={page.deleted_at === null}
-                            placeholder={BODY_PLACEHOLDER}
-                            aria-label="Page body"
-                        />
+                    <div
+                        ref={bodyRef}
+                        data-page-body
+                        // The phone's sticky header and tab bar and the sticky notice cover the scroller's edges, so the caret keeps clear.
+                        className={cn(
+                            "flex min-h-24 flex-col max-md:[&_.ProseMirror_*]:scroll-mt-[calc(var(--spacing-header)+env(safe-area-inset-top))] max-md:[&_.ProseMirror_*]:scroll-mb-(--mobile-nav-height)",
+                            notice &&
+                                "[&_.ProseMirror_*]:scroll-mt-24 max-md:[&_.ProseMirror_*]:scroll-mt-[calc(var(--spacing-header)+env(safe-area-inset-top)+6rem)]",
+                        )}
+                    >
+                        {collaboration ? (
+                            <CollaborativeEditor
+                                collaboration={collaboration}
+                                value={page.body}
+                                references={references}
+                                renderReference={renderReference}
+                                upload={upload}
+                                resolveFile={resolveFile}
+                                editable={editable}
+                                placeholder={BODY_PLACEHOLDER}
+                                aria-label="Page body"
+                            />
+                        ) : (
+                            <DocumentEditor
+                                key={page.page_id}
+                                value={page.body}
+                                references={references}
+                                renderReference={renderReference}
+                                resolveFile={resolveFile}
+                                editable={false}
+                                aria-label="Page body"
+                            />
+                        )}
                     </div>
                     {subpages}
                 </div>
