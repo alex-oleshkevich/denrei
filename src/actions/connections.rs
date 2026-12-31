@@ -203,6 +203,14 @@ pub async fn rotate_api_key(
         .first()
         .await?
         .ok_or_else(|| laravel::abort(404))?;
+    // Expiry stays on rotation, so a new secret for an expired key could never be used.
+    if connection
+        .expires_at
+        .is_some_and(|expires_at| expires_at <= laravel::now().timestamp())
+    {
+        return Err(laravel::abort(409));
+    }
+
     let secret = str::random(SECRET_LENGTH);
     let current = Connection::query().filter(Connection::id.eq(connection.id));
     update!(current {

@@ -246,6 +246,7 @@ async fn rotating_a_key_replaces_its_secret(app: Application) {
     let rotate_url = format!("{CONNECTIONS_URL}/{key_id}/rotate");
 
     app.post(&rotate_url).acting_as(&other).await.assert_not_found();
+    app.post(&rotate_url).token(&old).await.assert_unauthorized();
     let rotated = app.post(&rotate_url).acting_as(&owner).await.assert_ok().json();
 
     app.get(PROJECTS_URL).token(&old).await.assert_unauthorized();
@@ -253,4 +254,13 @@ async fn rotating_a_key_replaces_its_secret(app: Application) {
         .token(rotated["token"].as_str().expect("a token"))
         .await
         .assert_ok();
+
+    // A connection that someone granted to an agent is not a key to rotate.
+    let granted = Connection::query().filter(Connection::user_id.eq(owner.id));
+    update!(granted {
+        granted_by: Some(other.id)
+    })
+    .await
+    .expect("a granted connection");
+    app.post(&rotate_url).acting_as(&owner).await.assert_not_found();
 }

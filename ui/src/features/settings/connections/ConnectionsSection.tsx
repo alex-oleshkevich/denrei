@@ -214,12 +214,16 @@ export function ConnectionsSection({
     const [editing, setEditing] = useState<ConnectionData>()
     const [revoking, setRevoking] = useState<ConnectionData>()
     const [rotatedToken, setRotatedToken] = useState<string>()
+    const [rotating, setRotating] = useState(false)
     const shown = connections
 
-    const rotate = (connection_id: string) =>
-        onRotate(connection_id).then(setRotatedToken, (failure) =>
-            toast.add({ title: apiErrorMessage(failure), type: "error" }),
-        )
+    // One at a time: a second answer would replace the first key in the dialog, and it cannot be shown again.
+    const rotate = (connection_id: string) => {
+        setRotating(true)
+        onRotate(connection_id)
+            .then(setRotatedToken, (failure) => toast.add({ title: apiErrorMessage(failure), type: "error" }))
+            .finally(() => setRotating(false))
+    }
 
     return (
         <div className="@container/panel flex flex-col gap-4">
@@ -304,12 +308,13 @@ export function ConnectionsSection({
                                                           onSelect: () => setEditing(connection),
                                                       },
                                                   ]),
-                                            ...(connection.client_name || connection.agent_name
+                                            ...(connection.client_name || connection.agent_name || expiry === "Expired"
                                                 ? []
                                                 : [
                                                       {
                                                           id: "rotate",
                                                           label: "Rotate",
+                                                          disabled: rotating,
                                                           onSelect: () => rotate(connection.connection_id),
                                                       },
                                                   ]),
