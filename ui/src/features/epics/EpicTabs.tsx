@@ -4,11 +4,12 @@ import { toast } from "@denrei/kit/components/ui/toast"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { useLocation, useNavigate, useSearch } from "@tanstack/react-router"
 import { CircleDot } from "lucide-react"
-import { memo, useDeferredValue, useState } from "react"
+import { memo, startTransition, useOptimistic, useState } from "react"
 import { CommandButton } from "@/commands"
 import { type IssuePageViewer, ProjectIssues } from "@/features/issues"
 import { useEpicPages } from "@/features/pages"
 import type { ProjectData } from "@/features/projects"
+import { nextPaint } from "@/lib/next-paint"
 import { MANAGER_ROLES } from "@/lib/roles"
 import { EpicActivity, type EpicActivityProps } from "./EpicActivity"
 import { useEpicFeed } from "./epic-feed-data"
@@ -29,13 +30,23 @@ export const EpicTabs = memo(function EpicTabs({ workspace, project, epicId, ...
     const linkedCommentId = useLocation({ select: ({ hash }) => /^comment-(.+)$/.exec(hash)?.[1] })
     // A link to a comment opens the tab that shows it.
     const tab = search.tab ?? (linkedCommentId ? "activity" : "issues")
-    // The tab bar answers the click first; the content follows.
-    const shownTab = useDeferredValue(tab)
-    // Deferred with the tab: the feed scrolls to the comment only when it is visible.
-    const shownCommentId = useDeferredValue(linkedCommentId)
+    const [markedTab, markTab] = useOptimistic<EpicTab>(tab)
     // Once opened, the feed stays mounted behind the Issues tab, so unsent text survives a tab switch.
     const [isFeedOpened, setFeedOpened] = useState(false)
-    if (shownTab === "activity" && !isFeedOpened) setFeedOpened(true)
+    if (tab === "activity" && !isFeedOpened) setFeedOpened(true)
+
+    // The clicked tab is marked in the next frame; opening its content first would hold that back.
+    const openTab = (next: EpicTab) =>
+        startTransition(async () => {
+            markTab(next)
+            await nextPaint()
+            await navigate({
+                to: ".",
+                search: next === "activity" ? { tab: "activity" } : {},
+                replace: true,
+                resetScroll: false,
+            })
+        })
 
     return (
         <>
@@ -44,32 +55,25 @@ export const EpicTabs = memo(function EpicTabs({ workspace, project, epicId, ...
                     left={
                         <ResponsiveTabs
                             items={EPIC_TAB_ITEMS}
-                            value={tab}
-                            onChange={(next) =>
-                                navigate({
-                                    to: ".",
-                                    search: next === "activity" ? { tab: "activity" } : {},
-                                    replace: true,
-                                    resetScroll: false,
-                                })
-                            }
+                            value={markedTab}
+                            onChange={openTab}
                             aria-label="Epic sections"
                         />
                     }
                 />
             </div>
             {isFeedOpened && (
-                <div hidden={shownTab !== "activity"}>
+                <div hidden={tab !== "activity"}>
                     <EpicFeed
                         {...feed}
                         workspace={workspace}
                         project={project}
                         epicId={epicId}
-                        linkedCommentId={shownCommentId}
+                        linkedCommentId={linkedCommentId}
                     />
                 </div>
             )}
-            {shownTab === "issues" && <EpicIssues workspace={workspace} project={project} epicId={epicId} />}
+            {tab === "issues" && <EpicIssues workspace={workspace} project={project} epicId={epicId} />}
         </>
     )
 })
