@@ -47,6 +47,7 @@ pub mod secrets;
 pub mod session_questions;
 pub mod trash;
 pub mod web_fetch;
+pub mod web_search;
 pub mod webhook_deliveries;
 pub mod webhook_messages;
 pub mod webhooks;

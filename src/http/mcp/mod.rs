@@ -16,6 +16,7 @@ mod references;
 mod relations;
 mod releases;
 mod skill;
+mod web_search;
 mod webhooks;
 
 use std::io::{self, Write};
@@ -50,6 +51,7 @@ use crate::actions::links::resolve_page_titles;
 use crate::actions::oauth::{RUNNER_CLIENT_ID, app_url};
 use crate::actions::plans::replies::{Author, Origin};
 use crate::actions::projects::{ProjectScope, find_project_by_key};
+use crate::actions::web_search::default_search_provider;
 use crate::http::middleware::authority;
 use crate::http::principal::Principal;
 use crate::models::{Issue, IssueType, Label, MemberPolicy, Project, Status, User, UserKind, WorkspaceMember};
@@ -433,7 +435,8 @@ impl Denrei {
                 + Self::criteria_router()
                 + Self::plan_router()
                 + Self::mockup_router()
-                + Self::webhook_router(),
+                + Self::webhook_router()
+                + Self::web_search_router(),
             context: Context::current().ok_or_else(|| std::io::Error::other("outside a request"))?,
         })
     }
@@ -490,12 +493,19 @@ impl ServerHandler for Denrei {
         _request: Option<PaginatedRequestParams>,
         context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
-        let can_write = principal(&context)?.can_write();
+        let principal = principal(&context)?;
+        let can_write = principal.can_write();
+        let search_provider = default_search_provider(principal.connection.workspace_id);
+        let can_search = self.context.clone().scope(search_provider).await.map_err(|error| {
+            tracing::error!(%error, "mcp tool list failed");
+            ErrorData::internal_error("Something went wrong.", None)
+        })?;
         let tools = self
             .tool_router
             .list_all()
             .into_iter()
             .filter(|tool| can_write || is_read_only(tool))
+            .filter(|tool| can_search.is_some() || tool.name != web_search::TOOL_NAME)
             .collect();
 
         Ok(ListToolsResult::with_all_items(tools))

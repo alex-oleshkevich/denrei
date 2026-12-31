@@ -55,6 +55,7 @@ pub mod repositories;
 pub mod runner;
 pub mod runners;
 pub mod search;
+pub mod search_providers;
 pub mod secrets;
 pub mod sessions;
 pub mod spa;
