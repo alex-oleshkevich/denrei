@@ -24,7 +24,12 @@ type NavLinkProps = Pick<LinkProps, "to" | "params" | "children"> & { className?
 
 export function NavLink({ to, params, className, fuzzy = true, children }: NavLinkProps) {
     return (
-        <Link to={to} params={params} activeOptions={{ exact: !fuzzy }} className={cn(navItemClass, className)}>
+        <Link
+            to={to}
+            params={params}
+            activeOptions={{ exact: !fuzzy, includeSearch: false }}
+            className={cn(navItemClass, className)}
+        >
             {children}
         </Link>
     )
