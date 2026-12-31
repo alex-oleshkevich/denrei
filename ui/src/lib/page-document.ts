@@ -27,7 +27,7 @@ const SHARED_FIELD = "default"
 const SERVER = "server"
 const PROBE_MS = 15_000
 
-export type PageDocumentEnding = "no_access" | "trashed" | "failed"
+export type PageDocumentEnding = "no_access" | "failed"
 
 export type PageDocumentState = {
     doc: Doc
@@ -275,8 +275,10 @@ export function openPageDocument({ url, getToken, onSessionEnded, onChange }: Pa
             dropOthers()
         },
         reconnects: (code, reason) => {
+            // An undo may bring the page back at once. One that is still in the trash closes the next socket for good.
+            if (code === CLOSE_NO_PAGE && reason === "page trashed") return true
             if (RECONNECT_CODES.includes(code)) return true
-            stop(code === CLOSE_NO_PAGE && reason === "page trashed" ? "trashed" : "failed")
+            stop("failed")
             return false
         },
     })
