@@ -1,4 +1,4 @@
-import { useLocation } from "@tanstack/react-router"
+import { useMatches } from "@tanstack/react-router"
 import { CircleDot, FileText, Layers, LayoutGrid, MessagesSquare, Rocket, Server } from "lucide-react"
 
 export const projectSections = [
@@ -13,8 +13,8 @@ export const projectSections = [
 
 const SECTION_PATH = /^\/[^/]+\/projects\/[^/]+\/([^/]+)\/?$/
 
-/** The open section, or undefined off the section screens. */
+/** The open section, or undefined off the section screens. The location changes before the page does, so read the matches. */
 export function useProjectSectionId() {
-    const segment = useLocation({ select: (location) => SECTION_PATH.exec(location.pathname)?.[1] })
+    const segment = useMatches({ select: (matches) => SECTION_PATH.exec(matches.at(-1)?.pathname ?? "")?.[1] })
     return projectSections.find((section) => section.id === segment)?.id
 }
