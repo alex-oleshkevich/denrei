@@ -70,6 +70,21 @@ export const WithDescriptions = meta.story({
     args: { label: "Role", options: describedOptions, value: "member" },
 })
 
+export const CustomValue = meta.story({
+    args: { label: "Model", allowCustom: true, value: "my-own-model" },
+})
+
+export const CustomEmpty = meta.story({
+    args: {
+        label: "Model",
+        allowCustom: true,
+        options: [],
+        value: "",
+        placeholder: "Choose a model",
+        emptyText: "No models. Type a model ID.",
+    },
+})
+
 export const IconTrigger = meta.story({
     args: { icon: <ArrowUpDown /> },
 })

@@ -3,9 +3,10 @@ import { FieldServerError, submitApiForm, useApiForm } from "@denrei/kit/compone
 import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { Switch } from "@denrei/kit/components/ui/switch"
 import { useStore } from "@tanstack/react-form"
+import { useQuery } from "@tanstack/react-query"
 import { useId, useRef } from "react"
 import type { RunnerChoice } from "@/features/sessions"
-import type { AgentSettings, Provider } from "./agents-data"
+import type { AgentSettings, Provider, ProviderModels } from "./agents-data"
 
 const DIALOG_WIDTH_PX = 480
 const MAX_NAME_LENGTH = 64
@@ -15,11 +16,54 @@ export type NewAgentDialogProps = {
     open: boolean
     onOpenChange: (open: boolean) => void
     providers?: readonly Provider[]
+    providerModels: ProviderModels
     agent?: { name: string; settings?: AgentSettings; runner?: RunnerChoice | null }
     onCreate: (name: string, input: AgentSettings) => Promise<unknown>
 }
 
-export function NewAgentDialog({ open, onOpenChange, onCreate, providers, agent }: NewAgentDialogProps) {
+type ModelFieldProps = {
+    providerId: string
+    providerModels: ProviderModels
+    runnerModels?: RunnerChoice["models"]
+    value: string
+    onChange: (model: string) => void
+}
+
+// An empty provider id means a runner agent, whose models come from the runner.
+function ModelField({ providerId, providerModels, runnerModels = [], value, onChange }: ModelFieldProps) {
+    const models = useQuery({ ...providerModels(providerId), enabled: providerId !== "" })
+    const options = providerId
+        ? (models.data ?? []).map((model) => ({ value: model.id, label: model.name, keywords: [model.id] }))
+        : [{ value: "", label: "Default model" }, ...runnerModels.map(({ id, name }) => ({ value: id, label: name }))]
+
+    return (
+        <OptionSelect
+            label="Model"
+            value={value}
+            options={options}
+            onChange={onChange}
+            allowCustom
+            placeholder="Choose a model"
+            emptyText={
+                models.isError
+                    ? "Could not load models. Type a model ID."
+                    : models.isPending
+                      ? "Loading models…"
+                      : "No models. Type a model ID."
+            }
+            maxLength={MAX_OPTION_LENGTH}
+        />
+    )
+}
+
+export function NewAgentDialog({
+    open,
+    onOpenChange,
+    onCreate,
+    providers,
+    providerModels,
+    agent,
+}: NewAgentDialogProps) {
     const codeId = useId()
     const settings = agent?.settings
     const form = useApiForm({
@@ -92,54 +136,52 @@ export function NewAgentDialog({ open, onOpenChange, onCreate, providers, agent 
                     {!agent && !providers.length && (
                         <p className="text-ui text-fg-secondary">Add a provider in Agents to create an Assistant.</p>
                     )}
-                    {(["model", "effort"] as const).map((name) => {
-                        const label = name === "model" ? "Model" : "Effort"
-                        const choices = name === "model" ? agent?.runner?.models : agent?.runner?.efforts
-                        return (
-                            <form.AppField key={name} name={name}>
-                                {(field) => {
-                                    const value = field.state.value
-                                    if (choices?.length && (!value || choices.some((option) => option.id === value)))
-                                        return (
-                                            <>
-                                                <OptionSelect
-                                                    label={label}
-                                                    value={value}
-                                                    options={[
-                                                        { value: "", label: `Default ${name}` },
-                                                        ...choices.map((option) => ({
-                                                            value: option.id,
-                                                            label: option.name,
-                                                        })),
-                                                    ]}
-                                                    onChange={(next) => field.handleChange(next)}
-                                                />
-                                                <FieldServerError form={form} name={name} />
-                                            </>
-                                        )
-                                    return (
-                                        <field.TextField
-                                            label={label}
-                                            required={name === "model" && Boolean(providerId)}
-                                            maxLength={MAX_OPTION_LENGTH}
-                                            placeholder={
-                                                !providerId
-                                                    ? "Runner default"
-                                                    : name === "model"
-                                                      ? "Model ID"
-                                                      : "Model default"
-                                            }
-                                            description={
-                                                name === "effort" && providerId
-                                                    ? "For example, low, medium or high if supported by the model."
-                                                    : undefined
-                                            }
+                    <form.Field name="model">
+                        {(field) => (
+                            <ModelField
+                                providerId={providerId}
+                                providerModels={providerModels}
+                                runnerModels={agent?.runner?.models}
+                                value={field.state.value}
+                                onChange={field.handleChange}
+                            />
+                        )}
+                    </form.Field>
+                    <FieldServerError form={form} name="model" />
+                    <form.AppField name="effort">
+                        {(field) => {
+                            const value = field.state.value
+                            const choices = agent?.runner?.efforts
+                            if (choices?.length && (!value || choices.some((option) => option.id === value)))
+                                return (
+                                    <>
+                                        <OptionSelect
+                                            label="Effort"
+                                            value={value}
+                                            options={[
+                                                { value: "", label: "Default effort" },
+                                                ...choices.map((option) => ({ value: option.id, label: option.name })),
+                                            ]}
+                                            onChange={(next) => field.handleChange(next)}
                                         />
-                                    )
-                                }}
-                            </form.AppField>
-                        )
-                    })}
+                                        <FieldServerError form={form} name="effort" />
+                                    </>
+                                )
+                            return (
+                                <field.TextField
+                                    label="Effort"
+                                    required={false}
+                                    maxLength={MAX_OPTION_LENGTH}
+                                    placeholder={providerId ? "Model default" : "Runner default"}
+                                    description={
+                                        providerId
+                                            ? "For example, low, medium or high if supported by the model."
+                                            : undefined
+                                    }
+                                />
+                            )
+                        }}
+                    </form.AppField>
                     {providerId && (
                         <form.Field name="can_read_code">
                             {(field) => (
