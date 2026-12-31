@@ -3,6 +3,7 @@ import { useState } from "react"
 import preview from "../../../.storybook/preview"
 import { Button } from "../ui/button"
 import { type AgentChange, ChangeItem } from "./agent-change"
+import { SampleChange } from "./agent-change-sample"
 import { LabelPill } from "./pills"
 import { ItemRow, PropRow } from "./properties"
 
@@ -61,3 +62,23 @@ const meta = preview.meta({
 export const ByAnAgent = meta.story({})
 
 export const ByAPerson = meta.story({ args: { byAgent: false } })
+
+export const LeavingItem = meta.story({
+    render: () => (
+        <SampleChange isRemoval>
+            {(change) => (
+                <div className="flex w-80 flex-col items-start gap-2">
+                    <ChangeItem isLeaving>
+                        <LabelPill name="draft" hue="blue" />
+                    </ChangeItem>
+                    <ItemRow
+                        change={change}
+                        isLeaving
+                        indicator={<Circle className="size-3.5" />}
+                        text="A criterion that the agent removed."
+                    />
+                </div>
+            )}
+        </SampleChange>
+    ),
+})

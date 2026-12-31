@@ -1,3 +1,4 @@
+import type { AgentChange } from "@denrei/kit/components/app/agent-change"
 import { type LabelOption, LabelPicker } from "@denrei/kit/components/app/pickers"
 import { Chip, type LabelData, LabelPill } from "@denrei/kit/components/app/pills"
 import { Tag } from "lucide-react"
@@ -10,9 +11,11 @@ export type LabelsChipProps = {
     onChange: (label_ids: string[]) => void
     open?: boolean
     onOpenChange?: (open: boolean) => void
+    /** What an agent just changed on the issue. */
+    change?: AgentChange
 }
 
-export function LabelsChip({ workspace, labels, picked, onChange, open, onOpenChange }: LabelsChipProps) {
+export function LabelsChip({ workspace, labels, picked, onChange, open, onOpenChange, change }: LabelsChipProps) {
     const label_ids = picked.map((label) => label.label_id)
     return (
         <LabelPicker
@@ -26,6 +29,8 @@ export function LabelsChip({ workspace, labels, picked, onChange, open, onOpenCh
         >
             {picked.length > 0 ? (
                 <Chip
+                    change={change}
+                    changeValue={label_ids.join()}
                     className="pl-1"
                     label={
                         <span className="flex items-center">
@@ -41,7 +46,12 @@ export function LabelsChip({ workspace, labels, picked, onChange, open, onOpenCh
                     }
                 />
             ) : (
-                <Chip icon={<Tag className="text-fg-tertiary" />} label="Labels" />
+                <Chip
+                    icon={<Tag className="text-fg-tertiary" />}
+                    label="Labels"
+                    change={change}
+                    changeValue={label_ids.join()}
+                />
             )}
         </LabelPicker>
     )

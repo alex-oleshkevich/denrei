@@ -1,3 +1,4 @@
+import { SampleChange } from "@denrei/kit/components/app/agent-change-sample"
 import { sampleLabels, sampleMembers, sampleStatuses } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueCard } from "./IssueCard"
@@ -71,4 +72,8 @@ export const WithPullRequest = meta.story({
             isLastKnown: false,
         },
     },
+})
+
+export const ByAnAgent = meta.story({
+    render: (args) => <SampleChange>{(change) => <IssueCard {...args} change={change} />}</SampleChange>,
 })

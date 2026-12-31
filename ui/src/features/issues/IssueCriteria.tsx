@@ -266,7 +266,7 @@ export const IssueCriteria = memo(function IssueCriteria({
     getActions,
     change,
 }: IssueCriteriaProps) {
-    const shown = useLeaving(criteria, criterionKey, Boolean(change))
+    const shown = useLeaving(criteria, criterionKey, change)
     const addButton = useRef<HTMLButtonElement>(null)
     const list = useRef<HTMLDivElement>(null)
     const restoreAddFocus = useRef(false)

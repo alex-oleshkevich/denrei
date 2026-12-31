@@ -5,7 +5,7 @@ import { type ComponentProps, createContext, type MouseEventHandler, memo, type 
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
 import { Skeleton } from "../ui/skeleton"
-import { type AgentChange, useAgentMotion, ValueSwap } from "./agent-change"
+import { type AgentChange, CORNER_BADGE, useAgentMotion, ValueSwap } from "./agent-change"
 import { BottomSheet } from "./bottom-sheet"
 import { usePickerOpen } from "./pickers/PickerList"
 
@@ -126,8 +126,7 @@ export const PropRow = memo(function PropRow({
     ...props
 }: PropRowProps) {
     const strip = usePropStrip()
-    const motion = useAgentMotion(changeValue, change)
-    const isLive = Boolean(change)
+    const motion = useAgentMotion(changeValue, change, CORNER_BADGE)
     const name = label && <span className="shrink-0 text-fg-tertiary md:sr-only">{label}</span>
     return useRender({
         defaultTagName: "button",
@@ -146,13 +145,13 @@ export const PropRow = memo(function PropRow({
                     <>
                         {strip && name}
                         <span aria-hidden className="grid size-4 shrink-0 place-items-center [&_svg]:size-3.5">
-                            <ValueSwap value={changeValue} isLive={isLive}>
+                            <ValueSwap value={changeValue} change={change}>
                                 {icon}
                             </ValueSwap>
                         </span>
                         {!strip && name}
                         <span className={cn("min-w-0 flex-1 truncate", label && !strip && "max-md:text-right")}>
-                            <ValueSwap value={changeValue} isLive={isLive} truncates>
+                            <ValueSwap value={changeValue} change={change} truncates>
                                 {children ?? (
                                     <span className="text-fg-tertiary">
                                         <span className={cn(label && "max-md:hidden")}>{emptyText}</span>
@@ -197,7 +196,7 @@ export const ItemRow = memo(function ItemRow({
     className,
     ...props
 }: ItemRowProps) {
-    const motion = useAgentMotion(changeValue, change, "right-9")
+    const motion = useAgentMotion(changeValue, change, CORNER_BADGE)
     return (
         <div
             data-list-row

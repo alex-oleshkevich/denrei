@@ -13,6 +13,12 @@ export type Change = {
 /** The agent that made a delta. */
 export type AgentWriter = { user_id: string; name: string }
 
+/** A trashed issue arrives as an update whose data has `deleted_at`. */
+export const isRemoval = ({ action, data }: Change) => action === "D" || Boolean(data?.deleted_at)
+
+/** An update whose row the server could not load changes nothing on screen. */
+export const hasEffect = ({ action, data }: Change) => action === "D" || data !== null
+
 export type Frame =
     | { type: "hello"; syncId: number }
     | { type: "delta"; syncId: number; agent: AgentWriter | null; changes: Change[] }

@@ -1,4 +1,4 @@
-import { ChangeItem, useAgentMotion, useLeaving } from "@denrei/kit/components/app/agent-change"
+import { ChangeItem, CORNER_BADGE, useAgentMotion, useLeaving } from "@denrei/kit/components/app/agent-change"
 import { Person } from "@denrei/kit/components/app/people"
 import { LabelPicker, type PersonOption } from "@denrei/kit/components/app/pickers"
 import { HueDot, LabelPill } from "@denrei/kit/components/app/pills"
@@ -70,8 +70,8 @@ export const IssueProperties = memo(function IssueProperties({
     const reporter = people.find((person) => person.id === issue.reporter_id)
     const offered = useMemo(() => offeredLabels(labels, issue.project_id), [labels, issue.project_id])
     const issueLabels = useMemo(() => labelsOf(issue.label_ids, labelMap(labels)), [issue.label_ids, labels])
-    const shownLabels = useLeaving(issueLabels, labelKey, Boolean(change))
-    const labelMotion = useAgentMotion(issue.label_ids.join(), change)
+    const shownLabels = useLeaving(issueLabels, labelKey, change)
+    const labelMotion = useAgentMotion(issue.label_ids.join(), change, CORNER_BADGE)
     const onChangeLabels = (label_ids: string[]) => onChange({ label_ids })
     const onCreateLabel = useCreateLabel(workspace, offered, issue.label_ids, onChangeLabels)
     const parent = issues.find((candidate) => candidate.issue_id === issue.parent_id)

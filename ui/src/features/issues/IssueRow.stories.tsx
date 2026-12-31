@@ -1,3 +1,4 @@
+import { SampleChange } from "@denrei/kit/components/app/agent-change-sample"
 import { GroupBand, List, RowTitleLink } from "@denrei/kit/components/app/list"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
@@ -175,3 +176,7 @@ export const WithMergedPullRequestNarrow = meta.story({
 })
 
 export const PullRequestColumnEmpty = meta.story({ args: { pullRequest: null } })
+
+export const ByAnAgent = meta.story({
+    render: (args) => <SampleChange>{(change) => <IssueRow {...args} change={change} />}</SampleChange>,
+})
