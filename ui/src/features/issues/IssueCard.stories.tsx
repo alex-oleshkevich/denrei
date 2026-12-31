@@ -74,6 +74,17 @@ export const WithPullRequest = meta.story({
     },
 })
 
+export const WithSpend = meta.story({
+    args: {
+        ...WithPullRequest.input.args,
+        spend: {
+            tokens: { input: 412_000, output: 38_000, cached_input: 1_200_000 },
+            cost_usd: 3.12,
+            is_cost_partial: true,
+        },
+    },
+})
+
 export const ByAnAgent = meta.story({
     render: (args) => <SampleChange>{(change) => <IssueCard {...args} change={change} />}</SampleChange>,
 })

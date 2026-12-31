@@ -177,6 +177,21 @@ export const WithMergedPullRequestNarrow = meta.story({
 
 export const PullRequestColumnEmpty = meta.story({ args: { pullRequest: null } })
 
+const spend = {
+    tokens: { input: 412_000, output: 38_000, cached_input: 1_200_000 },
+    cost_usd: 1240.18,
+    is_cost_partial: true,
+}
+
+export const WithSpend = meta.story({ args: { ...picking, labels, pullRequest, spend, delegate: buildAgent } })
+
+export const WithSpendTokensOnly = meta.story({ args: { spend: { ...spend, cost_usd: null, is_cost_partial: false } } })
+
+export const WithSpendNarrow = meta.story({
+    ...Narrow.input,
+    args: { ...Narrow.input.args, pullRequest, spend },
+})
+
 export const ByAnAgent = meta.story({
     render: (args) => <SampleChange>{(change) => <IssueRow {...args} change={change} />}</SampleChange>,
 })

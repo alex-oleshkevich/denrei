@@ -28,6 +28,7 @@ import { issueCommandContext } from "./issue-command-context"
 import { issueKey } from "./issue-format"
 import { groupIssues, type IssueGroup } from "./issue-groups"
 import type { StatusIconData } from "./issue-icons"
+import type { IssueSpendData } from "./issue-spend-data"
 import type { IssueChange, IssueData, StatusData } from "./issues-data"
 import { labelMap, labelsOf, type WorkspaceLabel } from "./labels-data"
 import { PriorityPicker } from "./PriorityPicker"
@@ -63,6 +64,7 @@ export type IssueListProps = {
     releases: readonly ReleaseView[]
     apps: readonly AppView[]
     pullRequests?: ReadonlyMap<string, PullRequestLinkProps>
+    spend?: ReadonlyMap<string, IssueSpendData>
     search?: IssueViewSearch
     isLoading?: boolean
     error?: string
@@ -89,6 +91,7 @@ export function IssueList({
     releases,
     apps,
     pullRequests,
+    spend,
     search = NO_SEARCH,
     isLoading,
     error,
@@ -326,6 +329,7 @@ export function IssueList({
                             releaseStatus={release?.status}
                             apps={appNames(issue.app_ids, apps)}
                             pullRequest={pullRequests?.size ? (pullRequests.get(issue.issue_id) ?? null) : undefined}
+                            spend={spend?.get(issue.issue_id)}
                             hide={hide}
                             focused={rowKey === cursorKey && (cursor?.isByKeyboard ? "keyboard" : true)}
                             showMenu={isMobile}
@@ -375,6 +379,7 @@ type ConnectedRowProps = {
     releaseStatus: StatusIconData | undefined
     apps: string
     pullRequest: PullRequestLinkProps | null | undefined
+    spend: IssueSpendData | undefined
     hide: IssueViewSearch["hide"]
     focused: ListRowProps["focused"]
     showMenu: boolean
@@ -397,6 +402,7 @@ function ConnectedRowView({
     releaseStatus,
     apps,
     pullRequest,
+    spend,
     hide,
     focused,
     showMenu,
@@ -482,6 +488,7 @@ function ConnectedRowView({
             releaseStatus={releaseStatus}
             apps={apps}
             pullRequest={pullRequest}
+            spend={spend}
             hide={hide}
             updated={compactAgo(issue.updated_at)}
             link={link}

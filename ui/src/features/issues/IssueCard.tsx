@@ -1,13 +1,14 @@
 import { type AgentChange, useAgentMotion } from "@denrei/kit/components/app/agent-change"
 import { RowTitleLink } from "@denrei/kit/components/app/list"
 import { Person, type PersonData } from "@denrei/kit/components/app/people"
-import { type LabelData, LabelPills } from "@denrei/kit/components/app/pills"
+import { type LabelData, LabelPills, Pill } from "@denrei/kit/components/app/pills"
 import { PullRequestLink, type PullRequestLinkProps } from "@denrei/kit/components/app/pull-requests"
 import { cn } from "@denrei/kit/lib/utils"
 import type { ComponentProps, ReactElement, ReactNode } from "react"
 import { memo } from "react"
-import { PropertyPill } from "./IssueRow"
+import { PropertyPill, SpendText } from "./IssueRow"
 import { PriorityIcon, StatusIcon, type StatusIconData, TypeIcon } from "./issue-icons"
+import { type IssueSpendData, partialSpendHint } from "./issue-spend-data"
 import type { IssueType } from "./issues-data"
 import type { IssueViewSearch } from "./view-search"
 
@@ -26,6 +27,7 @@ export type IssueCardProps = Omit<ComponentProps<"div">, "title" | "children"> &
     releaseStatus?: StatusIconData
     apps?: string
     pullRequest?: PullRequestLinkProps
+    spend?: IssueSpendData
     hide?: IssueViewSearch["hide"]
     updated: string
     link?: ReactElement
@@ -48,6 +50,7 @@ export const IssueCard = memo(function IssueCard({
     releaseStatus,
     apps,
     pullRequest,
+    spend,
     hide,
     updated,
     link,
@@ -57,6 +60,7 @@ export const IssueCard = memo(function IssueCard({
     className,
     ...props
 }: IssueCardProps) {
+    const shownSpend = hide?.includes("spend") ? undefined : spend
     const motion = useAgentMotion(changeValue, change, "top-auto bottom-1")
     return (
         <div
@@ -90,7 +94,11 @@ export const IssueCard = memo(function IssueCard({
                 <span className="mt-0.5 grid shrink-0 place-items-center self-start">
                     <StatusIcon status={status} />
                 </span>
-                <RowTitleLink link={link} className="line-clamp-2 text-fg-primary text-ui">
+                <RowTitleLink
+                    link={link}
+                    title={partialSpendHint(shownSpend)}
+                    className="line-clamp-2 text-fg-primary text-ui"
+                >
                     {title}
                 </RowTitleLink>
             </div>
@@ -105,6 +113,11 @@ export const IssueCard = memo(function IssueCard({
                     <PropertyPill name="Release" value={release} status={releaseStatus} />
                 )}
                 {apps && !hide?.includes("app") && <PropertyPill name="Apps" value={apps} />}
+                {shownSpend && (
+                    <Pill>
+                        <SpendText spend={shownSpend} />
+                    </Pill>
+                )}
             </div>
             {!hide?.includes("updated") && <span className="text-fg-secondary text-meta">Updated {updated}</span>}
         </div>
