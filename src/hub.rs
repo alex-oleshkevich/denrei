@@ -352,18 +352,16 @@ async fn connect() -> laravel::Result<Listener> {
     })
 }
 
-// A request names its writer. A write outside one, such as a job's, has only the actor of its activity row.
+// An activity actor comes first: a request also saves what other people typed. Its own user names the rest.
 async fn writing_agent(writer_id: Option<Uuid>, changes: &[Change]) -> laravel::Result<Option<AgentWriter>> {
-    let activity_actor = || {
-        changes
-            .iter()
-            .filter(|change| change.model == "activity")
-            .find_map(|change| change.data.as_ref()?["actor_id"].as_str()?.parse::<Uuid>().ok())
-    };
-    let Some(writer_id) = writer_id.or_else(activity_actor) else {
+    let activity_actor = changes
+        .iter()
+        .filter(|change| change.model == "activity")
+        .find_map(|change| change.data.as_ref()?["actor_id"].as_str()?.parse::<Uuid>().ok());
+    let Some(actor_id) = activity_actor.or(writer_id) else {
         return Ok(None);
     };
-    let agent = User::first_where(User::id.eq(writer_id) & User::kind.eq(UserKind::Agent)).await?;
+    let agent = User::first_where(User::id.eq(actor_id) & User::kind.eq(UserKind::Agent)).await?;
 
     Ok(agent.map(|user| AgentWriter {
         user_id: user.id,
