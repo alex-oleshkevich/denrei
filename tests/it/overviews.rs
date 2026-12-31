@@ -7,7 +7,7 @@ use crate::common::mcp;
 use app::actions::connections::create_api_key;
 use app::models::{
     AgentSession, CodeHost, CodeHostKind, CodeHostState, PullRequest, PullRequestIssue, PullRequestState, Repository,
-    SessionStatus, User, Workspace,
+    SessionEntry, SessionEntryKind, SessionStatus, User, Workspace,
 };
 use laravel::db::Json;
 use laravel::model::create;
@@ -90,13 +90,13 @@ fn id_of(value: &Value, field: &str) -> Uuid {
     value[field].as_str().expect("an id").parse().expect("a uuid")
 }
 
-// The waiting list, with each row named by its issue key or its session title.
+// The waiting list, with each row named by its issue key or its question.
 fn waiting_names(view: &Value) -> Vec<&str> {
     let mut names: Vec<&str> = view["waiting"]
         .as_array()
         .expect("a waiting list")
         .iter()
-        .map(|row| row["issue_key"].as_str().or(row["title"].as_str()).expect("a name"))
+        .map(|row| row["issue_key"].as_str().or(row["question"].as_str()).expect("a name"))
         .collect();
     names.sort_unstable();
 
@@ -144,18 +144,27 @@ async fn a_pull_request(workspace_id: Uuid, project_id: Uuid, issue_id: Uuid) ->
 }
 
 async fn a_question(workspace: &Workspace, agent: &User, asker: &User, project_id: Option<Uuid>, title: &str) {
-    create!(AgentSession {
+    let session = create!(AgentSession {
         workspace_id: workspace.id,
         agent_id: agent.id,
         project_id,
         started_by_id: asker.id,
-        title,
+        title: "Session",
         status: SessionStatus::Asking,
         last_activity_at: laravel::now(),
         started_at: laravel::now(),
     })
     .await
     .expect("a session");
+    create!(SessionEntry {
+        workspace_id: workspace.id,
+        session_id: session.id,
+        kind: SessionEntryKind::Question,
+        body: json!({ "question": title, "options": [], "recommended": null, "answer": null }),
+        sent_at: laravel::now(),
+    })
+    .await
+    .expect("a question");
 }
 
 // Setting up an Overview again changes its one loop.

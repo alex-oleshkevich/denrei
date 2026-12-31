@@ -47,6 +47,7 @@ export type CommandScope =
     | "pages"
     | "page"
     | "session"
+    | "sessionQuestion"
     | "sessionSend"
     | "sessionEdit"
     | "waitingMessage"
@@ -177,6 +178,7 @@ export type CommandContext = {
     codeHost?: { disconnect(): void }
     sessionList?: { isShown: true }
     session?: { title: string; canStop: boolean; stop(): void; canRelease: boolean; release(): void }
+    sessionQuestion?: { answer(): void }
     sessionSend?: { mode: SendMode; send(mode: SendMode): void }
     sessionEdit?: { cancel(): void }
     waitingMessage?: {
@@ -1262,6 +1264,15 @@ export const commands: readonly Command[] = [
         scope: "session",
         when: ({ session }) => session?.canRelease === true,
         run: ({ session }) => session.release(),
+    },
+    {
+        id: "session-answer",
+        title: "Answer the question",
+        section: "Session",
+        keywords: ["reply", "choose", "option"],
+        scope: "sessionQuestion",
+        movesFocus: true,
+        run: ({ sessionQuestion }) => sessionQuestion.answer(),
     },
     {
         id: "session-send-steer",

@@ -431,7 +431,7 @@ pub async fn running_count(key: &RunnerKey) -> laravel::Result<u64> {
         .filter(
             AgentSession::workspace_id.eq(key.workspace_id)
                 & AgentSession::agent_id.eq(key.user_id)
-                & AgentSession::status.is_in([SessionStatus::Running, SessionStatus::Asking]),
+                & AgentSession::status.eq(SessionStatus::Running),
         )
         .count()
         .await

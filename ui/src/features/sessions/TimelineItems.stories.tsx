@@ -106,23 +106,33 @@ export const OptionsChange = meta.story({
     args: { entry: entryOf("s1-e18") },
 })
 
-export const Approval = meta.story({
-    args: { entry: entryOf("s2-e3") },
+const openQuestion = entryOf("s2-e3") as Extract<SessionEntry, { kind: "question" }>
+
+export const Question = meta.story({
+    args: { entry: openQuestion },
 })
 
-export const ApprovalOffline = meta.story({
-    args: { entry: entryOf("s2-e3"), runner: offline },
+export const QuestionWithoutOptions = meta.story({
+    args: { entry: { ...openQuestion, options: [], recommended: null } },
 })
 
-export const ApprovalAllowed = meta.story({
+export const QuestionOffline = meta.story({
+    args: { entry: openQuestion, runner: offline },
+})
+
+export const QuestionAnswered = meta.story({
     args: { entry: entryOf("s1-e13") },
 })
 
-export const ApprovalRejected = meta.story({
+export const QuestionAnsweredLong = meta.story({
     args: {
         entry: {
-            ...(entryOf("s2-e3") as Extract<SessionEntry, { kind: "approval" }>),
-            answer: { option_id: "reject_once", by: { user_id: "user-1", name: "Sample User" } },
+            ...openQuestion,
+            question: `Which tests should I run for ${"src/client/authentication/".repeat(8)}?`,
+            answer: {
+                text: "Run the whole suite, and then run the sign-out flow twice on a phone. ".repeat(3),
+                by: { user_id: "user-1", name: "Sample User" },
+            },
         },
     },
 })
@@ -267,4 +277,4 @@ export const NoAnswerYet = meta.story({
     ),
 })
 
-export const Dark = meta.story({ args: { entry: entryOf("s2-e3") }, globals: { theme: "dark" } })
+export const Dark = meta.story({ args: { entry: openQuestion }, globals: { theme: "dark" } })

@@ -90,7 +90,7 @@ export const OrderedBySentTime = meta.story({
     },
 })
 
-export const RunnerOfflineApproval = meta.story({
+export const RunnerOfflineQuestion = meta.story({
     args: { session: { ...sessionNamed("session-2"), runner: sessionNamed("session-3").runner } },
 })
 

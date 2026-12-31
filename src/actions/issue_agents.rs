@@ -39,6 +39,7 @@ struct SessionFacts {
     has_waiting_prompt: bool,
     is_held: bool,
     reply_tail: Option<String>,
+    open_question: Option<String>,
     answered_at: Option<Timestamp>,
     run_started_at: Option<Timestamp>,
     has_unanswered_prompt: bool,
@@ -80,10 +81,11 @@ pub async fn issue_agents(workspace_id: Uuid, issue: &Issue) -> laravel::Result<
                 .run_started_at
                 .filter(|_| is_running(session))
                 .unwrap_or(session.last_activity_at);
-            let question = facts
-                .reply_tail
-                .filter(|_| session.status == SessionStatus::Idle)
-                .and_then(|reply| closing_question(&reply));
+            let question = match session.status {
+                SessionStatus::Asking => facts.open_question,
+                SessionStatus::Idle => facts.reply_tail.and_then(|reply| closing_question(&reply)),
+                _ => None,
+            };
 
             (since, question, is_waiting, can_run_again)
         })
@@ -151,7 +153,7 @@ pub async fn run_again(workspace_id: Uuid, session_id: Uuid, user_id: Uuid) -> l
 }
 
 fn is_running(session: &AgentSession) -> bool {
-    matches!(session.status, SessionStatus::Running | SessionStatus::Asking)
+    session.status == SessionStatus::Running
 }
 
 fn can_run_again(session: &AgentSession, facts: &SessionFacts) -> bool {
@@ -171,6 +173,7 @@ async fn session_facts(workspace_id: Uuid, session_ids: &[Uuid]) -> laravel::Res
              EXISTS (SELECT 1 FROM session_entries h WHERE h.workspace_id = {workspace_id} AND h.session_id = s.id AND h.kind = 'stop' AND h.body ->> 'holds_queue' = 'true') AS is_held,
              CASE WHEN answer.kind = 'reply' THEN right(answer.body ->> 'text', {MAX_REPLY_TAIL_CHARS}::int) END AS reply_tail,
              answer.sent_at AS answered_at,
+             (SELECT q.body ->> 'question' FROM session_entries q WHERE q.workspace_id = {workspace_id} AND q.session_id = s.id AND q.kind = 'question' AND q.body ->> 'answer' IS NULL LIMIT 1) AS open_question,
              run.sent_at AS run_started_at,
              unanswered.has_unanswered_prompt,
              unanswered.has_output,
