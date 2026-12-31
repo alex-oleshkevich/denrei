@@ -1,5 +1,6 @@
 import { delay, HttpResponse, http } from "msw"
 import type { WorkspaceMembership } from "@/auth/queries"
+import type { IssueChange, IssueData, IssueInput } from "@/features/issues/issues-data"
 import { Route } from "@/routes/$workspace/projects.$key.releases.$release_id"
 import { mockReleases } from "@/test/release-handlers"
 import {
@@ -31,13 +32,48 @@ const releasePage = (release_id = "r1") => {
 
 const first = sampleReleaseViews[0] as (typeof sampleReleaseViews)[number]
 const outside = { issue_id: "outside", issue_key: "MOB-104", title: "Retry backoff after reconnect", release: "3.3" }
-const listed = sampleIssuesFor(6)
+const listed = sampleIssues.slice(0, 6)
 
-const releaseIssues = (issues = listed) =>
-    http.get(ISSUES_URL, ({ request }) => {
-        const release_id = new URL(request.url).searchParams.get("release_id")
-        return HttpResponse.json(release_id ? issues.map((issue) => ({ ...issue, release_id })) : sampleIssues)
-    })
+function releaseIssues(release_id: string, issues = listed) {
+    const included = new Set(issues.map((issue) => issue.issue_id))
+    const otherReleaseId = release_id === "r1" ? "r2" : "r1"
+    const project = [
+        ...issues.map((issue) => ({ ...issue, release_id })),
+        ...sampleIssues
+            .filter((issue) => !included.has(issue.issue_id))
+            .map((issue, index) => ({
+                ...issue,
+                release_id: index === 0 ? otherReleaseId : null,
+            })),
+    ]
+    return [
+        http.get(ISSUES_URL, ({ request }) => {
+            const scope = new URL(request.url).searchParams.get("release_id")
+            return HttpResponse.json(scope ? project.filter((issue) => issue.release_id === scope) : project)
+        }),
+        http.patch(`${ISSUES_URL}/:issue_id`, async ({ params, request }) => {
+            const issue = project.find((candidate) => candidate.issue_id === params.issue_id)
+            if (!issue) return new HttpResponse(null, { status: 404 })
+            Object.assign(issue, (await request.json()) as IssueChange)
+            return HttpResponse.json(issue)
+        }),
+        http.post(ISSUES_URL, async ({ request }) => {
+            const template = sampleIssues[0]
+            if (!template) return new HttpResponse(null, { status: 500 })
+            const input = (await request.json()) as IssueInput
+            const issue: IssueData = {
+                ...template,
+                ...input,
+                issue_id: crypto.randomUUID(),
+                number: Math.max(...project.map(({ number }) => number)) + 1,
+                label_ids: [],
+                release_id: input.release_id ?? null,
+            }
+            project.push(issue)
+            return HttpResponse.json(issue, { status: 201 })
+        }),
+    ]
+}
 
 const detail: ReleaseDetail = {
     ...sampleReleaseDetail,
@@ -61,14 +97,29 @@ const meta = preview.meta({
     title: "Pages/Releases/Release",
     parameters: screen,
     beforeEach({ msw }) {
-        msw.use(...mockReleases([...sampleReleaseViews, trashed], detail), releaseIssues())
+        msw.use(...mockReleases([...sampleReleaseViews, trashed], detail), ...releaseIssues("r1"))
     },
 })
 
 export const CodeFreeze = meta.story({ render: releasePage() })
-export const Planned = meta.story({ render: releasePage("r2") })
-export const Released = meta.story({ render: releasePage("r4") })
-export const Canceled = meta.story({ render: releasePage("r5") })
+export const Planned = meta.story({
+    render: releasePage("r2"),
+    beforeEach({ msw }) {
+        msw.use(...releaseIssues("r2"))
+    },
+})
+export const Released = meta.story({
+    render: releasePage("r4"),
+    beforeEach({ msw }) {
+        msw.use(...releaseIssues("r4"))
+    },
+})
+export const Canceled = meta.story({
+    render: releasePage("r5"),
+    beforeEach({ msw }) {
+        msw.use(...releaseIssues("r5"))
+    },
+})
 export const Trashed = meta.story({ render: releasePage("r9") })
 export const NotFound = meta.story({ render: releasePage("missing") })
 
@@ -82,7 +133,7 @@ export const Empty = meta.story({
                 epics: [],
                 issues: [],
             }),
-            releaseIssues([]),
+            ...releaseIssues("r2", []),
             http.get(`${RELEASES_URL}/:release_id/activity`, () => HttpResponse.json([])),
         )
     },
@@ -96,7 +147,10 @@ export const LongContent = meta.story({
                 ...detail,
                 release: { ...detail.release, release_notes: `${LONG_TEXT}. `.repeat(12) },
             }),
-            releaseIssues(sampleIssuesFor(30).map((issue) => ({ ...issue, title: LONG_TEXT }))),
+            ...releaseIssues(
+                "r1",
+                sampleIssuesFor(30).map((issue) => ({ ...issue, title: LONG_TEXT })),
+            ),
         )
     },
 })

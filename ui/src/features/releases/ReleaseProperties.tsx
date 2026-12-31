@@ -8,6 +8,7 @@ import type { ReactElement, ReactNode } from "react"
 import { type DeliveryStatus, DeliveryStatusIcon } from "@/features/apps"
 import { StatusIcon } from "@/features/issues"
 import { DeliveryStatusPicker } from "./DeliveryStatusPicker"
+import { type ReleaseEpicData, ReleaseEpics } from "./ReleaseEpics"
 import { isOpenRelease } from "./release-parts"
 import type { ReleaseView } from "./releases-data"
 
@@ -15,6 +16,7 @@ const PLAIN_ROW = "hover:bg-transparent hover:text-fg-secondary"
 
 export type ReleasePropertiesProps = {
     release: Pick<ReleaseView, "status" | "stage" | "target_date" | "released_on" | "deleted_at">
+    epics?: readonly ReleaseEpicData[]
     /** One `ReleaseAppProperty` for each app of the release. */
     children?: ReactNode
     wrapStatus?: (trigger: ReactElement) => ReactNode
@@ -24,6 +26,7 @@ export type ReleasePropertiesProps = {
 
 export function ReleaseProperties({
     release,
+    epics,
     children,
     wrapStatus,
     onTargetDateChange,
@@ -84,6 +87,7 @@ export function ReleaseProperties({
             >
                 {children || <p className="px-2 text-fg-tertiary text-ui">No apps</p>}
             </PropGroup>
+            {epics && <ReleaseEpics epics={epics} />}
         </>
     )
 }

@@ -4,11 +4,12 @@ import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-stat
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { formatShortDay } from "@denrei/kit/lib/dates"
 import { Link, useLocation, useNavigate } from "@tanstack/react-router"
-import { CircleDot, Rocket } from "lucide-react"
-import { type ReactElement, type ReactNode, useCallback } from "react"
-import { commandActions, commandIdsOf, usePageCommandContext } from "@/commands"
+import { CircleDot, ListPlus, Plus, Rocket } from "lucide-react"
+import { type ReactElement, type ReactNode, useCallback, useState } from "react"
+import { CommandButton, commandActions, commandIdsOf, usePageCommandContext } from "@/commands"
 import { useProjectApps } from "@/features/apps"
 import {
     ProjectIssues,
@@ -19,19 +20,22 @@ import {
     useReferenceSources,
     useWorkspacePeople,
 } from "@/features/issues"
+import { AddIssuesPicker } from "@/features/issues/AddIssuesPicker"
+import { reportIssueError } from "@/features/issues/issue-format"
+import { CLOSED_CATEGORIES } from "@/features/issues/issues-data"
+import { useReleaseChange } from "@/features/issues/use-release-change"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
 import { MANAGER_ROLES } from "@/lib/roles"
 import { useFileTransfer } from "@/lib/uploads"
+import { LateFixDialog } from "./LateFixDialog"
 import { ReleaseApps } from "./ReleaseApps"
-import { ReleaseEpics } from "./ReleaseEpics"
 import { ReleaseFeed, type ReleaseFeedProps } from "./ReleaseFeed"
 import { ReleaseMain } from "./ReleaseMain"
 import { ReleaseProperties } from "./ReleaseProperties"
-import { isOpenRelease, releaseDate } from "./release-parts"
-import { toIssueRef } from "./release-refs"
+import { isOpenRelease, releaseDate, releaseLabel } from "./release-parts"
 import {
     type ReleaseActivity,
     type ReleaseChange,
@@ -42,6 +46,7 @@ import {
 import { useReleaseCommands } from "./use-release-commands"
 
 const RELEASE_COMMAND_IDS = commandIdsOf("release")
+const PAGE_COMMAND_IDS = ["new-issue", ...RELEASE_COMMAND_IDS]
 const NOT_FOUND = 404
 const NO_ACTIVITY: ReleaseActivity[] = []
 
@@ -90,14 +95,29 @@ type ProjectReleasePageProps = {
 
 function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectReleasePageProps) {
     const navigate = useNavigate()
+    const isMobile = useIsMobile()
+    const [isPickerOpen, setPickerOpen] = useState(false)
     const { detail, error, retry } = useRelease(workspace, project.project_id, release_id)
+    const projectReleases = useProjectReleases(workspace, project.project_id)
+    const { releases, reloadRelease } = projectReleases
+    const projectIssues = useProjectIssues(workspace, project.project_id)
+    const { issues, statuses, updateIssue } = projectIssues
+    const { save, lateFix } = useReleaseChange({ releases, reloadRelease, projectKey: project.key, issues, statuses })
     const { isLoading: areAppsLoading } = useProjectApps(workspace, project.project_id)
     const leave = useCallback(
         () => void navigate({ to: "/$workspace/projects/$key/releases", params: { workspace, key: project.key } }),
         [navigate, workspace, project.key],
     )
     const { releaseCommands, statusPicker, dialogs } = useReleaseCommands(workspace, project, leave)
-    const commands = detail && { ...releaseCommands(detail.release), isSubject: true as const }
+    const canFill = detail?.release.deleted_at === null && isOpenRelease(detail.release)
+    const pickerError = projectIssues.error ?? projectReleases.error
+    const canPickIssues = canFill && !pickerError && !projectIssues.isLoading && !projectReleases.isLoading
+    const commands = detail && {
+        ...releaseCommands(detail.release),
+        isSubject: true as const,
+        issuePreset: canFill ? { release_id, project_id: project.project_id } : undefined,
+        addIssues: canPickIssues ? () => setPickerOpen(true) : undefined,
+    }
     usePageCommandContext({ release: commands })
 
     if (!detail || !commands) {
@@ -117,7 +137,20 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
     }
     if (areAppsLoading) return <DetailLoading label="Loading release" />
 
-    const canShip = !commands.isTrashed && isOpenRelease(commands)
+    const releasesById = new Map(releases.map((release) => [release.release_id, release]))
+    const closedStatusIds = new Set(
+        statuses.filter((status) => CLOSED_CATEGORIES.includes(status.category)).map((status) => status.status_id),
+    )
+    const pickIssue = async (issue_id: string, nextReleaseId: string | null) => {
+        const next = nextReleaseId ? releasesById.get(nextReleaseId) : undefined
+        const target =
+            nextReleaseId === release_id || (next?.deleted_at === null && isOpenRelease(next)) ? nextReleaseId : null
+        try {
+            await save({ release_id: target }, (change) => updateIssue(issue_id, change), issue_id)
+        } catch (failure) {
+            reportIssueError(failure)
+        }
+    }
 
     return (
         <>
@@ -152,18 +185,65 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
                 ]}
                 phoneTitle="Releases"
                 wideActions={
-                    canShip && (
-                        <Button variant="ghost" onClick={() => commands.openDialog("ship")}>
-                            <Rocket />
-                            <CollapsibleLabel>Release</CollapsibleLabel>
+                    canFill &&
+                    (pickerError ? (
+                        <Button
+                            variant="ghost"
+                            title={pickerError.message}
+                            onClick={() => {
+                                projectIssues.retry()
+                                projectReleases.retry()
+                            }}
+                        >
+                            Reload issues
                         </Button>
+                    ) : (
+                        <AddIssuesPicker
+                            projectKey={project.key}
+                            field="release_id"
+                            targetId={release_id}
+                            issues={issues}
+                            getGroupTitle={(id) => {
+                                const release = releasesById.get(id)
+                                return release && releaseLabel(release)
+                            }}
+                            canOffer={(issue) => {
+                                const release = issue.release_id ? releasesById.get(issue.release_id) : undefined
+                                return !release || release.stage === "planning" || !closedStatusIds.has(issue.status_id)
+                            }}
+                            onChange={pickIssue}
+                            open={isPickerOpen}
+                            onOpenChange={(open) => {
+                                if (open || !lateFix) setPickerOpen(open)
+                            }}
+                            align="end"
+                        >
+                            <Button variant="ghost" aria-label="Add issues" disabled={!canPickIssues}>
+                                <ListPlus />
+                                <CollapsibleLabel>Add issues</CollapsibleLabel>
+                            </Button>
+                        </AddIssuesPicker>
+                    ))
+                }
+                create={
+                    canFill && (
+                        <>
+                            <CommandButton commandId="new-issue" variant="ghost">
+                                <Plus />
+                                <CollapsibleLabel>New issue</CollapsibleLabel>
+                            </CommandButton>
+                            <CommandButton commandId="release-ship" variant="ghost">
+                                <Rocket />
+                                <CollapsibleLabel>Release</CollapsibleLabel>
+                            </CommandButton>
+                        </>
                     )
                 }
                 actions={
                     <RowMenu
                         label="Release actions"
                         className="size-8"
-                        getActions={() => commandActions(RELEASE_COMMAND_IDS, { workspace, release: commands })}
+                        getActions={() => commandActions(PAGE_COMMAND_IDS, { workspace, release: commands })}
                     />
                 }
             />
@@ -171,12 +251,29 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
                 workspace={workspace}
                 project={project}
                 detail={detail}
+                projectIssues={projectIssues}
+                empty={
+                    <EmptyState
+                        icon={<CircleDot />}
+                        title="No issues in this release"
+                        description={canFill && !isMobile ? "Use Add issues to put issues in this release." : undefined}
+                        action={
+                            canPickIssues &&
+                            isMobile && (
+                                <CommandButton commandId="release-add-issues" variant="outline">
+                                    Add issues
+                                </CommandButton>
+                            )
+                        }
+                    />
+                }
                 viewer={viewer}
                 wrapStatus={commands.isTrashed ? undefined : (trigger) => statusPicker(detail.release, trigger)}
                 onRestore={commands.restore}
                 onChangeApps={() => commands.openDialog("apps")}
             />
             {dialogs}
+            {lateFix && <LateFixDialog {...lateFix} />}
         </>
     )
 }
@@ -185,20 +282,31 @@ type ReleaseBodyProps = {
     workspace: string
     project: ProjectData
     detail: NonNullable<ReturnType<typeof useRelease>["detail"]>
+    projectIssues: ReturnType<typeof useProjectIssues>
+    empty: ReactNode
     viewer: ReleasePageViewer
     wrapStatus: ((trigger: ReactElement) => ReactNode) | undefined
     onRestore: () => void
     onChangeApps: () => void
 }
 
-function ReleaseBody({ workspace, project, detail, viewer, wrapStatus, onRestore, onChangeApps }: ReleaseBodyProps) {
+function ReleaseBody({
+    workspace,
+    project,
+    detail,
+    projectIssues,
+    empty,
+    viewer,
+    wrapStatus,
+    onRestore,
+    onChangeApps,
+}: ReleaseBodyProps) {
     const { release, epics, issues } = detail
     const { release_id } = release
     const { project_id } = project
     const { releases, updateRelease } = useProjectReleases(workspace, project_id)
     const { apps } = useProjectApps(workspace, project_id)
     const { people, assignable } = useWorkspacePeople(workspace)
-    const projectIssues = useProjectIssues(workspace, project_id)
     const { statuses } = projectIssues
     const references = useReferenceSources(workspace, project, undefined, projectIssues.issues, statuses, assignable)
     const { renderLinkedReference } = useReferenceChips(workspace, project, projectIssues.issues, statuses, people)
@@ -240,39 +348,15 @@ function ReleaseBody({ workspace, project, detail, viewer, wrapStatus, onRestore
                     onRestore={onRestore}
                 >
                     {!isTrashed && (
-                        <>
-                            <div className="mt-6 flex max-h-[70vh] min-h-0 flex-col max-md:-mx-4">
-                                <ProjectIssues
-                                    workspace={workspace}
-                                    project={project}
-                                    releaseId={release_id}
-                                    otherIssues={projectIssues.issues}
-                                    empty={
-                                        <EmptyState
-                                            icon={<CircleDot />}
-                                            title="No issues in this release"
-                                            description="Set an issue's release to plan it here."
-                                        />
-                                    }
-                                />
-                            </div>
-                            <div className="mt-6">
-                                <ReleaseEpics
-                                    epics={epics.map((epic) => ({
-                                        ...epic,
-                                        outside_open_issues: epic.outside_open_issues.map((issue) =>
-                                            toIssueRef(workspace, issue),
-                                        ),
-                                        link: (
-                                            <Link
-                                                to="/$workspace/projects/$key/epics/$epic_id"
-                                                params={{ workspace, key: project.key, epic_id: epic.epic_id }}
-                                            />
-                                        ),
-                                    }))}
-                                />
-                            </div>
-                        </>
+                        <div className="mt-6 flex max-h-[70vh] min-h-0 flex-col max-md:-mx-4">
+                            <ProjectIssues
+                                workspace={workspace}
+                                project={project}
+                                releaseId={release_id}
+                                otherIssues={projectIssues.issues}
+                                empty={empty}
+                            />
+                        </div>
                     )}
                     <ReleaseDiscussion
                         workspace={workspace}
@@ -291,6 +375,15 @@ function ReleaseBody({ workspace, project, detail, viewer, wrapStatus, onRestore
             aside={
                 <ReleaseProperties
                     release={release}
+                    epics={epics.map((epic) => ({
+                        ...epic,
+                        link: (
+                            <Link
+                                to="/$workspace/projects/$key/epics/$epic_id"
+                                params={{ workspace, key: project.key, epic_id: epic.epic_id }}
+                            />
+                        ),
+                    }))}
                     wrapStatus={wrapStatus}
                     onTargetDateChange={(target_date) => void change({ target_date }).catch(() => {})}
                     onChangeApps={onChangeApps}

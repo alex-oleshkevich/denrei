@@ -1,5 +1,4 @@
 import { daysFromToday, sampleReleaseStatuses } from "@/test/sample-data"
-import type { ListedRelease } from "./ReleasesList"
 import type { IssueRefData, ReadinessReason, ReleaseStatusData } from "./release-parts"
 import { releaseStatusData } from "./release-statuses-data"
 import type { ReleaseActivity, ScopeIssue } from "./releases-data"
@@ -20,7 +19,7 @@ const release = (
     status_id: string,
     target: number | null,
     released: number | null = null,
-): ListedRelease => ({
+) => ({
     release_id,
     version,
     name,
@@ -36,7 +35,7 @@ export const plannedRelease = release("r2", "3.3", null, "planned", 30)
 export const releasedRelease = release("r4", "3.1", "November", "released", -22, -21)
 export const canceledRelease = release("r5", "3.0.1", null, "canceled", null)
 
-export const sampleReleases = [
+const sampleReleases = [
     inProgressRelease,
     release("r6", "3.1.1", "Hotfix", "staging", -3),
     plannedRelease,

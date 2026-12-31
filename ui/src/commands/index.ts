@@ -4,6 +4,7 @@ export {
     type CreateIssueDefaults,
     type CreateIssueEpic,
     type CreateIssueParent,
+    type CreateIssueRelease,
     closeOverlay,
     isOverlayActive,
     isOverlayRequestPending,

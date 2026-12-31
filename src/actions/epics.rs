@@ -13,11 +13,16 @@ use crate::actions::issues::{ensure_active_member, ensure_user_kind};
 use crate::actions::links::{LinkSource, write_links};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
-use crate::models::{Epic, Hue, Issue, UserKind};
+use crate::models::{Epic, Hue, Issue, StatusCategory, UserKind};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change, trash_action};
 
 const EPICS_PER_PROJECT: i64 = 200;
+pub(super) const OPEN_ISSUE_CATEGORIES: [StatusCategory; 3] = [
+    StatusCategory::Backlog,
+    StatusCategory::Unstarted,
+    StatusCategory::Started,
+];
 
 #[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -190,7 +195,7 @@ async fn epic_rows(
         "SELECT e.id AS epic_id, e.project_id, p.key AS project_key, e.title, e.description, e.lead_id, e.start_date, e.target_date, e.hue, \
                 e.created_at, e.updated_at, e.deleted_at, \
                 count(i.id) AS issue_count, \
-                count(i.id) FILTER (WHERE s.category IN ('backlog', 'unstarted', 'started')) AS open_count, \
+                count(i.id) FILTER (WHERE s.category IN ({...OPEN_ISSUE_CATEGORIES})) AS open_count, \
                 count(i.id) FILTER (WHERE s.category = 'started') AS started_count, \
                 count(i.id) FILTER (WHERE s.category = 'completed') AS completed_count \
          FROM epics e \

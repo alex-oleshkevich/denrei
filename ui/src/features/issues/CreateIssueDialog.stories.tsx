@@ -137,6 +137,10 @@ export const WithEpic = meta.story({
     args: { epic },
 })
 
+export const WithRelease = meta.story({
+    args: { release: { release_id: "r1", project_id: epic.project_id } },
+})
+
 export const WithParentAndEpic = meta.story({ args: { parent, epic } })
 
 export const EpicRemovable = meta.story({

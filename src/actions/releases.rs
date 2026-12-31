@@ -13,11 +13,15 @@ use serde_json::{Value, json};
 
 use crate::actions::activity::{ActivityView, Subject, field_changes, record_subject_activity};
 use crate::actions::apps::{VERSION_LENGTH, app_rows, release_day, today_utc};
+use crate::actions::epics::OPEN_ISSUE_CATEGORIES;
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
 use crate::actions::release_statuses::{ReleaseStatusView, first_status, release_status_rows};
 use crate::actions::release_versions::{CalverFormat, Semver, VersionBump};
-use crate::models::{Activity, App, AppVersion, Issue, NewAppVersion, Project, Release, ReleaseStage, VersionScheme};
+use crate::models::{
+    Activity, App, AppVersion, DeliveryCategory, Issue, NewAppVersion, Project, Release, ReleaseStage, StatusCategory,
+    VersionScheme,
+};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change, trash_action};
 
@@ -49,6 +53,8 @@ pub struct ReleaseView {
     target_date: Option<Date>,
     released_on: Option<Date>,
     apps: db::Json<Vec<ReleaseAppView>>,
+    counted_issues: i64,
+    completed_issues: i64,
     created_at: Timestamp,
     updated_at: Timestamp,
     deleted_at: Option<Timestamp>,
@@ -66,6 +72,7 @@ struct ReleaseAppView {
     #[serde(flatten)]
     app: ReleaseApp,
     delivery_status_id: Uuid,
+    delivery_category: DeliveryCategory,
     delivery_url: Option<String>,
     delivered_at: Option<Timestamp>,
 }
@@ -161,14 +168,27 @@ pub async fn release_rows(
     let version = version.map(str::trim);
     let is_live = trash != ReleaseTrash::Only;
     let is_trashed = trash != ReleaseTrash::Live;
+    let completed = StatusCategory::Completed;
     db::query!(
         "SELECT r.id AS release_id, r.project_id, r.version, r.name, r.status_id, r.stage,
                 r.target_date, r.released_on, r.created_at, r.updated_at, r.deleted_at,
-                COALESCE((SELECT jsonb_agg(jsonb_build_object('app_id', app_id, 'version', version,
-                              'delivery_status_id', delivery_status_id, 'delivery_url', delivery_url,
-                              'delivered_at', delivered_at AT TIME ZONE 'UTC') ORDER BY app_id)
-                          FROM release_apps WHERE release_id = r.id), '[]'::jsonb) AS apps
+                progress.counted_issues, progress.completed_issues,
+                COALESCE((SELECT jsonb_agg(jsonb_build_object('app_id', a.app_id, 'version', a.version,
+                              'delivery_status_id', a.delivery_status_id, 'delivery_category', status.category,
+                              'delivery_url', a.delivery_url,
+                              'delivered_at', a.delivered_at AT TIME ZONE 'UTC') ORDER BY a.app_id)
+                          FROM release_apps a JOIN delivery_statuses status
+                            ON status.id = a.delivery_status_id AND status.app_id = a.app_id
+                          WHERE a.release_id = r.id AND a.project_id = r.project_id), '[]'::jsonb) AS apps
          FROM releases r
+         CROSS JOIN LATERAL (
+            SELECT count(*) AS counted_issues,
+                   count(*) FILTER (WHERE s.category = {completed}) AS completed_issues
+            FROM issues i JOIN statuses s ON s.id = i.status_id AND s.project_id = i.project_id
+            WHERE i.release_id = r.id AND i.workspace_id = r.workspace_id AND i.project_id = r.project_id
+              AND i.deleted_at IS NULL
+              AND (s.category = {completed} OR s.category IN ({...OPEN_ISSUE_CATEGORIES}))
+         ) progress
          WHERE r.workspace_id = {workspace_id}
            AND ({project_id}::uuid IS NULL OR r.project_id = {project_id})
            AND ({release_id}::uuid IS NULL OR r.id = {release_id})
@@ -191,6 +211,14 @@ pub async fn release_view(workspace_id: Uuid, release_id: Uuid) -> laravel::Resu
             .await?
             .pop(),
     )
+}
+
+pub(super) fn release_change(id: Uuid) -> Change {
+    Change {
+        model: "releases",
+        id,
+        action: Action::Update,
+    }
 }
 
 pub async fn find_release(workspace_id: Uuid, project_id: Uuid, release_id: Uuid) -> laravel::Result<Release> {
@@ -964,11 +992,7 @@ async fn move_unfinished_issues(
             ]
         })
         .collect();
-    changes.push(Change {
-        model: "releases",
-        id: target_id,
-        action: Action::Update,
-    });
+    changes.push(release_change(target_id));
     let issue_ids: Vec<Uuid> = moved.iter().map(|issue| issue.issue_id).collect();
     let data = json!({ "to": target_id, "cause": "release" });
     let kind = "release.issues_removed";
