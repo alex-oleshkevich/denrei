@@ -366,7 +366,7 @@ async fn another_workspaces_member_gets_404_for_a_session(app: Application) {
 }
 
 // GIVEN a started session idle for 4 days in a workspace that closes after 3, one idle for 2 days,
-// one idle for 4 days whose prompt was never sent, and one that has waited 4 days for an answer to its question
+// and one idle for 4 days whose prompt was never sent
 // WHEN the sweep runs
 // THEN only the older started one is closed with closed_at set, a change is recorded, and prompts and
 // option changes to it are 409
@@ -375,33 +375,16 @@ async fn the_sweep_closes_a_session_idle_past_the_limit(app: Application) {
     let ada = a_user("ada@example.com").await;
     let acme = a_workspace(&ada, "acme").await;
     let builder = an_agent_with_runner(&acme, "Builder").await;
-    let (stale, fresh, waiting, asking) = (
+    let (stale, fresh, waiting) = (
         start(&app, &ada, &builder, "Old").await,
         start(&app, &ada, &builder, "New").await,
         start(&app, &ada, &builder, "Unsent").await,
-        start(&app, &ada, &builder, "Asking").await,
     );
-    let mut asking_row = session_row(&asking).await;
-    create!(SessionEntry {
-        workspace_id: acme.id,
-        session_id: asking_row.id,
-        kind: SessionEntryKind::Question,
-        body: json!({ "question": "Which currency?", "options": [], "answer": null }),
-    })
-    .await
-    .expect("a question");
-    update!(asking_row {
-        status: SessionStatus::Asking
-    })
-    .await
-    .expect("an update");
-    mark_sent(&asking).await;
     mark_sent(&stale).await;
     mark_sent(&fresh).await;
     age(stale["session_id"].as_str().expect("an id"), 4).await;
     age(fresh["session_id"].as_str().expect("an id"), 2).await;
     age(waiting["session_id"].as_str().expect("an id"), 4).await;
-    age(asking["session_id"].as_str().expect("an id"), 4).await;
     let before = last_sync_id(&acme).await;
 
     close_idle_sessions().await.expect("a sweep");
@@ -411,7 +394,6 @@ async fn the_sweep_closes_a_session_idle_past_the_limit(app: Application) {
     assert!(closed.closed_at.is_some());
     assert_eq!(session_row(&fresh).await.status, SessionStatus::Idle);
     assert_eq!(session_row(&waiting).await.status, SessionStatus::Idle);
-    assert_eq!(session_row(&asking).await.status, SessionStatus::Asking);
     assert_eq!(last_sync_id(&acme).await, before + 1);
     app.post(format!("{}/messages", session_target(&stale)))
         .json(json!({ "text": "Hi", "file_ids": [] }))
@@ -423,6 +405,37 @@ async fn the_sweep_closes_a_session_idle_past_the_limit(app: Application) {
         .acting_as(&ada)
         .await
         .assert_status(409);
+}
+
+// GIVEN a session that has waited 4 days for an answer to its question, in a workspace that closes after 3
+// WHEN the sweep runs
+// THEN it stays open
+#[laravel::test]
+async fn the_sweep_keeps_a_session_with_an_open_question(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let started = start(&app, &ada, &builder, "Hello").await;
+    mark_sent(&started).await;
+    let mut session = session_row(&started).await;
+    create!(SessionEntry {
+        workspace_id: acme.id,
+        session_id: session.id,
+        kind: SessionEntryKind::Question,
+        body: json!({ "question": "Which currency?", "options": [], "answer": null }),
+    })
+    .await
+    .expect("a question");
+    update!(session {
+        status: SessionStatus::Asking
+    })
+    .await
+    .expect("an update");
+    age(&session.id.to_string(), 4).await;
+
+    close_idle_sessions().await.expect("a sweep");
+
+    assert_eq!(session_row(&started).await.status, SessionStatus::Asking);
 }
 
 // GIVEN two started sessions idle for 4 days in a workspace that closes after 3, each with a waiting message,
