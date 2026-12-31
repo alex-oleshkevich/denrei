@@ -71,17 +71,29 @@ fn provider_request(provider: &AiProvider, method: Method, path: &str) -> larave
     )
 }
 
+async fn read_from_provider(provider: &AiProvider, path: &str) -> laravel::Result<Response> {
+    let request = provider_request(provider, Method::GET, path)?.timeout(MODELS_TIMEOUT);
+    let response = request.send().await.map_err(transport_error)?;
+    // The provider's status is not passed on: our own 401 would tell the browser that its session ended.
+    let message = match response.status().as_u16() {
+        200..=299 => return Ok(response),
+        401 | 403 => "The AI provider refused the API key.",
+        404 => "The AI provider has no model list at this base URL.",
+        _ => return Err(failed()),
+    };
+    Err(laravel::abort_with(502, message))
+}
+
 pub async fn list_models(provider: &AiProvider) -> laravel::Result<Vec<ModelChoice>> {
+    // OpenRouter lists its models without a key, so only this request shows a bad one.
+    if provider.kind == "openrouter" {
+        read_from_provider(provider, "key").await?;
+    }
     let path = match provider.kind.as_str() {
         "anthropic" | "anthropic_compatible" => "models?limit=1000",
         _ => "models",
     };
-    let request = provider_request(provider, Method::GET, path)?.timeout(MODELS_TIMEOUT);
-    let response = request.send().await.map_err(transport_error)?;
-    // The provider's status is not passed on: our own 401 would tell the browser that its session ended.
-    if !response.status().is_success() {
-        return Err(failed());
-    }
+    let response = read_from_provider(provider, path).await?;
     let body = read_capped(response, MAX_RESPONSE_BYTES)
         .await
         .map_err(|error| match error {
