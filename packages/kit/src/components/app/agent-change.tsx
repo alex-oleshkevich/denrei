@@ -7,8 +7,11 @@ export type AgentChange = { agent: PersonData; at: number; isRemoval?: boolean }
 
 export const CHANGE_SHOWN_MS = 2000
 export const LEAVE_MS = 350
-/** A badge on the top edge, for chips and rows whose text reaches the right side. */
-export const CORNER_BADGE = "top-0 -right-1"
+/**
+ * A small badge in the top corner, for chips and rows whose text reaches the right side. It stays inside the box,
+ * where no sticky header or scroll edge hides it.
+ */
+export const CORNER_BADGE = "top-0 right-0 translate-y-0 *:origin-top-right *:scale-75"
 // The data of a change renders right after its mark, so what happens later than this was not altered by it.
 const ALTERED_WINDOW_MS = 500
 
@@ -89,10 +92,11 @@ export type ChangeItemProps = { change?: AgentChange; isLeaving?: boolean; child
 
 /** A small part of a value, such as a label: it scales in when the change added it and fades out when leaving. */
 export function ChangeItem({ change, isLeaving, children }: ChangeItemProps) {
-    const [arrival] = useState(() => justMade(change))
-    const isArriving = arrival !== undefined && arrival === change
+    const [arrival, setArrival] = useState(() => justMade(change))
+    if (arrival && !change) setArrival(undefined)
+    // One write can send two deltas, so the mark that made the pop may be replaced while it runs.
     return (
-        <span className={cn("inline-flex min-w-0", isLeaving ? "change-out" : isArriving && "change-pop")}>
+        <span className={cn("inline-flex min-w-0", isLeaving ? "change-out" : arrival && change && "change-pop")}>
             {children}
         </span>
     )
