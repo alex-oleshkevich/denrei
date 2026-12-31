@@ -271,7 +271,7 @@ pub async fn project_pull_requests(
     issue_limit: i64,
 ) -> laravel::Result<Vec<IssuePullRequest>> {
     db::query!(
-        "SELECT DISTINCT ON (i.number) i.id AS issue_id, pr.state, pr.checks, pr.number, pr.title,
+        "SELECT DISTINCT ON (i.deleted_at IS NOT NULL, i.number) i.id AS issue_id, pr.state, pr.checks, pr.number, pr.title,
                 'https://github.com/' || r.path || '/pull/' || pr.number AS link, c.state AS code_host_state
          FROM issues i
          JOIN pull_request_issues links ON links.issue_id = i.id
@@ -279,7 +279,7 @@ pub async fn project_pull_requests(
          JOIN repositories r ON r.id = pr.repository_id AND r.workspace_id = {workspace_id}
          JOIN code_hosts c ON c.id = r.code_host_id AND c.workspace_id = {workspace_id}
          WHERE i.workspace_id = {workspace_id} AND i.project_id = {project_id}
-         ORDER BY i.number DESC,
+         ORDER BY i.deleted_at IS NOT NULL, i.number DESC,
              CASE WHEN pr.state = 'draft' THEN 4 WHEN pr.state = 'merged' THEN 5 WHEN pr.state = 'closed' THEN 6
                   WHEN pr.checks = 'failing' THEN 0 WHEN pr.checks = 'running' THEN 1
                   WHEN pr.checks IS NULL THEN 2 ELSE 3 END,
