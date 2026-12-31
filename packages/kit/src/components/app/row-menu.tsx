@@ -1,5 +1,5 @@
 import { Check, MoreHorizontal } from "lucide-react"
-import { type FocusEventHandler, memo, type ReactElement, type ReactNode, useRef, useState } from "react"
+import { type FocusEventHandler, memo, type ReactElement, type ReactNode, useRef } from "react"
 import { flushSync } from "react-dom"
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
@@ -14,6 +14,7 @@ import {
     DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from "../ui/dropdown-menu"
+import { isFocusInMenu, useSheetMenu } from "../ui/mobile-sheet"
 
 export type RowMenuAction =
     | { type: "separator"; id: string }
@@ -102,25 +103,29 @@ export const RowMenu = memo(function RowMenu({
     onFocus,
     onBlur,
 }: RowMenuProps) {
-    const [open, setOpen] = useState(false)
+    const menu = useSheetMenu()
     const actionMovedFocus = useRef(false)
     const trigger = useRef<HTMLButtonElement>(null)
 
     const handle = {
         openChange(next: boolean) {
             if (next) actionMovedFocus.current = false
-            setOpen(next)
+            menu.setOpen(next)
         },
         choose(movesFocus: boolean) {
             actionMovedFocus.current = movesFocus
             // A picker the action opens notes the focused element, so the menu closes and its button takes focus first.
-            flushSync(() => setOpen(false))
+            flushSync(() => menu.setOpen(false))
             trigger.current?.focus({ preventScroll: true })
         },
     }
 
     return (
-        <DropdownMenu open={open} onOpenChange={handle.openChange}>
+        <DropdownMenu
+            open={menu.isOpen}
+            onOpenChange={handle.openChange}
+            onOpenChangeComplete={menu.onOpenChangeComplete}
+        >
             <DropdownMenuTrigger
                 render={
                     <Button
@@ -140,10 +145,10 @@ export const RowMenu = memo(function RowMenu({
             >
                 {children}
             </DropdownMenuTrigger>
-            {open && (
+            {menu.isRendered && (
                 <DropdownMenuContent
                     align="end"
-                    finalFocus={() => !actionMovedFocus.current}
+                    finalFocus={() => !actionMovedFocus.current && isFocusInMenu()}
                     landmarkLabel={title}
                     className="w-auto min-w-56 max-w-80"
                 >

@@ -8,6 +8,7 @@ import {
     useCallback,
     useContext,
     useRef,
+    useState,
 } from "react"
 import { MOBILE_QUERY } from "../../hooks/use-is-mobile"
 import { useKeyboardInset } from "../../hooks/use-keyboard-inset"
@@ -15,6 +16,7 @@ import { useKeyboardInset } from "../../hooks/use-keyboard-inset"
 const DRAG_SLOP_PX = 8
 const CLOSE_AT_SHEET_FRACTION = 1 / 3
 const FLICK_PX_PER_MS = 0.5
+const FLICK_WINDOW_MS = 100
 const FLICK_MAX_PAUSE_MS = 100
 const NO_DRAG_SELECTOR = "input, textarea, [contenteditable]:not([contenteditable='false']), [role='slider']"
 
@@ -41,6 +43,29 @@ export function useSheetActions<T extends { close: () => void }>(actionsRef: Ref
     return actionsRef ?? ownRef
 }
 
+/** Keeps a menu that is built only while open: on phones until its sheet has slid away, elsewhere not at all. */
+export function useSheetMenu() {
+    const [phase, setPhase] = useState<"closed" | "open" | "closing">("closed")
+    return {
+        isOpen: phase === "open",
+        isRendered: phase !== "closed",
+        setOpen(next: boolean) {
+            // Read once per close: a subscription here would cost every row of a list.
+            const slides = !next && window.matchMedia(MOBILE_QUERY).matches
+            setPhase((current) => (next ? "open" : slides && current !== "closed" ? "closing" : "closed"))
+        },
+        onOpenChangeComplete(next: boolean) {
+            if (!next) setPhase("closed")
+        },
+    }
+}
+
+/** For `finalFocus`: a sliding menu unmounts late, when what its action opened may already hold the focus. */
+export function isFocusInMenu() {
+    const focused = document.activeElement
+    return focused === document.body || Boolean(focused?.closest('[role="menu"]'))
+}
+
 function isScrolled(target: Element, sheet: Element) {
     for (let element: Element | null = target; element; element = element.parentElement) {
         if (element.scrollTop > 0) return true
@@ -50,9 +75,16 @@ function isScrolled(target: Element, sheet: Element) {
 }
 
 function listenForSwipe(sheet: HTMLElement, close: () => void) {
-    let touched: { x: number; y: number; lastY: number; lastTime: number; speed: number; isDragging: boolean } | null = null
+    let touched: { x: number; y: number; trail: { y: number; time: number }[]; isDragging: boolean } | null = null
+
+    const release = () => {
+        delete sheet.dataset.dragging
+        sheet.style.removeProperty("--sheet-drag")
+    }
 
     const start = (event: TouchEvent) => {
+        // A second finger ends the drag of the first.
+        if (touched?.isDragging) release()
         const touch = event.touches[0]
         const target = event.target as Element
         const canDrag =
@@ -62,7 +94,12 @@ function listenForSwipe(sheet: HTMLElement, close: () => void) {
             !target.closest(NO_DRAG_SELECTOR) &&
             !isScrolled(target, sheet)
         touched = canDrag
-            ? { x: touch.clientX, y: touch.clientY, lastY: touch.clientY, lastTime: event.timeStamp, speed: 0, isDragging: false }
+            ? {
+                  x: touch.clientX,
+                  y: touch.clientY,
+                  trail: [{ y: touch.clientY, time: event.timeStamp }],
+                  isDragging: false,
+              }
             : null
     }
 
@@ -80,17 +117,13 @@ function listenForSwipe(sheet: HTMLElement, close: () => void) {
         }
         // Before the slop too: once the browser starts to scroll, the gesture cannot be taken back.
         event.preventDefault()
-        touched.speed = (touch.clientY - touched.lastY) / Math.max(1, event.timeStamp - touched.lastTime)
-        touched.lastY = touch.clientY
-        touched.lastTime = event.timeStamp
+        const { trail } = touched
+        trail.push({ y: touch.clientY, time: event.timeStamp })
+        while (trail.length > 2 && event.timeStamp - (trail[0]?.time ?? 0) > FLICK_WINDOW_MS) trail.shift()
         if (!touched.isDragging && distance < DRAG_SLOP_PX) return
         touched.isDragging = true
         sheet.dataset.dragging = ""
         sheet.style.setProperty("--sheet-drag", `${Math.max(0, distance)}px`)
-    }
-
-    const settle = () => {
-        sheet.style.removeProperty("--sheet-drag")
     }
 
     const end = (event: TouchEvent) => {
@@ -99,20 +132,27 @@ function listenForSwipe(sheet: HTMLElement, close: () => void) {
         if (!drag?.isDragging) return
         // A short drag is still a tap to the browser, which would pick the row under the finger.
         event.preventDefault()
+        const [first] = drag.trail
+        const last = drag.trail.at(-1)
+        if (event.type === "touchcancel" || !first || !last) return release()
+        const speed = (last.y - first.y) / Math.max(1, last.time - first.time)
+        const isFlick = speed > FLICK_PX_PER_MS && event.timeStamp - last.time < FLICK_MAX_PAUSE_MS
+        const isFar = last.y - drag.y > sheet.offsetHeight * CLOSE_AT_SHEET_FRACTION
+        if (!(isFlick || isFar)) return release()
+        // The dragged position stays, so the sheet closes from there; the closing style outranks it.
         delete sheet.dataset.dragging
-        const isFlick = drag.speed > FLICK_PX_PER_MS && event.timeStamp - drag.lastTime < FLICK_MAX_PAUSE_MS
-        const isFar = drag.lastY - drag.y > sheet.offsetHeight * CLOSE_AT_SHEET_FRACTION
-        if (event.type === "touchcancel" || !(isFlick || isFar)) return settle()
-        // The closing style outranks the dragged position, which is cleared once the sheet is out of view.
-        sheet.addEventListener("transitionend", settle, { once: true })
         close()
     }
 
+    // A sheet reopened while it closes is the same element, still at the dragged position.
+    const reopening = new MutationObserver(() => sheet.hasAttribute("data-open") && release())
+    reopening.observe(sheet, { attributeFilter: ["data-open"] })
     sheet.addEventListener("touchstart", start, { passive: true })
     sheet.addEventListener("touchmove", move, { passive: false })
     sheet.addEventListener("touchend", end)
     sheet.addEventListener("touchcancel", end)
     return () => {
+        reopening.disconnect()
         sheet.removeEventListener("touchstart", start)
         sheet.removeEventListener("touchmove", move)
         sheet.removeEventListener("touchend", end)

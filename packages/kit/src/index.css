@@ -389,6 +389,12 @@
     .phone-sheet[data-dragging] {
         transition: none;
     }
+    /* Base UI sets no starting style on a popup that mounts already open. */
+    @starting-style {
+        .phone-backdrop {
+            opacity: 0;
+        }
+    }
 }
 
 @media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
@@ -396,11 +402,21 @@
         opacity: 1;
         transform: translateY(calc(100% + var(--keyboard-inset, 0px)));
     }
+    @starting-style {
+        .phone-sheet {
+            transform: translateY(calc(100% + var(--keyboard-inset, 0px)));
+        }
+    }
 }
 
 @media (max-width: 767px) and (prefers-reduced-motion: reduce) {
     .phone-sheet:is([data-starting-style], [data-ending-style]) {
         opacity: 0;
+    }
+    @starting-style {
+        .phone-sheet {
+            opacity: 0;
+        }
     }
 }
 
