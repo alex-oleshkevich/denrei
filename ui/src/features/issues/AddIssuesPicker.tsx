@@ -41,6 +41,7 @@ export const AddIssuesPicker = memo(function AddIssuesPicker({
     const [offered, setOffered] = useState<readonly IssueData[]>([])
     const options = useMemo<PickerOption[]>(() => {
         const needle = search.trim().toLowerCase()
+        const currentIssues = new Map(issues.map((issue) => [issue.issue_id, issue]))
         return offered
             .map((issue) => ({ issue, label: `${issueKey({ key: projectKey }, issue)} ${issue.title}` }))
             .filter(({ label }) => label.toLowerCase().includes(needle))
@@ -52,9 +53,10 @@ export const AddIssuesPicker = memo(function AddIssuesPicker({
                     value: issue.issue_id,
                     label,
                     meta: title && <span className="max-w-28 truncate">{title}</span>,
+                    disabled: canOffer && !canOffer(currentIssues.get(issue.issue_id) ?? issue),
                 }
             })
-    }, [offered, search, projectKey, field, getGroupTitle])
+    }, [offered, issues, search, projectKey, field, getGroupTitle, canOffer])
     const picked = useMemo(
         () => new Set(issues.filter((issue) => issue[field] === targetId).map((issue) => issue.issue_id)),
         [issues, field, targetId],

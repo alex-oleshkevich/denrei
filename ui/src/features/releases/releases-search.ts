@@ -40,7 +40,7 @@ export const releaseDay = ({ stage, released_on, target_date }: ReleaseView) =>
     stage === "released" ? released_on : target_date
 
 const versionOrder = new Intl.Collator("en-US", { numeric: true })
-const byVersion = (a: ReleaseView, b: ReleaseView) => versionOrder.compare(a.version, b.version)
+const byVersion = (a: ReleaseView, b: ReleaseView) => versionOrder.compare(releaseLabel(a), releaseLabel(b))
 const completion = ({ counted_issues, completed_issues }: ReleaseView) =>
     counted_issues > 0 ? completed_issues / counted_issues : 0
 

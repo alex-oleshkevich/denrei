@@ -110,12 +110,8 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
     )
     const { releaseCommands, statusPicker, dialogs } = useReleaseCommands(workspace, project, leave)
     const canFill = detail?.release.deleted_at === null && isOpenRelease(detail.release)
-    const canPickIssues =
-        canFill &&
-        !projectIssues.isLoading &&
-        !projectIssues.error &&
-        !projectReleases.isLoading &&
-        !projectReleases.error
+    const pickerError = projectIssues.error ?? projectReleases.error
+    const canPickIssues = canFill && !pickerError && !projectIssues.isLoading && !projectReleases.isLoading
     const commands = detail && {
         ...releaseCommands(detail.release),
         isSubject: true as const,
@@ -189,7 +185,19 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
                 ]}
                 phoneTitle="Releases"
                 wideActions={
-                    canFill && (
+                    canFill &&
+                    (pickerError ? (
+                        <Button
+                            variant="ghost"
+                            title={pickerError.message}
+                            onClick={() => {
+                                projectIssues.retry()
+                                projectReleases.retry()
+                            }}
+                        >
+                            Reload issues
+                        </Button>
+                    ) : (
                         <AddIssuesPicker
                             projectKey={project.key}
                             field="release_id"
@@ -215,7 +223,7 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
                                 <CollapsibleLabel>Add issues</CollapsibleLabel>
                             </Button>
                         </AddIssuesPicker>
-                    )
+                    ))
                 }
                 create={
                     canFill && (
