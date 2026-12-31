@@ -272,7 +272,7 @@ async fn an_assistant_uses_workspace_tools_and_replies_without_a_runner(app: App
 // WHEN a member of "acme" asks about the page of "globex"
 // THEN the reply is 422 on page_id
 // WHEN they ask about the page of "acme" with the selected text "Ship it"
-// THEN the model gets the page id and "Ship it" before the message
+// THEN the model gets the page id and "Ship it" before the message, also on a follow-up
 // AND the chat shows the message alone
 #[laravel::test(app = app_allowing_private_urls)]
 async fn an_assistant_learns_the_page_and_selection_of_its_workspace_only(app: Application) {
@@ -325,13 +325,17 @@ async fn an_assistant_learns_the_page_and_selection_of_its_workspace_only(app: A
         .assert_invalid(&["page_id"]);
     let session = ask(&page_ids[0]).await.assert_created().json();
     let session_id = session_row(&session).await.id;
-    RunAssistant {
+    let turn = || RunAssistant {
         workspace_id: acme.id,
         session_id,
-    }
-    .handle()
-    .await
-    .expect("the assistant turn");
+    };
+    turn().handle().await.expect("the first turn");
+    app.post(format!("{}/messages", session_target(&session)))
+        .acting_as(&ada)
+        .json(json!({"text":"Make this shorter","file_ids":[],"page_id":page_ids[0],"selected_text":"Ship it"}))
+        .await
+        .assert_status(202);
+    turn().handle().await.expect("the second turn");
 
     let detail = app
         .get(session_target(&session))
@@ -340,7 +344,8 @@ async fn an_assistant_learns_the_page_and_selection_of_its_workspace_only(app: A
         .assert_ok()
         .json();
     assert_eq!(detail["entries"][0]["text"], "Make this shorter");
-    assert_eq!(detail["entries"][1]["text"], "Done");
+    assert_eq!(detail["entries"][0].get("selected_text"), None);
+    assert_eq!(detail["entries"][3]["text"], "Done");
 }
 
 // GIVEN an agent with a runner that is offline

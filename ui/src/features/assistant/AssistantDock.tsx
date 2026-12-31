@@ -6,7 +6,7 @@ import { type ReactNode, Suspense, useRef, useState } from "react"
 import { CommandButton, commands, usePageCommandContext } from "@/commands"
 import { HotkeyHint } from "@/commands/HotkeyHint"
 import { lazyPart } from "@/lib/lazy-part"
-import { assistantStore, chatKeyOf, useAssistantState, useIsAssistantOpen } from "./assistant-store"
+import { assistantDraft, assistantStore, chatKeyOf, useAssistantChat, useIsAssistantOpen } from "./assistant-store"
 
 const MAX_SELECTED_TEXT_CHARS = 20_000
 const SELECTION_LABEL_CHARS = 40
@@ -21,10 +21,10 @@ export function AssistantButton() {
     return (
         <CommandButton
             commandId="ask-assistant"
-            variant="outline"
+            variant="toggle"
             size="sm"
             aria-pressed={isOpen}
-            className="aria-pressed:bg-brand/10 aria-pressed:text-brand max-md:border-transparent"
+            className="max-md:border-transparent"
         >
             <Sparkles />
             <span className="max-md:sr-only">Assistant</span>
@@ -41,14 +41,16 @@ export type AssistantDockProps = {
     subject: AssistantSubject
     /** A selection inside an element that matches this can be asked about. */
     selectionWithin: string
+    /** Whether the person can set the Assistant up. */
+    canManageAgents: boolean
 }
 
 /** The Assistant beside a screen: its command, the button on a text selection and the chat panel. */
-export function AssistantDock({ workspace, projectId, subject, selectionWithin }: AssistantDockProps) {
+export function AssistantDock({ workspace, projectId, subject, selectionWithin, canManageAgents }: AssistantDockProps) {
     const navigate = useNavigate()
-    const { isOpen, chats } = useAssistantState()
     const chatKey = chatKeyOf(workspace, projectId)
-    const sessionId = chats[chatKey]
+    const isOpen = useIsAssistantOpen()
+    const sessionId = useAssistantChat(chatKey)
     const [hasSubject, setHasSubject] = useState(true)
     const [attached, setAttached] = useState<string>()
     const [focusRequest, setFocusRequest] = useState(0)
@@ -66,6 +68,7 @@ export function AssistantDock({ workspace, projectId, subject, selectionWithin }
     const ask = () => {
         const text = Array.from(selected.current).slice(0, MAX_SELECTED_TEXT_CHARS).join("")
         if (isOpen && (!text || text === attached)) return close()
+        if (!isOpen) setHasSubject(true)
         setAttached(text || undefined)
         requestFocus()
         assistantStore.set({ isOpen: true })
@@ -121,11 +124,17 @@ export function AssistantDock({ workspace, projectId, subject, selectionWithin }
                         onRemoveChip={(id) => (id === "subject" ? setHasSubject(false) : setAttached(undefined))}
                         about={{ ...(hasSubject ? subject.input : {}), selected_text: attached }}
                         focusRequest={focusRequest}
+                        canManageAgents={canManageAgents}
+                        draft={assistantDraft(chatKey)}
                         onStarted={(session_id) => {
+                            assistantDraft(chatKey).onChange("")
                             setSessionId(session_id)
                             setAttached(undefined)
                         }}
-                        onSent={() => setAttached(undefined)}
+                        onSent={() => {
+                            assistantDraft(chatKey).onChange("")
+                            setAttached(undefined)
+                        }}
                         onNewChat={startNew}
                         onClose={close}
                     />
