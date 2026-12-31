@@ -9,7 +9,7 @@ import type { ComponentProps, ReactElement, ReactNode } from "react"
 import { memo } from "react"
 import { rowUsageText } from "@/features/sessions/usage-format"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon, type StatusIconData, TypeIcon } from "./issue-icons"
-import type { IssueSpendData } from "./issue-spend-data"
+import { type IssueSpendData, partialSpendHint } from "./issue-spend-data"
 import type { IssueType } from "./issues-data"
 import type { IssueViewSearch } from "./view-search"
 
@@ -81,10 +81,9 @@ export function PropertyPill({ name, value, status }: PropertyPillProps) {
 export type SpendTextProps = { spend: IssueSpendData; className?: string }
 
 export function SpendText({ spend, className }: SpendTextProps) {
-    const hint = spend.is_cost_partial ? "Some sessions did not report a cost." : undefined
+    const hint = partialSpendHint(spend)
     return (
-        // The row's link covers the text, so the hint needs a layer above it to show on hover.
-        <span title={hint} className={cn("tabular shrink-0 whitespace-nowrap", hint && "relative z-[1]", className)}>
+        <span className={cn("tabular shrink-0 whitespace-nowrap", className)}>
             <span className="sr-only">Spend: </span>
             {rowUsageText(spend)}
             {hint && (
@@ -189,6 +188,7 @@ export const IssueRow = memo(function IssueRow({
                 <span className="flex min-w-0 items-center gap-2">
                     <RowTitleLink
                         link={link}
+                        title={partialSpendHint(shownSpend)}
                         className="truncate font-medium text-fg-primary text-row max-md:line-clamp-2 max-md:whitespace-normal"
                     >
                         {title}
