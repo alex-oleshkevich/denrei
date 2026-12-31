@@ -36,7 +36,8 @@ export const EpicTabs = memo(function EpicTabs({ workspace, project, epicId, ...
     if (tab === "activity" && !isFeedOpened) setFeedOpened(true)
 
     // The clicked tab is marked in the next frame; opening its content first would hold that back.
-    const openTab = (next: EpicTab) =>
+    const openTab = (next: EpicTab) => {
+        if (next === markedTab) return
         startTransition(async () => {
             markTab(next)
             await nextPaint()
@@ -47,6 +48,7 @@ export const EpicTabs = memo(function EpicTabs({ workspace, project, epicId, ...
                 resetScroll: false,
             })
         })
+    }
 
     return (
         <>
