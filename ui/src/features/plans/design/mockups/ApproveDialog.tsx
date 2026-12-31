@@ -61,10 +61,11 @@ export function ApproveDialog({ mockup, issues, onApprove, onClose }: ApproveDia
                     {drafts.map(({ plan_item_id, title }) => (
                         <label
                             key={plan_item_id}
-                            className="-mx-2 flex cursor-pointer items-start gap-2.5 rounded-md px-2 py-1.5 text-ui hover:bg-hover max-md:min-h-touch max-md:items-center"
+                            className="press-row -mx-2 flex cursor-pointer items-start gap-2.5 rounded-md px-2 py-1.5 text-ui hover:bg-hover max-md:min-h-touch max-md:items-center"
                         >
                             <input
                                 type="checkbox"
+                                data-row-target=""
                                 className="size-4 md:mt-0.5 shrink-0 accent-brand"
                                 checked={chosen.has(plan_item_id)}
                                 onChange={() => toggle(plan_item_id)}

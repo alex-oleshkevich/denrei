@@ -70,7 +70,7 @@ export function LayerRowView({
             onPointerEnter={() => onHover(true)}
             onPointerLeave={() => onHover(false)}
             className={cn(
-                "relative flex h-full touch-manipulation select-none items-center gap-1.5 rounded-md pr-1 text-fg-secondary text-ui",
+                "press-row relative flex h-full touch-manipulation select-none items-center gap-1.5 rounded-md pr-1 text-fg-secondary text-ui",
                 isSelected
                     ? "bg-selected text-fg-primary group-focus-visible/tree:ring-2 group-focus-visible/tree:ring-focus group-focus-visible/tree:ring-inset"
                     : "hover:bg-hover",
@@ -91,7 +91,7 @@ export function LayerRowView({
                         onExpandedChange(!isExpanded)
                     }}
                     onDoubleClick={(event) => event.stopPropagation()}
-                    className="relative grid h-full w-5 shrink-0 place-items-center text-fg-tertiary after:absolute after:inset-y-0 hover:text-fg-primary max-md:after:-inset-x-3"
+                    className="press-shrink relative grid h-full w-5 shrink-0 place-items-center text-fg-tertiary after:absolute after:inset-y-0 hover:text-fg-primary max-md:after:-inset-x-3"
                 >
                     <ChevronRight className={cn("size-3 transition-transform", isExpanded && "rotate-90")} />
                 </button>

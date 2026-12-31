@@ -27,7 +27,7 @@ const listComponents: ComponentProps<typeof Frimousse.List>["components"] = {
         <button
             {...props}
             {...{ "aria-colindex": columnIndex + 1 }}
-            className="grid h-control w-[12.5%] shrink-0 place-items-center rounded-md text-glyph-md data-active:bg-band"
+            className="press-shrink grid h-control w-[12.5%] shrink-0 place-items-center rounded-md text-glyph-md data-active:bg-band"
         >
             {emoji.emoji}
         </button>
@@ -118,7 +118,7 @@ export const EmojiPicker = memo(function EmojiPicker({
                         onPointerEnter={preloadEmojiData}
                         onFocus={preloadEmojiData}
                         className={cn(
-                            "grid size-12 max-md:w-auto max-md:min-w-touch max-md:[place-items:center_start] place-items-center rounded-lg text-glyph-lg text-fg-tertiary outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-band",
+                            "press-shrink grid size-12 max-md:w-auto max-md:min-w-touch max-md:[place-items:center_start] place-items-center rounded-lg text-glyph-lg text-fg-tertiary outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-band",
                             revealOnHover &&
                                 !value &&
                                 "opacity-0 focus-visible:opacity-100 group-hover/reveal:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100",

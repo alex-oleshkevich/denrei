@@ -31,7 +31,7 @@ function MockupCardView({ workspace, mockup, isFocused, getCommands, className, 
         <div
             data-mockup-id={mockup.mockup_id}
             className={cn(
-                "group/card relative flex flex-col overflow-hidden rounded-card border border-line-secondary",
+                "press-row group/card relative flex flex-col overflow-hidden rounded-card border border-line-secondary",
                 isFocused ? "border-line-primary bg-hover" : "bg-panel",
                 className,
             )}

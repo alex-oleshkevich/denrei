@@ -205,7 +205,7 @@ export function NewAgentDialog({
                     {providerId && (
                         <form.Field name="can_read_code">
                             {(field) => (
-                                <label htmlFor={codeId} className="flex items-center gap-2 text-ui">
+                                <label htmlFor={codeId} className="press-row flex items-center gap-2 text-ui">
                                     <Switch
                                         id={codeId}
                                         checked={field.state.value === "true"}

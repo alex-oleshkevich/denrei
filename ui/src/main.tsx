@@ -51,6 +51,9 @@ function App() {
 const root = document.getElementById("root")
 if (!root) throw new Error("index.html has no #root element")
 
+// iOS Safari applies :active only under a touchstart listener.
+document.addEventListener("touchstart", () => {}, { passive: true })
+
 createRoot(root).render(
     <StrictMode>
         <ThemeProvider>

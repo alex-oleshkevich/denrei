@@ -500,6 +500,94 @@
     }
 }
 
+/*
+ * The answer to a finger, where there is no hover: `press-row` tints and `press-shrink` shrinks. It appears at once, and
+ * the tint leaves over 150 ms. Unlayered, so it beats the element's transition utilities.
+ */
+@property --press-tint {
+    syntax: "<color>";
+    inherits: false;
+    initial-value: transparent;
+}
+
+@media (hover: none) {
+    .press-row,
+    .press-shrink {
+        /* A layer over the element's own background, so it shows on selected and band rows too. */
+        background-image: linear-gradient(var(--press-tint), var(--press-tint));
+        /* No transform: virtual rows are placed with it and must not glide. No scale: a control that is still
+           small when the finger lifts loses a tap at its edge. */
+        transition-property: color, background-color, border-color, box-shadow, opacity, --press-tint;
+    }
+}
+
+@media (hover: none) and (prefers-reduced-motion: no-preference) {
+    .press-row,
+    .press-shrink {
+        transition-duration: 150ms;
+    }
+}
+
+/* Not when disabled, under a finger that drags a sheet, on a static row, or for a press on a control inside. */
+@media (hover: none) {
+    .press-row:active:not(
+        :disabled,
+        [aria-disabled="true"],
+        [data-disabled]:not([data-disabled="false"]),
+        .phone-sheet[data-dragging] *,
+        div:not(
+            [tabindex],
+            [role="button"],
+            [role="link"],
+            [role^="menuitem"],
+            [role="option"],
+            [role="tab"],
+            [role="treeitem"],
+            :has([data-row-target])
+        ),
+        :has(
+            :is(
+                a,
+                button,
+                input:not([aria-hidden="true"]),
+                select,
+                textarea,
+                label,
+                [tabindex]:not([aria-hidden="true"]),
+                [role="checkbox"],
+                [role="radio"],
+                [role="switch"]
+            ):not([data-row-target]):active
+        )
+    ) {
+        transition-duration: 0s;
+        --press-tint: color-mix(in oklch, var(--fg-primary) 10%, transparent);
+    }
+    .press-shrink:active:not(
+        :disabled,
+        [aria-disabled="true"],
+        [data-disabled]:not([data-disabled="false"]),
+        .phone-sheet[data-dragging] *,
+        div:not([tabindex], [role="button"], [role="link"], [role="tab"])
+    ) {
+        transition-duration: 0s;
+        @media (prefers-reduced-motion: no-preference) {
+            scale: var(--press-scale, 0.96);
+            /* The hit area keeps its full size, so a tap at the edge still lands on the control. */
+            &::before {
+                content: "";
+                position: absolute;
+                inset: -1px;
+                scale: calc(1 / var(--press-scale, 0.96));
+                transform-origin: inherit;
+            }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            --press-tint: color-mix(in oklch, var(--fg-primary) 10%, transparent);
+        }
+    }
+}
+
 /* Unlayered on purpose: unlayered rules beat every @layer (including Tailwind's duration/animate utilities)
    without !important. */
 @media (prefers-reduced-motion: reduce) {

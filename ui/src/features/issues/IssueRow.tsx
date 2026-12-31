@@ -29,7 +29,7 @@ const propertyName: Record<IssueProperty, string> = {
 }
 
 const triggerClass =
-    "relative z-[1] rounded-md transition-colors duration-150 hover:bg-band hover:duration-0 aria-expanded:bg-band"
+    "press-shrink relative z-[1] rounded-md transition-colors duration-150 hover:bg-band hover:duration-0 aria-expanded:bg-band"
 
 /** The button is named by its content behind a visually hidden "Property: " prefix, so the name always contains the visible text. */
 function propertyTrigger(

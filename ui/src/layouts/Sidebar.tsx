@@ -109,7 +109,7 @@ function WorkspaceMenu({ workspace, workspaces, onSignOut }: WorkspaceMenuProps)
                 render={
                     <button
                         type="button"
-                        className="flex h-nav min-w-0 items-center gap-2.5 rounded-[7px] px-2.5 font-[550] text-fg-primary text-ui tracking-[-0.1px] outline-none hover:bg-band focus-visible:ring-2 focus-visible:ring-focus"
+                        className="press-row flex h-nav min-w-0 items-center gap-2.5 rounded-[7px] px-2.5 font-[550] text-fg-primary text-ui tracking-[-0.1px] outline-none hover:bg-band focus-visible:ring-2 focus-visible:ring-focus"
                     />
                 }
             >
@@ -176,7 +176,7 @@ function SidebarFooter({ workspace, user, onSignOut, onCollapse }: SidebarFooter
                     render={
                         <button
                             type="button"
-                            className="flex h-nav min-w-0 items-center gap-2.5 rounded-[7px] px-2.5 outline-none hover:bg-band focus-visible:ring-2 focus-visible:ring-focus"
+                            className="press-row flex h-nav min-w-0 items-center gap-2.5 rounded-[7px] px-2.5 outline-none hover:bg-band focus-visible:ring-2 focus-visible:ring-focus"
                         />
                     }
                 >
