@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { memo, useCallback, useLayoutEffect, useRef, useState } from "react"
 import { type CommandContext, commandActions, usePageCommandContext } from "@/commands"
 import type { CriterionStatus } from "@/commands/registry"
+import { useAgentChange } from "@/lib/live"
 import { useIssueCriteria } from "./criteria-data"
 import { type CriterionData, IssueCriteria } from "./IssueCriteria"
 import { issueErrorMessage } from "./issue-format"
@@ -58,6 +59,7 @@ export const IssueCriteriaConnected = memo(function IssueCriteriaConnected({
         project_id,
         issue_id,
     )
+    const agentChange = useAgentChange(issue_id)
     const navigate = useNavigate()
     const [editingId, setEditingId] = useState<string>()
     const [focusedId, setFocusedId] = useState<string>()
@@ -181,6 +183,7 @@ export const IssueCriteriaConnected = memo(function IssueCriteriaConnected({
                 onFocusChange={setFocusedId}
                 onRetry={retry}
                 getActions={getActions}
+                change={agentChange}
             />
         </>
     )

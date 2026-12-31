@@ -713,6 +713,8 @@ async fn a_project_lists_one_pull_request_per_issue(app: Application) {
 // GIVEN an open socket on a workspace with an issue
 // WHEN an activity row done by the owner on behalf of another user is committed with its change
 // THEN the delta names model "activity" and carries the full row
+// AND the delta names no agent, because a person wrote it
+// AND once the writer is an agent, the next delta names that agent
 #[laravel::test(app = app_in_none_mode)]
 async fn activity_deltas_carry_the_full_row(app: Application) {
     let (connection, url) = committing().await;
@@ -742,6 +744,7 @@ async fn activity_deltas_carry_the_full_row(app: Application) {
         .expect("a commit");
 
     let frame = next_json(&mut socket).await;
+    assert!(frame["agent"].is_null());
     assert_eq!(frame["changes"][0]["model"], "activity");
     let row = &frame["changes"][0]["data"];
     assert_eq!(row["activity_id"], activity_id.to_string());
@@ -750,6 +753,19 @@ async fn activity_deltas_carry_the_full_row(app: Application) {
     assert_eq!(row["on_behalf_of"], on_behalf_of.to_string());
     assert_eq!(row["kind"], "issue.changed");
     assert_eq!(row["data"], json!({ "field": "priority", "from": 0, "to": 3 }));
+
+    connection
+        .transaction(async |tx| {
+            db::query!(tx, "UPDATE users SET kind = 'agent' WHERE id = {actor_id}")
+                .statement()
+                .await?;
+            record_change(tx, workspace_id, &[a_change("activity", activity_id, Action::Update)]).await
+        })
+        .await
+        .expect("a commit");
+
+    let frame = next_json(&mut socket).await;
+    assert_eq!(frame["agent"], json!({ "user_id": actor_id.to_string(), "name": "Member" }));
 }
 
 // GIVEN an open socket on a workspace with an issue and a committed comment holding a thumbs up

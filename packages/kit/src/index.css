@@ -344,13 +344,87 @@
     padding-bottom: max(--spacing(2), calc(env(safe-area-inset-bottom) - var(--keyboard-inset, 0px)));
 }
 
-/* What just changed: a tint of `--change-tint` that fades once into the element's own background. */
-.change-tint {
-    animation: change-tint 1.5s ease-in;
+/* What just changed. `change-tint` is a tint of `--change-tint` that fades once into the element's own background.
+   The rest is motion by `translate` and `scale`, which leave a virtual row's `transform` alone. All in a layer, so
+   the reduced-motion rule below beats it. */
+:root {
+    --change-tint: color-mix(in oklch, var(--brand) 18%, transparent);
+}
+@layer components {
+    .change-tint {
+        animation: change-tint 1.5s ease-in;
+    }
+    .change-in {
+        animation: change-in 350ms ease;
+    }
+    .change-in.change-tint {
+        animation:
+            change-in 350ms ease,
+            change-tint 1.5s ease-in;
+    }
+    .change-pop {
+        animation: change-pop 350ms ease;
+    }
+    .change-out {
+        animation: change-out 350ms ease forwards;
+    }
+    .change-swap-in {
+        animation: change-swap-in 350ms ease;
+    }
+    .change-swap-out {
+        animation: change-swap-out 350ms ease forwards;
+    }
+    .change-badge {
+        animation: change-badge 2s ease both;
+    }
 }
 @keyframes change-tint {
     from {
         background-color: var(--change-tint);
+    }
+}
+@keyframes change-in {
+    from {
+        opacity: 0;
+        translate: 0 6px;
+        scale: 0.96;
+    }
+}
+@keyframes change-pop {
+    from {
+        opacity: 0;
+        scale: 0.4;
+    }
+}
+@keyframes change-out {
+    to {
+        opacity: 0;
+        scale: 0.96;
+    }
+}
+@keyframes change-swap-in {
+    from {
+        translate: 0 100%;
+    }
+}
+@keyframes change-swap-out {
+    to {
+        opacity: 0;
+        translate: 0 -100%;
+    }
+}
+@keyframes change-badge {
+    0% {
+        opacity: 0;
+        scale: 0.6;
+    }
+    12%,
+    75% {
+        opacity: 1;
+        scale: 1;
+    }
+    100% {
+        opacity: 0;
     }
 }
 
