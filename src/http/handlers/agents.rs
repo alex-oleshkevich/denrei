@@ -1,5 +1,5 @@
 use denrei_client::guarded::check_url;
-use laravel::db;
+use laravel::db::{self, Builder};
 use laravel::http::client::reqwest::Url;
 use laravel::http::{Created, NoContent};
 use laravel::model::{create, update};
@@ -350,7 +350,7 @@ fn check_base_url(kind: &str, base_url: Option<&str>) -> laravel::Result<()> {
     Ok(())
 }
 
-async fn check_name_free(providers: QueryBuilder<AiProvider>, name: &str) -> laravel::Result<()> {
+async fn check_name_free(providers: Builder<AiProvider>, name: &str) -> laravel::Result<()> {
     if providers.filter(AiProvider::name.eq(name)).exists().await? {
         invalid!(name => "A provider with this name already exists.");
     }
