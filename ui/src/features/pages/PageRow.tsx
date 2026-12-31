@@ -6,7 +6,7 @@ import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { cn } from "@denrei/kit/lib/utils"
 import { Link } from "@tanstack/react-router"
 import { ChevronRight, Plus } from "lucide-react"
-import { type ComponentProps, memo } from "react"
+import type { ComponentProps } from "react"
 import { type CommandContext, commandActions } from "@/commands"
 import { withContextMenu } from "@/hoc/withContextMenu"
 import { ago, compactAgo, formatDate } from "@/lib/dates"
@@ -173,7 +173,7 @@ export const PageRow = withContextMenu(PageRowView, ({ page, getActions }) => ge
 
 const TRASH_COMMAND_IDS = ["page-restore", "page-delete-forever"]
 
-export type TrashedPageRowProps = {
+export type TrashedPageRowProps = Omit<ComponentProps<"div">, "title" | "children"> & {
     page: PageSummaryData
     onRestore: (page_id: string) => void
     onDeleteForever: (page: PageSummaryData) => void
@@ -184,7 +184,7 @@ export const trashedPageContext = ({
     page,
     onRestore,
     onDeleteForever,
-}: Omit<TrashedPageRowProps, "onFocusPage">): CommandContext => ({
+}: Pick<TrashedPageRowProps, "page" | "onRestore" | "onDeleteForever">): CommandContext => ({
     page: {
         title: page.title || "Untitled",
         isTrashed: true,
@@ -193,14 +193,16 @@ export const trashedPageContext = ({
     },
 })
 
-export const TrashedPageRow = memo(function TrashedPageRow(props: TrashedPageRowProps) {
-    const { page, onRestore, onDeleteForever, onFocusPage } = props
+const trashedPageActions = (props: TrashedPageRowProps) => commandActions(TRASH_COMMAND_IDS, trashedPageContext(props))
+
+function TrashedPageRowView({ page, onRestore, onDeleteForever, onFocusPage, ...props }: TrashedPageRowProps) {
     const onFocus = () => onFocusPage?.(page.page_id)
     const title = page.title || "Untitled"
     const isMobile = useIsMobile()
     if (isMobile) {
         return (
             <TwoLineRow
+                {...props}
                 onFocus={onFocus}
                 title={title}
                 meta={page.deleted_at && `Deleted ${formatDate(page.deleted_at)}`}
@@ -208,14 +210,14 @@ export const TrashedPageRow = memo(function TrashedPageRow(props: TrashedPageRow
                 trailing={
                     <RowMenu
                         label={`Actions for ${title}`}
-                        getActions={() => commandActions(TRASH_COMMAND_IDS, trashedPageContext(props))}
+                        getActions={() => trashedPageActions({ page, onRestore, onDeleteForever })}
                     />
                 }
             />
         )
     }
     return (
-        <ListRow onFocus={onFocus}>
+        <ListRow {...props} onFocus={onFocus}>
             <PageIcon icon={page.icon} />
             <span title={title} className="min-w-0 flex-1 truncate text-fg-tertiary">
                 {title}
@@ -238,4 +240,6 @@ export const TrashedPageRow = memo(function TrashedPageRow(props: TrashedPageRow
             </Button>
         </ListRow>
     )
-})
+}
+
+export const TrashedPageRow = withContextMenu(TrashedPageRowView, trashedPageActions)

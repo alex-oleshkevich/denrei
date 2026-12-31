@@ -114,7 +114,7 @@ export function useTrashedLabels(slug: string, project_id: string | null, isShow
         api<WorkspaceLabel[]>("GET", `${labelsPath(slug)}?trashed=only`, undefined, getToken),
     )
     const labels = useMemo(
-        () => query.data?.filter((label) => label.project_id === project_id) ?? [],
+        () => query.data?.filter((label) => label.deleted_at && label.project_id === project_id) ?? [],
         [query.data, project_id],
     )
     return { labels, isLoading: query.isLoading, error: query.error, retry: () => void query.refetch() }

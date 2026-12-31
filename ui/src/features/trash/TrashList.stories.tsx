@@ -38,7 +38,7 @@ export const NoMatch = meta.story({
 export const Loading = meta.story({ args: { items: [], isLoading: true } })
 export const ErrorState = meta.story({ name: "Error", args: { items: [], error: "Request failed (500)" } })
 export const LongContent = meta.story({
-    args: { items: [trashedIssue(1, { title: LONG_TITLE }), ...sampleTrash] },
+    args: { items: [trashedIssue(5, { title: LONG_TITLE }), ...sampleTrash] },
 })
 export const Dark = meta.story({ globals: { theme: "dark" } })
 export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })

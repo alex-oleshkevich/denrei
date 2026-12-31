@@ -89,7 +89,7 @@ export const hasIssueFilters = ({ assignee, priority, label, release, app }: Iss
 
 export const clearIssueFilters = (search: IssueViewSearch): IssueViewSearch => ({
     ...search,
-    tab: undefined,
+    tab: search.tab === "trashed" ? search.tab : undefined,
     assignee: undefined,
     priority: undefined,
     label: undefined,

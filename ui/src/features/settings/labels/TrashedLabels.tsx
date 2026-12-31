@@ -6,7 +6,7 @@ import { SearchField } from "@denrei/kit/components/app/search-field"
 import { SettingsBox, SettingsRow, SettingsToolbar } from "@denrei/kit/components/app/settings/layout"
 import { Button } from "@denrei/kit/components/ui/button"
 import { ListFilter } from "lucide-react"
-import { type ComponentProps, useDeferredValue, useState } from "react"
+import { type ComponentProps, useDeferredValue, useMemo, useState } from "react"
 import { commandActions, usePageCommandContext } from "@/commands"
 import type { WorkspaceLabel } from "@/features/issues"
 import { TrashEmpty } from "@/features/trash"
@@ -25,7 +25,7 @@ export function TrashedLabels({ labels, isLoading, error, onRetry, onRestore }: 
     const [query, setQuery] = useState("")
     const [focusedId, setFocusedId] = useState<string>()
     const needle = useDeferredValue(query.trim().toLowerCase())
-    const shown = labels.filter((label) => label.name.toLowerCase().includes(needle))
+    const shown = useMemo(() => labels.filter((label) => label.name.toLowerCase().includes(needle)), [labels, needle])
     const focused = labels.find((label) => label.label_id === focusedId)
 
     return (
@@ -54,7 +54,7 @@ export function TrashedLabels({ labels, isLoading, error, onRetry, onRestore }: 
                             key={label.label_id}
                             label={label}
                             onRestore={onRestore}
-                            onFocus={() => setFocusedId(label.label_id)}
+                            onFocusLabel={setFocusedId}
                         />
                     ))}
                 </SettingsBox>
@@ -89,12 +89,14 @@ function FocusedLabel(props: RestoreProps) {
     return null
 }
 
-type TrashedLabelRowProps = Omit<ComponentProps<"div">, "title"> & RestoreProps
+type TrashedLabelRowProps = Omit<ComponentProps<"div">, "title"> &
+    RestoreProps & { onFocusLabel: (label_id: string) => void }
 
-function TrashedLabelRowView({ label, onRestore, ...props }: TrashedLabelRowProps) {
+function TrashedLabelRowView({ label, onRestore, onFocusLabel, ...props }: TrashedLabelRowProps) {
     return (
         <SettingsRow
             {...props}
+            onFocus={() => onFocusLabel(label.label_id)}
             icon={<HueDot hue={label.hue} />}
             title={<span className="block truncate">{label.name}</span>}
             description={label.deleted_at && `Deleted ${formatDate(label.deleted_at)}`}

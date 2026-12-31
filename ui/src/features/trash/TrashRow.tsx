@@ -21,12 +21,14 @@ export type TrashRowData = {
 export type TrashRowProps = Omit<ComponentProps<"div">, "children"> & {
     item: TrashItem
     getActions: (item: TrashItem) => readonly RowMenuAction[]
+    onFocusItem?: (id: string) => void
 }
 
-function TrashRowView({ item, getActions, ...props }: TrashRowProps) {
+function TrashRowView({ item, getActions, onFocusItem, ...props }: TrashRowProps) {
     const { title, code, icon, link } = item
     const deleted = `Deleted ${formatDate(item.deleted_at)}`
     const isMobile = useIsMobile()
+    const onFocus = () => onFocusItem?.(item.id)
     const buttons = getActions(item).map(
         (action) =>
             "onSelect" in action && (
@@ -46,6 +48,7 @@ function TrashRowView({ item, getActions, ...props }: TrashRowProps) {
         return (
             <TwoLineRow
                 {...props}
+                onFocus={onFocus}
                 title={title}
                 meta={code ? `${code} · ${deleted}` : deleted}
                 icon={icon}
@@ -55,7 +58,7 @@ function TrashRowView({ item, getActions, ...props }: TrashRowProps) {
         )
     }
     return (
-        <ListRow {...props}>
+        <ListRow {...props} onFocus={onFocus}>
             {code && (
                 <RowColumn priority={1}>
                     <span className="tabular min-w-[9ch] shrink-0 whitespace-nowrap text-fg-tertiary text-meta">

@@ -117,7 +117,7 @@ function HomePagesList({ workspace, projectKey, project_id, viewerId, search, on
                 isTrash={search.trashed === true}
                 onClearFilters={() => {
                     setQuery("")
-                    onSearchChange({})
+                    onSearchChange({ trashed: search.trashed })
                 }}
                 onCreate={() => newPage()}
                 workspace={workspace}

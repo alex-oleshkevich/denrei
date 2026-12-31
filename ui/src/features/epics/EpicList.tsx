@@ -145,7 +145,13 @@ export function EpicsNoMatch({ search, onSearchChange }: EpicsNoMatchProps) {
             action={
                 <Button
                     variant="outline"
-                    onClick={() => onSearchChange({ ...search, state: undefined, lead: undefined })}
+                    onClick={() =>
+                        onSearchChange({
+                            ...search,
+                            state: search.state === "trashed" ? search.state : undefined,
+                            lead: undefined,
+                        })
+                    }
                 >
                     Clear filters
                 </Button>

@@ -315,7 +315,22 @@ export function useProjectIssues(slug: string, project_id: string, release_id?: 
 
 export function useTrashedIssues(slug: string, project_id: string) {
     const { getToken } = useAuthAdapter()
-    return useLiveFetch(slug, ISSUES_MODEL, `trashed:${project_id}`, () =>
-        api<IssueData[]>("GET", `${projectPath(slug, project_id)}/issues?trashed=only`, undefined, getToken),
+    const scope = `trashed:${project_id}`
+    return useLiveFetch(
+        slug,
+        ISSUES_MODEL,
+        scope,
+        () => api<IssueData[]>("GET", `${projectPath(slug, project_id)}/issues?trashed=only`, undefined, getToken),
+        {
+            ignores: (_, changes) => {
+                const trashed = queryClient.getQueryData<IssueData[]>(workspaceQueryKey(slug, ISSUES_MODEL, scope))
+                return (
+                    trashed !== undefined &&
+                    changes.every(
+                        ({ id, data }) => data && !data.deleted_at && !trashed.some((issue) => issue.issue_id === id),
+                    )
+                )
+            },
+        },
     )
 }

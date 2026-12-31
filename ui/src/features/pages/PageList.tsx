@@ -337,7 +337,7 @@ export function PageList({
                         </div>
                     ))}
                 </div>
-            ) : pages.length === 0 ? (
+            ) : pages.length === 0 && !(isTrash && homePages.length > 0) ? (
                 isTrash ? (
                     <TrashEmpty />
                 ) : (

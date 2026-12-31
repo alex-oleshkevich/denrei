@@ -53,7 +53,6 @@ export const IssueToolbar = memo(function IssueToolbar({
                     />
                     {search.tab !== "trashed" && (
                         <>
-                            {" "}
                             <div className="mx-1 flex items-center rounded-lg border border-line-primary p-px">
                                 <Button
                                     variant="ghost"

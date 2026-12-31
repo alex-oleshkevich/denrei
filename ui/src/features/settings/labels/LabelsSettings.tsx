@@ -79,6 +79,11 @@ export function LabelsSettings({
         }
     }, [onUpdate, onDelete, onRestore])
 
+    const restore = useCallback(
+        (label: WorkspaceLabel) => void onRestore(label.label_id).catch(reportFailure),
+        [onRestore],
+    )
+
     let openDialog = null
     if (dialog?.kind === "label") {
         const { label, group_name } = dialog
@@ -120,7 +125,7 @@ export function LabelsSettings({
         <>
             <LabelsTabs search={search} onSearchChange={onSearchChange} />
             {search.trashed ? (
-                <TrashedLabels {...trash} onRestore={(label) => void onRestore(label.label_id).catch(reportFailure)} />
+                <TrashedLabels {...trash} onRestore={restore} />
             ) : (
                 <LabelsSection labels={labels} {...sectionActions} />
             )}
