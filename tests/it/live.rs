@@ -765,7 +765,10 @@ async fn activity_deltas_carry_the_full_row(app: Application) {
         .expect("a commit");
 
     let frame = next_json(&mut socket).await;
-    assert_eq!(frame["agent"], json!({ "user_id": actor_id.to_string(), "name": "Member" }));
+    assert_eq!(
+        frame["agent"],
+        json!({ "user_id": actor_id.to_string(), "name": "Member" })
+    );
 }
 
 // GIVEN an open socket on a workspace with an issue and a committed comment holding a thumbs up
