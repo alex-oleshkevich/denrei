@@ -64,7 +64,7 @@ export function PlayStage({ screen, screens, components, device, theme, isHintin
                                 aria-label={label}
                                 onClick={() => onOpen(to_id)}
                                 className={cn(
-                                    "absolute cursor-pointer rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                                    "press-row absolute cursor-pointer rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus",
                                     isHinting && "bg-brand/15 ring-2 ring-brand",
                                 )}
                                 style={{ left: x, top: y, ...size }}

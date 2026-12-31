@@ -177,7 +177,7 @@ function blocks(
         if (generic.type === "details") {
             return (
                 <details key={key} data-slot="toggle">
-                    <summary>
+                    <summary className="press-row">
                         <ChevronRight />
                         {generic.summary}
                     </summary>

@@ -66,7 +66,7 @@ export const DisplayOptions = memo(function DisplayOptions({ search, onChange }:
                 />
             </OptionRow>
             {/* biome-ignore lint/a11y/noLabelWithoutControl: Base UI Switch renders the control inside the label */}
-            <label>
+            <label className="press-row block">
                 <OptionRow label="Show completed issues">
                     <Switch
                         size="sm"

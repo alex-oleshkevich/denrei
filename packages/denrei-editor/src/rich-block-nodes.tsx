@@ -100,6 +100,7 @@ function MermaidView({ node, editor, getPos, updateAttributes }: NodeViewProps) 
             {!isEditing && (
                 // biome-ignore lint/a11y/noStaticElementInteractions: the diagram opens its source on click or Enter
                 <div
+                    className="press-row"
                     tabIndex={editor.isEditable ? 0 : undefined}
                     onClick={edit}
                     onKeyDown={(event) => event.key === "Enter" && edit()}
@@ -190,6 +191,7 @@ export const toggle = [
     Details.configure({
         renderToggleButton: ({ element, isOpen }) => {
             element.setAttribute("aria-label", isOpen ? "Collapse details content" : "Expand details content")
+            element.classList.add("press-shrink")
             if (!element.firstElementChild) element.innerHTML = CHEVRON_SVG
         },
     }).extend({

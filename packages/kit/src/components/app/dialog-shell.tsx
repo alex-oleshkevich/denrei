@@ -151,7 +151,7 @@ export const DialogShell = memo(function DialogShell({
                     {footerStart}
                     {createMore && (
                         // biome-ignore lint/a11y/noLabelWithoutControl: Base UI Switch renders the control inside the label
-                        <label className="flex items-center gap-2 whitespace-nowrap text-fg-secondary text-ui max-md:min-h-touch max-md:w-full max-md:flex-row-reverse max-md:justify-between">
+                        <label className="press-row flex items-center gap-2 whitespace-nowrap text-fg-secondary text-ui max-md:min-h-touch max-md:w-full max-md:flex-row-reverse max-md:justify-between">
                             <Switch
                                 className="dark:data-unchecked:bg-fg-quaternary"
                                 size="sm"
