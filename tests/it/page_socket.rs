@@ -128,7 +128,7 @@ async fn an_oversized_merge_ends_the_session_and_the_page_opens_again(app: Appli
         .await
         .expect("a join")
         .expect("a room");
-    let (base, _, _) = seat.room.encode().await.expect("the shared base");
+    let base = seat.room.encode().await.expect("the shared base").state;
     let (local, local_fragment) = yrs_document(&base).expect("a local document");
     let (remote, remote_fragment) = yrs_document(&base).expect("a remote document");
     let text_len = MAX_STATE_BYTES / 2;

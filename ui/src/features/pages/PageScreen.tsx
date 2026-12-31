@@ -69,9 +69,9 @@ const reportFailure = (fallback: string) => (failure: unknown) =>
 
 const isBlank = (page: PageDetailData) => page.discardable && page.title === NEW_PAGE_TITLE && page.icon === null
 
-function syncNotice(shared: PageDocumentState | undefined): PageSyncState | undefined {
-    // The page shows as trashed once it is fetched again.
-    if (shared?.ending === "trashed") return
+function syncNotice(shared: PageDocumentState | undefined, isTrashed: boolean): PageSyncState | undefined {
+    // The trash banner explains the rest, and a restored page still offers the text that was not sent.
+    if (isTrashed || shared?.ending === "trashed") return shared?.hasUnsent() ? "failed" : undefined
     if (shared?.ending) return shared.ending === "no_access" ? "no_access" : "failed"
     if (!shared?.isSynced) return "connecting"
     if (shared.isOffline) return "reconnecting"
@@ -293,8 +293,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
         actions.setFavorite(page_id, !isFavorite).catch(reportFailure("Could not change the favorite"))
 
     const url = new URL(router.buildLocation(link).href, location.origin).href
-    const trashedNotice = shared?.hasUnsent() ? "failed" : undefined
-    const notice = isTrashed ? trashedNotice : syncNotice(shared)
+    const notice = syncNotice(shared, isTrashed)
     const offersCopy = notice === "no_access" || notice === "failed"
     // an open menu makes the page inert, so focus waits until it closes
     const commands: NonNullable<CommandContext["page"]> = {

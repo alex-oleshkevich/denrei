@@ -50,9 +50,8 @@ struct State {
     /// Yjs client id to the socket and user that set its cursor.
     cursors: HashMap<ClientID, (u64, Uuid)>,
     sockets: usize,
-    /// Counts of the edits accepted, in the last snapshot and in the last save.
+    /// Counts of the edits accepted and of those in the last save.
     edits: u64,
-    snapshot_edits: u64,
     saved_edits: u64,
     editor_ids: HashSet<Uuid>,
     /// Who typed the text that the running save writes.
@@ -67,6 +66,14 @@ impl State {
     fn is_dirty(&self) -> bool {
         self.edits != self.saved_edits
     }
+}
+
+pub struct Snapshot {
+    pub state: Vec<u8>,
+    pub body: String,
+    /// Who typed since the last save.
+    pub editor_ids: Vec<Uuid>,
+    pub edits: u64,
 }
 
 pub struct Room {
@@ -154,7 +161,6 @@ impl Room {
                 cursors: HashMap::new(),
                 sockets: 0,
                 edits: 0,
-                snapshot_edits: 0,
                 saved_edits: 0,
                 editor_ids: HashSet::new(),
                 saving_ids: HashSet::new(),
@@ -362,26 +368,30 @@ impl Room {
         .await?
     }
 
-    /// The state, its markdown and who typed since the last save.
-    pub async fn encode(self: &Arc<Self>) -> laravel::Result<(Vec<u8>, String, Vec<Uuid>)> {
+    pub async fn encode(self: &Arc<Self>) -> laravel::Result<Snapshot> {
         let room = self.clone();
 
         let encoded = task::spawn_blocking(move || {
             // Typing waits while the transaction is open, so the slow write comes after it.
-            let (state, document, editor_ids) = {
+            let (state, document, editor_ids, edits) = {
                 let txn = room.doc.transact();
                 let mut state = room.state();
                 let editor_ids = std::mem::take(&mut state.editor_ids);
                 state.saving_ids.extend(editor_ids);
-                state.snapshot_edits = state.edits;
                 (
                     txn.encode_state_as_update_v1(&StateVector::default()),
                     load(&room.fragment, &txn),
                     state.saving_ids.iter().copied().collect(),
+                    state.edits,
                 )
             };
 
-            (state, write(&document), editor_ids)
+            Snapshot {
+                state,
+                body: write(&document),
+                editor_ids,
+                edits,
+            }
         })
         .await?;
 
@@ -416,7 +426,7 @@ impl Room {
         {
             let mut state = self.state();
             state.revision = saved.revision;
-            state.saved_edits = state.snapshot_edits;
+            state.saved_edits = saved.edits;
             // The body was not written, so the next save claims their files.
             if !saved.is_too_long {
                 state.saving_ids.clear();

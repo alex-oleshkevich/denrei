@@ -23,7 +23,7 @@ use crate::actions::projects::{ProjectScope, find_project};
 use crate::actions::relations::SEARCH_QUERY_CHARS;
 use crate::actions::trash::TRASH_RETENTION_DAYS;
 use crate::models::{Activity, Hue, Page};
-use crate::page_rooms::{Room, Rooms, is_over_limit, yrs_document};
+use crate::page_rooms::{Room, Rooms, Snapshot, is_over_limit, yrs_document};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
@@ -269,6 +269,7 @@ pub struct StoredDocument {
 }
 
 pub struct PageSave {
+    pub edits: u64,
     pub revision: i64,
     pub is_too_long: bool,
     pub is_trashed: bool,
@@ -453,7 +454,12 @@ pub async fn save_page_document(room: &Arc<Room>) -> laravel::Result<Option<Page
             room.merge(stored.state, stored.revision).await?;
         }
 
-        let (state, body, editor_ids) = room.encode().await?;
+        let Snapshot {
+            state,
+            body,
+            editor_ids,
+            edits,
+        } = room.encode().await?;
         let is_too_long = body.chars().count() > MAX_BODY_CHARS;
         let revision = write_state(tx, workspace_id, page_id, state).await?;
         let is_trashed = page.deleted_at.is_some();
@@ -477,6 +483,7 @@ pub async fn save_page_document(room: &Arc<Room>) -> laravel::Result<Option<Page
         }
 
         Ok(Some(PageSave {
+            edits,
             revision,
             is_too_long,
             is_trashed,
