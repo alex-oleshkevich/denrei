@@ -1,10 +1,9 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
-import type { ComposerHandle } from "@denrei/kit/components/app/composer"
+import type { ComposerDraft, ComposerHandle } from "@denrei/kit/components/app/composer"
 import { DockedPanel } from "@denrei/kit/components/app/docked-panel"
 import { type RemovableChip, RemovableChips } from "@denrei/kit/components/app/removable-chips"
 import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
-import { useRouteContext } from "@tanstack/react-router"
 import { Maximize2, Sparkles, SquarePen } from "lucide-react"
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef } from "react"
 import { CommandButton } from "@/commands"
@@ -20,7 +19,6 @@ import {
     useSession,
     useStartSession,
 } from "@/features/sessions"
-import { MANAGER_ROLES } from "@/lib/roles"
 
 type About = Pick<SendInput, "page_id" | "selected_text">
 
@@ -34,6 +32,9 @@ export type AssistantPanelProps = {
     about: About
     /** Grows each time the person asks, to put the caret in the message box. */
     focusRequest: number
+    canManageAgents: boolean
+    /** Keeps the message being typed while the panel is closed. */
+    draft: ComposerDraft
     onStarted: (sessionId: string) => void
     onSent: () => void
     onNewChat: () => void
@@ -48,6 +49,8 @@ export function AssistantPanel({
     onRemoveChip,
     about,
     focusRequest,
+    canManageAgents,
+    draft,
     onStarted,
     onSent,
     onNewChat,
@@ -57,7 +60,7 @@ export function AssistantPanel({
         chips.length > 0 ? (
             <RemovableChips aria-label="The message is about" chips={chips} onRemove={onRemoveChip} />
         ) : undefined
-    const chat = { workspace, context, about, focusRequest }
+    const chat = { workspace, context, about, focusRequest, draft }
 
     return (
         <DockedPanel
@@ -80,7 +83,7 @@ export function AssistantPanel({
             {sessionId ? (
                 <RunningChat key={sessionId} sessionId={sessionId} onSent={onSent} onNewChat={onNewChat} {...chat} />
             ) : (
-                <NewChat projectId={projectId} onStarted={onStarted} {...chat} />
+                <NewChat projectId={projectId} canManageAgents={canManageAgents} onStarted={onStarted} {...chat} />
             )}
         </DockedPanel>
     )
@@ -94,18 +97,27 @@ function useFocusOnRequest(chat: RefObject<{ focus(): void } | null>, request: n
     }, [chat, request, isReady, isMobile])
 }
 
-type ChatProps = { workspace: string; context: ReactNode; about: About; focusRequest: number }
+type ChatProps = { context: ReactNode } & Pick<AssistantPanelProps, "workspace" | "about" | "focusRequest" | "draft">
 
-type NewChatProps = ChatProps & Pick<AssistantPanelProps, "projectId" | "onStarted">
+type NewChatProps = ChatProps & Pick<AssistantPanelProps, "projectId" | "canManageAgents" | "onStarted">
 
-function NewChat({ workspace, projectId, context, about, focusRequest, onStarted }: NewChatProps) {
+function NewChat({
+    workspace,
+    projectId,
+    context,
+    about,
+    focusRequest,
+    draft,
+    canManageAgents,
+    onStarted,
+}: NewChatProps) {
     const { agents, agentsState, retry } = useAgentChoices(workspace)
     const startSession = useStartSession(workspace)
     const assistants = useMemo(() => agents.filter((agent) => agent.is_assistant), [agents])
     const composer = useRef<ComposerHandle>(null)
     useFocusOnRequest(composer, focusRequest, agentsState === "ready")
 
-    if (agentsState === "ready" && assistants.length === 0) return <NotSetUp />
+    if (agentsState === "ready" && assistants.length === 0) return <NotSetUp canManage={canManageAgents} />
 
     return (
         <KeyboardInset>
@@ -118,6 +130,7 @@ function NewChat({ workspace, projectId, context, about, focusRequest, onStarted
                     onRetryAgents={retry}
                     projectId={projectId}
                     context={context}
+                    draft={draft}
                     onStart={async (input) => {
                         const { session_id } = await startSession({ ...input, ...about })
                         onStarted(session_id)
@@ -128,10 +141,7 @@ function NewChat({ workspace, projectId, context, about, focusRequest, onStarted
     )
 }
 
-function NotSetUp() {
-    const role = useRouteContext({ from: "/$workspace", select: (context) => context.workspace.role })
-    const canManage = MANAGER_ROLES.includes(role)
-
+function NotSetUp({ canManage }: { canManage: boolean }) {
     return (
         <div className="flex flex-1">
             <EmptyState
@@ -152,7 +162,16 @@ function NotSetUp() {
 
 type RunningChatProps = ChatProps & Pick<AssistantPanelProps, "onSent" | "onNewChat"> & { sessionId: string }
 
-function RunningChat({ workspace, sessionId, context, about, focusRequest, onSent, onNewChat }: RunningChatProps) {
+function RunningChat({
+    workspace,
+    sessionId,
+    context,
+    about,
+    focusRequest,
+    draft,
+    onSent,
+    onNewChat,
+}: RunningChatProps) {
     const sessionState = useSession(workspace, sessionId)
     const { session, onStop, onRelease } = sessionState
     const conversation = useRef<SessionConversationHandle>(null)
@@ -166,6 +185,7 @@ function RunningChat({ workspace, sessionId, context, about, focusRequest, onSen
             workspace={workspace}
             session={session}
             context={context}
+            draft={draft}
             actions={{
                 ...sessionState,
                 onSend: (input) => sessionState.onSend({ ...input, ...about }).then(onSent),

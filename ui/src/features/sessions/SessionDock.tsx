@@ -1,4 +1,4 @@
-import { Composer, type ComposerHandle } from "@denrei/kit/components/app/composer"
+import { Composer, type ComposerDraft, type ComposerHandle } from "@denrei/kit/components/app/composer"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
@@ -64,6 +64,7 @@ export type SessionDockProps = {
     onEditEnd: () => void
     /** What the message is about, above the text. */
     context?: ReactNode
+    draft?: ComposerDraft
     ref?: Ref<SessionDockHandle>
 }
 
@@ -76,6 +77,7 @@ export function SessionDock({
     onUpdate,
     onEditEnd,
     context,
+    draft,
     ref,
 }: SessionDockProps) {
     const isMobile = useIsMobile()
@@ -153,6 +155,8 @@ export function SessionDock({
     }
 
     const sendModeTitle = canChooseMode ? sendTitle(mode) : undefined
+    // An edit keeps what its message was sent with.
+    const shownContext = editing ? undefined : context
 
     const submit = async (text: string) => {
         const input = { text, file_ids: files.fileIds }
@@ -173,6 +177,7 @@ export function SessionDock({
     return (
         <Composer
             ref={composer}
+            draft={editing ? undefined : draft}
             aria-label="Message"
             placeholder={isMobile ? "Reply…" : `Reply to ${agentNameOf(session)}…`}
             canSubmit={!files.isUploading && !files.hasProblem}
@@ -196,9 +201,9 @@ export function SessionDock({
             onCancel={editing ? cancelEdit : undefined}
             onStop={isMobile && session.status === "running" && !editing ? () => runCommand("session-stop") : undefined}
             attachments={
-                (context || files.attachments.length > 0) && (
+                (shownContext || files.attachments.length > 0) && (
                     <>
-                        {context}
+                        {shownContext}
                         {files.attachments.length > 0 && (
                             <PromptAttachments
                                 workspace={workspace}

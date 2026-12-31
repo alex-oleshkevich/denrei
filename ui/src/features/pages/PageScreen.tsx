@@ -35,6 +35,7 @@ import { ShellHeader } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
 import type { PageDocumentState } from "@/lib/page-document"
 import { pageIdFromRef, pageLink } from "@/lib/page-path"
+import { MANAGER_ROLES } from "@/lib/roles"
 import { useFileTransfer } from "@/lib/uploads"
 import { FavoriteButton } from "./FavoriteButton"
 import { MoveToPicker } from "./MoveToPicker"
@@ -182,6 +183,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
     const { upload, resolveFile } = useFileTransfer(workspace)
     const newPage = useNewPage(workspace, page.project_id)
     const viewer_id = useRouteContext({ from: "/$workspace", select: (context) => context.user.user_id })
+    const viewerRole = useRouteContext({ from: "/$workspace", select: (context) => context.workspace.role })
     const [isMoving, setMoving] = useState(false)
     const [isDuplicating, setDuplicating] = useState(false)
     const latest = useRef(page)
@@ -471,6 +473,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
                             input: { page_id },
                         }}
                         selectionWithin={PAGE_BODY}
+                        canManageAgents={MANAGER_ROLES.includes(viewerRole)}
                     />
                 )}
             </div>

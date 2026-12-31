@@ -1842,6 +1842,8 @@ async fn entry_views(entries: Vec<SessionEntry>) -> laravel::Result<Vec<Value>> 
                     view.remove("pull_request");
                     view.remove("is_delegation");
                     view.remove(QUESTION);
+                    view.remove(PAGE_ID);
+                    view.remove(SELECTED_TEXT);
                     view.insert("author".into(), author);
                     view.insert("is_queued".into(), json!(entry.sent_at.is_none()));
                     view.insert("queue_position".into(), json!(entry.queue_position));

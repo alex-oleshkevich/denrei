@@ -1,4 +1,4 @@
-import { Composer, type ComposerHandle } from "@denrei/kit/components/app/composer"
+import { Composer, type ComposerDraft, type ComposerHandle } from "@denrei/kit/components/app/composer"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { type ReactNode, type Ref, useState } from "react"
@@ -20,6 +20,7 @@ export type NewSessionComposerProps = {
     projectChip?: ReactNode
     /** What the message is about, above the text. */
     context?: ReactNode
+    draft?: ComposerDraft
     ref?: Ref<ComposerHandle>
 }
 
@@ -33,6 +34,7 @@ export function NewSessionComposer({
     onStart,
     projectChip,
     context,
+    draft,
     ref,
 }: NewSessionComposerProps) {
     const [agentId, setAgentId] = useState<string | null>(null)
@@ -66,6 +68,7 @@ export function NewSessionComposer({
     return (
         <Composer
             ref={ref}
+            draft={draft}
             aria-label="Describe a task"
             placeholder={isMobile ? "Describe a task…" : `Describe a task for ${agent?.name ?? "an agent"}…`}
             disabled={!agent}

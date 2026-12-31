@@ -29,6 +29,7 @@ export type SessionConversationProps = {
     turnEnds?: SessionChatProps["turnEnds"]
     /** What the next message is about, in the message box. */
     context?: ReactNode
+    draft?: ComposerDraft
     ref?: Ref<SessionConversationHandle>
 }
 
@@ -41,6 +42,7 @@ export function SessionConversation({
     beforeDock,
     turnEnds,
     context,
+    draft,
     ref,
 }: SessionConversationProps) {
     const [editing, setEditing] = useState<PromptEntry>()
@@ -116,6 +118,7 @@ export function SessionConversation({
                             workspace={workspace}
                             newSession={newSession}
                             context={context}
+                            draft={draft}
                             editing={editing}
                             onSend={(input) =>
                                 actions.onSend(input).then(() => chat.current?.scrollToEnd(), rethrowWithToast)
