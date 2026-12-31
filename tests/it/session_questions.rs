@@ -79,7 +79,7 @@ async fn a_question_waits_for_a_members_answer(app: Application) {
 
     let question_id = entries(session.id).await[0].id;
     let url = format!("/api/workspaces/acme/sessions/{}/messages", session.id);
-    let message = json!({ "text": "EUR", "question_id": question_id });
+    let message = json!({ "text": "EUR", "file_ids": [], "question_id": question_id });
     app.post(&url)
         .json(message.clone())
         .acting_as(&owner)
