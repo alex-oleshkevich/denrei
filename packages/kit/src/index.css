@@ -442,10 +442,13 @@
         animation-duration: 1ms;
         transition-duration: 1ms;
     }
-    /* A fade of 1 ms would hide the change, so the tint stays still instead. */
+    /* A fade of 1 ms would hide the change, so the tint and the agent's avatar stay still instead. */
     .change-tint {
         animation: none;
         background-color: var(--change-tint);
+    }
+    .change-badge {
+        animation: none;
     }
 }
 

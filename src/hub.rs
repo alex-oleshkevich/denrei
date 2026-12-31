@@ -62,6 +62,7 @@ pub struct Change {
 #[derive(Deserialize)]
 struct Notification {
     workspace_id: Uuid,
+    writer_id: Option<Uuid>,
     sync_id: i64,
     changes: Vec<Change>,
 }
@@ -265,6 +266,7 @@ impl Hub {
     async fn publish(&self, payload: &str) -> laravel::Result<()> {
         let Notification {
             workspace_id,
+            writer_id,
             sync_id,
             mut changes,
         } = serde_json::from_str(payload)?;
@@ -278,7 +280,7 @@ impl Hub {
                 _ => load(&change.model, change.id, workspace_id).await?,
             };
         }
-        let agent = writing_agent(&changes).await?;
+        let agent = writing_agent(writer_id, &changes).await?;
         let _ = channel.send(Arc::new(Event::Delta {
             sync_id,
             agent,
@@ -350,16 +352,18 @@ async fn connect() -> laravel::Result<Listener> {
     })
 }
 
-// Every write adds activity in its own transaction, so that row names the writer of the whole delta.
-async fn writing_agent(changes: &[Change]) -> laravel::Result<Option<AgentWriter>> {
-    let Some(actor_id) = changes
-        .iter()
-        .filter(|change| change.model == "activity")
-        .find_map(|change| change.data.as_ref()?["actor_id"].as_str()?.parse::<Uuid>().ok())
-    else {
+// A request names its writer. A write outside one, such as a job's, has only the actor of its activity row.
+async fn writing_agent(writer_id: Option<Uuid>, changes: &[Change]) -> laravel::Result<Option<AgentWriter>> {
+    let activity_actor = || {
+        changes
+            .iter()
+            .filter(|change| change.model == "activity")
+            .find_map(|change| change.data.as_ref()?["actor_id"].as_str()?.parse::<Uuid>().ok())
+    };
+    let Some(writer_id) = writer_id.or_else(activity_actor) else {
         return Ok(None);
     };
-    let agent = User::first_where(User::id.eq(actor_id) & User::kind.eq(UserKind::Agent)).await?;
+    let agent = User::first_where(User::id.eq(writer_id) & User::kind.eq(UserKind::Agent)).await?;
 
     Ok(agent.map(|user| AgentWriter {
         user_id: user.id,
