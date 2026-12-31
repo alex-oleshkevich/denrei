@@ -375,7 +375,7 @@ async fn apply_to_document(
     let is_agent = User::first_where(User::id.eq(writer_id) & User::kind.eq(UserKind::Agent))
         .await?
         .is_some();
-    let agent_edit = is_agent.then(|| AgentEdit {
+    let agent_edit = is_agent.then_some(AgentEdit {
         user_id: writer_id,
         ranges: changed,
     });
