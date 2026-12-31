@@ -134,7 +134,7 @@ export function SplitView({
                 <aside
                     aria-label={asideLabel}
                     className={cn(
-                        "@container/aside flex shrink-0 flex-col @5xl/panel:w-[clamp(308px,23.5vw,344px)] @5xl/panel:overflow-auto",
+                        "@container/aside relative flex shrink-0 flex-col @5xl/panel:w-[clamp(308px,23.5vw,344px)] @5xl/panel:overflow-auto",
                         !wideOpen && "@5xl/panel:w-10",
                         asideFirstWhenStacked && "@5xl/panel:order-none order-first",
                     )}

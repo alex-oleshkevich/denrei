@@ -249,6 +249,7 @@ export const IssuePeekBody = memo(function IssuePeekBody({
                         workspace={workspace}
                         project_id={issue.project_id}
                         issue_id={issue.issue_id}
+                        issueKey={issueKey}
                         isAdding={isAddingCriterion}
                         onAddingChange={setAddingCriterion}
                     />

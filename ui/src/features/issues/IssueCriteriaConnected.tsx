@@ -1,8 +1,8 @@
 import { toast } from "@denrei/kit/components/ui/toast"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { memo, useCallback, useLayoutEffect, useRef, useState } from "react"
 import { type CommandContext, commandActions, usePageCommandContext } from "@/commands"
 import type { CriterionStatus } from "@/commands/registry"
-import type { EvidenceSources } from "./CriterionEvidence"
 import { useIssueCriteria } from "./criteria-data"
 import { type CriterionData, IssueCriteria } from "./IssueCriteria"
 import { issueErrorMessage } from "./issue-format"
@@ -11,6 +11,7 @@ const CRITERION_COMMAND_IDS = [
     "criterion-mark-passed",
     "criterion-mark-failed",
     "criterion-mark-open",
+    "criterion-go-to-comment",
     "criterion-edit",
     "criterion-move-up",
     "criterion-move-down",
@@ -20,6 +21,9 @@ const CRITERION_COMMAND_IDS = [
 type CriterionContext = NonNullable<CommandContext["criterion"]>
 
 const reportFailure = (failure: unknown) => toast.add({ title: issueErrorMessage(failure), type: "error" })
+
+// The hash does not change on a second visit, so the page's own scroll to it does not run again.
+const scrollToComment = (comment_id: string) => document.getElementById(`comment-${comment_id}`)?.scrollIntoView()
 
 type CriterionCommandsProps = { criterion: CriterionContext }
 
@@ -32,8 +36,8 @@ export type IssueCriteriaConnectedProps = {
     workspace: string
     project_id: string
     issue_id: string
+    issueKey: string
     isAdding: boolean
-    sources?: EvidenceSources
     onAddingChange: (isAdding: boolean) => void
 }
 
@@ -41,8 +45,8 @@ export const IssueCriteriaConnected = memo(function IssueCriteriaConnected({
     workspace,
     project_id,
     issue_id,
+    issueKey,
     isAdding,
-    sources,
     onAddingChange,
 }: IssueCriteriaConnectedProps) {
     const { criteria, isReady, isLoadingError, add, change, remove, retry } = useIssueCriteria(
@@ -50,6 +54,7 @@ export const IssueCriteriaConnected = memo(function IssueCriteriaConnected({
         project_id,
         issue_id,
     )
+    const navigate = useNavigate()
     const [editingId, setEditingId] = useState<string>()
     const [focusedId, setFocusedId] = useState<string>()
     const criteriaRef = useRef(criteria)
@@ -102,8 +107,29 @@ export const IssueCriteriaConnected = memo(function IssueCriteriaConnected({
         [add, remove],
     )
 
+    const commentTarget = useCallback(
+        (comment_id: string) =>
+            ({
+                to: "/$workspace/issue/$key",
+                params: { workspace, key: issueKey },
+                hash: `comment-${comment_id}`,
+            }) as const,
+        [workspace, issueKey],
+    )
+    const commentLink = useCallback(
+        (comment_id: string) => (
+            <Link
+                {...commentTarget(comment_id)}
+                onClick={(event) => {
+                    if (!event.metaKey && !event.ctrlKey && !event.shiftKey) scrollToComment(comment_id)
+                }}
+            />
+        ),
+        [commentTarget],
+    )
+
     const contextOf = useCallback(
-        ({ criterion_id, status }: CriterionData): CriterionContext => {
+        ({ criterion_id, status, evidence_comment_id }: CriterionData): CriterionContext => {
             const index = criteriaRef.current.findIndex((criterion) => criterion.criterion_id === criterion_id)
             const criterion = criteriaRef.current[index] as CriterionData
             return {
@@ -111,12 +137,18 @@ export const IssueCriteriaConnected = memo(function IssueCriteriaConnected({
                 isFirst: index === 0,
                 isLast: index === criteriaRef.current.length - 1,
                 mark: (next) => onMark(criterion_id, next),
+                goToComment: evidence_comment_id
+                    ? () => {
+                          void navigate(commentTarget(evidence_comment_id))
+                          scrollToComment(evidence_comment_id)
+                      }
+                    : undefined,
                 edit: () => setEditingId(criterion_id),
                 move: (offset) => onMove(criterion_id, index + offset),
                 remove: () => onRemove(criterion, index),
             }
         },
-        [onMark, onMove, onRemove],
+        [onMark, onMove, onRemove, navigate, commentTarget],
     )
     const getActions = useCallback(
         (criterion: CriterionData) => commandActions(CRITERION_COMMAND_IDS, { criterion: contextOf(criterion) }),
@@ -136,7 +168,7 @@ export const IssueCriteriaConnected = memo(function IssueCriteriaConnected({
                 isLoadingError={isLoadingError}
                 isAdding={isAdding}
                 editingId={editingId}
-                sources={sources}
+                commentLink={commentLink}
                 onAddingChange={onAddingChange}
                 onEditingChange={setEditingId}
                 onAdd={onAdd}

@@ -174,8 +174,9 @@ only. A new term goes here before a schema or code uses it.
   _Avoid_: requirement, AC item
 
 **Evidence**
-: The proof on a passed acceptance criterion: a link or a reference of the same issue, and a short
-  note. It goes away when the criterion leaves passed; a note can stand alone.
+: The proof on a passed acceptance criterion: a comment of the same issue that says what was run and
+  seen. One comment can prove several criteria. The link goes away when the criterion leaves passed
+  and hides while the comment is in the trash; the comment itself stays.
   _Avoid_: proof, attachment
 
 **Comment**
