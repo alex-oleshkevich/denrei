@@ -132,3 +132,17 @@ export const RightClickOffTheRows = meta.story({
         msw.use(http.get(EPICS_URL, () => HttpResponse.json(epics)))
     },
 })
+
+export const Trashed = meta.story({
+    render: epicsPage({ state: "trashed" }),
+    beforeEach: ({ msw }) =>
+        msw.use(
+            http.get(EPICS_URL, ({ request }) =>
+                HttpResponse.json(
+                    new URL(request.url).searchParams.get("trashed") === "only"
+                        ? sampleEpics.slice(1, 4).map((epic) => ({ ...epic, deleted_at: "2026-12-22T10:00:00Z" }))
+                        : epics,
+                ),
+            ),
+        ),
+})

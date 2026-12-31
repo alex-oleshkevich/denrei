@@ -345,6 +345,40 @@ async fn deleting_hides_an_issue_and_restoring_brings_it_back(app: Application) 
     assert_eq!(last_sync_id(&workspace).await, sync_before + 2);
 }
 
+// GIVEN two deleted issues and a live one in PAY, a deleted issue in another project, and an outsider
+// WHEN a member and the outsider list PAY with ?trashed=only
+// THEN the member gets only the deleted issues of PAY, the last deleted first, and the outsider gets 404
+#[laravel::test]
+async fn the_trash_lists_deleted_issues_newest_first(app: Application) {
+    let (_workspace, member) = a_workspace_with_member().await;
+    let outsider = a_user("out@example.com").await;
+    let project = a_project(&app, "acme", &member, "PAY").await;
+    let other = a_project(&app, "acme", &member, "WEB").await;
+    let first = an_issue(&app, "acme", &project, &member, "First").await;
+    let second = an_issue(&app, "acme", &project, &member, "Second").await;
+    an_issue(&app, "acme", &project, &member, "Live").await;
+    let elsewhere = an_issue(&app, "acme", &other, &member, "Elsewhere").await;
+    let trash_url = format!("{}?trashed=only", issues_url("acme", &project));
+
+    for (home, issue) in [(&project, &second), (&project, &first), (&other, &elsewhere)] {
+        app.delete(issue_url("acme", home, issue))
+            .acting_as(&member)
+            .await
+            .assert_ok();
+    }
+
+    let trashed = app.get(&trash_url).acting_as(&member).await.assert_ok().json();
+    let titles: Vec<_> = trashed
+        .as_array()
+        .expect("issues")
+        .iter()
+        .map(|issue| &issue["title"])
+        .collect();
+    assert_eq!(titles, ["First", "Second"]);
+
+    app.get(&trash_url).acting_as(&outsider).await.assert_not_found();
+}
+
 // GIVEN issues deleted 29 and 31 days ago, and one live issue
 // WHEN the purge runs
 // THEN only the issue deleted 31 days ago is gone, clients are told, and restoring it is 404

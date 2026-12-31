@@ -1,7 +1,7 @@
 use laravel::http::Created;
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::actions::environments::{IssueEnvironment, issue_environments};
 use crate::actions::issue_agents::{IssueAgent, issue_agents};
@@ -33,9 +33,19 @@ pub struct KeyParams {
     key: String,
 }
 
+#[derive(Clone, Copy, Default, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum IssueTrash {
+    #[default]
+    Live,
+    Only,
+}
+
 #[laravel::query]
 pub struct IssueFilters {
     release_id: Option<Uuid>,
+    #[default]
+    trashed: IssueTrash,
 }
 
 pub async fn index(
@@ -53,14 +63,18 @@ pub async fn index(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    let mut scope = Issue::project_id.eq(project.id) & Issue::deleted_at.is_null();
+    let (trash_filter, order) = match filters.trashed {
+        IssueTrash::Live => (Issue::deleted_at.is_null(), Issue::number.desc()),
+        IssueTrash::Only => (Issue::deleted_at.is_not_null(), Issue::deleted_at.desc()),
+    };
+    let mut scope = Issue::project_id.eq(project.id) & trash_filter;
     if let Some(release_id) = filters.release_id {
         scope &= release_filter(Some(release_id));
     }
 
     let issues = Issue::query()
         .filter(scope)
-        .order_by(Issue::number.desc())
+        .order_by(order)
         .limit(ISSUES_PER_PROJECT)
         .get()
         .await?;

@@ -96,3 +96,18 @@ export const LoadErrorDropsTheCreateRequest = meta.story({
 export const Dark = meta.story({ globals: { theme: "dark" } })
 
 export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })
+
+export const Trashed = meta.story({
+    render: () => <AppAt to={Route.to} params={{ workspace: "acme" }} search={{ trashed: "1" }} user={sampleUser} />,
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/acme/labels", ({ request }) =>
+                HttpResponse.json(
+                    new URL(request.url).searchParams.get("trashed") === "only"
+                        ? sampleLabels.map((label) => ({ ...label, deleted_at: "2026-12-22T10:00:00Z" }))
+                        : sampleLabels,
+                ),
+            ),
+        )
+    },
+})

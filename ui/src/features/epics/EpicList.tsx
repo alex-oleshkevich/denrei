@@ -124,26 +124,32 @@ function EpicsEmpty({ hasEpics, search, onSearchChange, onCreate }: EpicsEmptyPr
         )
     }
     if (hasEpicFilters(search)) {
-        return (
-            <EmptyState
-                icon={<ListFilter />}
-                title="No epics match these filters."
-                action={
-                    <Button
-                        variant="outline"
-                        onClick={() => onSearchChange({ ...search, state: undefined, lead: undefined })}
-                    >
-                        Clear filters
-                    </Button>
-                }
-            />
-        )
+        return <EpicsNoMatch search={search} onSearchChange={onSearchChange} />
     }
     return (
         <EmptyState
             icon={<Layers />}
             title={EPIC_TAB_EMPTY_TITLES[search.state ?? "active"]}
             description="Other tabs show the rest of this project's epics."
+        />
+    )
+}
+
+export type EpicsNoMatchProps = Pick<EpicListProps, "search" | "onSearchChange">
+
+export function EpicsNoMatch({ search, onSearchChange }: EpicsNoMatchProps) {
+    return (
+        <EmptyState
+            icon={<ListFilter />}
+            title="No epics match these filters."
+            action={
+                <Button
+                    variant="outline"
+                    onClick={() => onSearchChange({ ...search, state: undefined, lead: undefined })}
+                >
+                    Clear filters
+                </Button>
+            }
         />
     )
 }

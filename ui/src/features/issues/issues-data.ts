@@ -2,7 +2,7 @@ import { useLiveQuery } from "@tanstack/react-db"
 import { useCallback, useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api, type TokenGetter } from "@/lib/api"
-import { collectionCache, createWorkspaceCollection } from "@/lib/live"
+import { collectionCache, createWorkspaceCollection, useLiveFetch } from "@/lib/live"
 import { createSaveQueue } from "@/lib/live/save-queue"
 import { workspaceQueryKey } from "@/lib/live/sync"
 import { queryClient } from "@/lib/query-client"
@@ -311,4 +311,11 @@ export function useProjectIssues(slug: string, project_id: string, release_id?: 
         },
         ...actions,
     }
+}
+
+export function useTrashedIssues(slug: string, project_id: string) {
+    const { getToken } = useAuthAdapter()
+    return useLiveFetch(slug, ISSUES_MODEL, `trashed:${project_id}`, () =>
+        api<IssueData[]>("GET", `${projectPath(slug, project_id)}/issues?trashed=only`, undefined, getToken),
+    )
 }

@@ -51,29 +51,34 @@ export const IssueToolbar = memo(function IssueToolbar({
                         releases={releases}
                         apps={apps}
                     />
-                    <div className="mx-1 flex items-center rounded-lg border border-line-primary p-px">
-                        <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="aria-pressed:bg-muted aria-pressed:text-foreground"
-                            aria-label="List"
-                            aria-pressed={!board}
-                            onClick={() => onSearchChange({ ...search, layout: undefined })}
-                        >
-                            <Rows3 />
-                        </Button>
-                        <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="aria-pressed:bg-muted aria-pressed:text-foreground"
-                            aria-label="Board"
-                            aria-pressed={board}
-                            onClick={() => onSearchChange({ ...search, layout: "board" })}
-                        >
-                            <Columns3 />
-                        </Button>
-                    </div>
-                    <DisplayOptions search={search} onChange={onSearchChange} />
+                    {search.tab !== "trashed" && (
+                        <>
+                            {" "}
+                            <div className="mx-1 flex items-center rounded-lg border border-line-primary p-px">
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    className="aria-pressed:bg-muted aria-pressed:text-foreground"
+                                    aria-label="List"
+                                    aria-pressed={!board}
+                                    onClick={() => onSearchChange({ ...search, layout: undefined })}
+                                >
+                                    <Rows3 />
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    className="aria-pressed:bg-muted aria-pressed:text-foreground"
+                                    aria-label="Board"
+                                    aria-pressed={board}
+                                    onClick={() => onSearchChange({ ...search, layout: "board" })}
+                                >
+                                    <Columns3 />
+                                </Button>
+                            </div>
+                            <DisplayOptions search={search} onChange={onSearchChange} />
+                        </>
+                    )}
                 </>
             }
         />

@@ -20,13 +20,14 @@ import {
 } from "@dnd-kit/core"
 import { useRouter } from "@tanstack/react-router"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { FileText, ListFilter, Plus, Trash2, TriangleAlert } from "lucide-react"
+import { FileText, ListFilter, Plus, TriangleAlert } from "lucide-react"
 import { memo, type ReactNode, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
-import { commandActions } from "@/commands"
+import { commandActions, usePageCommandContext } from "@/commands"
+import { TrashEmpty } from "@/features/trash"
 import { pageLink } from "@/lib/page-path"
 import { MoveToPicker, type MoveToPickerProps } from "./MoveToPicker"
 import { PageIcon } from "./PageIcon"
-import { PageRow, type PageRowProps, TrashedPageRow } from "./PageRow"
+import { PageRow, type PageRowProps, TrashedPageRow, type TrashedPageRowProps, trashedPageContext } from "./PageRow"
 import {
     afterPageIdAt,
     type DropZone,
@@ -57,7 +58,6 @@ const ROW_MEASURING = {
     droppable: { strategy: MeasuringStrategy.WhileDragging, measure: measureRow },
 }
 const LOADING_ROW_KEYS = Array.from({ length: SKELETON_ROWS }, (_, row) => `loading-${row}`)
-const TRASH_RETENTION_DAYS = 30
 const PAGE_ROW_MENU_IDS = [
     "new-subpage",
     "page-move-up",
@@ -136,6 +136,11 @@ const RowFrame = memo(function RowFrame({ top, index, disabled, measure, ...rowP
     )
 })
 
+function FocusedTrashedPage(props: TrashedPageRowProps) {
+    usePageCommandContext(trashedPageContext(props))
+    return null
+}
+
 export function PageList({
     pages,
     homePages = pages,
@@ -161,6 +166,7 @@ export function PageList({
     const isMobile = useIsMobile()
     const [moving, setMoving] = useState<PageSummaryData>()
     const [deleting, setDeleting] = useState<PageSummaryData>()
+    const [focusedId, setFocusedId] = useState<string>()
     const deferredQuery = useDeferredValue(query.trim().toLowerCase())
 
     const shown = useMemo(
@@ -187,6 +193,7 @@ export function PageList({
     const reservesExpander = useMemo(() => rows.some((row) => row.hasChildren), [rows])
     const rowById = useMemo(() => new Map(rows.map((row) => [row.page.page_id, row])), [rows])
     const byId = useMemo(() => new Map(pages.map((page) => [page.page_id, page])), [pages])
+    const focusedTrashed = isTrash && focusedId ? byId.get(focusedId) : undefined
     const canReorder = isTree && !isMobile
     const moveTargets = useMemo(() => (moving ? moveTargetsOf(moving.page_id, homePages) : []), [moving, homePages])
     const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: DRAG_DISTANCE_PX } }))
@@ -332,11 +339,7 @@ export function PageList({
                 </div>
             ) : pages.length === 0 ? (
                 isTrash ? (
-                    <EmptyState
-                        icon={<Trash2 />}
-                        title="The trash is empty"
-                        description={`Pages in the trash are deleted after ${TRASH_RETENTION_DAYS} days.`}
-                    />
+                    <TrashEmpty />
                 ) : (
                     <EmptyState
                         icon={<FileText />}
@@ -378,6 +381,7 @@ export function PageList({
                                                 page={page}
                                                 onRestore={onRestore}
                                                 onDeleteForever={setDeleting}
+                                                onFocusPage={setFocusedId}
                                             />
                                         </div>
                                     )
@@ -406,6 +410,9 @@ export function PageList({
                         </List>,
                     )}
                 </div>
+            )}
+            {focusedTrashed && (
+                <FocusedTrashedPage page={focusedTrashed} onRestore={onRestore} onDeleteForever={setDeleting} />
             )}
             {canMoveTo && (
                 <MoveToPicker
