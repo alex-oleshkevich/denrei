@@ -5,8 +5,8 @@ use std::ops::Range;
 use yrs::types::Attrs;
 use yrs::types::text::YChange;
 use yrs::{
-    Any, Out, ReadTxn, Text, TransactionMut, Xml, XmlElementPrelim, XmlElementRef, XmlFragment, XmlFragmentRef, XmlOut,
-    XmlTextPrelim, XmlTextRef,
+    Any, Assoc, IndexedSequence, Out, ReadTxn, StickyIndex, Text, TransactionMut, Xml, XmlElementPrelim, XmlElementRef,
+    XmlFragment, XmlFragmentRef, XmlOut, XmlTextPrelim, XmlTextRef,
 };
 
 use crate::{Block, MAX_DEPTH, merge_text, read, write};
@@ -108,10 +108,14 @@ fn groups(content: &[Block]) -> Vec<Group<'_>> {
 
 /// Makes the fragment say what `target` says. Markdown cannot hold a document exactly, so a block
 /// that already reads as its target is left alone, and so is what people type in it.
-pub fn apply(fragment: &XmlFragmentRef, txn: &mut TransactionMut, target: &Block) {
+/// Returns the places where it changed text; an empty one is where it only removed text.
+pub fn apply(fragment: &XmlFragmentRef, txn: &mut TransactionMut, target: &Block) -> Vec<Range<StickyIndex>> {
     let current = load(fragment, txn);
     let base = read(&write(&current)).unwrap_or(current);
-    apply_children(fragment, txn, "doc", &base.content, &target.content, 0);
+    let mut written = Vec::new();
+    apply_children(fragment, txn, "doc", &base.content, &target.content, 0, &mut written);
+
+    written
 }
 
 /// What the markdown of each child says. A child the markdown has no match for speaks for itself.
@@ -165,6 +169,7 @@ fn apply_children<P: XmlFragment>(
     base: &[Block],
     content: &[Block],
     depth: usize,
+    written: &mut Vec<Range<StickyIndex>>,
 ) {
     let nodes: Vec<XmlOut> = parent.children(txn).collect();
     // A child is an element, or the texts in a row that hold one run between them.
@@ -201,12 +206,12 @@ fn apply_children<P: XmlFragment>(
                 match (&children[old][0], &target[new]) {
                     (XmlOut::Element(element), Group::Element(node)) => {
                         if let [block] = view[old].as_slice() {
-                            apply_element(element, txn, block, node, depth);
+                            apply_element(element, txn, block, node, depth, written);
                         }
                     }
                     (XmlOut::Text(text), Group::Text(run)) => {
                         join(parent, txn, index, text, &children[old][1..]);
-                        apply_text(text, txn, &view[old], run);
+                        apply_text(text, txn, &view[old], run, written);
                     }
                     _ => {}
                 }
@@ -222,11 +227,11 @@ fn apply_children<P: XmlFragment>(
                     match group {
                         Group::Element(node) => {
                             let element = parent.insert(txn, index, XmlElementPrelim::empty(node.name.clone()));
-                            apply_element(&element, txn, &Block::default(), node, depth);
+                            apply_element(&element, txn, &Block::default(), node, depth, written);
                         }
                         Group::Text(run) => {
                             let text = parent.insert(txn, index, XmlTextPrelim::new(""));
-                            apply_text(&text, txn, &[], run);
+                            apply_text(&text, txn, &[], run, written);
                         }
                     }
                 }
@@ -293,7 +298,14 @@ fn common(old: usize, new: usize, same: impl Fn(usize, usize) -> bool) -> Vec<(u
 }
 
 /// Sets what differs from `base`, so an attribute that markdown cannot hold stays.
-fn apply_element(element: &XmlElementRef, txn: &mut TransactionMut, base: &Block, node: &Block, depth: usize) {
+fn apply_element(
+    element: &XmlElementRef,
+    txn: &mut TransactionMut,
+    base: &Block,
+    node: &Block,
+    depth: usize,
+    written: &mut Vec<Range<StickyIndex>>,
+) {
     if depth > 2 * MAX_DEPTH {
         return;
     }
@@ -309,7 +321,15 @@ fn apply_element(element: &XmlElementRef, txn: &mut TransactionMut, base: &Block
         }
     }
 
-    apply_children(element, txn, &node.name, &base.content, &node.content, depth + 1);
+    apply_children(
+        element,
+        txn,
+        &node.name,
+        &base.content,
+        &node.content,
+        depth + 1,
+        written,
+    );
 }
 
 fn tokens(text: &str) -> Vec<&str> {
@@ -373,7 +393,20 @@ fn changes<'a>(old: &str, new: &'a str) -> Vec<(Range<usize>, &'a str)> {
     changes
 }
 
-fn apply_text(text: &XmlTextRef, txn: &mut TransactionMut, base: &[&Block], run: &[&Block]) {
+/// Held by the letters themselves, so it stays right while others type around it.
+fn place(text: &XmlTextRef, txn: &TransactionMut, bytes: Range<usize>) -> Option<Range<StickyIndex>> {
+    let at = |index: usize| text.sticky_index(txn, index as u32, Assoc::After);
+
+    Some(at(bytes.start)?..at(bytes.end)?)
+}
+
+fn apply_text(
+    text: &XmlTextRef,
+    txn: &mut TransactionMut,
+    base: &[&Block],
+    run: &[&Block],
+    written: &mut Vec<Range<StickyIndex>>,
+) {
     let plain = |nodes: &[&Block]| nodes.iter().map(|node| node.text.as_str()).collect::<String>();
     let old: String = load_text(text, txn).iter().map(|node| node.text.as_str()).collect();
     let base = plain(base);
@@ -398,12 +431,15 @@ fn apply_text(text: &XmlTextRef, txn: &mut TransactionMut, base: &[&Block], run:
     // Each format call walks the text from its start, so new or very finely marked text is written
     // whole, last piece first.
     if old.is_empty() || run.len() > MAX_FORMATTED_RUNS {
-        let written = text.len(txn);
-        if written > 0 {
-            text.remove_range(txn, 0, written);
+        let length = text.len(txn);
+        if length > 0 {
+            text.remove_range(txn, 0, length);
         }
         for node in run.iter().rev() {
             text.insert_with_attributes(txn, 0, &node.text, node.marks.clone());
+        }
+        if !new.is_empty() {
+            written.extend(place(text, txn, 0..new.len()));
         }
         return;
     }
@@ -417,6 +453,7 @@ fn apply_text(text: &XmlTextRef, txn: &mut TransactionMut, base: &[&Block], run:
         if !range.is_empty() {
             text.remove_range(txn, at + added.len() as u32, range.len() as u32);
         }
+        written.extend(place(text, txn, range.start..range.start + added.len()));
     }
 
     let current = load_text(text, txn);

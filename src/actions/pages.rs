@@ -1,3 +1,4 @@
+use std::ops::Range;
 use std::sync::Arc;
 
 use denrei_document::{Block, TooComplex, apply, read};
@@ -12,7 +13,7 @@ use rmcp::schemars;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use unicode_segmentation::UnicodeSegmentation;
-use yrs::{ReadTxn, StateVector, Transact};
+use yrs::{ReadTxn, StateVector, StickyIndex, Transact};
 
 use crate::actions::activity::{Subject, record_subject_activity};
 use crate::actions::epics::find_epic_in_project;
@@ -22,8 +23,8 @@ use crate::actions::members::lock_workspace;
 use crate::actions::projects::{ProjectScope, find_project};
 use crate::actions::relations::SEARCH_QUERY_CHARS;
 use crate::actions::trash::TRASH_RETENTION_DAYS;
-use crate::models::{Activity, Hue, Page};
-use crate::page_rooms::{Room, Rooms, Snapshot, is_over_limit, yrs_document};
+use crate::models::{Activity, Hue, Page, User, UserKind};
+use crate::page_rooms::{AgentEdit, Room, Rooms, Snapshot, is_over_limit, yrs_document};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
@@ -43,6 +44,8 @@ pub const MAX_BODY_CHARS: usize = 100_000;
 pub const MAX_STATE_BYTES: usize = 4 * 1024 * 1024;
 const DOCUMENT_RETENTION_DAYS: i64 = 7;
 const QUOTED_EDIT_CHARS: usize = 80;
+// The notification that carries them holds 8,000 bytes.
+const MAX_SHOWN_CHANGES: usize = 32;
 
 #[derive(db::FromRow, Serialize)]
 pub struct PageSummary {
@@ -285,7 +288,8 @@ async fn read_markdown(markdown: String) -> laravel::Result<Block> {
         })
 }
 
-fn new_state(document: &Block, stored: Option<&[u8]>) -> laravel::Result<Vec<u8>> {
+/// The document's new state, and the places where its text changed.
+fn new_state(document: &Block, stored: Option<&[u8]>) -> laravel::Result<(Vec<u8>, Vec<Range<StickyIndex>>)> {
     let (doc, fragment) = match stored {
         Some(stored) => {
             let (doc, fragment) = yrs_document(stored)?;
@@ -306,9 +310,12 @@ fn new_state(document: &Block, stored: Option<&[u8]>) -> laravel::Result<Vec<u8>
             (doc, fragment)
         }
     };
-    apply(&fragment, &mut doc.transact_mut(), document);
+    let changed = apply(&fragment, &mut doc.transact_mut(), document);
 
-    Ok(doc.transact().encode_state_as_update_v1(&StateVector::default()))
+    Ok((
+        doc.transact().encode_state_as_update_v1(&StateVector::default()),
+        changed,
+    ))
 }
 
 async fn write_state(
@@ -316,6 +323,7 @@ async fn write_state(
     workspace_id: Uuid,
     page_id: Uuid,
     state: Vec<u8>,
+    agent_edit: Option<AgentEdit>,
 ) -> laravel::Result<i64> {
     let now = laravel::now().timestamp();
     let revision = db::query!(
@@ -328,7 +336,7 @@ async fn write_state(
     .await?
     .ok_or_else(|| laravel::Error::msg("the page document is gone"))?;
     // Tells the rooms of every process, once the transaction commits.
-    let payload = serde_json::json!({ "page_id": page_id, "revision": revision }).to_string();
+    let payload = serde_json::json!({ "page_id": page_id, "revision": revision, "agent_edit": agent_edit }).to_string();
     db::query!(tx, "SELECT pg_notify('page_document', {payload})")
         .statement()
         .await?;
@@ -354,6 +362,7 @@ async fn lock_document(
 async fn apply_to_document(
     tx: &mut Transaction<'_>,
     workspace_id: Uuid,
+    writer_id: Uuid,
     page_id: Uuid,
     body: &str,
 ) -> laravel::Result<()> {
@@ -361,8 +370,16 @@ async fn apply_to_document(
     let Some(stored) = lock_document(tx, workspace_id, page_id).await? else {
         return Ok(());
     };
-    let state = task::spawn_blocking(move || new_state(&document, Some(&stored.state))).await??;
-    write_state(tx, workspace_id, page_id, state).await?;
+    let (state, mut changed) = task::spawn_blocking(move || new_state(&document, Some(&stored.state))).await??;
+    changed.truncate(MAX_SHOWN_CHANGES);
+    let is_agent = User::first_where(User::id.eq(writer_id) & User::kind.eq(UserKind::Agent))
+        .await?
+        .is_some();
+    let agent_edit = is_agent.then(|| AgentEdit {
+        user_id: writer_id,
+        ranges: changed,
+    });
+    write_state(tx, workspace_id, page_id, state, agent_edit).await?;
 
     Ok(())
 }
@@ -391,9 +408,10 @@ pub async fn open_page_document(workspace_id: Uuid, page_id: Uuid) -> laravel::R
         }
 
         let body = page.body;
-        let Some(state) = task::spawn_blocking(move || read(&body).ok().map(|document| new_state(&document, None)))
-            .await?
-            .transpose()?
+        let Some((state, _)) =
+            task::spawn_blocking(move || read(&body).ok().map(|document| new_state(&document, None)))
+                .await?
+                .transpose()?
         else {
             return Ok(None);
         };
@@ -461,7 +479,7 @@ pub async fn save_page_document(room: &Arc<Room>) -> laravel::Result<Option<Page
             edits,
         } = room.encode().await?;
         let is_too_long = body.chars().count() > MAX_BODY_CHARS;
-        let revision = write_state(tx, workspace_id, page_id, state).await?;
+        let revision = write_state(tx, workspace_id, page_id, state, None).await?;
         let is_trashed = page.deleted_at.is_some();
 
         let target = scoped_page(workspace_id, page_id);
@@ -1079,7 +1097,7 @@ pub async fn update_page(
                 let body = linked_body(workspace_id, &body, scope).await?;
                 if body != page.body {
                     version += 1;
-                    apply_to_document(tx, workspace_id, page.id, &body).await?;
+                    apply_to_document(tx, workspace_id, user_id, page.id, &body).await?;
                 }
                 body
             }

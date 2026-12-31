@@ -165,6 +165,30 @@ fn apply_leaves_untouched_text_where_it_is() {
     assert_eq!(cursor.get_offset(&txn).unwrap().index, 5);
 }
 
+// The server learns where it changed text, so open pages can show an agent's edit there.
+// GIVEN a document "öne friend", "two"
+// WHEN the server applies "öne góod friend", "two", "thrée"
+// THEN the places it reports hold "góod " and "thrée"
+#[test]
+fn apply_reports_the_text_it_wrote() {
+    let doc = Doc::new();
+    put(&doc, &read("öne friend\n\ntwo").unwrap());
+    let fragment = fragment(&doc);
+    let mut txn = doc.transact_mut();
+
+    let changed = apply(&fragment, &mut txn, &read("öne góod friend\n\ntwo\n\nthrée").unwrap());
+
+    let written: Vec<String> = changed
+        .iter()
+        .map(|place| {
+            let start = place.start.get_offset(&txn).unwrap();
+            let end = place.end.get_offset(&txn).unwrap();
+            XmlTextRef::from(start.branch).get_string(&txn)[start.index as usize..end.index as usize].to_owned()
+        })
+        .collect();
+    assert_eq!(written, ["góod ", "thrée"]);
+}
+
 // Hostile nesting is refused instead of followed.
 // GIVEN quotes or lists nested 33 deep, or 100000 quote markers
 // WHEN the markdown is read

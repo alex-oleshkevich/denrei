@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -7,15 +8,17 @@ use denrei_document::{load, write};
 use laravel::container::singleton;
 use laravel::str::Uuid;
 use laravel::task;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 use tokio::sync::broadcast::{self, Receiver, Sender};
 use tokio::time::{Instant, sleep, sleep_until};
 use yrs::block::ClientID;
+use yrs::sync::awareness::AwarenessUpdateEntry;
 use yrs::sync::{Awareness, AwarenessUpdate, Message, SyncMessage};
 use yrs::updates::decoder::Decode;
 use yrs::updates::encoder::Encode;
-use yrs::{Doc, ReadTxn, StateVector, Transact, TransactionMut, Update, XmlFragmentRef};
+use yrs::{Doc, ReadTxn, StateVector, StickyIndex, Transact, TransactionMut, Update, XmlFragmentRef};
 
 use crate::actions::pages::{
     MAX_BODY_CHARS, MAX_STATE_BYTES, StoredDocument, open_page_document, save_page_document, stored_page_document,
@@ -29,6 +32,15 @@ const LAST_SAVE_RETRY_AFTER: Duration = Duration::from_secs(1);
 const FRAMES_PER_ROOM: usize = 256;
 // The largest a browser sends is about 600: the cursor and its last selection, two positions each.
 const MAX_AWARENESS_BYTES: usize = 1024;
+// Longer than the editor's fade of a changed text.
+const AGENT_CURSOR_FOR: Duration = Duration::from_secs(4);
+
+/// What an agent wrote in a page, for open tabs to show.
+#[derive(Serialize, Deserialize)]
+pub struct AgentEdit {
+    pub user_id: Uuid,
+    pub ranges: Vec<Range<StickyIndex>>,
+}
 
 #[derive(Clone, Copy)]
 pub enum Ending {
@@ -307,14 +319,14 @@ impl Room {
             })
             .ok()?;
         if accepted.is_some() {
-            self.send_cursor(socket_id, &state.awareness, client_id);
+            self.send_cursors(socket_id, &state.awareness, &[client_id]);
         }
 
         Some(())
     }
 
-    fn send_cursor(&self, from: u64, awareness: &Awareness, client_id: ClientID) {
-        if let Ok(update) = awareness.update_with_clients([client_id]) {
+    fn send_cursors(&self, from: u64, awareness: &Awareness, client_ids: &[ClientID]) {
+        if let Ok(update) = awareness.update_with_clients(client_ids.iter().copied()) {
             self.send(Outgoing::Frame {
                 from,
                 bytes: Message::Awareness(update).encode_v1(),
@@ -333,7 +345,48 @@ impl Room {
         };
         state.cursors.remove(&client_id);
         state.awareness.remove_state(client_id);
-        self.send_cursor(socket_id, &state.awareness, client_id);
+        self.send_cursors(socket_id, &state.awareness, &[client_id]);
+    }
+
+    /// Each changed place gets a cursor of its own in the room's awareness, which leaves after a while.
+    fn show_agent_edit(self: &Arc<Self>, edit: AgentEdit) {
+        let clients: HashMap<ClientID, AwarenessUpdateEntry> = edit
+            .ranges
+            .into_iter()
+            .enumerate()
+            .map(|(index, range)| {
+                let state = json!({
+                    "user_id": edit.user_id,
+                    "cursor": { "anchor": range.start, "head": range.end },
+                    "change": { "has_caret": index == 0 },
+                });
+                let entry = AwarenessUpdateEntry {
+                    clock: 1,
+                    json: state.to_string().into(),
+                };
+
+                (ClientID::random(), entry)
+            })
+            .collect();
+        let client_ids: Vec<ClientID> = clients.keys().copied().collect();
+        {
+            let mut state = self.state();
+            if let Err(error) = state.awareness.apply_update(AwarenessUpdate { clients }) {
+                tracing::error!(page_id = %self.page_id, %error, "could not show an agent edit");
+                return;
+            }
+            self.send_cursors(0, &state.awareness, &client_ids);
+        }
+
+        let room = self.clone();
+        task::spawn(async move {
+            sleep(AGENT_CURSOR_FOR).await;
+            let mut state = room.state();
+            for client_id in &client_ids {
+                state.awareness.remove_state(*client_id);
+            }
+            room.send_cursors(0, &state.awareness, &client_ids);
+        });
     }
 
     pub async fn merge(self: &Arc<Self>, stored: Vec<u8>, revision: i64) -> laravel::Result<()> {
@@ -597,6 +650,13 @@ impl Rooms {
         }
 
         Ok(())
+    }
+
+    pub fn show_agent_edit(&self, page_id: Uuid, edit: AgentEdit) {
+        let open = lock(&self.0.rooms).get(&page_id).cloned();
+        if let Some(room) = open {
+            room.show_agent_edit(edit);
+        }
     }
 
     pub async fn save_open(&self, workspace_id: Uuid, page_id: Uuid) -> laravel::Result<()> {

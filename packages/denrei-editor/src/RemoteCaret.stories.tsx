@@ -65,6 +65,18 @@ const meta = preview.meta({
 
 export const Gallery = meta.story(withCarets(ALL))
 
+export const AgentEdit = meta.story({
+    ...withCarets([
+        {
+            person: { name: "Assistant", hue: "blue" },
+            at: "before the next step.",
+            selects: "Watch the error rate",
+            isChange: true,
+        },
+    ]),
+    name: "Agent edit",
+})
+
 export const RightEdge = meta.story({
     ...withCarets([{ person: ana, at: "an hour before" }]),
     name: "Right edge",

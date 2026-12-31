@@ -20,3 +20,14 @@ export function remoteCaret(person: RemotePerson): HTMLElement {
 export function remoteSelection(person: RemotePerson) {
     return { class: "remote-selection", style: hueStyle(person.hue) }
 }
+
+/** Text that was just changed for this person: the tint fades, counted from `changedAt`. */
+export function remoteChange(person: RemotePerson, changedAt: number) {
+    return { ...remoteSelection(person), class: "remote-selection remote-change", "data-changed-at": String(changedAt) }
+}
+
+// A redraw makes new elements, whose fade would start over, so each one is set to the change's own time.
+export function resumeFades(root: Element) {
+    for (const element of root.getElementsByClassName("remote-change"))
+        for (const fade of element.getAnimations()) fade.startTime = Number(element.getAttribute("data-changed-at"))
+}
