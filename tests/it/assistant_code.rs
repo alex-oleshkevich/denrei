@@ -101,51 +101,114 @@ async fn is_refused(chat: &(AgentSession, Uuid), name: &str, arguments: Value) -
     assistant_code::call(&chat.0, chat.1, name, arguments).await.is_err()
 }
 
-// Code tools stay inside the chat's scope.
-// GIVEN repositories in two projects of "acme" and one in "globex"
-// WHEN a chat without a project and a chat of PAY use the code tools
-// THEN the first lists both of acme, the second only PAY's
-// AND every tool refuses a repository outside that list, a ref that is another expression,
-// and a chat whose author left the workspace, all without asking GitHub
-#[laravel::test(app = configured_app)]
-async fn code_tools_stay_inside_the_chats_workspace_and_project(app: Application) {
-    let _queue = queue::fake();
+/// "acme" with `acme/api` in PAY and `acme/infra` in OPS, "globex" with `globex/app`, and an Assistant in "acme".
+struct Setup {
+    ada: User,
+    acme: Workspace,
+    pay: Value,
+    agent: Value,
+    api: Uuid,
+    infra: Uuid,
+    foreign: Uuid,
+}
+
+async fn linked_repositories(app: &Application) -> Setup {
     let ada = a_user("ada@example.com").await;
     let acme = a_workspace(&ada, "acme").await;
-    let grace = a_user("grace@example.com").await;
-    join(&acme, &grace, "member").await;
     let bob = a_user("bob@example.com").await;
     let globex = a_workspace(&bob, "globex").await;
-    let pay = a_project(&app, "acme", &ada, "PAY").await;
-    let ops = a_project(&app, "acme", &ada, "OPS").await;
-    let glo = a_project(&app, "globex", &bob, "GLO").await;
+    let pay = a_project(app, "acme", &ada, "PAY").await;
+    let ops = a_project(app, "acme", &ada, "OPS").await;
+    let glo = a_project(app, "globex", &bob, "GLO").await;
     let host = a_code_host(&acme, "101").await;
     let api = a_repository(&host, &pay, 201, "acme/api").await;
     let infra = a_repository(&host, &ops, 202, "acme/infra").await;
     let foreign = a_repository(&a_code_host(&globex, "303").await, &glo, 301, "globex/app").await;
-    let agent = an_assistant(&app, &ada, "https://example.com/v1").await;
-    let anywhere = a_chat(&app, &ada, &agent, None).await;
-    let in_pay = a_chat(&app, &ada, &agent, Some(&pay)).await;
-    let by_grace = a_chat(&app, &grace, &agent, None).await;
-    let github = client::fake().prevent_stray_requests();
+    let agent = an_assistant(app, &ada, "https://example.com/v1").await;
+
+    Setup {
+        ada,
+        acme,
+        pay,
+        agent,
+        api,
+        infra,
+        foreign,
+    }
+}
+
+// A chat lists the repositories of its scope.
+// GIVEN repositories in PAY and OPS of "acme" and one in "globex"
+// WHEN a chat without a project and a chat of PAY list repositories
+// THEN the first gets both of acme and the second only PAY's
+#[laravel::test(app = configured_app)]
+async fn a_chat_lists_only_the_repositories_of_its_scope(app: Application) {
+    let _queue = queue::fake();
+    let setup = linked_repositories(&app).await;
+    let anywhere = a_chat(&app, &setup.ada, &setup.agent, None).await;
+    let in_pay = a_chat(&app, &setup.ada, &setup.agent, Some(&setup.pay)).await;
 
     assert_eq!(listed_paths(&anywhere).await, ["acme/api", "acme/infra"]);
     assert_eq!(listed_paths(&in_pay).await, ["acme/api"]);
+}
+
+// No tool reaches a repository outside the chat's scope.
+// GIVEN the same repositories
+// WHEN a chat without a project names globex's, and a chat of PAY names that of OPS
+// THEN every code tool refuses
+// AND GitHub is never asked
+#[laravel::test(app = configured_app)]
+async fn every_code_tool_refuses_a_repository_outside_the_chats_scope(app: Application) {
+    let _queue = queue::fake();
+    let setup = linked_repositories(&app).await;
+    let anywhere = a_chat(&app, &setup.ada, &setup.agent, None).await;
+    let in_pay = a_chat(&app, &setup.ada, &setup.agent, Some(&setup.pay)).await;
+    let github = client::fake().prevent_stray_requests();
+
     for name in REPOSITORY_TOOLS {
-        for (chat, repository_id) in [(&anywhere, foreign), (&in_pay, infra)] {
+        for (chat, repository_id) in [(&anywhere, setup.foreign), (&in_pay, setup.infra)] {
             let arguments = json!({"repository_id":repository_id,"path":"","query":"secret","number":1});
             assert!(is_refused(chat, name, arguments).await, "{name}");
         }
     }
-    let other_expression = json!({"repository_id":api,"path":"src","ref":"main:secrets"});
-    assert!(is_refused(&in_pay, "repository_read", other_expression).await);
+    github.assert_nothing_sent();
+}
+
+// A ref cannot be another git expression.
+// GIVEN a chat of PAY
+// WHEN it reads acme/api at the ref "main:secrets"
+// THEN the read is refused
+// AND GitHub is never asked
+#[laravel::test(app = configured_app)]
+async fn a_ref_that_is_another_expression_is_refused(app: Application) {
+    let _queue = queue::fake();
+    let setup = linked_repositories(&app).await;
+    let chat = a_chat(&app, &setup.ada, &setup.agent, Some(&setup.pay)).await;
+    let github = client::fake().prevent_stray_requests();
+
+    let arguments = json!({"repository_id":setup.api,"path":"src","ref":"main:secrets"});
+    assert!(is_refused(&chat, "repository_read", arguments).await);
+    github.assert_nothing_sent();
+}
+
+// A message from someone who left reads no code.
+// GIVEN a chat without a project that grace started
+// WHEN grace is removed from "acme"
+// THEN the chat lists no repository for that message
+#[laravel::test(app = configured_app)]
+async fn a_removed_members_message_reads_no_repository(app: Application) {
+    let _queue = queue::fake();
+    let setup = linked_repositories(&app).await;
+    let grace = a_user("grace@example.com").await;
+    join(&setup.acme, &grace, "member").await;
+    let chat = a_chat(&app, &grace, &setup.agent, None).await;
     let grace_id = grace.id;
     db::query!("UPDATE workspace_members SET removed_at = now() WHERE user_id = {grace_id}")
         .statement()
         .await
         .expect("a removed member");
-    assert!(is_refused(&by_grace, "repository_list", json!({})).await);
-    github.assert_nothing_sent();
+
+    assert!(is_refused(&chat, "repository_list", json!({})).await);
 }
 
 // A search cannot leave its repository.
@@ -156,12 +219,8 @@ async fn code_tools_stay_inside_the_chats_workspace_and_project(app: Application
 #[laravel::test(app = configured_app)]
 async fn a_code_search_cannot_leave_its_repository(app: Application) {
     let _queue = queue::fake();
-    let ada = a_user("ada@example.com").await;
-    let acme = a_workspace(&ada, "acme").await;
-    let pay = a_project(&app, "acme", &ada, "PAY").await;
-    let api = a_repository(&a_code_host(&acme, "101").await, &pay, 201, "acme/api").await;
-    let agent = an_assistant(&app, &ada, "https://example.com/v1").await;
-    let chat = a_chat(&app, &ada, &agent, Some(&pay)).await;
+    let setup = linked_repositories(&app).await;
+    let chat = a_chat(&app, &setup.ada, &setup.agent, Some(&setup.pay)).await;
     let expires_at = laravel::now().plus(1.hour()).timestamp();
     let found = |path: &str, repository_id: i64| json!({"path":path,"repository":{"id":repository_id},"text_matches":[{"fragment":"secret"}]});
     let github = client::fake()
@@ -175,7 +234,7 @@ async fn a_code_search_cannot_leave_its_repository(app: Application) {
             json!({ "items": [found("src/pay.rs", 201), found("src/private.rs", 999)] }),
         );
 
-    let arguments = json!({"repository_id":api,"query":"repo:other/x \"secret"});
+    let arguments = json!({"repository_id":setup.api,"query":"repo:other/x \"secret"});
     let matches = assistant_code::call(&chat.0, chat.1, "repository_search", arguments)
         .await
         .expect("matches");
