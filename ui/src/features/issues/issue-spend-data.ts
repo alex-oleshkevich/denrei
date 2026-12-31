@@ -66,3 +66,8 @@ export function useProjectSpend(workspace: string, projectId: string): ReadonlyM
 
     return useMemo(() => new Map(Object.entries(data ?? {})), [data])
 }
+
+/** Shown as the title of the row's link, which covers the whole row. */
+export function partialSpendHint(spend: IssueSpendData | undefined): string | undefined {
+    return spend?.is_cost_partial ? "Some sessions did not report a cost." : undefined
+}
