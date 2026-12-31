@@ -20,7 +20,7 @@ use http::{
     a_project, an_issue, an_uploaded_file, app_allowing_private_urls, confirm, issue_url, put_bytes, request_upload,
 };
 use laravel::db;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::queue;
 use laravel::str::{Uuid, uuid};
 use laravel::testing::TestResponse;
@@ -486,6 +486,37 @@ async fn the_sweep_closes_a_session_idle_past_the_limit(app: Application) {
         .acting_as(&ada)
         .await
         .assert_status(409);
+}
+
+// GIVEN a session that has waited 4 days for an answer to its question, in a workspace that closes after 3
+// WHEN the sweep runs
+// THEN it stays open
+#[laravel::test]
+async fn the_sweep_keeps_a_session_with_an_open_question(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let started = start(&app, &ada, &builder, "Hello").await;
+    mark_sent(&started).await;
+    let mut session = session_row(&started).await;
+    create!(SessionEntry {
+        workspace_id: acme.id,
+        session_id: session.id,
+        kind: SessionEntryKind::Question,
+        body: json!({ "question": "Which currency?", "options": [], "answer": null }),
+    })
+    .await
+    .expect("a question");
+    update!(session {
+        status: SessionStatus::Asking
+    })
+    .await
+    .expect("an update");
+    age(&session.id.to_string(), 4).await;
+
+    close_idle_sessions().await.expect("a sweep");
+
+    assert_eq!(session_row(&started).await.status, SessionStatus::Asking);
 }
 
 // GIVEN two started sessions idle for 4 days in a workspace that closes after 3, each with a waiting message,

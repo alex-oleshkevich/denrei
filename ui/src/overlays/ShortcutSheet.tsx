@@ -14,6 +14,7 @@ const WIDGET_KEYS: readonly Omit<ShortcutSheetItem, "section">[] = [
     { id: "up", title: "Move up", hotkey: "ArrowUp" },
     { id: "down", title: "Move down", hotkey: "ArrowDown" },
     { id: "choose", title: "Choose", hotkey: "Enter" },
+    { id: "number", title: "Choose a numbered option", hotkey: "1" },
     { id: "close", title: "Close", hotkey: "Escape" },
     { id: "toggle", title: "Toggle an option (in a picker)", hotkey: "Space" },
 ]

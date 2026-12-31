@@ -45,6 +45,7 @@ export const AnswerCard = memo(function AnswerCard({
     return (
         <section
             aria-label={label}
+            data-answer-card
             onKeyDown={onKeyDown}
             className="flex flex-col gap-card-gap rounded-card border border-line-secondary bg-panel p-card shadow-card"
         >

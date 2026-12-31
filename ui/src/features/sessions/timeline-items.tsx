@@ -147,6 +147,11 @@ function Divider({ children, className }: DividerProps) {
 
 type ErrorRowProps = { entry: Extract<SessionEntry, { kind: "error" }>; agentName: string }
 
+function questionNote(hasOptions: boolean, canAnswer: boolean): string {
+    if (!canAnswer) return "The session closed before anyone answered."
+    return hasOptions ? "Or write your own answer below." : "Write your answer below."
+}
+
 function stopReasonText(stopReason: StopReason, agentName: string): string {
     if (stopReason === "max_tokens") return "The turn hit the agent's token limit."
     if (stopReason === "max_turn_requests") return "The turn hit the agent's request limit."
@@ -271,10 +276,7 @@ export const EntryView = memo(function EntryView({
                         isRecommended: index === entry.recommended,
                     }))}
                     onChoose={(index) => onAnswer?.(entry.entry_id, entry.options[Number(index)]?.label ?? "")}
-                    note={
-                        onAnswer &&
-                        (entry.options.length > 0 ? "Or write your own answer below." : "Write your answer below.")
-                    }
+                    note={questionNote(entry.options.length > 0, onAnswer !== undefined)}
                     disabled={!onAnswer}
                 />
             )

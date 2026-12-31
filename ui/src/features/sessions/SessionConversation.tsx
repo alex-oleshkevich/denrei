@@ -1,6 +1,7 @@
 import type { ComposerDraft } from "@denrei/kit/components/app/composer"
 import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
 import { toast } from "@denrei/kit/components/ui/toast"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { type ReactElement, type ReactNode, type Ref, useImperativeHandle, useRef, useState } from "react"
 import { usePageCommandContext } from "@/commands"
 import { apiErrorMessage } from "@/lib/api"
@@ -56,13 +57,23 @@ export function SessionConversation({
         showEntry: (entry_id) => chat.current?.showEntry(entry_id),
         focusEntry: (entry_id) => chat.current?.focusEntry(entry_id),
     }))
+    const isMobile = useIsMobile()
     const isClosed = session.status === "closed"
-    const openQuestion = session.entries.find(
-        (entry) => !isClosed && entry.kind === "question" && !entry.answer && entry.options.length > 0,
-    )
+    const questions = session.entries.filter((entry) => entry.kind === "question")
+    const openQuestion = isClosed ? undefined : questions.find((question) => !question.answer)
     usePageCommandContext({
-        sessionQuestion: openQuestion && { answer: () => chat.current?.focusEntry(openQuestion.entry_id) },
+        sessionQuestion: openQuestion && {
+            answer: () =>
+                openQuestion.options.length > 0
+                    ? chat.current?.focusEntry(openQuestion.entry_id)
+                    : dock.current?.focus(),
+        },
     })
+    const focusComposerAfterAnswer = () => {
+        const active = document.activeElement
+        const isFocusLost = active === document.body || active?.closest("[data-answer-card]")
+        if (!isMobile && isFocusLost) dock.current?.focus()
+    }
     if (editedSessionId !== session.session_id) {
         setEditedSessionId(session.session_id)
         setEditing(undefined)
@@ -77,7 +88,10 @@ export function SessionConversation({
                 workspace={workspace}
                 turnEnds={turnEnds}
                 onAnswer={
-                    isClosed ? undefined : (entryId, text) => actions.onAnswer(entryId, text).catch(reportFailure)
+                    isClosed
+                        ? undefined
+                        : (entryId, text) =>
+                              actions.onAnswer(entryId, text).then(focusComposerAfterAnswer, reportFailure)
                 }
             />
             <KeyboardInset>
