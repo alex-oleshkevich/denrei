@@ -35,7 +35,7 @@ function EpicRoute() {
                 epic_id={epic_id}
                 viewer={{ user_id: user.user_id, role: membership.role }}
                 search={search}
-                onSearchChange={(next) => navigate({ to: ".", search: next, replace: true })}
+                onSearchChange={(next) => navigate({ to: ".", search: next, replace: true, resetScroll: false })}
             />
         </>
     )

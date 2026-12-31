@@ -10,7 +10,7 @@ import {
 import { HueDot } from "@denrei/kit/components/app/pills"
 import { PropGroup, PropRow } from "@denrei/kit/components/app/properties"
 import { localToday } from "@denrei/kit/lib/dates"
-import { CalendarDays, CalendarRange } from "lucide-react"
+import { CalendarDays, CalendarRange, TriangleAlert } from "lucide-react"
 import { memo } from "react"
 import type { EpicPickerKind } from "@/commands"
 import { EPIC_STATE_LABEL, type EpicChange, type EpicData, EpicStateIcon } from "@/features/issues"
@@ -93,6 +93,13 @@ export const EpicProperties = memo(function EpicProperties({
             >
                 <PropRow icon={<CalendarDays className={targetClassName} />}>
                     {dayLabel("Target", epic.target_date, targetClassName)}
+                    {isOverdue && (
+                        <TriangleAlert
+                            role="img"
+                            aria-label="Target date passed"
+                            className="ml-1.5 inline size-3.5 align-text-bottom text-error"
+                        />
+                    )}
                 </PropRow>
             </DatePicker>
             <PickerPopover

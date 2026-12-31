@@ -96,6 +96,9 @@ function ProjectEpicPage({ workspace, project, epic_id, viewer, search, onSearch
     const linkedCommentId = useLocation({ select: ({ hash }) => /^comment-(.+)$/.exec(hash)?.[1] })
     // A link to a comment opens the tab that shows it.
     const tab = search.tab ?? (linkedCommentId ? "activity" : "issues")
+    // Once opened, the feed stays mounted behind the Issues tab, so unsent text survives a tab switch.
+    const [feedEpicId, setFeedEpicId] = useState<string>()
+    if (tab === "activity" && feedEpicId !== epic_id) setFeedEpicId(epic_id)
     const { epics, isLoading, error, retry, updateEpic, deleteEpic } = useProjectEpics(workspace, project.project_id)
     const { people, assignable } = useWorkspacePeople(workspace)
     const [isConfirmingDelete, setConfirmingDelete] = useState(false)
@@ -251,18 +254,21 @@ function ProjectEpicPage({ workspace, project, epic_id, viewer, search, onSearch
                                 }
                             />
                         </div>
-                        {tab === "activity" ? (
-                            <EpicFeed
-                                key={epic_id}
-                                workspace={workspace}
-                                projectId={project.project_id}
-                                epicId={epic_id}
-                                viewer={viewer}
-                                people={people}
-                                renderReference={renderLinkedReference}
-                                linkedCommentId={linkedCommentId}
-                            />
-                        ) : (
+                        {feedEpicId === epic_id && (
+                            <div hidden={tab !== "activity"}>
+                                <EpicFeed
+                                    key={epic_id}
+                                    workspace={workspace}
+                                    projectId={project.project_id}
+                                    epicId={epic_id}
+                                    viewer={viewer}
+                                    people={people}
+                                    renderReference={renderLinkedReference}
+                                    linkedCommentId={linkedCommentId}
+                                />
+                            </div>
+                        )}
+                        {tab === "issues" && (
                             <div className="mt-2 flex max-h-[70vh] min-h-0 flex-col max-md:-mx-4">
                                 <ProjectIssues
                                     key={project.project_id}
@@ -273,11 +279,7 @@ function ProjectEpicPage({ workspace, project, epic_id, viewer, search, onSearch
                                         <EmptyState
                                             icon={<CircleDot />}
                                             title="No issues in this epic"
-                                            description={
-                                                isMobile
-                                                    ? "Add issues to plan the work of this epic."
-                                                    : "Use Add issues to put issues in this epic."
-                                            }
+                                            description="Add issues to plan the work of this epic."
                                             action={
                                                 <div className="flex flex-wrap justify-center gap-2">
                                                     <CommandButton commandId="new-issue" variant="outline">

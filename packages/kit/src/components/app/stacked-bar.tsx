@@ -2,21 +2,25 @@ import { cn } from "../../lib/utils"
 
 export type StackedBarSegment = { value: number; className: string; label: string }
 
-export type StackedBarProps = { segments: readonly StackedBarSegment[]; className?: string }
+export type StackedBarProps = {
+    segments: readonly StackedBarSegment[]
+    /** The accessible name when every value is 0. */
+    emptyLabel: string
+    className?: string
+}
 
-export function StackedBar({ segments, className }: StackedBarProps) {
+export function StackedBar({ segments, emptyLabel, className }: StackedBarProps) {
+    const filled = segments.filter(({ value }) => value > 0)
+
     return (
         <div
             role="img"
-            aria-label={segments.map(({ label, value }) => `${label} ${value}`).join(", ")}
+            aria-label={filled.map(({ label, value }) => `${label} ${value}`).join(", ") || emptyLabel}
             className={cn("flex h-1.5 w-full gap-px overflow-hidden rounded-full bg-band", className)}
         >
-            {segments.map(
-                (segment) =>
-                    segment.value > 0 && (
-                        <span key={segment.label} className={segment.className} style={{ flexGrow: segment.value }} />
-                    ),
-            )}
+            {filled.map(({ label, value, className: segmentClass }) => (
+                <span key={label} className={segmentClass} style={{ flexGrow: value }} />
+            ))}
         </div>
     )
 }
