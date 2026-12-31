@@ -283,3 +283,6 @@
 .remote-selection {
     background: color-mix(in oklch, var(--remote-hue) 22%, transparent);
 }
+.remote-change {
+    --change-tint: color-mix(in oklch, var(--remote-hue) 22%, transparent);
+}
