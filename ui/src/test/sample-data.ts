@@ -485,6 +485,7 @@ const appVersions = (version: string, ...names: string[]) =>
             version,
             // The first of `sampleDeliveryStatuses`: Pending.
             delivery_status_id: `${app.app_id}-0`,
+            delivery_category: "pending" as const,
             delivery_url: null,
             delivered_at: null,
         }))
@@ -526,16 +527,40 @@ const sampleRelease = (
     target_date: target === null ? null : daysFromToday(target),
     released_on: status_id === "released" && target !== null ? daysFromToday(target) : null,
     apps,
+    counted_issues: 0,
+    completed_issues: 0,
     created_at: "2026-02-01T10:00:00Z",
     updated_at: "2026-02-01T10:00:00Z",
     deleted_at: null,
 })
 
 export const sampleReleaseViews: ReleaseView[] = [
-    sampleRelease("r1", "3.2", "December", "code-freeze", 2, appVersions("3.2", "Web", "iOS", "Android")),
+    {
+        ...sampleRelease("r1", "3.2", "December", "code-freeze", 2),
+        apps: [
+            ...appVersions("3.2", "Web", "iOS", "Android"),
+            ...appVersions("3.2", "Public API").map((app) => ({
+                ...app,
+                delivery_status_id: `${app.app_id}-3`,
+                delivery_category: "failed" as const,
+            })),
+        ],
+        counted_issues: 7,
+        completed_issues: 6,
+    },
     sampleRelease("r2", "3.3", null, "planned", 30),
-    sampleRelease("r4", "3.1", "November", "released", -21, appVersions("3.1", "Web")),
+    {
+        ...sampleRelease("r4", "3.1", "November", "released", -21, appVersions("3.1", "Web")),
+        counted_issues: 14,
+        completed_issues: 14,
+    },
     sampleRelease("r5", "3.0.1", null, "canceled", null),
+    {
+        ...sampleRelease("r6", "3.1.2", "Hotfix", "staging", -3, appVersions("3.1.2", "Android")),
+        counted_issues: 5,
+        completed_issues: 4,
+    },
+    sampleRelease("r7", "4.0", "Spring", "planned", null, appVersions("4.0", "Web", "Desktop")),
 ]
 
 const sampleReleaseIssue = (index: number, title: string, status: number, names: string[]) => ({

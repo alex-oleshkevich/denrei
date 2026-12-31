@@ -18,7 +18,7 @@ use crate::actions::members::lock_workspace;
 use crate::actions::projects::{ProjectScope, find_project, find_project_by_key};
 use crate::actions::pull_requests::delete_orphaned_pull_requests;
 use crate::actions::relations::related_issue_changes;
-use crate::actions::releases::release_scope_activity;
+use crate::actions::releases::{release_change, release_scope_activity};
 use crate::actions::trash::TRASH_RETENTION_DAYS;
 use crate::models::{
     App, Epic, Issue, IssueApp, IssueLabel, IssueRelation, IssueType, Label, Project, Release, ReleaseStage,
@@ -618,6 +618,7 @@ pub async fn set_deleted_at(
         changes.extend(locked_scope_activity(&issue, actor_id).await?);
         changes.extend(related_issue_changes(issue.id).await?);
         changes.extend(epic_changes(issue.epic_id, None));
+        changes.extend(issue.release_id.map(release_change));
         record_change(tx, workspace_id, &changes).await?;
 
         issue_view(&issue).await
@@ -997,6 +998,7 @@ async fn change_issue_release_and_apps(
     let workspace_id = issue.workspace_id;
     let mut changes = Vec::new();
     if release_id != issue.release_id {
+        let mut affected_releases: HashSet<_> = issue.release_id.into_iter().chain(release_id).collect();
         if let Some(previous_id) = issue.release_id {
             ensure_can_leave_release(issue, previous_id).await?;
         }
@@ -1010,6 +1012,7 @@ async fn change_issue_release_and_apps(
                 if sub_issue.previous_release_id == issue.release_id {
                     left_ids.push(sub_issue.issue_id);
                 }
+                affected_releases.extend(sub_issue.previous_release_id);
                 changes.push(Change {
                     model: "issues",
                     id: sub_issue.issue_id,
@@ -1032,6 +1035,13 @@ async fn change_issue_release_and_apps(
         }
         let data = json!({ "field": "release_id", "from": issue.release_id, "to": release_id });
         changes.extend(record_activity(workspace_id, issue.id, user_id, None, "issue.changed", data, None).await?);
+        changes.extend(affected_releases.into_iter().map(release_change));
+    } else if change
+        .status_id
+        .present()
+        .is_some_and(|status_id| *status_id != issue.status_id)
+    {
+        changes.extend(release_id.map(release_change));
     }
     if let Sometimes::Present(app_ids) = change.app_ids {
         let (previous, app_ids) = replace_issue_apps(tx, issue, app_ids).await?;
@@ -1143,6 +1153,7 @@ pub async fn create_issue(
             let data = addition_data(late_fix, None);
             let kind = "release.issues_added";
             changes.push(release_scope_activity(workspace_id, release_id, user_id, kind, &[issue.id], data).await?);
+            changes.push(release_change(release_id));
         }
         changes.extend(epic_updates);
         changes.extend(start_delegated_session(tx, workspace_id, user_id, issue.delegate_id, &issue).await?);

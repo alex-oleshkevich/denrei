@@ -3,6 +3,7 @@ import { createTransaction, useLiveQuery } from "@tanstack/react-db"
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
+import type { DeliveryCategory } from "@/features/apps/DeliveryStatusIcon"
 import type { ActivityData, IssueType } from "@/features/issues"
 import { queryErrorOf } from "@/features/issues/issues-data"
 import { ApiError, api, type TokenGetter } from "@/lib/api"
@@ -18,6 +19,7 @@ export type ReleaseAppVersion = { app_id: string; version: string }
 
 export type ReleaseAppRecord = ReleaseAppVersion & {
     delivery_status_id: string
+    delivery_category: DeliveryCategory
     delivery_url: string | null
     delivered_at: string | null
 }
@@ -26,6 +28,8 @@ export type ReleaseRecord = Omit<ReleaseData, "status"> & {
     project_id: string
     status_id: string
     apps: ReleaseAppRecord[]
+    counted_issues: number
+    completed_issues: number
     created_at: string
     updated_at: string
     deleted_at: string | null
@@ -244,8 +248,16 @@ export function useProjectReleases(slug: string, project_id: string) {
                 return save(await api<ReleaseReply>("POST", `${path}/${release_id}/ship`, body, getToken))
             },
             deleteRelease: (release_id: string) => releaseCollection.delete(release_id).when("settled"),
-            restoreRelease: async (release_id: string) =>
-                save(await api<ReleaseReply>("POST", `${path}/${release_id}/restore`, undefined, getToken)),
+            restoreRelease: async (release_id: string) => {
+                const reply = save(
+                    await api<ReleaseReply>("POST", `${path}/${release_id}/restore`, undefined, getToken),
+                )
+                client.setQueryData<ReleaseRecord[]>(
+                    workspaceQueryKey(slug, RELEASES_MODEL, `trashed:${project_id}`),
+                    (rows) => rows?.filter((release) => release.release_id !== release_id),
+                )
+                return reply
+            },
         }
     }, [collection, client, slug, project_id, getToken, statuses])
 

@@ -30,6 +30,7 @@ const pendingApp = (app_id: string, version: string) => ({
     app_id,
     version,
     delivery_status_id: `${app_id}-0`,
+    delivery_category: "pending" as const,
     delivery_url: null,
     delivered_at: null,
 })
@@ -225,6 +226,8 @@ export function mockReleases(
                 target_date: input.target_date ?? null,
                 released_on: null,
                 apps: apps.map((app) => pendingApp(app.app_id, app.version ?? version)),
+                counted_issues: 0,
+                completed_issues: 0,
                 created_at: now,
                 updated_at: now,
                 deleted_at: null,
@@ -243,9 +246,15 @@ export function mockReleases(
         }),
         http.patch(`${RELEASES_PATH}/:release_id/apps/:app_id/delivery`, async ({ request, params }) => {
             const { status_id } = (await request.json()) as { status_id: string }
-            const apps = find(params.release_id)?.apps.map((app) =>
-                app.app_id === params.app_id ? { ...app, delivery_status_id: status_id } : app,
-            )
+            const apps = find(params.release_id)?.apps.map((app) => {
+                if (app.app_id !== params.app_id) return app
+                const name = sampleApps.find(({ app_id }) => app_id === app.app_id)?.name
+                const preset = name === "iOS" || name === "Android" ? "store" : "web"
+                const status = sampleDeliveryStatuses(app.app_id, preset).find(
+                    ({ delivery_status_id }) => delivery_status_id === status_id,
+                )
+                return status ? { ...app, delivery_status_id: status_id, delivery_category: status.category } : app
+            })
             return change(params.release_id, apps ? { apps } : {})
         }),
         http.post(`${RELEASES_PATH}/:release_id/ship`, async ({ request, params }) => {

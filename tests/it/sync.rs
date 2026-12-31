@@ -18,7 +18,7 @@ const MAX_POLLS: u32 = 1000;
 const LARGE_CHANGE_COUNT: usize = 500;
 const NOTIFY_PAYLOAD_LIMIT: usize = 8000;
 
-async fn listening(url: &str) -> (Client, mpsc::UnboundedReceiver<String>) {
+pub(super) async fn listening(url: &str) -> (Client, mpsc::UnboundedReceiver<String>) {
     let (client, mut connection) = tokio_postgres::connect(url, NoTls).await.expect("a listener");
     let (payloads, listener) = mpsc::unbounded_channel();
     laravel::task::spawn(async move {
@@ -40,7 +40,7 @@ async fn next_raw_payload(listener: &mut mpsc::UnboundedReceiver<String>) -> Str
         .expect("a notification")
 }
 
-async fn next_payload(listener: &mut mpsc::UnboundedReceiver<String>) -> Value {
+pub(super) async fn next_payload(listener: &mut mpsc::UnboundedReceiver<String>) -> Value {
     serde_json::from_str(&next_raw_payload(listener).await).expect("a JSON payload")
 }
 

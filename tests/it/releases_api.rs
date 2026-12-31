@@ -1,8 +1,5 @@
-use crate::common::roster;
-
-use crate::common::http;
-
-use crate::common::mcp;
+use crate::common::{CommittedRow, committing, http, mcp, roster, slug_for};
+use crate::sync::{listening, next_payload};
 
 use app::models::User;
 use http::{a_project, an_api_key};
@@ -429,6 +426,7 @@ async fn a_canceled_release_cannot_reopen_after_its_version_is_reused(app: Appli
 // GIVEN an empty release with a past target date
 // WHEN its issues are completed, canceled or duplicate, and an open issue is trashed
 // THEN it changes from no_issues to ready, with the past date reported as a warning
+// AND the release list counts only the completed issue
 // AND REST and MCP agree, including after the release leaves the planning stages
 #[laravel::test]
 async fn empty_release_becomes_ready_when_all_live_issues_are_finished(app: Application) {
@@ -479,6 +477,14 @@ async fn empty_release_becomes_ready_when_all_live_issues_are_finished(app: Appl
 
     let ready = read().await;
     assert_eq!(ready["readiness"], json!({"reasons": [], "is_target_date_past": true}));
+    let rows = app
+        .get(format!("{project}/releases"))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(rows[0]["completed_issues"], 1);
+    assert_eq!(rows[0]["counted_issues"], 1);
     let titles: Vec<_> = ready["issues"]
         .as_array()
         .unwrap()
@@ -503,6 +509,99 @@ async fn empty_release_becomes_ready_when_all_live_issues_are_finished(app: Appl
         .json();
     assert_eq!(released["readiness"], Value::Null);
     assert_eq!(released["issues"], ready["issues"]);
+}
+
+// GIVEN an open issue in a release
+// WHEN the issue is completed and then marked as a duplicate
+// THEN each write emits one update for the release
+// AND the release counts one completed issue, then no issues
+#[laravel::test]
+async fn issue_completion_and_duplicate_publish_release_updates(_app: Application) {
+    let (_, url) = committing().await;
+    let app = app::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_env("DATABASE_URL", &url)
+        .create();
+
+    let exercise = Box::pin(async {
+        let owner = a_user("release-sync@example.com").await;
+        let _owner = CommittedRow::new(owner.id, "users", &url);
+        let slug = slug_for(owner.id);
+        let workspace = a_workspace(&owner, &slug).await;
+        let _workspace = CommittedRow::new(workspace.id, "workspaces", &url);
+        let project = a_project(&app, &slug, &owner, "WEB").await;
+        let project_id = project["project_id"].as_str().expect("project id");
+        let project = format!("/api/workspaces/{slug}/projects/{project_id}");
+        let release = create(&app, &owner, &project, json!({ "version": "2.0" })).await;
+        let release_id = release.rsplit('/').next().expect("release id");
+
+        let issue = app
+            .post(format!("{project}/issues"))
+            .json(json!({ "title": "Fix links", "type": "task", "release_id": release_id }))
+            .acting_as(&owner)
+            .await
+            .assert_created()
+            .json();
+        let issue_id = issue["issue_id"].as_str().expect("issue id");
+        let issue = format!("{project}/issues/{issue_id}");
+        let original = app
+            .post(format!("{project}/issues"))
+            .json(json!({ "title": "Original", "type": "task" }))
+            .acting_as(&owner)
+            .await
+            .assert_created()
+            .json();
+        let original_id = original["issue_id"].as_str().expect("original issue id");
+        let statuses = app
+            .get(format!("{project}/statuses"))
+            .acting_as(&owner)
+            .await
+            .assert_ok()
+            .json();
+        let done = statuses
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["category"] == "completed")
+            .unwrap();
+        let progress = async || {
+            let detail = app.get(&release).acting_as(&owner).await.assert_ok().json();
+            [
+                detail["release"]["completed_issues"].clone(),
+                detail["release"]["counted_issues"].clone(),
+            ]
+        };
+
+        let (_client, mut listener) = listening(&url).await;
+        app.patch(&issue)
+            .json(json!({ "status_id": done["status_id"] }))
+            .acting_as(&owner)
+            .await
+            .assert_ok();
+        let changed = next_payload(&mut listener).await;
+        assert_eq!(progress().await, [json!(1), json!(1)]);
+        app.put(format!("{issue}/relations/duplicate_of/{original_id}"))
+            .json(json!({}))
+            .acting_as(&owner)
+            .await
+            .assert_ok();
+        let duplicated = next_payload(&mut listener).await;
+        assert_eq!(progress().await, [json!(0), json!(0)]);
+        for payload in [changed, duplicated] {
+            let updates: Vec<_> = payload["changes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|change| change["model"] == "releases")
+                .cloned()
+                .collect();
+            assert_eq!(
+                updates,
+                [json!({ "model": "releases", "id": release_id, "action": "U" })]
+            );
+        }
+    });
+    app.scope(async || exercise.await).await;
 }
 
 // GIVEN an epic split between releases and a grandchild planned outside its grandparent's release
