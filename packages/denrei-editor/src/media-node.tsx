@@ -63,7 +63,10 @@ export function uploadFiles(editor: Editor, files: readonly File[], upload: Uplo
 
     for (const { file, key } of pending) {
         upload(file).then(
-            ({ file_id }) => setState(editor, key, { file_id, state: "ready" }),
+            ({ file_id }) => {
+                setState(editor, key, { file_id, state: "ready" })
+                uploadsInThisTab.delete(key)
+            },
             () => setState(editor, key, { state: "error" }),
         )
     }

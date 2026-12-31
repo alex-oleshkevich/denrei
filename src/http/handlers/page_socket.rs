@@ -19,7 +19,7 @@ use crate::http::handlers::workspaces::SlugParam;
 use crate::http::principal::Principal;
 use crate::hub::{Event, Subscription};
 use crate::models::User;
-use crate::page_rooms::{Ending, Outgoing, Rooms, Seat};
+use crate::page_rooms::{Ending, Outgoing, Rooms, Seat, Unmergeable};
 
 const CLOSE_TOO_BIG: u16 = 1009;
 const CLOSE_RESTARTING: u16 = 1012;
@@ -60,7 +60,13 @@ async fn run(socket: &mut WebSocket, slug: &str, page_id: Uuid, user: Option<Use
     let mut seat = rooms
         .join(workspace.id, page_id)
         .await
-        .map_err(server_error)?
+        .map_err(|error| {
+            if error.is::<Unmergeable>() {
+                closed_by(Ending::Unmergeable)
+            } else {
+                server_error(error)
+            }
+        })?
         .ok_or(Close(CLOSE_NO_PAGE, "no such page"))?;
 
     let ran = exchange(socket, &mut seat, user.id, &mut subscription).await;
@@ -79,6 +85,9 @@ async fn exchange(
     send_json(socket, "document", json!({ "document_id": room.document_id })).await?;
     if room.is_too_long() {
         send_json(socket, "saving", json!({ "ok": false })).await?;
+    }
+    if room.is_save_failing() {
+        send_json(socket, "stored", json!({ "ok": false })).await?;
     }
     let greeted = room.clone();
     let greeting = task::spawn_blocking(move || greeted.greeting())
@@ -102,6 +111,7 @@ async fn exchange(
                     }
                 }
                 Ok(Outgoing::Saving(is_saving)) => send_json(socket, "saving", json!({ "ok": is_saving })).await?,
+                Ok(Outgoing::Stored(is_stored)) => send_json(socket, "stored", json!({ "ok": is_stored })).await?,
                 Ok(Outgoing::End(ending)) => return Err(closed_by(*ending)),
                 Err(RecvError::Lagged(_)) => return Err(Close(CLOSE_BEHIND, "fell behind")),
                 Err(RecvError::Closed) => return Ok(()),
@@ -142,5 +152,6 @@ fn closed_by(ending: Ending) -> Close {
         Ending::Trashed => Close(CLOSE_NO_PAGE, "page trashed"),
         Ending::Replaced => Close(CLOSE_NORMAL, "document replaced"),
         Ending::Restarting => Close(CLOSE_RESTARTING, "server restarting"),
+        Ending::Unmergeable => Close(CLOSE_UNREADABLE, "document cannot be merged"),
     }
 }

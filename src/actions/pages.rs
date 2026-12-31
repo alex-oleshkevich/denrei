@@ -437,7 +437,7 @@ pub async fn save_open_page(workspace_id: Uuid, page_id: Uuid) -> laravel::Resul
 }
 
 /// Saves a room's document and, when its markdown differs, the page's body. `None` when the document is gone.
-pub async fn save_page_document(room: &Arc<Room>, editor_ids: &[Uuid]) -> laravel::Result<Option<PageSave>> {
+pub async fn save_page_document(room: &Arc<Room>) -> laravel::Result<Option<PageSave>> {
     let (workspace_id, page_id) = (room.workspace_id, room.page_id);
 
     db::transaction(async |tx| {
@@ -453,7 +453,7 @@ pub async fn save_page_document(room: &Arc<Room>, editor_ids: &[Uuid]) -> larave
             room.merge(stored.state, stored.revision).await?;
         }
 
-        let (state, body) = room.encode().await?;
+        let (state, body, editor_ids) = room.encode().await?;
         let is_too_long = body.chars().count() > MAX_BODY_CHARS;
         let revision = write_state(tx, workspace_id, page_id, state).await?;
         let is_trashed = page.deleted_at.is_some();
@@ -470,8 +470,8 @@ pub async fn save_page_document(room: &Arc<Room>, editor_ids: &[Uuid]) -> larave
                 .version(page.version)
                 .discardable(false)
                 .await?;
-            record_body(workspace_id, editor_ids, &page).await?;
-            record_page_edits(tx, editor_ids, was_unannounced, &before, &page).await?;
+            record_body(workspace_id, &editor_ids, &page).await?;
+            record_page_edits(tx, &editor_ids, was_unannounced, &before, &page).await?;
         } else if page.discardable && !body.is_empty() {
             target.update().discardable(false).await?;
         }

@@ -98,6 +98,7 @@ export function openPageDocument({ url, getToken, onSessionEnded, onChange }: Pa
     let cursors: Uint8Array[] = []
     let frameId: number | undefined
     let hasUnsent = false
+    let isStoreFailing = false
     let editedSinceProbe = false
     let probeTimer: ReturnType<typeof setTimeout> | undefined
     let state = start(new Doc())
@@ -144,7 +145,7 @@ export function openPageDocument({ url, getToken, onSessionEnded, onChange }: Pa
             isSynced: false,
             isOffline: false,
             isTooLong: false,
-            hasUnsent: () => hasUnsent,
+            hasUnsent: () => hasUnsent || isStoreFailing,
             isBlank,
             isUploading,
             dropUploads,
@@ -181,15 +182,20 @@ export function openPageDocument({ url, getToken, onSessionEnded, onChange }: Pa
     function receiveText(text: string) {
         const message: { type?: string; document_id?: string; ok?: boolean } = JSON.parse(text)
         if (message.type === "saving") return update({ isTooLong: !message.ok })
+        if (message.type === "stored") {
+            isStoreFailing = !message.ok
+            return
+        }
         if (message.type !== "document") return
 
         // A new document starts from the saved text, so what this tab could not send would be lost.
         if (documentId !== undefined && message.document_id !== documentId) {
-            if (hasUnsent) return stop("failed")
+            if (state.hasUnsent()) return stop("failed")
             replaceDocument()
             onChange(state)
         }
         documentId = message.document_id
+        isStoreFailing = false
         update({ isTooLong: false })
     }
 

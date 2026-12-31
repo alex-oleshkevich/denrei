@@ -7,7 +7,7 @@ use app::actions::pages::{
     MAX_BODY_CHARS, MAX_STATE_BYTES, discard_blank_pages, open_page_document, stored_page_document,
 };
 use app::models::User;
-use app::page_rooms::{Rooms, yrs_document};
+use app::page_rooms::{Outgoing, Rooms, yrs_document};
 use common::committing;
 use common::http::an_api_key;
 use common::mcp::tool;
@@ -17,7 +17,6 @@ use laravel::db;
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
-use tokio::sync::broadcast::error::TryRecvError;
 use tokio_tungstenite::tungstenite::{Error, Message as Frame};
 use yrs::sync::{Message, SyncMessage};
 use yrs::updates::decoder::Decode;
@@ -129,7 +128,7 @@ async fn rejecting_an_oversized_merge_keeps_the_local_edit(app: Application) {
         .await
         .expect("a join")
         .expect("a room");
-    let (base, _) = seat.room.encode().await.expect("the shared base");
+    let (base, _, _) = seat.room.encode().await.expect("the shared base");
     let (local, local_fragment) = yrs_document(&base).expect("a local document");
     let (remote, remote_fragment) = yrs_document(&base).expect("a remote document");
     let text_len = MAX_STATE_BYTES / 2;
@@ -156,12 +155,14 @@ async fn rejecting_an_oversized_merge_keeps_the_local_edit(app: Application) {
     seat.frames.try_recv().expect("the accepted local edit");
     let saved = seat.room.save().await;
 
-    assert!(
-        matches!(seat.frames.try_recv(), Err(TryRecvError::Empty)),
-        "the oversized merge was broadcast"
-    );
+    while let Ok(outgoing) = seat.frames.try_recv() {
+        assert!(
+            !matches!(*outgoing, Outgoing::Frame { .. }),
+            "the oversized merge was broadcast"
+        );
+    }
     assert!(saved.is_err(), "the save reported success");
-    let (retained, _) = seat.room.encode().await.expect("the retained document");
+    let (retained, _, _) = seat.room.encode().await.expect("the retained document");
     let local_state = local.transact().encode_state_as_update_v1(&StateVector::default());
     assert!(
         retained == local_state,

@@ -8,6 +8,7 @@ use laravel::container::singleton;
 use laravel::str::Uuid;
 use laravel::task;
 use serde_json::{Value, json};
+use thiserror::Error;
 use tokio::sync::Notify;
 use tokio::sync::broadcast::{self, Receiver, Sender};
 use tokio::time::{Instant, sleep, sleep_until};
@@ -35,11 +36,18 @@ pub enum Ending {
     Trashed,
     Replaced,
     Restarting,
+    Unmergeable,
 }
+
+/// Another try fails too, until one of the two documents changes.
+#[derive(Debug, Error)]
+#[error("the merged page document is invalid or too large")]
+pub struct Unmergeable;
 
 pub enum Outgoing {
     Frame { from: u64, bytes: Vec<u8> },
     Saving(bool),
+    Stored(bool),
     End(Ending),
 }
 
@@ -50,8 +58,11 @@ struct State {
     sockets: usize,
     is_dirty: bool,
     editor_ids: HashSet<Uuid>,
+    /// Who typed the text that the running save writes.
+    saving_ids: HashSet<Uuid>,
     revision: i64,
     is_too_long: bool,
+    is_save_failing: bool,
     is_closed: bool,
 }
 
@@ -141,8 +152,10 @@ impl Room {
                 sockets: 0,
                 is_dirty: false,
                 editor_ids: HashSet::new(),
+                saving_ids: HashSet::new(),
                 revision,
                 is_too_long,
+                is_save_failing: false,
                 is_closed: false,
             }),
             doc,
@@ -168,6 +181,14 @@ impl Room {
 
     pub fn is_too_long(&self) -> bool {
         self.state().is_too_long
+    }
+
+    pub fn is_save_failing(&self) -> bool {
+        self.state().is_save_failing
+    }
+
+    fn is_unsaved(&self) -> bool {
+        self.state().is_dirty || self.saving.try_lock().is_err()
     }
 
     pub fn greeting(&self) -> laravel::Result<[Vec<u8>; 2]> {
@@ -305,7 +326,7 @@ impl Room {
                 let mut txn = room.doc.transact_mut();
                 let before = txn.state_vector();
                 if !apply_validated(&mut txn, &stored)? {
-                    return Err(laravel::Error::msg("the merged page document is invalid or too large"));
+                    return Err(Unmergeable.into());
                 }
                 has_changes(&txn).then(|| txn.encode_state_as_update_v1(&before))
             };
@@ -320,26 +341,33 @@ impl Room {
                     bytes: Message::Sync(SyncMessage::Update(bytes)).encode_v1(),
                 });
             }
+            // A room that could not merge before may hold unsaved text.
+            room.changed.notify_one();
 
             Ok(())
         })
         .await?
     }
 
-    pub async fn encode(self: &Arc<Self>) -> laravel::Result<(Vec<u8>, String)> {
+    /// The state, its markdown and who typed since the last save.
+    pub async fn encode(self: &Arc<Self>) -> laravel::Result<(Vec<u8>, String, Vec<Uuid>)> {
         let room = self.clone();
 
         let encoded = task::spawn_blocking(move || {
             // Typing waits while the transaction is open, so the slow write comes after it.
-            let (state, document) = {
+            let (state, document, editor_ids) = {
                 let txn = room.doc.transact();
+                let mut state = room.state();
+                let editor_ids = std::mem::take(&mut state.editor_ids);
+                state.saving_ids.extend(editor_ids);
                 (
                     txn.encode_state_as_update_v1(&StateVector::default()),
                     load(&room.fragment, &txn),
+                    state.saving_ids.iter().copied().collect(),
                 )
             };
 
-            (state, write(&document))
+            (state, write(&document), editor_ids)
         })
         .await?;
 
@@ -348,22 +376,31 @@ impl Room {
 
     pub async fn save(self: &Arc<Self>) -> laravel::Result<()> {
         let _turn = self.saving.lock().await;
-        let editor_ids: Vec<Uuid> = {
+        {
             let mut state = self.state();
             if !state.is_dirty {
                 return Ok(());
             }
             state.is_dirty = false;
-            state.editor_ids.drain().collect()
-        };
+        }
 
-        let saved = match save_page_document(self, &editor_ids).await {
+        let saved = match save_page_document(self).await {
             Ok(saved) => saved,
             Err(error) => {
                 tracing::error!(page_id = %self.page_id, error = %format_args!("{error:#}"), "page document save failed");
-                let mut state = self.state();
-                state.is_dirty = true;
-                state.editor_ids.extend(editor_ids);
+                let is_first_failure = {
+                    let mut state = self.state();
+                    state.is_dirty = true;
+                    !std::mem::replace(&mut state.is_save_failing, true)
+                };
+                if is_first_failure {
+                    self.send(Outgoing::Stored(false));
+                }
+                if error.is::<Unmergeable>() {
+                    self.send(Outgoing::End(Ending::Unmergeable));
+                } else {
+                    self.changed.notify_one();
+                }
 
                 return Err(error);
             }
@@ -377,8 +414,11 @@ impl Room {
             let mut state = self.state();
             state.revision = saved.revision;
             // The body was not written, so the next save claims their files.
-            if saved.is_too_long {
-                state.editor_ids.extend(editor_ids);
+            if !saved.is_too_long {
+                state.saving_ids.clear();
+            }
+            if std::mem::take(&mut state.is_save_failing) {
+                self.send(Outgoing::Stored(true));
             }
             if state.is_too_long != saved.is_too_long {
                 state.is_too_long = saved.is_too_long;
@@ -422,9 +462,8 @@ impl Room {
                     () = sleep_until(deadline) => break,
                 }
             }
-            if self.save().await.is_err() {
-                self.changed.notify_one();
-            }
+            // A failed save is logged and wakes this loop again.
+            let _ = self.save().await;
             if rooms.retire(&self) {
                 return;
             }
@@ -438,6 +477,11 @@ impl Rooms {
         let socket_id = self.0.last_socket_id.fetch_add(1, Ordering::Relaxed) + 1;
 
         loop {
+            // The page came back from the trash before its text was saved.
+            let closed = lock(&self.0.rooms).get(&page_id).cloned();
+            if let Some(closed) = closed.filter(|room| room.workspace_id == workspace_id && room.state().is_closed) {
+                closed.save().await?;
+            }
             let Some(stored) = open_page_document(workspace_id, page_id).await? else {
                 return Ok(None);
             };
@@ -454,6 +498,8 @@ impl Rooms {
                     Some(open) if open.document_id == room.document_id && !open.state().is_closed => open.clone(),
                     // It was retired meanwhile, so its save loop has stopped.
                     _ if room.state().is_closed => continue,
+                    // It closed meanwhile, and its text is in no other place yet.
+                    Some(open) if open.is_unsaved() && open.state().is_closed => continue,
                     other => {
                         if let Some(replaced) = other {
                             replaced.close(Ending::Replaced);
@@ -493,19 +539,19 @@ impl Rooms {
         };
         if is_last {
             // A failed save is logged, and the room's own loop tries again.
-            if room.save().await.is_err() {
-                room.changed.notify_one();
-            }
+            let _ = room.save().await;
         }
         self.retire(&room);
     }
 
     fn retire(&self, room: &Arc<Room>) -> bool {
         let mut rooms = lock(&self.0.rooms);
+        if room.is_unsaved() {
+            return false;
+        }
         {
             let state = room.state();
-            let is_unsaved = state.is_dirty || room.saving.try_lock().is_err();
-            if is_unsaved || (state.sockets > 0 && !state.is_closed) {
+            if state.sockets > 0 && !state.is_closed {
                 return false;
             }
         }
