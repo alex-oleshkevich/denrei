@@ -219,6 +219,7 @@ function ProjectEpicPage({ workspace, project, epic_id, viewer }: ProjectEpicPag
                         }
                     >
                         <EpicTabs
+                            key={epic_id}
                             workspace={workspace}
                             project={project}
                             epicId={epic_id}

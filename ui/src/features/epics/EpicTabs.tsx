@@ -31,9 +31,11 @@ export const EpicTabs = memo(function EpicTabs({ workspace, project, epicId, ...
     const tab = search.tab ?? (linkedCommentId ? "activity" : "issues")
     // The tab bar answers the click first; the content follows.
     const shownTab = useDeferredValue(tab)
+    // Deferred with the tab: the feed scrolls to the comment only when it is visible.
+    const shownCommentId = useDeferredValue(linkedCommentId)
     // Once opened, the feed stays mounted behind the Issues tab, so unsent text survives a tab switch.
-    const [feedEpicId, setFeedEpicId] = useState<string>()
-    if (shownTab === "activity" && feedEpicId !== epicId) setFeedEpicId(epicId)
+    const [isFeedOpened, setFeedOpened] = useState(false)
+    if (shownTab === "activity" && !isFeedOpened) setFeedOpened(true)
 
     return (
         <>
@@ -56,15 +58,14 @@ export const EpicTabs = memo(function EpicTabs({ workspace, project, epicId, ...
                     }
                 />
             </div>
-            {feedEpicId === epicId && (
+            {isFeedOpened && (
                 <div hidden={shownTab !== "activity"}>
                     <EpicFeed
-                        key={epicId}
                         {...feed}
                         workspace={workspace}
                         project={project}
                         epicId={epicId}
-                        linkedCommentId={linkedCommentId}
+                        linkedCommentId={shownCommentId}
                     />
                 </div>
             )}
