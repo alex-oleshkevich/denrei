@@ -23,7 +23,11 @@ type CriterionContext = NonNullable<CommandContext["criterion"]>
 const reportFailure = (failure: unknown) => toast.add({ title: issueErrorMessage(failure), type: "error" })
 
 // The hash does not change on a second visit, so the page's own scroll to it does not run again.
-const scrollToComment = (comment_id: string) => document.getElementById(`comment-${comment_id}`)?.scrollIntoView()
+const showComment = (comment_id: string) => {
+    const comment = document.getElementById(`comment-${comment_id}`)
+    comment?.scrollIntoView()
+    comment?.focus({ preventScroll: true })
+}
 
 type CriterionCommandsProps = { criterion: CriterionContext }
 
@@ -121,7 +125,7 @@ export const IssueCriteriaConnected = memo(function IssueCriteriaConnected({
             <Link
                 {...commentTarget(comment_id)}
                 onClick={(event) => {
-                    if (!event.metaKey && !event.ctrlKey && !event.shiftKey) scrollToComment(comment_id)
+                    if (!event.metaKey && !event.ctrlKey && !event.shiftKey) showComment(comment_id)
                 }}
             />
         ),
@@ -140,7 +144,7 @@ export const IssueCriteriaConnected = memo(function IssueCriteriaConnected({
                 goToComment: evidence_comment_id
                     ? () => {
                           void navigate(commentTarget(evidence_comment_id))
-                          scrollToComment(evidence_comment_id)
+                          showComment(evidence_comment_id)
                       }
                     : undefined,
                 edit: () => setEditingId(criterion_id),
