@@ -25,7 +25,18 @@ import {
 import type { PlanStep } from "./board-history"
 import type { BoardScreens } from "./board-screens"
 import { kindLabel, labelOf, nameOfScreen } from "./flow-nodes"
-import { type Box, boundsOf, CARD_SIZE, freeSpot, GRID, readableSize, roomOf, SCREEN_GAP, snap } from "./geometry"
+import {
+    type Box,
+    boundsOf,
+    CARD_SIZE,
+    clearRight,
+    freeSpot,
+    GRID,
+    readableSize,
+    roomOf,
+    SCREEN_GAP,
+    snap,
+} from "./geometry"
 import { tidyBoard } from "./layout"
 
 const COPY_SHIFT = 32
@@ -199,6 +210,14 @@ export function createBoardActions(board: Board, screens: BoardScreens) {
             const places = notes.map((note, index) =>
                 newItem("issue", {}, { x: note.x, y: note.y, ...CARD_SIZE }, top + index),
             )
+            const taken = items()
+                .filter(({ kind }) => kind === "issue")
+                .map((card) => board.boxOfItem(card))
+            // Left to right, so that the cards keep the order of their notes.
+            for (const place of [...places].sort((a, b) => a.x - b.x)) {
+                place.x = clearRight(place, taken).x
+                taken.push(place)
+            }
             const issueIds = new Map(notes.map((note, index) => [note.plan_item_id, places[index]?.plan_item_id ?? ""]))
             const issues = notes.map((note): PlanIssue => {
                 return {
