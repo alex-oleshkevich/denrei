@@ -16,7 +16,7 @@ use crate::actions::links::{LinkSource, link_page_titles, write_links};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::ProjectScope;
 use crate::actions::releases::find_release;
-use crate::models::{Comment, CommentReaction, File, Issue};
+use crate::models::{AcceptanceCriterion, Comment, CommentReaction, File, Issue};
 use crate::sync::{Action, Change, record_change, trash_action};
 
 const MAX_BODY_CHARS: usize = 100_000;
@@ -346,10 +346,10 @@ pub async fn set_comment_deleted_at(
             None => replies_of_comment & Comment::deleted_at.is_null(),
             Some(trashed_at) => replies_of_comment & Comment::deleted_at.eq(trashed_at),
         };
-        let mut changed = Comment::query().filter(replies).pluck(Comment::id).await?;
-        changed.push(comment.id);
+        let mut changed_ids = Comment::query().filter(replies).pluck(Comment::id).await?;
+        changed_ids.push(comment.id);
         Comment::query()
-            .filter(Comment::id.is_in(&changed))
+            .filter(Comment::id.is_in(&changed_ids))
             .update()
             .deleted_at(deleted_at)
             .deleted_by(deleted_at.map(|_| actor))
@@ -357,9 +357,9 @@ pub async fn set_comment_deleted_at(
         // Clients drop a row on a delete and the live loader skips trashed rows, so a trash is a delete and a restore an insert.
         let is_trashed = deleted_at.is_some();
         let action = trash_action(is_trashed);
-        let mut changes: Vec<Change> = changed
-            .into_iter()
-            .map(|id| Change {
+        let mut changes: Vec<Change> = changed_ids
+            .iter()
+            .map(|&id| Change {
                 model: "comments",
                 id,
                 action,
@@ -371,6 +371,22 @@ pub async fn set_comment_deleted_at(
             "comment.restored"
         };
         changes.extend(comment_activity(&comment, actor, kind).await?);
+        // The criteria view hides trashed evidence, so open pages load it again.
+        if let Some(issue_id) = comment.issue_id
+            && AcceptanceCriterion::query()
+                .filter(
+                    AcceptanceCriterion::workspace_id.eq(workspace_id)
+                        & AcceptanceCriterion::evidence_comment_id.is_in(&changed_ids),
+                )
+                .exists()
+                .await?
+        {
+            changes.push(Change {
+                model: "acceptance_criteria",
+                id: issue_id,
+                action: Action::Update,
+            });
+        }
         record_change(tx, workspace_id, &changes).await?;
 
         Ok(())

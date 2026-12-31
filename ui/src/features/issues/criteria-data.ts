@@ -28,7 +28,6 @@ function createCriteriaCollection(slug: string, project_id: string, issue_id: st
 const criteriaCollections = collectionCache((collection: ReturnType<typeof createCriteriaCollection>) => collection)
 
 const NO_CRITERIA: CriterionData[] = []
-const NO_EVIDENCE = { evidence_url: null, evidence_reference_id: null, evidence_note: null }
 
 export function useIssueCriteria(slug: string, project_id: string, issue_id: string) {
     const { getToken } = useAuthAdapter()
@@ -63,7 +62,8 @@ export function useIssueCriteria(slug: string, project_id: string, issue_id: str
                                       ? {
                                             ...criterion,
                                             ...change,
-                                            ...(change.status && change.status !== "passed" && NO_EVIDENCE),
+                                            ...(change.status &&
+                                                change.status !== "passed" && { evidence_comment_id: null }),
                                         }
                                       : criterion,
                               ),
