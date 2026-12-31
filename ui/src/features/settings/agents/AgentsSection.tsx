@@ -204,18 +204,13 @@ export function AgentsSection({
                                                     id: "check",
                                                     label: "Check connection",
                                                     onSelect: () =>
-                                                        void onCheckProvider(provider.provider_id).then(
-                                                            () =>
-                                                                toast.add({
-                                                                    type: "success",
-                                                                    title: `${provider.name} is connected.`,
-                                                                }),
-                                                            (error) =>
-                                                                toast.add({
-                                                                    type: "error",
-                                                                    title: apiErrorMessage(error),
-                                                                }),
-                                                        ),
+                                                        void toast
+                                                            .promise(onCheckProvider(provider.provider_id), {
+                                                                loading: { title: `Checking ${provider.name}…` },
+                                                                success: { title: `${provider.name} is connected.` },
+                                                                error: (error) => ({ title: apiErrorMessage(error) }),
+                                                            })
+                                                            .catch(() => undefined),
                                                 },
                                                 {
                                                     id: "remove",
