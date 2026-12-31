@@ -87,6 +87,7 @@ const longProjects = ["one", "two", "three"].map((word, index) => ({
 }))
 
 const onCreate = fn(async () => "dr_key_sample_secret")
+const onRotate = fn(async () => "dr_key_sample")
 const onRevoke = fn()
 const onEditProjects = fn(async () => undefined)
 
@@ -95,7 +96,7 @@ const meta = preview.meta({
     title: "Blocks/Settings/Connections",
     component: ConnectionsSection,
     parameters: { layout: "padded" },
-    args: { connections: sampleConnections, projects: sampleProjects, onCreate, onEditProjects, onRevoke },
+    args: { connections: sampleConnections, projects: sampleProjects, onCreate, onEditProjects, onRotate, onRevoke },
     decorators: [
         (Story) => (
             <div className="max-w-4xl">

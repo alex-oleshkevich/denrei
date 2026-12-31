@@ -6,7 +6,7 @@ use laravel::validation::{InvalidInput, Sometimes};
 use serde::{Deserialize, Serialize};
 
 use crate::actions::connections::{
-    ConnectionView, create_api_key, revoke_visible, set_connection_projects, visible_connections,
+    ConnectionView, create_api_key, revoke_visible, rotate_api_key, set_connection_projects, visible_connections,
 };
 use crate::actions::projects::checked_project_ids;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
@@ -103,6 +103,24 @@ pub async fn update(
     Ok(Json(
         set_connection_projects(workspace.id, &user, connection_id, project_ids).await?,
     ))
+}
+
+pub async fn rotate(
+    Authenticated(user): Authenticated<User>,
+    Params(ConnectionParams {
+        slug: SlugParam(slug),
+        connection_id,
+    }): Params<ConnectionParams>,
+) -> laravel::Result<Json<ApiKeyCreated>> {
+    let (workspace, _) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    let (connection, token) = rotate_api_key(workspace.id, &user, connection_id).await?;
+
+    Ok(Json(ApiKeyCreated {
+        connection: ConnectionView::from(&connection),
+        token,
+    }))
 }
 
 pub async fn destroy(
