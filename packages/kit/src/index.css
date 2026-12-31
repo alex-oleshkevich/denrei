@@ -506,11 +506,6 @@
             --press-tint: color-mix(in oklch, var(--fg-primary) 10%, transparent);
         }
     }
-    /* A control that clips would clip that hit area too, so it tints instead. */
-    .press-shrink:is(.overflow-hidden, .truncate):active:not(:disabled) {
-        scale: none;
-        --press-tint: color-mix(in oklch, var(--fg-primary) 10%, transparent);
-    }
 }
 
 /* Unlayered on purpose: unlayered rules beat every @layer (including Tailwind's duration/animate utilities)
