@@ -149,11 +149,7 @@ export function CommentPins({ mockup, actions, zoom, isPlacing, onPlacingEnd, ac
                     >
                         <PopoverTrigger
                             data-comment={comment_id}
-                            className={cn(
-                                "press-shrink",
-                                className,
-                                comment_id === activeId && "z-10 ring-2 ring-focus",
-                            )}
+                            className={cn("press-row", className, comment_id === activeId && "z-10 ring-2 ring-focus")}
                             style={style}
                         >
                             <span className="sr-only">
