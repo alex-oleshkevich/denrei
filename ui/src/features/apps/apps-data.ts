@@ -87,7 +87,9 @@ export function useProjectApps(slug: string, project_id: string) {
             query.isSyncError || query.isLoadingError
                 ? queryClient.getQueryState(workspaceQueryKey(slug, APPS_MODEL, project_id))?.error
                 : undefined,
-        retry: () => void collection.utils.refetch(),
+        // A failed first load keeps the collection in error until reload(), so refetch() is not enough.
+        retry: () =>
+            void (query.isLoadingError ? collection.reload() : collection.utils.refetch()).catch(() => undefined),
         ...actions,
     }
 }

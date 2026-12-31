@@ -252,10 +252,11 @@ export const PickerList = memo(function PickerList({
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (search || event.metaKey || event.ctrlKey || event.altKey) return
         const root = event.currentTarget
-        const active = root.querySelector(`[cmdk-item][aria-selected="true"]`)?.getAttribute("data-value")
+        const activeItem = root.querySelector(`[cmdk-item][aria-selected="true"]`)
+        const active = activeItem?.getAttribute("data-value")
         if (event.key === " " && active) {
             event.preventDefault()
-            onSelect(active)
+            if (activeItem?.getAttribute("aria-disabled") !== "true") onSelect(active)
             return
         }
         const hit = options.find((option) => option.shortcut === event.key)

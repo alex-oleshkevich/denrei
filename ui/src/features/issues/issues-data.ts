@@ -110,10 +110,19 @@ const issueScope = (project_id: string, release_id?: string) =>
 
 function createIssueCollection(slug: string, project_id: string, getToken: TokenGetter, release_id?: string) {
     const { saveInOrder, isLatestSave } = createSaveQueue<IssueData>()
-    const writeInOrder = async (issue_id: string, send: () => Promise<IssueData>) => {
+    const writeInOrder = async (
+        issue_id: string,
+        send: () => Promise<IssueData>,
+        previousReleaseId = issues.get(issue_id)?.release_id,
+    ) => {
         const save = saveInOrder(issue_id, send)
         const issue = await save
         if (isLatestSave(issue_id, save)) issues.utils.writeUpsert(issue)
+        if (issue.release_id === previousReleaseId) return
+
+        const otherScopes = new Set([undefined, previousReleaseId ?? undefined, issue.release_id ?? undefined])
+        otherScopes.delete(release_id)
+        for (const scope of otherScopes) writeIssueToScope(slug, issue, scope)
     }
     const issues: IssueCollection = createWorkspaceCollection<IssueData>({
         slug,
@@ -127,8 +136,12 @@ function createIssueCollection(slug: string, project_id: string, getToken: Token
         accepts: (issue) => issue.project_id === project_id,
         onUpdate: async ({ transaction }) => {
             await Promise.all(
-                transaction.mutations.map(({ key, changes }) =>
-                    writeInOrder(key, () => sendIssueChange(slug, project_id, getToken, key, changes)),
+                transaction.mutations.map(({ key, changes, original }) =>
+                    writeInOrder(
+                        key,
+                        () => sendIssueChange(slug, project_id, getToken, key, changes),
+                        original.release_id,
+                    ),
                 ),
             )
         },
@@ -148,6 +161,11 @@ function createStatusCollection(slug: string, project_id: string, getToken: Toke
 }
 
 const issueCollections = collectionCache((collections: ReturnType<typeof createIssueCollection>) => collections.issues)
+
+function writeIssueToScope(slug: string, issue: IssueData, release_id?: string) {
+    const issues = issueCollections.peek(`${slug}:${issueScope(issue.project_id, release_id)}`)?.issues
+    if (issues && issues.status !== "idle") issues.utils.writeUpsert(issue)
+}
 const statusCollections = collectionCache((collection: ReturnType<typeof createStatusCollection>) => collection)
 
 const issueCollectionsFor = (slug: string, project_id: string, getToken: TokenGetter, release_id?: string) =>
@@ -222,8 +240,8 @@ export function useCreateIssue(slug: string, project_id: string) {
                       () => created,
                   )
                 : created
-            const issues = issueCollections.peek(`${slug}:${project_id}`)?.issues
-            if (issues && issues.status !== "idle") issues.utils.writeUpsert(issue)
+            writeIssueToScope(slug, issue)
+            if (issue.release_id) writeIssueToScope(slug, issue, issue.release_id)
             return issue
         },
         [slug, project_id, getToken],

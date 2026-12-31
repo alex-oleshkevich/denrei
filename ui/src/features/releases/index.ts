@@ -4,8 +4,6 @@ export { ProjectReleases } from "./ProjectReleases"
 export { ReleaseDialog } from "./ReleaseDialog"
 export { type ReleaseEpicData, ReleaseEpics } from "./ReleaseEpics"
 export { ReleasePage } from "./ReleasePage"
-export { type ListedRelease, ReleasesList } from "./ReleasesList"
-export { ReleasesToolbar } from "./ReleasesToolbar"
 export {
     type IssueRefData,
     type ReadinessReason,

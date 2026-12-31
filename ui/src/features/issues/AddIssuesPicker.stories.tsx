@@ -21,10 +21,10 @@ function Stateful(args: AddIssuesPickerProps) {
         <AddIssuesPicker
             {...args}
             issues={issues}
-            onChange={(issue_id, epic_id) => {
-                args.onChange(issue_id, epic_id)
+            onChange={(issue_id, groupId) => {
+                args.onChange(issue_id, groupId)
                 setIssues((current) =>
-                    current.map((issue) => (issue.issue_id === issue_id ? { ...issue, epic_id } : issue)),
+                    current.map((issue) => (issue.issue_id === issue_id ? { ...issue, [args.field]: groupId } : issue)),
                 )
             }}
         >
@@ -41,9 +41,10 @@ const meta = preview.meta({
     component: AddIssuesPicker,
     args: {
         projectKey: "MOB",
-        epic_id: EPIC_ID,
+        field: "epic_id",
+        targetId: EPIC_ID,
         issues: withEpics(12),
-        epics: sampleEpics,
+        getGroupTitle: (id) => sampleEpics.find((epic) => epic.epic_id === id)?.title,
         onChange: fn(),
         children: <button type="button">Add issues</button>,
     },
@@ -62,6 +63,16 @@ export const OpenDark = meta.story({
 
 export const InAnotherEpic = meta.story({
     ...openStory,
+})
+
+export const InAnotherRelease = meta.story({
+    ...openStory,
+    args: {
+        field: "release_id",
+        targetId: "r1",
+        issues: sampleIssuesFor(12).map((issue, index) => ({ ...issue, release_id: index === 1 ? "r2" : null })),
+        getGroupTitle: (id) => (id === "r2" ? "3.3" : undefined),
+    },
 })
 
 export const PickAgainRestores = meta.story({
