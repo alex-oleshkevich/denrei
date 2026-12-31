@@ -67,7 +67,7 @@ Never create epics or issues, commit or push, or change or delete what a person 
 - **New things** take a short name that you choose as their `id`. Other entries of the same call can use that name, and the reply gives the real id. A later call uses the real id.
 - **No positions.** The server places what is new and never moves what is there.
 - **Blockers** are `blocked_by` on an issue. An arrow between two draft issues sets one too.
-- **Sources.** Give a fact that you read somewhere its `source`, a web address, so the person can open it.
+- **Sources.** Give a fact that you read somewhere its `source` so the person can open it: a web address, or the message id that the plan note names when the fact comes from a chat message.
 - **Created issues** and epics live in the tracker: the plan refuses to change them. Only a draft can still be added as a blocker of one. Edit the issue or epic itself, and only when asked.
 - **Screens** change one part at a time, by part id (`edits`). Send the changes of one screen in one call. A version of the screen or component is saved before your edit.
 
