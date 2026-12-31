@@ -134,8 +134,8 @@ pub async fn call(
     name: &str,
     arguments: Value,
 ) -> laravel::Result<Value> {
-    let repositories = readable_repositories(session, prompt_entry_id).await?;
     if name == "repository_list" {
+        let repositories = readable_repositories(session, prompt_entry_id, None).await?;
         return Ok(repositories
             .into_iter()
             .map(|repository| {
@@ -148,9 +148,9 @@ pub async fn call(
         .ok_or_else(unavailable)?
         .parse()
         .map_err(|_| unavailable())?;
-    let repository = repositories
-        .into_iter()
-        .find(|repository| repository.repository_id == repository_id)
+    let repository = readable_repositories(session, prompt_entry_id, Some(repository_id))
+        .await?
+        .pop()
         .ok_or_else(unavailable)?;
 
     match read(&repository, name, &arguments).await {
@@ -164,27 +164,25 @@ pub async fn call(
     }
 }
 
-/// A project's chat reads that project's repositories. A chat without a project reads those of
-/// every project that the author of the message can open.
+/// A project's chat reads that project's repositories, a chat without a project reads those of every
+/// project. The author of the message must still be a member, who can open every project.
 async fn readable_repositories(
     session: &AgentSession,
     prompt_entry_id: Uuid,
+    repository_id: Option<Uuid>,
 ) -> laravel::Result<Vec<LinkedRepository>> {
     let workspace_id = session.workspace_id;
     let project_id = session.project_id;
-    if project_id.is_none() {
-        let author_id = SessionEntry::first_where(
-            SessionEntry::workspace_id.eq(workspace_id)
-                & SessionEntry::session_id.eq(session.id)
-                & SessionEntry::id.eq(prompt_entry_id),
-        )
-        .await?
-        .and_then(|prompt| prompt.author_id)
-        .ok_or_else(|| laravel::abort(403))?;
-        // A key limited to some projects cannot write in a chat, so a member can open every project.
-        if !is_active_member(workspace_id, author_id).await? {
-            return Err(laravel::abort(403));
-        }
+    let author_id = SessionEntry::first_where(
+        SessionEntry::workspace_id.eq(workspace_id)
+            & SessionEntry::session_id.eq(session.id)
+            & SessionEntry::id.eq(prompt_entry_id),
+    )
+    .await?
+    .and_then(|prompt| prompt.author_id)
+    .ok_or_else(|| laravel::abort(403))?;
+    if !is_active_member(workspace_id, author_id).await? {
+        return Err(laravel::abort(403));
     }
 
     db::query!(
@@ -193,6 +191,7 @@ async fn readable_repositories(
          JOIN projects p ON p.id = r.project_id AND p.workspace_id = r.workspace_id
          JOIN code_hosts c ON c.id = r.code_host_id AND c.workspace_id = r.workspace_id
          WHERE r.workspace_id = {workspace_id} AND ({project_id}::uuid IS NULL OR r.project_id = {project_id})
+         AND ({repository_id}::uuid IS NULL OR r.id = {repository_id})
          AND c.state = 'active' AND c.kind = 'github' ORDER BY r.path LIMIT {MAX_LISTED_REPOSITORIES}"
     )
     .select_as::<LinkedRepository>()
@@ -206,14 +205,14 @@ async fn read(repository: &LinkedRepository, name: &str, arguments: &Value) -> l
                 .as_str()
                 .filter(|words| !words.trim().is_empty() && words.len() <= MAX_QUERY_BYTES)
                 .ok_or_else(unavailable)?;
-            let matches = github::search_code(
+            let found = github::search_code(
                 repository.installation_id()?,
                 repository.host_repository_id,
                 &repository.path,
                 words,
             )
             .await?;
-            Ok(serde_json::to_value(matches)?)
+            Ok(serde_json::to_value(found)?)
         }
         "repository_tree" | "repository_read" => {
             let path = checked_path(arguments["path"].as_str().ok_or_else(unavailable)?)?;

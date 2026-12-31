@@ -4,7 +4,7 @@ use app::models::{AgentSession, CodeHost, CodeHostKind, CodeHostState, Repositor
 use axum::routing::post;
 use axum::{Json, Router};
 use laravel::db;
-use laravel::http::client;
+use laravel::http::client::{self, HttpFake};
 use laravel::model::create;
 use laravel::queue;
 use laravel::str::Uuid;
@@ -25,6 +25,16 @@ const REPOSITORY_TOOLS: [&str; 6] = [
     "repository_pull_requests",
     "repository_pull_request",
 ];
+
+/// A fake GitHub that hands installation 101 a token, and fails a request it has no answer for.
+fn a_fake_github() -> HttpFake {
+    let expires_at = laravel::now().plus(1.hour()).timestamp();
+
+    client::fake().prevent_stray_requests().with(
+        "api.github.com/app/installations/101/access_tokens",
+        json!({ "token": "fixture-token", "expires_at": expires_at }),
+    )
+}
 
 async fn a_code_host(workspace: &Workspace, installation_id: &str) -> CodeHost {
     create!(CodeHost {
@@ -191,8 +201,8 @@ async fn a_ref_that_is_another_expression_is_refused(app: Application) {
     github.assert_nothing_sent();
 }
 
-// A message from someone who left reads no code.
-// GIVEN a chat without a project that grace started
+// A message from someone who left reads no code, also in a project's chat.
+// GIVEN a chat of PAY that grace started
 // WHEN grace is removed from "acme"
 // THEN the chat lists no repository for that message
 #[laravel::test(app = configured_app)]
@@ -201,7 +211,7 @@ async fn a_removed_members_message_reads_no_repository(app: Application) {
     let setup = linked_repositories(&app).await;
     let grace = a_user("grace@example.com").await;
     join(&setup.acme, &grace, "member").await;
-    let chat = a_chat(&app, &grace, &setup.agent, None).await;
+    let chat = a_chat(&app, &grace, &setup.agent, Some(&setup.pay)).await;
     let grace_id = grace.id;
     db::query!("UPDATE workspace_members SET removed_at = now() WHERE user_id = {grace_id}")
         .statement()
@@ -221,18 +231,12 @@ async fn a_code_search_cannot_leave_its_repository(app: Application) {
     let _queue = queue::fake();
     let setup = linked_repositories(&app).await;
     let chat = a_chat(&app, &setup.ada, &setup.agent, Some(&setup.pay)).await;
-    let expires_at = laravel::now().plus(1.hour()).timestamp();
     let found = |path: &str, repository_id: i64| json!({"path":path,"repository":{"id":repository_id},"text_matches":[{"fragment":"secret"}]});
-    let github = client::fake()
-        .prevent_stray_requests()
-        .with(
-            "api.github.com/app/installations/101/access_tokens",
-            json!({ "token": "fixture-token", "expires_at": expires_at }),
-        )
-        .with(
-            "api.github.com/search/code?*",
-            json!({ "items": [found("src/pay.rs", 201), found("src/private.rs", 999)] }),
-        );
+    let items = [found("src/pay.rs", 201), found("src/private.rs", 999)];
+    let github = a_fake_github().with(
+        "api.github.com/search/code?*",
+        json!({ "incomplete_results": true, "items": items }),
+    );
 
     let arguments = json!({"repository_id":setup.api,"query":"repo:other/x \"secret"});
     let matches = assistant_code::call(&chat.0, chat.1, "repository_search", arguments)
@@ -241,11 +245,50 @@ async fn a_code_search_cannot_leave_its_repository(app: Application) {
 
     assert_eq!(
         matches,
-        json!([{"path":"src/pay.rs","text_matches":[{"fragment":"secret"}]}])
+        json!({"incomplete_results":true,"items":[{"path":"src/pay.rs","text_matches":[{"fragment":"secret"}]}]})
     );
     github.assert_sent(|request| {
         request.url()
             == "https://api.github.com/search/code?q=%22repo%3Aother%2Fx%22+%22secret%22+repo%3Aacme%2Fapi&per_page=20"
+    });
+}
+
+// The assistant reads a file on a branch, and a pull request whose diff is large.
+// GIVEN a chat of PAY
+// WHEN it reads src/pay.rs on the branch "release", then pull request 7 with a diff over 64 KiB
+// THEN GitHub is asked for that file on "release", and the text comes back
+// AND the diff is asked for as a diff, cut at 64 KiB and marked as cut
+#[laravel::test(app = configured_app)]
+async fn a_branch_file_and_a_large_pull_request_diff_are_read(app: Application) {
+    let _queue = queue::fake();
+    let setup = linked_repositories(&app).await;
+    let chat = a_chat(&app, &setup.ada, &setup.agent, Some(&setup.pay)).await;
+    let answer = |repository: Value| json!({ "data": { "repository": repository } });
+    let file = json!({"databaseId":201,"object":{"text":"fn pay() {}","isTruncated":false}});
+    let pull = json!({"databaseId":201,"pullRequest":{"number":7,"body":"Adds euros."}});
+    let github = a_fake_github()
+        .with(
+            "api.github.com/graphql",
+            client::sequence().push(answer(file)).push(answer(pull)),
+        )
+        .with("api.github.com/repos/acme/api/pulls/7", "+euro\n".repeat(20_000));
+
+    let arguments = json!({"repository_id":setup.api,"path":"src/pay.rs","ref":"release"});
+    let text = assistant_code::call(&chat.0, chat.1, "repository_read", arguments)
+        .await
+        .expect("a file");
+    let arguments = json!({"repository_id":setup.api,"number":7});
+    let pull = assistant_code::call(&chat.0, chat.1, "repository_pull_request", arguments)
+        .await
+        .expect("a pull request");
+
+    assert_eq!(text, "fn pay() {}");
+    assert_eq!(pull["diff"].as_str().map(str::len), Some(64 * 1024));
+    assert_eq!(pull["diff_truncated"], true);
+    github.assert_sent(|request| request.data()["variables"]["expression"] == "release:src/pay.rs");
+    github.assert_sent(|request| {
+        request.url().ends_with("/repos/acme/api/pulls/7")
+            && request.has_header("accept", "application/vnd.github.diff")
     });
 }
 

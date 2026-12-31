@@ -99,6 +99,12 @@ pub(crate) struct GithubReviewComment {
 }
 
 #[derive(Deserialize, Serialize)]
+pub(crate) struct GithubCodeSearch {
+    pub incomplete_results: bool,
+    pub items: Vec<GithubCodeMatch>,
+}
+
+#[derive(Deserialize, Serialize)]
 pub(crate) struct GithubCodeMatch {
     pub path: String,
     #[serde(default)]
@@ -278,21 +284,29 @@ async fn send_raw(mut request: PendingRequest) -> laravel::Result<StreamedRespon
 
 async fn send_app(request: PendingRequest) -> laravel::Result<StreamedResponse> {
     let response = send_raw(request).await?;
-    if matches!(response.status().as_u16(), 403 | 429) {
-        let delay = response
-            .header("retry-after")
-            .and_then(|seconds| seconds.parse::<i64>().ok())
-            .filter(|seconds| *seconds >= 0);
-        let reset = (response.header("x-ratelimit-remaining") == Some("0"))
-            .then(|| response.header("x-ratelimit-reset")?.parse::<i64>().ok())
-            .flatten()
-            .map(|reset| reset.saturating_sub(laravel::now().timestamp().as_second()));
-        if let Some(seconds) = delay.or(reset) {
-            return Err(GithubRateLimit(seconds.clamp(1, MAX_RATE_LIMIT_DELAY_SECONDS)).into());
-        }
+    if matches!(response.status().as_u16(), 403 | 429)
+        && let Some(seconds) = rate_limit_delay(&response)
+    {
+        return Err(GithubRateLimit(seconds).into());
     }
 
     Ok(response)
+}
+
+/// The seconds to wait, when the headers of a response say that a limit is spent.
+fn rate_limit_delay(response: &StreamedResponse) -> Option<i64> {
+    let delay = response
+        .header("retry-after")
+        .and_then(|seconds| seconds.parse::<i64>().ok())
+        .filter(|seconds| *seconds >= 0);
+    let reset = (response.header("x-ratelimit-remaining") == Some("0"))
+        .then(|| response.header("x-ratelimit-reset")?.parse::<i64>().ok())
+        .flatten()
+        .map(|reset| reset.saturating_sub(laravel::now().timestamp().as_second()));
+
+    delay
+        .or(reset)
+        .map(|seconds| seconds.clamp(1, MAX_RATE_LIMIT_DELAY_SECONDS))
 }
 
 pub(crate) fn repository_path(path: &str) -> Option<(&str, &str)> {
@@ -470,7 +484,15 @@ pub(crate) async fn repository_query(
     let request = APP_CLIENT
         .post("https://api.github.com/graphql")
         .json(json!({"query": query, "variables": variables}));
-    let mut result: Value = read_with_installation_token(installation_id, request).await?;
+    let response = send_with_installation_token(installation_id, request).await?;
+    let delay = rate_limit_delay(&response);
+    let mut result: Value = read(response).await?;
+    // GraphQL reports a spent rate limit as a 200 with errors.
+    if !result["errors"].is_null()
+        && let Some(seconds) = delay
+    {
+        return Err(GithubRateLimit(seconds).into());
+    }
     // A GitHub path can be reassigned to another repository.
     if !result["errors"].is_null() || result["data"]["repository"]["databaseId"] != repository_id {
         return Err(github_error());
@@ -485,12 +507,7 @@ pub(crate) async fn search_code(
     repository_id: i64,
     repository: &str,
     query: &str,
-) -> laravel::Result<Vec<GithubCodeMatch>> {
-    #[derive(Deserialize)]
-    struct Page {
-        items: Vec<GithubCodeMatch>,
-    }
-
+) -> laravel::Result<GithubCodeSearch> {
     repository_path(repository).ok_or_else(github_error)?;
     // Inside quotes a word is literal text, so none works as a qualifier such as `repo:`.
     let words: String = query
@@ -505,11 +522,11 @@ pub(crate) async fn search_code(
             ("per_page", CODE_MATCHES_PER_PAGE.to_string()),
         ])
         .accept("application/vnd.github.text-match+json");
-    let mut page: Page = read_with_installation_token(installation_id, request).await?;
+    let mut found: GithubCodeSearch = read_with_installation_token(installation_id, request).await?;
     // The installation also reaches repositories that no project links.
-    page.items.retain(|item| item.repository.id == repository_id);
+    found.items.retain(|item| item.repository.id == repository_id);
 
-    Ok(page.items)
+    Ok(found)
 }
 
 /// The first `max_bytes` of the diff, and whether that cut it. `None` when GitHub finds it too large to render.
