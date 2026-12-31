@@ -28,10 +28,12 @@ const PanelSlotsContext = createContext<PanelSlots | undefined>(undefined)
 type PanelLayoutProps = {
     /** The page fills the panel and draws no header. */
     isZen?: boolean
+    /** A row under the header that stays mounted while the page changes. */
+    tabs?: ReactNode
     children: ReactNode
 }
 
-export function PanelLayout({ isZen, children }: PanelLayoutProps) {
+export function PanelLayout({ isZen, tabs, children }: PanelLayoutProps) {
     const [header, setHeader] = useState<HTMLElement | null>(null)
     const [toolbar, setToolbar] = useState<HTMLElement | null>(null)
     const slots = useMemo(() => ({ header, toolbar }), [header, toolbar])
@@ -43,13 +45,15 @@ export function PanelLayout({ isZen, children }: PanelLayoutProps) {
             <div className="@container/panel flex min-h-0 flex-1 flex-col">
                 <div
                     className={cn(
-                        "flex shrink-0 items-center border-line-secondary has-[header]:border-b max-md:sticky max-md:top-0 max-md:z-10 max-md:border-b-0! max-md:bg-panel max-md:pt-[env(safe-area-inset-top)]",
+                        "flex shrink-0 items-center border-line-secondary max-md:sticky max-md:top-0 max-md:z-10 max-md:border-b-0! max-md:bg-panel max-md:pt-[env(safe-area-inset-top)]",
+                        !tabs && "has-[header]:border-b",
                         isZen && "not-has-[header]:hidden",
                     )}
                 >
                     <SidebarToggle className="ml-2 shrink-0" />
                     <div ref={setHeader} className="min-w-0 flex-1" />
                 </div>
+                {tabs}
                 <div ref={setToolbar} className="contents" />
                 <div className="flex min-h-0 flex-1">
                     <div
