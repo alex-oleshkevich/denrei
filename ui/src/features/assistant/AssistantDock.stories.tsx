@@ -1,10 +1,10 @@
 import { useEffect, useRef } from "react"
+import { assistantStore, CLOSED_ASSISTANT, chatKeyOf } from "@/lib/assistant-store"
 import { ScreenAt } from "@/test/screen-story"
 import { mockAgentChoices, mockSession } from "@/test/session-handlers"
 import { sampleAssistantChoice, sampleAssistantSession } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
 import { AssistantButton, AssistantDock, type AssistantDockProps } from "./AssistantDock"
-import { assistantStore, CLOSED_ASSISTANT, chatKeyOf } from "./assistant-store"
 
 type BesideTextProps = AssistantDockProps & { isTextSelected?: boolean }
 
