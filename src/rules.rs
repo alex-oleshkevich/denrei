@@ -3,7 +3,7 @@ use std::ops::RangeInclusive;
 use laravel::validation::{Field, RuleError, ValidationRule};
 
 /// In a name they make it pose as another, look empty, or display reversed.
-const INVISIBLE_FORMAT_CHARACTERS: [RangeInclusive<char>; 25] = [
+const INVISIBLE_FORMAT_CHARACTERS: [RangeInclusive<char>; 24] = [
     '\u{00AD}'..='\u{00AD}',
     '\u{0600}'..='\u{0605}',
     '\u{061C}'..='\u{061C}',
@@ -28,7 +28,6 @@ const INVISIBLE_FORMAT_CHARACTERS: [RangeInclusive<char>; 25] = [
     '\u{1D173}'..='\u{1D17A}',
     '\u{E0001}'..='\u{E0001}',
     '\u{E0020}'..='\u{E007F}',
-    '\u{E0100}'..='\u{E01EF}',
 ];
 
 /// A name reaches email headers and other people's screens, where those break the message or hide what it says.
