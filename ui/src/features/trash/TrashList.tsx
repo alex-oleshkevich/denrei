@@ -41,7 +41,7 @@ export function TrashList({ label, items, isLoading, error, onRetry, noMatch }: 
                 label={label}
                 items={rows}
                 renderRow={(item, props) => (
-                    <TrashRow {...props} item={item} getActions={getActions} onFocusItem={setFocusedId} />
+                    <TrashRow {...props} item={item} getActions={getActions} setFocusedId={setFocusedId} />
                 )}
             />
             {focused && <FocusedTrashItem context={focused.context} />}

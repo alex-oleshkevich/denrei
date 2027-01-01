@@ -9,7 +9,7 @@ import { ListFilter } from "lucide-react"
 import { type ComponentProps, useDeferredValue, useMemo, useState } from "react"
 import { commandActions, usePageCommandContext } from "@/commands"
 import type { WorkspaceLabel } from "@/features/issues"
-import { TrashEmpty } from "@/features/trash"
+import { type FocusedIdSetter, TrashEmpty, useRowFocus } from "@/features/trash"
 import { withContextMenu } from "@/hoc/withContextMenu"
 import { formatDate } from "@/lib/dates"
 
@@ -26,7 +26,7 @@ export function TrashedLabels({ labels, isLoading, error, onRetry, onRestore }: 
     const [focusedId, setFocusedId] = useState<string>()
     const needle = useDeferredValue(query.trim().toLowerCase())
     const shown = useMemo(() => labels.filter((label) => label.name.toLowerCase().includes(needle)), [labels, needle])
-    const focused = labels.find((label) => label.label_id === focusedId)
+    const focused = shown.find((label) => label.label_id === focusedId)
 
     return (
         <BlockState
@@ -54,7 +54,7 @@ export function TrashedLabels({ labels, isLoading, error, onRetry, onRestore }: 
                             key={label.label_id}
                             label={label}
                             onRestore={onRestore}
-                            onFocusLabel={setFocusedId}
+                            setFocusedId={setFocusedId}
                         />
                     ))}
                 </SettingsBox>
@@ -89,14 +89,15 @@ function FocusedLabel(props: RestoreProps) {
     return null
 }
 
-type TrashedLabelRowProps = Omit<ComponentProps<"div">, "title"> &
-    RestoreProps & { onFocusLabel: (label_id: string) => void }
+type TrashedLabelRowProps = Omit<ComponentProps<"div">, "title"> & RestoreProps & { setFocusedId: FocusedIdSetter }
 
-function TrashedLabelRowView({ label, onRestore, onFocusLabel, ...props }: TrashedLabelRowProps) {
+function TrashedLabelRowView({ label, onRestore, setFocusedId, ...props }: TrashedLabelRowProps) {
+    const rowFocus = useRowFocus(label.label_id, setFocusedId)
+
     return (
         <SettingsRow
             {...props}
-            onFocus={() => onFocusLabel(label.label_id)}
+            {...rowFocus}
             icon={<HueDot hue={label.hue} />}
             title={<span className="block truncate">{label.name}</span>}
             description={label.deleted_at && `Deleted ${formatDate(label.deleted_at)}`}

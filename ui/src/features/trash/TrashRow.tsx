@@ -7,6 +7,7 @@ import type { ComponentProps, ReactElement, ReactNode } from "react"
 import { withContextMenu } from "@/hoc/withContextMenu"
 import { formatDate } from "@/lib/dates"
 import type { TrashItem } from "./TrashList"
+import { type FocusedIdSetter, useRowFocus } from "./use-row-focus"
 
 export type TrashRowData = {
     id: string
@@ -21,14 +22,14 @@ export type TrashRowData = {
 export type TrashRowProps = Omit<ComponentProps<"div">, "children"> & {
     item: TrashItem
     getActions: (item: TrashItem) => readonly RowMenuAction[]
-    onFocusItem?: (id: string) => void
+    setFocusedId?: FocusedIdSetter
 }
 
-function TrashRowView({ item, getActions, onFocusItem, ...props }: TrashRowProps) {
+function TrashRowView({ item, getActions, setFocusedId, ...props }: TrashRowProps) {
     const { title, code, icon, link } = item
     const deleted = `Deleted ${formatDate(item.deleted_at)}`
     const isMobile = useIsMobile()
-    const onFocus = () => onFocusItem?.(item.id)
+    const rowFocus = useRowFocus(item.id, setFocusedId)
     const buttons = getActions(item).map(
         (action) =>
             "onSelect" in action && (
@@ -48,7 +49,7 @@ function TrashRowView({ item, getActions, onFocusItem, ...props }: TrashRowProps
         return (
             <TwoLineRow
                 {...props}
-                onFocus={onFocus}
+                {...rowFocus}
                 title={title}
                 meta={code ? `${code} · ${deleted}` : deleted}
                 icon={icon}
@@ -58,7 +59,7 @@ function TrashRowView({ item, getActions, onFocusItem, ...props }: TrashRowProps
         )
     }
     return (
-        <ListRow {...props} onFocus={onFocus}>
+        <ListRow {...props} {...rowFocus}>
             {code && (
                 <RowColumn priority={1}>
                     <span className="tabular min-w-[9ch] shrink-0 whitespace-nowrap text-fg-tertiary text-meta">
