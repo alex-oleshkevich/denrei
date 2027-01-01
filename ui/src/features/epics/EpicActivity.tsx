@@ -37,6 +37,8 @@ export function EpicActivity({ activity, comments, pages, isLoading, hasError, o
     return (
         <ActivityFeed
             {...feed}
+            // History that loads after the comments would move the linked comment away.
+            linkedCommentId={isLoading ? undefined : feed.linkedCommentId}
             isFlat
             heading={<StatusUpdateBox onPost={onPost} renderReference={renderReference} />}
             status={
