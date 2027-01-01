@@ -39,6 +39,7 @@ const BAND_GAP_PX = 4
 const BAND_ESTIMATE_PX = 36
 const MOBILE_BAND_PX = 44
 const ROW_ESTIMATE_PX = 40
+const MOBILE_ROW_ESTIMATE_PX = 64
 const OVERSCAN_ROWS = 12
 const SKELETON_ROWS = 8
 const SAVED_LIST_POSITIONS = 8
@@ -48,13 +49,14 @@ type RowItem = { type: "row"; group_id: string; issue: IssueData }
 type ListItem = { type: "band"; group: IssueGroup; collapsed: boolean } | RowItem
 
 const rowKeyOf = ({ group_id, issue }: RowItem) => `${group_id}:${issue.issue_id}`
+const listItemKey = (item: ListItem) => (item.type === "band" ? `band:${item.group.group_id}` : rowKeyOf(item))
 
 const NO_COLLAPSED: ReadonlySet<string> = new Set()
 const NO_SEARCH: IssueViewSearch = {}
 
 const phoneListPositions = new Map<
     string,
-    { offset: number; measurements: VirtualItem[]; rowHeight: number; collapsed: ReadonlySet<string> }
+    { anchor: VirtualItem; offsetFromAnchor: number; collapsed: ReadonlySet<string> }
 >()
 
 export type IssueListProps = {
@@ -152,22 +154,34 @@ export function IssueList({
     const listRef = useRef<HTMLDivElement>(null)
     const { activeBand, rangeExtractor } = useStickyBand(bandIndexes)
     const bandHeight = isMobile ? MOBILE_BAND_PX : BAND_ESTIMATE_PX
-    const lastRowHeight = useRef(savedPosition?.rowHeight ?? ROW_ESTIMATE_PX)
+    const lastRowHeight = useRef(ROW_ESTIMATE_PX)
+    const estimateSize = (index: number) => {
+        if (items[index]?.type === "band") return bandHeight + (index === 0 ? 0 : BAND_GAP_PX)
+        return isMobile ? MOBILE_ROW_ESTIMATE_PX : lastRowHeight.current
+    }
     const virtualizer = useVirtualizer({
         count: items.length,
         getScrollElement: () => scrollRef.current,
-        initialOffset: savedPosition?.offset,
-        initialMeasurementsCache: savedPosition?.measurements,
-        estimateSize: (index) =>
-            items[index]?.type === "band" ? bandHeight + (index === 0 ? 0 : BAND_GAP_PX) : lastRowHeight.current,
+        initialOffset: () => {
+            if (!savedPosition) return 0
+            const anchorIndex = items.findIndex((item) => listItemKey(item) === savedPosition.anchor.key)
+            if (anchorIndex < 0) return 0
+
+            let offset = savedPosition.offsetFromAnchor
+            for (let index = 0; index < anchorIndex; index++) offset += estimateSize(index)
+            return offset
+        },
+        // Seed the anchor's size so remeasuring it preserves the point inside the row.
+        initialMeasurementsCache: savedPosition ? [savedPosition.anchor] : undefined,
+        estimateSize,
         measureElement: (element) => {
             const height = element.getBoundingClientRect().height
-            if (height > 0 && element.hasAttribute("data-list-row")) lastRowHeight.current = height
+            if (!isMobile && height > 0 && element.hasAttribute("data-list-row")) lastRowHeight.current = height
             return height
         },
         getItemKey: (index) => {
             const item = items[index]
-            return item?.type === "band" ? `band:${item.group.group_id}` : item ? rowKeyOf(item) : index
+            return item ? listItemKey(item) : index
         },
         rangeExtractor,
         scrollPaddingStart: bandHeight,
@@ -181,12 +195,13 @@ export function IssueList({
                 return
             const offset = scrollRef.current?.scrollTop
             if (offset === undefined) return
+            const anchor = virtualizer.getVirtualItemForOffset(offset + (groupBy === "none" ? 0 : MOBILE_BAND_PX))
+            if (!anchor) return
 
             phoneListPositions.delete(historyKey)
             phoneListPositions.set(historyKey, {
-                offset,
-                measurements: virtualizer.takeSnapshot(),
-                rowHeight: lastRowHeight.current,
+                anchor,
+                offsetFromAnchor: offset - anchor.start,
                 collapsed,
             })
             if (phoneListPositions.size > SAVED_LIST_POSITIONS) {
@@ -194,7 +209,7 @@ export function IssueList({
                 if (!oldest.done) phoneListPositions.delete(oldest.value)
             }
         })
-    }, [collapsed, historyKey, router, virtualizer, workspace])
+    }, [collapsed, groupBy, historyKey, router, virtualizer, workspace])
 
     const [cursor, setCursor] = useState<{ rowKey: string | undefined; isByKeyboard: boolean }>()
     const cursorKey = cursor?.rowKey
