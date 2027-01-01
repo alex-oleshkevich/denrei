@@ -549,14 +549,12 @@ async fn a_merge_checks_required_criteria_for_each_linked_issue(app: Application
             .json();
         let comments = comments.as_array().unwrap();
         assert_eq!(comments.len(), usize::from(blocked));
-        if blocked {
-            assert!(
-                comments[0]["body"]
-                    .as_str()
-                    .unwrap()
-                    .contains("required acceptance criteria")
-            );
-        }
+        assert!(comments.iter().all(|comment| {
+            comment["body"]
+                .as_str()
+                .unwrap()
+                .contains("required acceptance criteria")
+        }));
         let issue = app
             .get(format!("/api/workspaces/acme/issues/{key}"))
             .acting_as(&linked.owner)
