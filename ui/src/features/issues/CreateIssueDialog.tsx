@@ -268,7 +268,6 @@ function CreateIssueForm({
             width={DIALOG_WIDTH_PX}
             initialFocus={titleRef}
         >
-            {/* biome-ignore lint/a11y/noStaticElementInteractions: Cmd+Enter submits from any field of the form */}
             <div onKeyDownCapture={onKeyDown} className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
                     <input
@@ -283,7 +282,9 @@ function CreateIssueForm({
                                 !event.nativeEvent.isComposing
                             ) {
                                 event.preventDefault()
-                                descriptionRef.current?.querySelector<HTMLElement>('[aria-label="Description"]')?.focus()
+                                descriptionRef.current
+                                    ?.querySelector<HTMLElement>('[aria-label="Description"]')
+                                    ?.focus()
                             }
                         }}
                         maxLength={TITLE_MAX_LENGTH}
