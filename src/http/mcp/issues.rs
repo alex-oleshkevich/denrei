@@ -425,6 +425,9 @@ impl Denrei {
             require_passed_criteria: Sometimes::Missing,
             wake_on_ci_errors: Sometimes::Missing,
             wake_on_reviews: Sometimes::Missing,
+            assistant_provider_id: Sometimes::Missing,
+            assistant_model: Sometimes::Missing,
+            assistant_effort: Sometimes::Missing,
         };
         change.validate().await?;
         let view = update_project(caller.workspace_id, project.id, &change).await?;

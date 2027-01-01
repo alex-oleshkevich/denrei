@@ -49,6 +49,9 @@ pub struct Project {
     pub wake_on_ci_errors: bool,
     #[default]
     pub wake_on_reviews: bool,
+    pub assistant_provider_id: Option<Uuid>,
+    pub assistant_model: Option<String>,
+    pub assistant_effort: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

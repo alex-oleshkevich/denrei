@@ -12,7 +12,7 @@ use crate::actions::files::{drop_orphaned_references, mark_project_files, projec
 use crate::actions::members::lock_workspace;
 use crate::actions::pull_requests::delete_orphaned_pull_requests;
 use crate::actions::release_versions::CalverFormat;
-use crate::models::{Hue, Project, VersionScheme};
+use crate::models::{AiProvider, Hue, Project, VersionScheme};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
@@ -36,6 +36,11 @@ pub struct ProjectChange {
     pub require_passed_criteria: Sometimes<bool>,
     pub wake_on_ci_errors: Sometimes<bool>,
     pub wake_on_reviews: Sometimes<bool>,
+    pub assistant_provider_id: Sometimes<Option<Uuid>>,
+    #[validate(max_length(100), NoHiddenCharacters)]
+    pub assistant_model: Sometimes<Option<String>>,
+    #[validate(max_length(100), NoHiddenCharacters)]
+    pub assistant_effort: Sometimes<Option<String>>,
 }
 
 #[derive(Serialize)]
@@ -50,6 +55,9 @@ pub struct ProjectView {
     pub(crate) require_passed_criteria: bool,
     pub(crate) wake_on_ci_errors: bool,
     pub(crate) wake_on_reviews: bool,
+    pub(crate) assistant_provider_id: Option<Uuid>,
+    pub(crate) assistant_model: Option<String>,
+    pub(crate) assistant_effort: Option<String>,
     pub(crate) repositories: Vec<ProjectRepositoryView>,
 }
 
@@ -82,6 +90,9 @@ impl From<&Project> for ProjectView {
             require_passed_criteria: project.require_passed_criteria,
             wake_on_ci_errors: project.wake_on_ci_errors,
             wake_on_reviews: project.wake_on_reviews,
+            assistant_provider_id: project.assistant_provider_id,
+            assistant_model: project.assistant_model.clone(),
+            assistant_effort: project.assistant_effort.clone(),
             repositories,
         }
     }
@@ -203,6 +214,46 @@ pub async fn ensure_key_is_free(workspace_id: Uuid, key: &str, except: Option<Uu
     Ok(())
 }
 
+async fn assistant_defaults(
+    project: &Project,
+    change: &ProjectChange,
+) -> laravel::Result<(Option<Uuid>, Option<String>, Option<String>)> {
+    let assistant_provider_id = change
+        .assistant_provider_id
+        .present()
+        .copied()
+        .unwrap_or(project.assistant_provider_id);
+    let provider_changed = assistant_provider_id != project.assistant_provider_id;
+    let assistant_default = |field: &str, input: &Sometimes<Option<String>>, current: &Option<String>| match input {
+        Sometimes::Present(Some(value)) if value.trim().is_empty() => {
+            Err(InvalidInput::new().with(field, "Enter a non-blank value."))
+        }
+        Sometimes::Present(value) => Ok(value.clone()),
+        Sometimes::Missing if provider_changed => Ok(None),
+        Sometimes::Missing => Ok(current.clone()),
+    };
+    let assistant_model = assistant_default("assistant_model", &change.assistant_model, &project.assistant_model)?;
+    let assistant_effort = assistant_default("assistant_effort", &change.assistant_effort, &project.assistant_effort)?;
+
+    if let Some(provider_id) = assistant_provider_id {
+        if assistant_model.is_none() {
+            invalid!(assistant_model => "Choose a model.");
+        }
+        if provider_changed
+            && !AiProvider::query()
+                .filter(AiProvider::workspace_id.eq(project.workspace_id) & AiProvider::id.eq(provider_id))
+                .exists()
+                .await?
+        {
+            invalid!(assistant_provider_id => "Choose a provider in this workspace.");
+        }
+    } else if assistant_model.is_some() || assistant_effort.is_some() {
+        invalid!(assistant_provider_id => "Choose a provider.");
+    }
+
+    Ok((assistant_provider_id, assistant_model, assistant_effort))
+}
+
 pub async fn update_project(
     workspace_id: Uuid,
     project_id: Uuid,
@@ -252,6 +303,8 @@ pub async fn update_project(
             .present()
             .copied()
             .unwrap_or(project.wake_on_reviews);
+        let (assistant_provider_id, assistant_model, assistant_effort) = assistant_defaults(&project, change).await?;
+
         ensure_key_is_free(workspace_id, &key, Some(project.id)).await?;
         update!(project {
             name,
@@ -262,7 +315,10 @@ pub async fn update_project(
             calver_format,
             require_passed_criteria,
             wake_on_ci_errors,
-            wake_on_reviews
+            wake_on_reviews,
+            assistant_provider_id,
+            assistant_model,
+            assistant_effort
         })
         .await?;
         let change = Change {
