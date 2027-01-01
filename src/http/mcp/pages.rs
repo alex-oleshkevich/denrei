@@ -86,16 +86,12 @@ async fn page_value(caller: &Caller, page: &Page) -> Result<Value, ToolError> {
     }))
 }
 
-async fn page_reply(caller: &Caller, page: &Page) -> ToolResult {
-    reply(page_value(caller, page).await?)
-}
-
 async fn page_write_reply(caller: &Caller, page: &Page) -> ToolResult {
     if matches!(caller.origin, Origin::Prompt { .. }) {
         return reply(json!({ "page": page_summary(caller.workspace_id, page).await? }));
     }
 
-    page_reply(caller, page).await
+    reply(page_value(caller, page).await?)
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -262,7 +258,7 @@ impl Denrei {
         ensure_pages_in_scope(&caller, [page_id]).await?;
         let page = restore_page(caller.workspace_id, caller.user_id, page_id).await?;
 
-        page_reply(&caller, &page).await
+        page_write_reply(&caller, &page).await
     }
 
     #[tool(description = "Create a page in a project or the wiki, or under a parent page.")]
@@ -292,7 +288,7 @@ impl Denrei {
 
         let page = duplicate_page(caller.workspace_id, caller.user_id, page_id, &caller.projects).await?;
 
-        page_reply(&caller, &page).await
+        page_write_reply(&caller, &page).await
     }
 
     #[tool(
@@ -392,7 +388,7 @@ impl Denrei {
         )
         .await?
         {
-            PageWrite::Saved(page) | PageWrite::Conflict(page) => page_reply(&caller, &page).await,
+            PageWrite::Saved(page) | PageWrite::Conflict(page) => page_write_reply(&caller, &page).await,
         }
     }
 }
