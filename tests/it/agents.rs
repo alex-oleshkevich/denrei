@@ -148,6 +148,12 @@ async fn code_access_stays_with_its_provider(app: Application) {
         .acting_as(&owner)
         .await
         .assert_no_content();
+    app.get("/api/workspaces/acme/agent-settings")
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_json_path("0.effort", "low")
+        .assert_json_path("0.can_read_code", true);
     app.put(&settings)
         .json(json!({"provider_id":ids[1], "model":"test-model", "can_read_code":true}))
         .acting_as(&owner)

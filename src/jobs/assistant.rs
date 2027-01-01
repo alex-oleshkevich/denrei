@@ -127,6 +127,13 @@ impl RunAssistant {
         Ok(current == Some(prompt_id))
     }
 
+    async fn ensure_active(&self, agent_id: Uuid, prompt_id: Uuid) -> laravel::Result<()> {
+        if !self.active(prompt_id).await? || find_active_agent(self.workspace_id, agent_id).await?.is_none() {
+            return Err(laravel::abort(409));
+        }
+        Ok(())
+    }
+
     async fn stopped(&self, prompt_id: Uuid) -> laravel::Result<()> {
         loop {
             tokio::time::sleep(STOP_CHECK).await;
@@ -293,9 +300,7 @@ impl RunAssistant {
         let mut input = 0;
         let mut output = 0;
         for step in 0..limits(session).0 {
-            if find_active_agent(workspace_id, session.agent_id).await?.is_none() || !self.active(prompt.id).await? {
-                return Err(laravel::abort(409));
-            }
+            self.ensure_active(session.agent_id, prompt.id).await?;
             if step > 0 && code_access && !Self::can_read_code(session, &provider).await? {
                 return Err(laravel::abort(403));
             }
@@ -339,10 +344,7 @@ impl RunAssistant {
             };
             messages.push(turn.message.clone());
             for call in calls {
-                if !self.active(prompt.id).await? || find_active_agent(workspace_id, session.agent_id).await?.is_none()
-                {
-                    return Err(laravel::abort(409));
-                }
+                self.ensure_active(session.agent_id, prompt.id).await?;
                 let name = call["function"]["name"].as_str().ok_or_else(|| laravel::abort(502))?;
                 let Ok(arguments) = serde_json::from_str(call["function"]["arguments"].as_str().unwrap_or_default())
                 else {
