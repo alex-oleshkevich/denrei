@@ -13,7 +13,7 @@ use crate::actions::members::lock_workspace;
 use crate::actions::plans::facts::{FactChange, NewFact, fact_rows, insert_fact, set_fact_trashed, update_fact};
 use crate::actions::plans::grill::ask_round;
 use crate::actions::plans::items::{NewItemKind, NewPlanItem, PlanItemChange, change_row, insert_item, trash_item};
-use crate::actions::plans::{PlanRename, find_plan, move_plan, plan_rows, save, save_content};
+use crate::actions::plans::{PlanUpdate, find_plan, move_plan, plan_rows, save, save_content};
 use crate::actions::projects::ProjectScope;
 use crate::models::{AnswerOption, FactSource, Plan, PlanItem, PlanItemKind};
 use crate::sync::Action;
@@ -371,7 +371,13 @@ pub async fn write_plan(
     }
 
     if let Some(title) = &write.title {
-        PlanRename { title: title.clone() }.validate().await?;
+        let title = Sometimes::Present(title.clone());
+        PlanUpdate {
+            title,
+            project_id: None,
+        }
+        .validate()
+        .await?;
     }
 
     db::transaction(async |tx| {

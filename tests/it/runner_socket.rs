@@ -837,6 +837,7 @@ async fn queued_in(
         world.workspace.id,
         world.owner_id,
         NewSession {
+            is_direct_human: false,
             project_id,
             agent_id,
             text: text.to_owned(),
@@ -937,6 +938,7 @@ async fn runner_choices_reach_the_composer_and_return_on_the_prompt(app: Applica
         world.workspace.id,
         world.owner_id,
         NewSession {
+            is_direct_human: false,
             project_id: None,
             agent_id: agent.id,
             text: "Hello".into(),
@@ -967,6 +969,7 @@ async fn a_plan_chat_names_its_plan_to_the_agent_only(app: Application) {
     let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
     let mut runner = world.online(&token, "laptop").await;
     let session = NewSession {
+        is_direct_human: false,
         project_id: None,
         agent_id: agent.id,
         text: "Draft it".into(),
@@ -1914,6 +1917,7 @@ async fn releasing_an_agents_prompts_leaves_other_agents_and_workspaces_alone(ap
         other_workspace_id,
         stranger.id,
         NewSession {
+            is_direct_human: false,
             project_id: None,
             agent_id: foreign_agent.id,
             text: "Elsewhere".to_owned(),

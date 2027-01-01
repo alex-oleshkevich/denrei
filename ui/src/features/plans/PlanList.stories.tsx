@@ -1,5 +1,6 @@
 import { fn } from "storybook/test"
 import { KeyboardHost } from "@/test/keyboard-host"
+import { sampleProjects } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { PlanList } from "./PlanList"
 import { samplePlans } from "./plans-sample"
@@ -10,12 +11,14 @@ const meta = preview.meta({
     args: {
         workspace: "acme",
         plans: samplePlans,
+        projects: sampleProjects,
         isLoading: false,
         onRetry: fn(),
         query: "",
         onClearSearch: fn(),
         onRename: fn(),
         onRemove: fn(),
+        onSetProject: fn(),
         onOpenPlan: fn(),
     },
     decorators: [

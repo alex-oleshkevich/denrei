@@ -96,6 +96,7 @@ mod spa;
 mod sub_issues;
 mod sync;
 mod trash;
+mod web_fetch;
 mod webhook_deliveries;
 mod webhooks;
 mod workspaces;

@@ -4,7 +4,7 @@ use laravel::db;
 use laravel::model::update;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
-use laravel::validation::{Sometimes, invalid};
+use laravel::validation::Sometimes;
 use serde::Serialize;
 
 use crate::actions::agent_memories::{NewMemory, create_memory, delete_memory};
@@ -15,8 +15,10 @@ use crate::actions::members::lock_workspace;
 use crate::actions::mockups::links::link_issue_mockups;
 use crate::actions::plans::carried::{epic_description, flow_of, issue_description};
 use crate::actions::plans::facts::fact_rows;
-use crate::actions::plans::{PlanView, find_plan, linked_issues, move_plan, plan_rows, plan_view, save};
-use crate::actions::projects::{ProjectScope, find_project};
+use crate::actions::plans::{
+    PlanView, ensure_can_move, find_plan, linked_issues, move_plan, plan_rows, plan_view, save,
+};
+use crate::actions::projects::ProjectScope;
 use crate::actions::relations::{RequestedKind, add_relation};
 use crate::models::{
     AcceptanceCriterion, Activity, AgentMemory, AgentMemoryKind, Epic, FactKind, Hue, Issue, IssueType, Plan, PlanItem,
@@ -273,17 +275,8 @@ pub async fn create_from_plan(
 
     db::transaction(async |tx| {
         let mut plan = lock_plan(workspace_id, plan_id, scope).await?;
-        if !scope.allows(project_id) || find_project(workspace_id, project_id).await?.is_none() {
-            invalid!(project_id => "The project does not exist in this workspace.");
-        }
         let mut rows = plan_rows(&plan).await?;
-        // What exists already stays in its project: made issues and linked epics.
-        let has_project = rows
-            .iter()
-            .any(|row| row.issue_id.is_some() || (row.epic_id.is_some() && row.deleted_at.is_none()));
-        if has_project && plan.project_id != Some(project_id) {
-            invalid!(project_id => "This plan's epics and issues are in another project.");
-        }
+        ensure_can_move(&plan, &rows, project_id, scope).await?;
 
         let is_draft = |row: &PlanItem| row.kind == PlanItemKind::Draft && row.deleted_at.is_none();
         let is_new_draft = |row: &PlanItem| is_draft(row) && row.issue_id.is_none() && !row.body.is_later;
@@ -342,14 +335,6 @@ pub async fn create_from_plan(
             return Ok(CreatedPlan { plan, batch: None });
         }
 
-        // A removed row keeps its link for Undo, but not to an epic of a project the plan leaves.
-        if plan.project_id != Some(project_id) {
-            PlanItem::query()
-                .filter(PlanItem::plan_id.eq(plan.id) & PlanItem::deleted_at.is_not_null())
-                .update()
-                .epic_id(None::<Uuid>)
-                .await?;
-        }
         run.relations(&rows, &made).await?;
         move_plan(tx, &mut plan, project_id).await?;
         let memories = run.memories(&facts, &choices.memory_fact_ids).await?;
