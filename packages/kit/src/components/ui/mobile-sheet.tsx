@@ -89,6 +89,7 @@ function slideAway(portal: HTMLElement) {
         for (const name of ["id", "name", "role", "data-starting-style", "data-dragging"]) element.removeAttribute(name)
         if (element.hasAttribute("data-open")) {
             element.removeAttribute("data-open")
+            element.style.animationFillMode = "forwards"
             element.setAttribute("data-closed", "")
         }
     })
