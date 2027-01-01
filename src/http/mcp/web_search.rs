@@ -5,7 +5,7 @@ use serde_json::json;
 
 use super::{Caller, Denrei, ToolResult, invalid, reply};
 use crate::actions::plans::replies::Origin;
-use crate::actions::web_search::{SearchFailure, default_search_provider, search_web};
+use crate::actions::web_search::{SearchFailure, default_search_provider, is_search_limit_reached, search_web};
 use crate::models::{SearchProviderKind, SessionEntry};
 
 pub(super) const TOOL_NAME: &str = "web_search";
@@ -41,6 +41,11 @@ impl Denrei {
             .ok_or_else(|| invalid("This workspace has no web search provider. An owner can add one in Settings."))?;
         if provider.kind == SearchProviderKind::Brave && query.split_whitespace().count() > MAX_BRAVE_QUERY_WORDS {
             return Err(invalid("Brave Search takes a query of at most 75 words."));
+        }
+        if is_search_limit_reached(caller.workspace_id).await? {
+            return Err(invalid(
+                "This workspace reached its monthly web search limit. An owner can raise it in Settings.",
+            ));
         }
         let session_id = match caller.origin {
             Origin::Prompt { prompt_entry_id, .. } => SessionEntry::first_where(

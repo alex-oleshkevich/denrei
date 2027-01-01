@@ -248,6 +248,10 @@ only. A new term goes here before a schema or code uses it.
 : One search that an agent runs through the default search provider, recorded with the caller and
   the cost, never the query.
 
+**Search limit**
+: The most a workspace's web searches may cost in one calendar month (UTC). Owners and admins set
+  it; without one nothing stops.
+
 **Builder**
 : An agent that works on code through a Runner. It can have at most one Runner.
 
