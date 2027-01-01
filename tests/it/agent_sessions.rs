@@ -287,6 +287,90 @@ async fn an_assistant_uses_workspace_tools_and_replies_without_a_runner(app: App
     assert_eq!(detail["entries"][1]["text"], "Fix the login");
 }
 
+// GIVEN a person starts a project-scoped Assistant chat
+// WHEN the Assistant requests a local issue, an issue outside the project, and a missing issue
+// THEN each event references the sending prompt and unavailable targets have the same redacted payload
+#[laravel::test(app = app_allowing_private_urls)]
+async fn an_assistant_requests_only_scoped_tracker_views(app: Application) {
+    let _queue = queue::fake();
+    let ada = a_user("ada@example.com").await;
+    let workspace = a_workspace(&ada, "acme").await;
+    let project = a_project(&app, "acme", &ada, "PAY").await;
+    let other = a_project(&app, "acme", &ada, "API").await;
+    let issue = an_issue(&app, "acme", &project, &ada, "Open this issue").await;
+    let foreign = an_issue(&app, "acme", &other, &ada, "Issue outside chat scope").await;
+    let calls: Vec<Value> = [
+        json!({"view":"issues","project_id":project["project_id"],"focus_issue_id":issue["issue_id"]}),
+        json!({"view":"issue","project_id":other["project_id"],"issue_id":foreign["issue_id"]}),
+        json!({"view":"issue","project_id":project["project_id"],"issue_id":uuid()}),
+        json!({"view":"issue","project_id":project["project_id"],"issue_id":issue["issue_id"],"route":"/issues"}),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(index, arguments)| {
+        json!({"index":index,"id":format!("call_{index}"),"type":"function",
+               "function":{"name":"open_tracker_view","arguments":arguments.to_string()}})
+    })
+    .collect();
+    let event = json!({"choices":[{"delta":{"tool_calls":calls}}]});
+    let handler = move |Json(request): Json<Value>| {
+        let event = event.clone();
+        async move {
+            let messages = request["messages"].as_array().expect("messages");
+            let delta = if messages.last().expect("message")["role"] == "tool" {
+                json!({"choices":[{"delta":{"content":"Ready."}}]})
+            } else {
+                event
+            };
+            format!("data: {delta}\n\ndata: [DONE]\n\n")
+        }
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
+    let base = format!("http://{}/v1", listener.local_addr().expect("an address"));
+    let server = Router::new().route("/v1/chat/completions", post(handler));
+    tokio::spawn(async move { axum::serve(listener, server).await });
+
+    let agent = an_assistant(&app, &ada, &base).await;
+    let session = app
+        .post(sessions_url("acme"))
+        .acting_as(&ada)
+        .json(json!({"text":"Show this issue in the list","file_ids":[],"agent_id":agent["user_id"],"project_id":project["project_id"]}))
+        .await
+        .assert_created()
+        .json();
+    RunAssistant {
+        workspace_id: workspace.id,
+        session_id: session_row(&session).await.id,
+    }
+    .handle()
+    .await
+    .expect("Assistant turn");
+    let detail = app
+        .get(session_target(&session))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+    let events: Vec<&Value> = detail["entries"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .filter(|entry| entry["kind"] == "tool")
+        .collect();
+    assert_eq!(events.len(), 3);
+    assert!(
+        events
+            .iter()
+            .all(|entry| entry["prompt_entry_id"] == session["prompt_entry_id"])
+    );
+    assert_eq!(
+        events[0]["tracker_view"],
+        json!({"kind":"issues","project_id":project["project_id"],"focus_issue_id":issue["issue_id"]})
+    );
+    assert_eq!(events[1]["tracker_view"], json!({"kind":"unavailable"}));
+    assert_eq!(events[2]["tracker_view"], events[1]["tracker_view"]);
+}
+
 #[laravel::test(app = app_allowing_private_urls)]
 async fn an_assistant_attaches_and_draws_on_one_plan_in_the_same_turn(app: Application) {
     let _queue = queue::fake();

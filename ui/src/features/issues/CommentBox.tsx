@@ -4,6 +4,7 @@ import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { ArrowUp, Paperclip } from "lucide-react"
 import { type ClipboardEvent, type DragEvent, useLayoutEffect, useRef, useState } from "react"
+import { useUnsavedGuard } from "@/lib/use-unsaved-guard"
 
 export type CommentBoxProps = {
     onSubmit: (body: string, fileIds: string[]) => Promise<unknown>
@@ -34,6 +35,7 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
     }, [autoFocus])
     const canSend = text.trim().length > 0 && !isSending && !isUploading
     const isEmpty = !text.trim() && picked.length === 0 && !isSending
+    useUnsavedGuard(!isEmpty)
 
     const addFiles = (files: File[]) => {
         if (!upload) return

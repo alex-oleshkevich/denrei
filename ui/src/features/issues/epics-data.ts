@@ -3,7 +3,7 @@ import { useLiveQuery } from "@tanstack/react-db"
 import { useQuery } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
-import { api, type TokenGetter } from "@/lib/api"
+import { type ApiOptions, api, type TokenGetter } from "@/lib/api"
 import { collectionCache, createWorkspaceCollection, deleteSynced, useLiveFetch } from "@/lib/live"
 import { createSaveQueue } from "@/lib/live/save-queue"
 import { workspaceQueryKey } from "@/lib/live/sync"
@@ -107,6 +107,12 @@ export function useProjectEpics(slug: string, project_id: string) {
                 const created = await api<EpicData>("POST", epicsPath(slug, project_id), input, getToken)
                 epicCollection.utils.writeUpsert(created)
                 return created
+            },
+            reloadEpic: async (epic_id: string, options?: ApiOptions) => {
+                const path = `${epicsPath(slug, project_id)}/${epic_id}`
+                const epic = await api<EpicData>("GET", path, undefined, getToken, options)
+                if (options?.networkOnly || !epicCollection.has(epic_id)) epicCollection.utils.writeUpsert(epic)
+                return epic
             },
             updateEpic: async (epic_id: string, change: EpicChange) => {
                 const save = saveInOrder(epic_id, () =>

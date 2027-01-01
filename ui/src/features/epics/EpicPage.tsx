@@ -8,7 +8,7 @@ import { toast } from "@denrei/kit/components/ui/toast"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { CircleDot, ListPlus, Plus } from "lucide-react"
-import { memo, useState } from "react"
+import { memo, useContext, useState } from "react"
 import {
     CommandButton,
     type CommandContext,
@@ -31,6 +31,7 @@ import {
     useWorkspacePeople,
 } from "@/features/issues"
 import { AddIssuesPicker, type AddIssuesPickerProps } from "@/features/issues/AddIssuesPicker"
+import { TrackerNavigation } from "@/features/issues/tracker-navigation"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
@@ -68,7 +69,11 @@ type ProjectEpicPageProps = { workspace: string; project: ProjectData; epic_id: 
 
 function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) {
     const navigate = useNavigate()
-    const { epics, isLoading, error, retry, updateEpic, deleteEpic } = useProjectEpics(workspace, project.project_id)
+    const tracker = useContext(TrackerNavigation)
+    const { epics, isLoading, error, retry, updateEpic, deleteEpic, reloadEpic } = useProjectEpics(
+        workspace,
+        project.project_id,
+    )
     const { people, assignable } = useWorkspacePeople(workspace)
     const [isConfirmingDelete, setConfirmingDelete] = useState(false)
     const [pickers] = useState(() => createPickerStore<EpicPickerKind>())
@@ -88,6 +93,7 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
         issuePreset: preset,
         previousId: ordered[position - 1]?.epic_id,
         nextId: ordered[position + 1]?.epic_id,
+        openNeighbor: tracker?.openEpic,
         openPicker: (kind) => {
             // "Add issues" has its picker in the header; the others live in the aside, a closed sheet on phones.
             if (isMobile && kind !== "issues") setAsideOpen(true)
@@ -115,10 +121,12 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
         toast.add({ title: failure instanceof Error ? failure.message : "Could not save the change", type: "error" })
 
     const remove = () => {
-        navigate({
-            to: "/$workspace/projects/$key/$section",
-            params: { workspace, key: project.key, section: "epics" },
-        })
+        if (tracker) tracker.close()
+        else
+            navigate({
+                to: "/$workspace/projects/$key/$section",
+                params: { workspace, key: project.key, section: "epics" },
+            })
         deleteEpic(epic_id).catch(reportFailure)
     }
 
@@ -201,7 +209,9 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
                 }
                 main={
                     <EpicMain
+                        key={epic.epic_id}
                         epic={epic}
+                        reload={() => reloadEpic(epic.epic_id, { networkOnly: true })}
                         references={references}
                         renderReference={renderLinkedReference}
                         onChange={(change) =>

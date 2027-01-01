@@ -33,6 +33,7 @@ import type { IssueChange, IssueData, StatusData } from "./issues-data"
 import { labelMap, labelsOf, type WorkspaceLabel } from "./labels-data"
 import { PriorityPicker } from "./PriorityPicker"
 import { StatusPicker } from "./StatusPicker"
+import type { IssueFocus } from "./tracker-navigation"
 import type { IssueViewSearch } from "./view-search"
 
 const BAND_GAP_PX = 4
@@ -52,6 +53,7 @@ const NO_COLLAPSED: ReadonlySet<string> = new Set()
 const NO_SEARCH: IssueViewSearch = {}
 
 export type IssueListProps = {
+    focus?: IssueFocus
     workspace: string
     projectKey: string
     issues: readonly IssueData[]
@@ -79,6 +81,7 @@ export type IssueListProps = {
 }
 
 export function IssueList({
+    focus,
     workspace,
     projectKey,
     issues,
@@ -164,6 +167,21 @@ export function IssueList({
     })
 
     const [cursor, setCursor] = useState<{ rowKey: string | undefined; isByKeyboard: boolean }>()
+    useLayoutEffect(() => {
+        if (!focus || focus.applied.current || !scrollRef.current?.clientHeight || !listRef.current) return
+        const index = items.findIndex((item) => item.type === "row" && item.issue.issue_id === focus.focus_issue_id)
+        const row = items[index]
+        if (row?.type !== "row") {
+            const group = groups.find((group) => group.issues.some((issue) => issue.issue_id === focus.focus_issue_id))
+            if (group && collapsed.has(group.group_id)) toggleGroup(group.group_id)
+            return
+        }
+        listRef.current.focus({ preventScroll: true })
+        if (document.activeElement !== listRef.current) return
+        focus.applied.current = true
+        setCursor({ rowKey: rowKeyOf(row), isByKeyboard: true })
+        virtualizer.scrollToIndex(index, { align: "center" })
+    })
     const cursorKey = cursor?.rowKey
     const cursorIndex = rowItems.findIndex((row) => rowKeyOf(row) === cursorKey)
     const focusedRow = cursorIndex < 0 ? undefined : rowItems[cursorIndex]
@@ -411,7 +429,10 @@ function ConnectedRowView({
     ...rest
 }: ConnectedRowProps) {
     const key = issueKey({ key: projectKey }, issue)
-    const link = useMemo(() => <Link to="/$workspace/issue/$key" params={{ workspace, key }} />, [workspace, key])
+    const link = useMemo(
+        () => <Link to="/$workspace/issue/$key" params={{ workspace, key }} data-issue-id={issue.issue_id} />,
+        [workspace, key, issue.issue_id],
+    )
     const { issue_id, status_id, priority, assignee_id, delegate_id, label_ids } = issue
     const change = useAgentChange("issues", issue_id)
     const labels = useMemo(() => labelsOf(label_ids, labelById), [label_ids, labelById])

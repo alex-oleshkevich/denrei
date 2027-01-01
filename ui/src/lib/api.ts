@@ -52,7 +52,7 @@ export const isOnlineStart = () => hasReachedServer
 
 export type ApiMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 
-export type ApiOptions = { keepalive?: boolean }
+export type ApiOptions = { keepalive?: boolean; networkOnly?: boolean }
 
 export async function api<T>(
     method: ApiMethod,
@@ -76,6 +76,7 @@ export async function api<T>(
         method,
         headers,
         credentials: "same-origin",
+        cache: options?.networkOnly ? "no-store" : undefined,
         keepalive: options?.keepalive,
         body: body === undefined ? undefined : JSON.stringify(body),
     }).catch((cause: unknown) => {
@@ -83,7 +84,7 @@ export async function api<T>(
     })
     // A window that was online has newer data on the screen than the service worker, so only an offline start may use its copies.
     const isOfflineCopy = response.headers.has("x-offline-copy")
-    if (isOfflineCopy && hasReachedServer) throw new Error(NETWORK_ERROR_MESSAGE)
+    if (isOfflineCopy && (hasReachedServer || options?.networkOnly)) throw new Error(NETWORK_ERROR_MESSAGE)
     hasReachedServer ||= !isOfflineCopy
 
     if (!response.ok) throw toApiError(response, await response.json().catch(() => null))

@@ -4,9 +4,10 @@ use laravel::str::Uuid;
 use serde::Deserialize;
 
 use crate::actions::epics::{
-    EpicChange, EpicTrash, EpicView, NewEpic, create_epic, project_epics, set_epic_deleted_at, update_epic,
+    EpicChange, EpicTrash, EpicView, NewEpic, create_epic, project_epic_view, project_epics, set_epic_deleted_at,
+    update_epic,
 };
-use crate::actions::projects::find_project;
+use crate::actions::projects::{ProjectScope, find_project};
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::User;
 
@@ -45,6 +46,25 @@ pub async fn index(
         .ok_or_else(|| laravel::abort(404))?;
 
     Ok(Json(project_epics(workspace.id, project.id, filters.trashed).await?))
+}
+
+pub async fn show(
+    Authenticated(user): Authenticated<User>,
+    Params(EpicParams {
+        slug: SlugParam(slug),
+        project_id,
+        epic_id,
+    }): Params<EpicParams>,
+    scope: ProjectScope,
+) -> laravel::Result<Json<EpicView>> {
+    let (workspace, _) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    if !scope.allows(project_id) {
+        return Err(laravel::abort(404));
+    }
+
+    Ok(Json(project_epic_view(workspace.id, project_id, epic_id).await?))
 }
 
 pub async fn store(

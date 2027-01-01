@@ -13,6 +13,8 @@ use crate::actions::projects::ProjectScope;
 use crate::actions::web_search::default_search_provider;
 use crate::models::{AgentSession, MockupKind, Plan, UserKind};
 
+pub(crate) mod tracker_view;
+
 // Far above what the model reads, so that a large reply to a write still tells whether it saved.
 const MAX_REPLY_BYTES: usize = 4 * 1024 * 1024;
 pub(crate) const PLAN_START: &str = "plan_start";
@@ -112,6 +114,7 @@ pub(crate) async fn tools(session: &AgentSession, has_plan: bool) -> laravel::Re
         .filter(|tool| can_search || tool.name != web_search::TOOL_NAME)
         .map(|tool| json!({"type":"function","function":{"name":tool.name,"description":tool.description,"parameters":tool.input_schema.as_ref()}}))
         .collect();
+    tools.push(tracker_view::tool());
     if session.plan_id.is_none() && !has_plan {
         tools.push(json!({"type":"function","function":{
             "name": PLAN_START,

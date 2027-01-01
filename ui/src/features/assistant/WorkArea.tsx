@@ -19,11 +19,31 @@ import {
     type SessionConversationHandle,
     type SessionConversationProps,
 } from "@/features/sessions/SessionConversation"
-import { useAttachedPlan } from "@/features/sessions/sessions-data"
+import { type TrackerView, useWorkAreaRequests } from "@/features/sessions/sessions-data"
 import { assistantDraft, chatKeyOf, useAssistantChat } from "@/lib/assistant-store"
 import { UnsavedChanges, type UnsavedTabs } from "@/lib/use-unsaved-guard"
+import type { TrackerTarget } from "./TrackerTab"
 
 const PlanPage = lazy(() => import("@/features/plans/PlanPage").then(({ PlanPage }) => ({ default: PlanPage })))
+const TrackerTab = lazy(() => import("./TrackerTab"))
+
+type WorkTab = { id: string; tracker?: TrackerTarget; title?: string }
+
+function trackerId(view: TrackerView) {
+    switch (view.kind) {
+        case "unavailable":
+            return view.kind
+        case "issue":
+            return `issue:${view.project_id}:${view.issue_id}`
+        case "release":
+            return `release:${view.project_id}:${view.release_id}`
+        case "epic":
+            return `epic:${view.project_id}:${view.epic_id}`
+        case "issues":
+        case "kanban":
+            return `${view.kind}:${view.project_id}:${view.epic_id ?? ""}:${!!view.blocked}`
+    }
+}
 
 type PlanTabViewProps = Pick<PlanPageProps, "workspace" | "planId"> & {
     discussion?: Omit<NonNullable<PlanPageProps["discussion"]>, "onSelect">
@@ -72,38 +92,52 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
     const [picking, setPicking] = useState(false)
     const [expanded, setExpanded] = useState(false)
     const [view, setView] = useState<"hidden" | "work" | "chat">("hidden")
-    const [tabs, setTabs] = useState<string[]>([])
+    const [tabs, setTabs] = useState<WorkTab[]>([])
     const [active, setActive] = useState<string>()
     const [contexts, setContexts] = useState<Record<string, readonly PlanSelection[] | null>>({})
     const [keptPlan, setKeptPlan] = useState<string>()
-    const [confirming, setConfirming] = useState(false)
+    const [closing, setClosing] = useState<string>()
     const [pending] = useState<UnsavedTabs>(() => new Map())
     const isDirty = useCallback((id: string) => [...pending.values()].includes(id), [pending])
     const bar = useRef<HTMLDivElement>(null)
-    const { plans, isLoading, error, retry } = usePlans(workspace, picking || tabs.length > 0)
+    const { plans, isLoading, error, retry } = usePlans(workspace, picking || tabs.some((tab) => !tab.tracker))
     const titleOf = (id: string) => plans.find((plan) => plan.plan_id === id)?.title ?? "Plan"
     const visible = view === "work"
     const chatHidden = visible && (mobile || expanded)
+    if (closing && (!visible || closing !== active)) setClosing(undefined)
 
     const focusTab = () =>
         requestAnimationFrame(() => bar.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus())
-    const open = (id: string) => {
+    const open = (target: string | TrackerTarget) => {
+        const id = typeof target === "string" ? target : trackerId(target)
+        const tracker = typeof target === "string" ? undefined : target
         setPicking(false)
-        setTabs((ids) => (ids.includes(id) ? ids : [...ids, id]))
+        setTabs((current) => {
+            if (!current.some((tab) => tab.id === id)) return [...current, { id, tracker }]
+            return tracker ? current.map((tab) => (tab.id === id ? { ...tab, tracker } : tab)) : current
+        })
         setActive(id)
         setView("work")
-        focusTab()
+        const targeted = tracker && "focus_issue_id" in tracker && tracker.focus_issue_id
+        if (!targeted) focusTab()
     }
 
     const chatKey = chatKeyOf(workspace, session.project?.project_id)
     const docked = useAssistantChat(chatKey) === session.session_id
-    const attachedPlan = useAttachedPlan(session, open)
-    const activePlan = view === "hidden" ? undefined : active
+    const attachedPlan = useWorkAreaRequests(session, open)
+    const activeTracker = tabs.find((tab) => tab.id === active)?.tracker
+    const activePlan = view === "hidden" || activeTracker ? undefined : active
     const { turnEnds, outsideChanges, round } = usePlanDiscussion(workspace, activePlan, session, ref, {
         roundPlanId: attachedPlan,
         isDirty,
     })
-    const mounted = keptPlan && keptPlan === attachedPlan && !tabs.includes(keptPlan) ? [...tabs, keptPlan] : tabs
+    const mounted =
+        keptPlan && keptPlan === attachedPlan && !tabs.some((tab) => tab.id === keptPlan)
+            ? [...tabs, { id: keptPlan, tracker: undefined }]
+            : tabs
+    const rename = useCallback((id: string, title: string) => {
+        setTabs((current) => current.map((tab) => (tab.id === id ? { ...tab, title } : tab)))
+    }, [])
     const select = useCallback((id: string, items: readonly PlanSelection[] | null) => {
         setContexts((current) => {
             if (current[id] === null && !items?.length) return current
@@ -144,26 +178,25 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
         },
     }
 
-    const close = () => {
-        if (active) {
-            setContexts((current) => {
-                const next = { ...current }
-                delete next[active]
-                return next
-            })
-        }
-        if (active && active === attachedPlan) setKeptPlan(active)
-        const remaining = tabs.filter((id) => id !== active)
-        const next = remaining[tabs.indexOf(active ?? "")] ?? remaining.at(-1)
+    const close = (id: string) => {
+        setContexts((current) => {
+            const next = { ...current }
+            delete next[id]
+            return next
+        })
+        if (id === attachedPlan) setKeptPlan(id)
+        const remaining = tabs.filter((tab) => tab.id !== id)
+        const next = remaining[tabs.findIndex((tab) => tab.id === id)] ?? remaining.at(-1)
         setTabs(remaining)
-        setActive(next)
+        if (id !== active) return
+        setActive(next?.id)
         if (next) focusTab()
         else back()
     }
 
-    const requestClose = () => {
-        if (active && active !== attachedPlan && isDirty(active)) setConfirming(true)
-        else close()
+    const requestClose = (id: string) => {
+        if (id !== attachedPlan && isDirty(id)) setClosing(id)
+        else close(id)
     }
 
     // Phone Back hides the work area before the departure guard runs.
@@ -190,11 +223,12 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
     const target = active ?? attachedPlan
     usePageCommandContext({
         workArea: {
+            projectId: visible && activeTracker?.kind !== "unavailable" ? activeTracker?.project_id : undefined,
             pick: () => setPicking(true),
             open: !visible && target ? () => open(target) : undefined,
             back: visible ? back : undefined,
             expand: visible && !mobile ? () => setExpanded(!expanded) : undefined,
-            close: visible ? requestClose : undefined,
+            close: visible && active ? () => requestClose(active) : undefined,
         },
     })
 
@@ -261,8 +295,11 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
                         </CommandButton>
                         {active && (
                             <TabPills
-                                aria-label="Open plans"
-                                items={tabs.map((value) => ({ value, label: titleOf(value) }))}
+                                aria-label="Open tabs"
+                                items={tabs.map(({ id, tracker, title }) => ({
+                                    value: id,
+                                    label: tracker ? (title ?? "Loading…") : titleOf(id),
+                                }))}
                                 className="min-w-0 flex-1 overflow-x-auto [&>button]:max-w-48 [&>button]:truncate"
                                 value={active}
                                 onChange={setActive}
@@ -277,7 +314,7 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
                             <X />
                         </CommandButton>
                     </div>
-                    {mounted.map((id) => {
+                    {mounted.map(({ id, tracker }) => {
                         const shown = visible && id === active
                         return (
                             <CommandsEnabled key={id} value={shown}>
@@ -288,12 +325,25 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
                                             !shown && "hidden",
                                         )}
                                     >
-                                        <PlanTabView
-                                            workspace={workspace}
-                                            planId={id}
-                                            discussion={tabs.includes(id) ? discussion : undefined}
-                                            onSelect={select}
-                                        />
+                                        {tracker ? (
+                                            <Suspense fallback={<Skeleton role="status" aria-label="Loading view" />}>
+                                                <TrackerTab
+                                                    workspace={workspace}
+                                                    tabId={id}
+                                                    view={tracker}
+                                                    open={open}
+                                                    close={() => requestClose(id)}
+                                                    rename={rename}
+                                                />
+                                            </Suspense>
+                                        ) : (
+                                            <PlanTabView
+                                                workspace={workspace}
+                                                planId={id}
+                                                discussion={tabs.some((tab) => tab.id === id) ? discussion : undefined}
+                                                onSelect={select}
+                                            />
+                                        )}
                                     </div>
                                 </UnsavedChanges>
                             </CommandsEnabled>
@@ -301,12 +351,12 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
                     })}
                 </section>
                 <ConfirmDialog
-                    open={confirming}
-                    onOpenChange={setConfirming}
+                    open={!!closing}
+                    onOpenChange={(open) => !open && setClosing(undefined)}
                     title="Close this tab?"
                     description="Some changes have not reached the server. Closing this tab may discard them."
                     confirmLabel="Close tab"
-                    onConfirm={close}
+                    onConfirm={() => closing && close(closing)}
                 />
                 <ConfirmDialog
                     open={leaving.status === "blocked"}

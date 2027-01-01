@@ -123,6 +123,13 @@ export type ToolCall = {
 export type StopReason = "max_tokens" | "max_turn_requests" | "refusal" | "interrupted"
 export type ErrorReason = "turn_failed" | "agent_crashed" | "usage_limit" | "context_full"
 
+export type TrackerView =
+    | { kind: "unavailable" }
+    | { kind: "issue"; project_id: string; issue_id: string }
+    | { kind: "epic"; project_id: string; epic_id: string }
+    | { kind: "release"; project_id: string; release_id: string }
+    | { kind: "issues" | "kanban"; project_id: string; epic_id?: string; blocked?: boolean; focus_issue_id?: string }
+
 type EntryBody =
     | {
           kind: "prompt"
@@ -138,7 +145,14 @@ type EntryBody =
       }
     | { kind: "reply"; entry_id: string; text: string; at: string }
     | { kind: "thought"; entry_id: string; text: string; started_at: string; ended_at: string | null }
-    | { kind: "tool"; entry_id: string; tool: ToolCall; at: string }
+    | {
+          kind: "tool"
+          entry_id: string
+          tool: ToolCall
+          at: string
+          prompt_entry_id?: string
+          tracker_view?: TrackerView
+      }
     | {
           kind: "question"
           entry_id: string
@@ -272,16 +286,16 @@ export function useSessions(slug: string, filter?: SessionsFilter) {
     }
 }
 
-type LocalPrompts = { ids: string[]; forwarded?: boolean }
+type LocalPrompts = { ids: string[]; forwarded?: boolean; opened?: string[] }
 
 const localPrompts = (sessionId: string | undefined) => ["local-prompts", sessionId]
 
 const attachingPrompt = (entries: SessionEntry[]) =>
     entries.find((entry): entry is PromptEntry => entry.kind === "prompt" && !!entry.attached_plan_id)
 
-export function useAttachedPlan(
+export function useWorkAreaRequests(
     session: SessionDetail | undefined,
-    open: ((planId: string) => void) | undefined,
+    open: ((target: string | TrackerView) => void) | undefined,
     view: "dock" | "workspace" = "workspace",
 ) {
     const client = useQueryClient()
@@ -289,18 +303,39 @@ export function useAttachedPlan(
     const { data: sent } = useQuery<LocalPrompts>({ queryKey: localPrompts(sessionId), queryFn: skipToken })
     const attachment = session && attachingPrompt(session.entries)
     const planId = session?.plan_id ?? attachment?.attached_plan_id
-    const ready = !!open && !(view === "dock" && sent?.forwarded)
-    const show = useEffectEvent((id: string) => open?.(id))
+    const dock = view === "dock"
+    const ready = !!open && !(dock && sent?.forwarded)
+    const show = useEffectEvent((target: string | TrackerView) => open?.(target))
 
     // Either the POST or the live entry can arrive first. Only the sending tab has both.
     useEffect(() => {
-        if (!ready || !planId || attachment?.attached_plan_id !== planId || !sent?.ids.includes(attachment.entry_id))
-            return
+        if (!ready || !sent || !session) return
         const key = localPrompts(sessionId)
         if (client.getQueryData(key) !== sent) return
-        client.setQueryData<LocalPrompts>(key, view === "dock" ? { ...sent, forwarded: true } : { ids: [] })
-        show(planId)
-    }, [client, sessionId, sent, attachment, planId, ready, view])
+        const opened = new Set(sent.opened)
+        const prompts = new Set(sent.ids)
+        for (const entry of session.entries) {
+            if (opened.has(entry.entry_id)) continue
+            if (entry === attachment && planId && entry.attached_plan_id === planId && prompts.has(entry.entry_id))
+                show(planId)
+            else if (
+                entry.kind === "tool" &&
+                entry.tracker_view &&
+                (entry.tool.status === "completed" || entry.tracker_view.kind === "unavailable") &&
+                entry.prompt_entry_id &&
+                prompts.has(entry.prompt_entry_id)
+            )
+                show(entry.tracker_view)
+            else continue
+            if (dock) {
+                client.setQueryData<LocalPrompts>(key, { ...sent, forwarded: true })
+                return
+            }
+            opened.add(entry.entry_id)
+        }
+        if (opened.size !== (sent.opened?.length ?? 0))
+            client.setQueryData<LocalPrompts>(key, { ...sent, forwarded: false, opened: [...opened] })
+    }, [client, sessionId, session, sent, attachment, planId, ready, dock])
 
     return planId
 }
@@ -347,13 +382,7 @@ export function useSession(slug: string, sessionId: string) {
             body?: unknown
         }) => {
             const entry = await api<SessionEntry | undefined>(method, `${base}${path}`, body ?? {}, getToken)
-            if (
-                method === "POST" &&
-                path === "/messages" &&
-                entry?.entry_id &&
-                query.data?.is_assistant &&
-                !query.data.plan_id
-            )
+            if (method === "POST" && path === "/messages" && entry?.entry_id && query.data?.is_assistant)
                 queryClient.setQueryData<LocalPrompts>(localPrompts(sessionId), (sent) => ({
                     ...sent,
                     ids: [...(sent?.ids ?? []), entry.entry_id],

@@ -1,15 +1,17 @@
 import { DocumentEditor, type ReferenceSource, type RenderReference } from "@denrei/editor"
 import { ProgressBar } from "@denrei/kit/components/app/progress-bar"
 import { Button } from "@denrei/kit/components/ui/button"
-import { useSavedText } from "@denrei/kit/lib/use-saved-text"
 import { Trash2 } from "lucide-react"
 import type { ReactNode } from "react"
+import { DraftRecovery } from "@/features/issues/DraftRecovery"
+import { useTextDraft, useTitleDraft } from "@/lib/use-text-draft"
 import type { ReleaseChange, ReleaseDetail } from "./releases-data"
 
 const MAX_NAME_LENGTH = 255
 
 export type ReleaseMainProps = {
     release: Pick<ReleaseDetail["release"], "release_id" | "version" | "name" | "release_notes" | "deleted_at">
+    reload?: () => Promise<ReleaseDetail["release"] | undefined>
     completed: number
     counted: number
     onChange: (change: ReleaseChange) => Promise<unknown>
@@ -21,6 +23,7 @@ export type ReleaseMainProps = {
 
 export function ReleaseMain({
     release,
+    reload,
     completed,
     counted,
     onChange,
@@ -29,18 +32,22 @@ export function ReleaseMain({
     renderReference,
     children,
 }: ReleaseMainProps) {
-    const { release_id, version, name, release_notes } = release
+    const { version, name, release_notes } = release
     const isTrashed = release.deleted_at !== null
-    const nameField = useSavedText(name ?? "")
-
-    const saveName = (field: HTMLTextAreaElement) => {
-        const next = field.value.trim() || null
-        field.value = next ?? ""
-        if (next === name) return
-        onChange({ name: next }).catch(() => {
-            field.value = name ?? ""
-        })
-    }
+    const nameField = useTitleDraft(
+        name ?? "",
+        (next) => onChange({ name: next || null }),
+        async () => {
+            const latest = await reload?.()
+            return latest && (latest.name ?? "")
+        },
+        true,
+    )
+    const notes = useTextDraft(
+        release_notes,
+        (release_notes) => onChange({ release_notes }),
+        async () => (await reload?.())?.release_notes,
+    )
 
     return (
         <article className="doc-column flex flex-col pt-8 pb-12 max-md:pt-4">
@@ -60,40 +67,31 @@ export function ReleaseMain({
                 </h1>
                 {(name || !isTrashed) && (
                     <textarea
-                        key={`${release_id}:name`}
-                        ref={nameField}
+                        ref={nameField.ref}
                         aria-label="Release name"
                         placeholder="Add a name"
-                        defaultValue={name ?? ""}
+                        defaultValue={nameField.value}
                         rows={1}
                         maxLength={MAX_NAME_LENGTH}
                         readOnly={isTrashed}
-                        onBlur={(event) => saveName(event.target)}
-                        onKeyDown={(event) => {
-                            if (event.nativeEvent.isComposing) return
-                            if (event.key === "Escape") event.currentTarget.value = name ?? ""
-                            else if (event.key !== "Enter") return
-                            event.preventDefault()
-                            event.currentTarget.blur()
-                        }}
+                        onBlur={(event) => nameField.save(event.target)}
+                        onKeyDown={nameField.onKeyDown}
                         className="field-sizing-content wrap-anywhere min-w-0 flex-1 basis-48 resize-none bg-transparent text-doc-title text-fg-primary outline-none placeholder:text-fg-tertiary"
                     />
                 )}
             </div>
+            <DraftRecovery field="name" recovery={nameField.recovery} />
             <div className="mt-3">
                 <DocumentEditor
-                    key={release_id}
-                    value={release_notes}
-                    onCommit={(next) => {
-                        // The caller reports a failed save; the text stays and goes with the next edit.
-                        if (next !== release_notes) onChange({ release_notes: next }).catch(() => {})
-                    }}
+                    value={notes.value}
+                    onCommit={notes.commit}
                     editable={!isTrashed}
                     aria-label="Release notes"
                     placeholder="Describe what ships…"
                     references={references}
                     renderReference={renderReference}
                 />
+                <DraftRecovery field="release notes" recovery={notes.recovery} />
             </div>
             {!isTrashed && (
                 <ProgressBar

@@ -21,6 +21,8 @@ use crate::actions::session_questions::resting_status;
 use crate::actions::{assistant_code, inference, web_fetch};
 use crate::http::agent_skill::PLANNING_GUIDE;
 use crate::http::mcp::assistant;
+use crate::http::mcp::assistant::tracker_view::{self, TrackerView};
+use crate::http::principal::is_active_member;
 use crate::jobs::email_agent_stopped::EmailAgentStopped;
 use crate::models::{
     AgentSession, AiProvider, Plan, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, User, UserKind,
@@ -244,6 +246,71 @@ impl RunAssistant {
         .await
     }
 
+    async fn open_tracker_view(
+        &self,
+        session: &AgentSession,
+        prompt: &SessionEntry,
+        arguments: Value,
+    ) -> laravel::Result<(Value, bool)> {
+        let Some(view) = TrackerView::parse(arguments) else {
+            return Ok((json!("Use a supported view with the project and target IDs."), true));
+        };
+        let workspace_id = session.workspace_id;
+        let session_id = session.id;
+        db::transaction(async |tx| {
+            lock_workspace(workspace_id).await?;
+            if !self.active(prompt.id).await? || !is_active_member(workspace_id, session.agent_id).await? {
+                return Err(laravel::abort(409));
+            }
+            let Some(author_id) = prompt.author_id.filter(|_| prompt.body["direct_human"] == true) else {
+                return Err(laravel::abort(403));
+            };
+            if !is_active_member(workspace_id, author_id).await?
+                || !User::find(author_id)
+                    .await?
+                    .is_some_and(|user| user.kind == UserKind::Human)
+            {
+                return Err(laravel::abort(403));
+            }
+            turn_context(session, prompt).await?;
+
+            let available = view.is_available(session).await?;
+            let (tracker_view, status, message) = if available {
+                (serde_json::to_value(view)?, "completed", "Requested the tracker view.")
+            } else {
+                (
+                    json!({"kind":"unavailable"}),
+                    "failed",
+                    "This tracker view is unavailable.",
+                )
+            };
+            let body = json!({
+                "prompt_entry_id":prompt.id,
+                "tracker_view":tracker_view,
+                "tool":{
+                    "title":"Open tracker view",
+                    "kind":"other",
+                    "status":status,
+                    "content":[],
+                    "locations":[],
+                    "is_truncated":false
+                }
+            });
+            let entry = create!(SessionEntry {
+                workspace_id,
+                session_id,
+                kind: SessionEntryKind::Tool,
+                body,
+                sent_at: laravel::now()
+            })
+            .await?;
+            record_change(tx, workspace_id, &[entry_change(entry.id, Action::Insert)]).await?;
+
+            Ok((json!(message), !available))
+        })
+        .await
+    }
+
     async fn plan_instructions(plan: &Plan) -> laravel::Result<String> {
         let references = plan_references(&[plan.id]).await?.remove(&plan.id).unwrap_or_default();
         let parts = [
@@ -391,6 +458,8 @@ impl RunAssistant {
                 }),
                 None => Err(laravel::abort(409)),
             }
+        } else if name == tracker_view::TOOL_NAME {
+            self.open_tracker_view(&session, prompt, arguments).await
         } else if name.starts_with("repository_") {
             if !Self::can_read_code(&session).await? {
                 return Err(laravel::abort(403));

@@ -1,12 +1,13 @@
 import { toast } from "@denrei/kit/components/ui/toast"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { memo, useCallback, useLayoutEffect, useRef, useState } from "react"
+import { memo, useCallback, useContext, useLayoutEffect, useRef, useState } from "react"
 import { type CommandContext, commandActions, usePageCommandContext } from "@/commands"
 import type { CriterionStatus } from "@/commands/registry"
 import { useAgentChange } from "@/lib/live"
 import { useIssueCriteria } from "./criteria-data"
 import { type CriterionData, IssueCriteria } from "./IssueCriteria"
 import { issueErrorMessage } from "./issue-format"
+import { TrackerNavigation } from "./tracker-navigation"
 
 const CRITERION_COMMAND_IDS = [
     "criterion-mark-passed",
@@ -61,6 +62,7 @@ export const IssueCriteriaConnected = memo(function IssueCriteriaConnected({
     )
     const agentChange = useAgentChange("acceptance_criteria", issue_id)
     const navigate = useNavigate()
+    const tracker = useContext(TrackerNavigation)
     const [editingId, setEditingId] = useState<string>()
     const [focusedId, setFocusedId] = useState<string>()
     const criteriaRef = useRef(criteria)
@@ -127,11 +129,13 @@ export const IssueCriteriaConnected = memo(function IssueCriteriaConnected({
             <Link
                 {...commentTarget(comment_id)}
                 onClick={(event) => {
-                    if (!event.metaKey && !event.ctrlKey && !event.shiftKey) showComment(comment_id)
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                    if (tracker) event.preventDefault()
+                    showComment(comment_id)
                 }}
             />
         ),
-        [commentTarget],
+        [commentTarget, tracker],
     )
 
     const contextOf = useCallback(
@@ -145,7 +149,7 @@ export const IssueCriteriaConnected = memo(function IssueCriteriaConnected({
                 mark: (next) => onMark(criterion_id, next),
                 goToComment: evidence_comment_id
                     ? () => {
-                          void navigate(commentTarget(evidence_comment_id))
+                          if (!tracker) void navigate(commentTarget(evidence_comment_id))
                           showComment(evidence_comment_id)
                       }
                     : undefined,
@@ -154,7 +158,7 @@ export const IssueCriteriaConnected = memo(function IssueCriteriaConnected({
                 remove: () => onRemove(criterion, index),
             }
         },
-        [onMark, onMove, onRemove, navigate, commentTarget],
+        [onMark, onMove, onRemove, navigate, commentTarget, tracker],
     )
     const getActions = useCallback(
         (criterion: CriterionData) => commandActions(CRITERION_COMMAND_IDS, { criterion: contextOf(criterion) }),

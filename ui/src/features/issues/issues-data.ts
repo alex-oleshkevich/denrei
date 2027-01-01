@@ -265,7 +265,7 @@ export function useProjectIssues(slug: string, project_id: string, release_id?: 
         return {
             updateIssue: async (issue_id: string, change: IssueChange) => {
                 // A late fix is part of the request, never of the optimistic row.
-                if ("title" in change || "description" in change || "late_fix" in change) {
+                if (!issues.has(issue_id) || "title" in change || "description" in change || "late_fix" in change) {
                     await writeInOrder(issue_id, () => sendIssueChange(slug, project_id, getToken, issue_id, change))
                     return
                 }
@@ -277,13 +277,19 @@ export function useProjectIssues(slug: string, project_id: string, release_id?: 
                 writeInOrder(issue_id, () =>
                     api<IssueData>("POST", `${issuePath(issue_id)}/restore`, undefined, getToken),
                 ),
-            loadIssueByKey: async (key: string) => {
+            loadIssueByKey: async (key: string, expectedId?: string) => {
                 const issue = await api<IssueData>(
                     "GET",
-                    `/api/workspaces/${encodeURIComponent(slug)}/issues/${key}`,
+                    `/api/workspaces/${encodeURIComponent(slug)}/issues/${encodeURIComponent(key)}`,
                     undefined,
                     getToken,
+                    { networkOnly: !!expectedId },
                 )
+                if (
+                    issue.project_id !== project_id ||
+                    (expectedId && (issue.issue_id !== expectedId || issue.deleted_at))
+                )
+                    throw new Error("Issue not found")
                 issues.utils.writeUpsert(issue)
                 return issue
             },
@@ -311,6 +317,23 @@ export function useProjectIssues(slug: string, project_id: string, release_id?: 
         },
         ...actions,
     }
+}
+
+type TrackerFilters = { epicId?: string; blocked?: boolean; focusId?: string }
+
+export function useTrackerIssues(slug: string, project_id: string, { epicId, blocked, focusId }: TrackerFilters) {
+    const { getToken } = useAuthAdapter()
+    const filters = new URLSearchParams()
+    if (epicId) filters.set("epic_id", epicId)
+    if (blocked) filters.set("blocked", "true")
+    if (focusId) filters.set("focus_issue_id", focusId)
+
+    return useLiveFetch(
+        slug,
+        [ISSUES_MODEL, "issue_relations", STATUSES_MODEL, "epics"],
+        filters.size ? `tracker:${project_id}:${filters}` : undefined,
+        () => api<IssueData[]>("GET", `${projectPath(slug, project_id)}/issues?${filters}`, undefined, getToken),
+    )
 }
 
 export function useTrashedIssues(slug: string, project_id: string) {

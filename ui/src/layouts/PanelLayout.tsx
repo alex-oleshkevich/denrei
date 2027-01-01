@@ -34,6 +34,7 @@ type PanelLayoutProps = {
 }
 
 export function PanelLayout({ isZen, tabs, children }: PanelLayoutProps) {
+    const embedded = useHasPanel()
     const [header, setHeader] = useState<HTMLElement | null>(null)
     const [toolbar, setToolbar] = useState<HTMLElement | null>(null)
     const slots = useMemo(() => ({ header, toolbar }), [header, toolbar])
@@ -50,7 +51,7 @@ export function PanelLayout({ isZen, tabs, children }: PanelLayoutProps) {
                         isZen && "not-has-[header]:hidden",
                     )}
                 >
-                    <SidebarToggle className="ml-2 shrink-0" />
+                    {!embedded && <SidebarToggle className="ml-2 shrink-0" />}
                     <div ref={setHeader} className="min-w-0 flex-1" />
                 </div>
                 {tabs}

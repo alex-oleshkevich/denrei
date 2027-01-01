@@ -2,7 +2,7 @@ import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { useNavigate } from "@tanstack/react-router"
 import { CircleDot } from "lucide-react"
-import { type ReactNode, Suspense, useCallback, useMemo, useState } from "react"
+import { type ReactNode, Suspense, useCallback, useContext, useMemo, useState } from "react"
 import { openOverlay } from "@/commands"
 import { useProjectApps } from "@/features/apps"
 import type { ProjectData } from "@/features/projects"
@@ -10,14 +10,15 @@ import { LateFixDialog } from "@/features/releases/LateFixDialog"
 import { useProjectReleases } from "@/features/releases/releases-data"
 import { lazyPart } from "@/lib/lazy-part"
 import { useProjectEpics } from "./epics-data"
-import { IssueList, IssueListLoading } from "./IssueList"
+import { IssueList, IssueListError, IssueListLoading } from "./IssueList"
 import { IssuePeek } from "./IssuePeek"
 import { issueKey, reportIssueError } from "./issue-format"
 import { useWorkspacePeople } from "./issue-people"
 import { useProjectSpend } from "./issue-spend-data"
-import { type IssueChange, type IssueData, useProjectIssues } from "./issues-data"
+import { type IssueChange, type IssueData, useProjectIssues, useTrackerIssues } from "./issues-data"
 import { projectLabels, useWorkspaceLabels } from "./labels-data"
 import { useProjectPullRequests } from "./pull-requests-data"
+import { type IssueFocus, TrackerNavigation } from "./tracker-navigation"
 import { useIssueRemoval } from "./use-issue-removal"
 import { useReleaseChange } from "./use-release-change"
 import { filterIssues, ISSUE_TAB_EMPTY_TITLES, type IssueViewSearch } from "./view-search"
@@ -30,6 +31,8 @@ export type ProjectIssuesProps = {
     project: ProjectData
     search?: IssueViewSearch
     epicId?: string
+    blocked?: boolean
+    focus?: IssueFocus
     releaseId?: string
     /** The issues of the whole project, when the list shows one release. */
     otherIssues?: readonly IssueData[]
@@ -41,13 +44,17 @@ export function ProjectIssues({
     project,
     search,
     epicId,
+    blocked,
+    focus,
     releaseId,
     otherIssues,
     empty,
 }: ProjectIssuesProps) {
     const navigate = useNavigate()
+    const tracker = useContext(TrackerNavigation)
     const {
         issues: projectIssues,
+        allIssues,
         statuses,
         isLoading,
         error,
@@ -56,11 +63,23 @@ export function ProjectIssues({
         deleteIssue,
         restoreIssue,
     } = useProjectIssues(workspace, project.project_id, releaseId)
+    const membership = useTrackerIssues(workspace, project.project_id, {
+        epicId,
+        blocked,
+        focusId: focus?.focus_issue_id,
+    })
+    const filtered = membership.data
     const scopedIssues = useMemo(() => {
-        if (epicId) return projectIssues.filter((issue) => issue.epic_id === epicId)
+        if (filtered) {
+            // The server owns membership and order. The shared collection may have newer local edits.
+            const current = new Map(allIssues.map((issue) => [issue.issue_id, issue]))
+            return filtered
+                .map((issue) => current.get(issue.issue_id) ?? issue)
+                .filter((issue) => !issue.deleted_at && (!epicId || issue.epic_id === epicId))
+        }
         if (releaseId) return projectIssues.filter((issue) => issue.release_id === releaseId)
         return projectIssues
-    }, [projectIssues, epicId, releaseId])
+    }, [projectIssues, allIssues, epicId, filtered, releaseId])
     const issues = useMemo(
         () => (search ? filterIssues(scopedIssues, statuses, search) : scopedIssues),
         [scopedIssues, statuses, search],
@@ -96,10 +115,14 @@ export function ProjectIssues({
     )
 
     const { remove } = useIssueRemoval({ deleteIssue, restoreIssue })
-    const openIssue = (issue: IssueData) =>
-        navigate({ to: "/$workspace/issue/$key", params: { workspace, key: issueKey(project, issue) } })
+    const createIssue = (statusId?: string) => openOverlay("createIssue", { projectId: project.project_id, statusId })
+    const openIssue = (issue: IssueData) => {
+        const key = issueKey(project, issue)
+        if (tracker) return tracker.openIssue(key, issue.issue_id)
+        return navigate({ to: "/$workspace/issue/$key", params: { workspace, key } })
+    }
     const peekIssue = (issue: IssueData) =>
-        isMobile
+        isMobile || tracker
             ? openIssue(issue)
             : setPeekedId((current) => (current === issue.issue_id ? undefined : issue.issue_id))
     const deleteFromView = (issue: IssueData) => {
@@ -121,11 +144,16 @@ export function ProjectIssues({
             />
         ) : undefined)
 
+    if (membership.isError)
+        return <IssueListError message="Could not load issues" onRetry={() => void membership.refetch()} />
+    if (!filtered && (epicId || blocked || focus?.focus_issue_id)) return <IssueListLoading />
+
     return (
         <>
             {search?.layout === "board" ? (
                 <Suspense fallback={<IssueListLoading />}>
                     <IssueBoard
+                        focus={focus}
                         workspace={workspace}
                         projectKey={project.key}
                         issues={issues}
@@ -149,11 +177,12 @@ export function ProjectIssues({
                         onPeek={peekIssue}
                         onDelete={deleteFromView}
                         empty={shownEmpty}
-                        onCreate={epicId || releaseId ? undefined : () => openOverlay("createIssue", {})}
+                        onCreate={epicId || releaseId ? undefined : () => createIssue()}
                     />
                 </Suspense>
             ) : (
                 <IssueList
+                    focus={focus}
                     workspace={workspace}
                     projectKey={project.key}
                     issues={issues}
@@ -177,7 +206,7 @@ export function ProjectIssues({
                     onCursorMove={followCursor}
                     onDelete={deleteFromView}
                     empty={shownEmpty}
-                    onCreate={epicId || releaseId ? undefined : (statusId) => openOverlay("createIssue", { statusId })}
+                    onCreate={epicId || releaseId ? undefined : createIssue}
                 />
             )}
             <IssuePeek

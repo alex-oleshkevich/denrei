@@ -17,6 +17,7 @@ import {
 } from "react"
 import { OVERLAY_SELECTOR } from "@/commands"
 import type { CriterionStatus } from "@/commands/registry"
+import { useUnsavedGuard } from "@/lib/use-unsaved-guard"
 
 const CRITERION_MAX_LENGTH = 500
 
@@ -203,6 +204,7 @@ type CriterionAddProps = { onSubmit: (text: string) => void; onClose: (restoreFo
 
 function CriterionAdd({ onSubmit, onClose }: CriterionAddProps) {
     const [text, setText] = useState("")
+    useUnsavedGuard(!!text.trim())
 
     return (
         <div className="-mx-2 flex h-prop items-center gap-2.5 px-2">
