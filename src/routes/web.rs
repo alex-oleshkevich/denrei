@@ -64,6 +64,10 @@ fn connection_routes(route: &mut Router) {
     route.post("/workspaces/{slug}/connections", connections::store);
     route.patch("/workspaces/{slug}/connections/{connection_id}", connections::update);
     route.delete("/workspaces/{slug}/connections/{connection_id}", connections::destroy);
+    route.post(
+        "/workspaces/{slug}/connections/{connection_id}/rotate",
+        connections::rotate,
+    );
 }
 
 fn webhook_routes(route: &mut Router) {

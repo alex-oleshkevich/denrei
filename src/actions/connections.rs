@@ -188,6 +188,40 @@ pub async fn set_connection_projects(
     }))
 }
 
+pub async fn rotate_api_key(
+    workspace_id: Uuid,
+    user: &User,
+    connection_id: Uuid,
+) -> laravel::Result<(Connection, String)> {
+    let connection = Connection::query()
+        .filter(
+            visible_to(workspace_id, user)
+                & Connection::client_id.is_null()
+                & Connection::granted_by.is_null()
+                & Connection::id.eq(connection_id),
+        )
+        .first()
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    // Expiry stays on rotation, so a new secret for an expired key could never be used.
+    if connection
+        .expires_at
+        .is_some_and(|expires_at| expires_at <= laravel::now().timestamp())
+    {
+        return Err(laravel::abort(409));
+    }
+
+    let secret = str::random(SECRET_LENGTH);
+    let current = Connection::query().filter(Connection::id.eq(connection.id));
+    update!(current {
+        secret_hash: hash_secret(&secret)
+    })
+    .await?;
+    let token = format_token(TokenKind::Key, connection.id, &secret);
+
+    Ok((connection, token))
+}
+
 pub async fn revoke_visible(workspace_id: Uuid, user: &User, connection_id: Uuid) -> laravel::Result<()> {
     let connection = Connection::query()
         .filter(visible_to(workspace_id, user) & Connection::id.eq(connection_id))

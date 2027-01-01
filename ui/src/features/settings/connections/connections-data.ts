@@ -27,6 +27,10 @@ export function useConnections(slug: string) {
             await api("PATCH", `${base}/${connection_id}`, { project_ids }, getToken)
             await refresh()
         },
+        onRotate: async (connection_id: string) => {
+            const rotated = await api<{ token: string }>("POST", `${base}/${connection_id}/rotate`, undefined, getToken)
+            return rotated.token
+        },
         onRevoke: (connection_id: string) =>
             api("DELETE", `${base}/${connection_id}`, undefined, getToken).then(refresh, (error) =>
                 toast.add({ title: error instanceof Error ? error.message : "Something went wrong", type: "error" }),

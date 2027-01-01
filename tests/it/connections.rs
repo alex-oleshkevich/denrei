@@ -3,8 +3,9 @@ use crate::common::roster;
 use crate::common::http;
 
 use app::actions::connections::hash_secret;
-use app::models::{Connection, User, WorkspaceMember};
+use app::models::{Connection, OauthClient, User, WorkspaceMember};
 use http::{an_api_key, app_in_password_mode};
+use laravel::db::Json;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use roster::{a_user, a_workspace, join};
@@ -231,4 +232,63 @@ async fn a_key_cannot_mint_keys(app: Application) {
         .assert_unauthorized();
 
     app.assert_database_count("connections", 1).await;
+}
+
+// GIVEN a member's key
+// WHEN another member and then its owner rotate it
+// THEN the stranger gets 404, and after the owner's rotation the old token is 401 and the new one works
+// AND an expired key, a granted connection and a connected app are refused
+#[laravel::test]
+async fn rotating_a_key_replaces_its_secret(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    let other = a_user("other@example.com").await;
+    join(&workspace, &other, "member").await;
+    let (old, key_id) = a_key(&app, &owner, json!({ "name": "CI", "scope": "read" })).await;
+    let rotate_url = format!("{CONNECTIONS_URL}/{key_id}/rotate");
+
+    app.post(&rotate_url).acting_as(&other).await.assert_not_found();
+    app.post(&rotate_url).token(&old).await.assert_unauthorized();
+    let rotated = app.post(&rotate_url).acting_as(&owner).await.assert_ok().json();
+
+    app.get(PROJECTS_URL).token(&old).await.assert_unauthorized();
+    app.get(PROJECTS_URL)
+        .token(rotated["token"].as_str().expect("a token"))
+        .await
+        .assert_ok();
+
+    let expired = Connection::query().filter(Connection::user_id.eq(owner.id));
+    update!(expired {
+        expires_at: Some(laravel::now().timestamp())
+    })
+    .await
+    .expect("an expired key");
+    app.post(&rotate_url).acting_as(&owner).await.assert_status(409);
+
+    // A connected app keeps its refresh token in the same column.
+    create!(OauthClient {
+        id: "app",
+        name: "App",
+        redirect_uris: Json(Vec::new())
+    })
+    .await
+    .expect("a client");
+    let connected = Connection::query().filter(Connection::user_id.eq(owner.id));
+    update!(connected {
+        client_id: Some("app".to_owned()),
+        expires_at: None
+    })
+    .await
+    .expect("a connected app");
+    app.post(&rotate_url).acting_as(&owner).await.assert_not_found();
+
+    // A connection that someone granted to an agent is not a key to rotate.
+    let granted = Connection::query().filter(Connection::user_id.eq(owner.id));
+    update!(granted {
+        client_id: None,
+        granted_by: Some(other.id)
+    })
+    .await
+    .expect("a granted connection");
+    app.post(&rotate_url).acting_as(&owner).await.assert_not_found();
 }
