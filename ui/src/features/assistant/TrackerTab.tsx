@@ -1,5 +1,6 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { RemovableChips } from "@denrei/kit/components/app/removable-chips"
+import { skipToken, useQuery } from "@tanstack/react-query"
 import { useRouteContext, useRouter } from "@tanstack/react-router"
 import { CircleAlert, ListFilter } from "lucide-react"
 import { lazy, type MouseEvent, useLayoutEffect, useState } from "react"
@@ -21,6 +22,7 @@ import { releaseLabel } from "@/features/releases/release-parts"
 import { useProjectReleases } from "@/features/releases/releases-data"
 import type { TrackerView } from "@/features/sessions/sessions-data"
 import { PanelLayout } from "@/layouts/PanelLayout"
+import { workspaceQueryKey } from "@/lib/live/sync"
 
 const Issue = lazy(() =>
     import("@/features/issues/IssuePage").then(({ ProjectIssuePage }) => ({ default: ProjectIssuePage })),
@@ -60,6 +62,21 @@ export default function TrackerTab(props: TrackerTabProps) {
 
 type ProjectTabProps = TrackerTabProps & { project: ProjectData }
 
+// A scoped GET fills the shared collection when a target is older than its first page.
+function useMissingTarget(
+    workspace: string,
+    projectId: string,
+    kind: "epic" | "release",
+    id: string | undefined,
+    reload: (id: string) => Promise<unknown>,
+) {
+    return useQuery({
+        queryKey: workspaceQueryKey(workspace, "tracker-target", projectId, kind, id ?? ""),
+        queryFn: id ? async () => (await reload(id)) ?? null : skipToken,
+        retry: false,
+    }).isFetching
+}
+
 function ProjectTab({ workspace, project, view, open, close, tabId, rename }: ProjectTabProps) {
     const router = useRouter()
     const { user, workspace: membership } = useRouteContext({ from: "/$workspace" })
@@ -77,11 +94,20 @@ function ProjectTab({ workspace, project, view, open, close, tabId, rename }: Pr
     const issue = current || focus.data?.find((item) => item.issue_id === issueId)
     const epic = view.kind === "epic" && epics.epics.find((item) => item.epic_id === view.epic_id)
     const release = view.kind === "release" && releases.releases.find((item) => item.release_id === view.release_id)
+    const missingEpic = view.kind === "epic" && !epic && !epics.isLoading ? view.epic_id : undefined
+    const missingRelease = view.kind === "release" && !release && !releases.isLoading ? view.release_id : undefined
+    const loadingTarget = useMissingTarget(
+        workspace,
+        project_id,
+        missingRelease ? "release" : "epic",
+        missingRelease ?? missingEpic,
+        missingRelease ? releases.reloadRelease : epics.reloadEpic,
+    )
     const listTitle = view.kind === "kanban" ? "Kanban" : "Issues"
     const title = list
         ? listTitle
         : (issue && issueKey(project, issue)) || (epic && epic.title) || (release && releaseLabel(release))
-    const loading = issues.isLoading || focus.isLoading || epics.isLoading || releases.isLoading
+    const loading = issues.isLoading || focus.isLoading || epics.isLoading || releases.isLoading || loadingTarget
     const label = title || (loading ? "Loading…" : "Unavailable")
     useLayoutEffect(() => rename(tabId, label), [rename, tabId, label])
 
@@ -170,13 +196,15 @@ function TrackerList({ workspace, project, view }: TrackerListProps) {
     }
 
     const trash = search.tab === "trashed"
-    const { epics, isLoading } = useProjectEpics(workspace, project_id)
+    const { epics, isLoading, reloadEpic } = useProjectEpics(workspace, project_id)
     const epic = epics.find((item) => item.epic_id === epicId)
+    const missingEpic = trash || epic || isLoading ? undefined : epicId
+    const loadingEpic = useMissingTarget(workspace, project_id, "epic", missingEpic, reloadEpic)
     const { assignable } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
     const { releases } = useProjectReleases(workspace, project_id)
     const { apps } = useProjectApps(workspace, project_id)
-    if (!trash && epicId && !epic) return isLoading ? <IssueListLoading /> : unavailable
+    if (!trash && epicId && !epic) return isLoading || loadingEpic ? <IssueListLoading /> : unavailable
     return (
         <>
             <IssueToolbar

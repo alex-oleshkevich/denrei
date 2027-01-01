@@ -240,6 +240,7 @@ export function useProjectReleases(slug: string, project_id: string) {
             },
             reloadRelease: async (release_id: string) => {
                 const detail = await api<ReleaseDetail>("GET", `${path}/${release_id}`, undefined, getToken)
+                if (detail.release.deleted_at) return undefined
                 save({ ...detail, version_hint: null })
                 return withStatus(detail.release, statuses)
             },

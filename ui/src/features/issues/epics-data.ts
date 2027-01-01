@@ -108,6 +108,11 @@ export function useProjectEpics(slug: string, project_id: string) {
                 epicCollection.utils.writeUpsert(created)
                 return created
             },
+            reloadEpic: async (epic_id: string) => {
+                const path = `${epicsPath(slug, project_id)}/${epic_id}`
+                const epic = await api<EpicData>("GET", path, undefined, getToken)
+                if (!epicCollection.has(epic_id)) epicCollection.utils.writeUpsert(epic)
+            },
             updateEpic: async (epic_id: string, change: EpicChange) => {
                 const save = saveInOrder(epic_id, () =>
                     api<EpicData>("PATCH", `${epicsPath(slug, project_id)}/${epic_id}`, change, getToken),
