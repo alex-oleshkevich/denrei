@@ -1,9 +1,17 @@
 import { useHotkeys } from "@tanstack/react-hotkeys"
+import type { FocusEvent } from "react"
 import { isOverlayActive, isOverlayRequestPending } from "./overlay-store"
 import type { CommandEnv } from "./registry"
 import { boundCommands, getCommandContext, runCommand, useBoundCommandIds } from "./use-commands"
 
 export const OVERLAY_SELECTOR = '[role="dialog"],[role="menu"]'
+
+/** Whether the focus left a row for good. A menu, dialog or ⌘K over the row still acts on it; the dialog around it does not count. */
+export function leavesRow({ currentTarget, relatedTarget }: FocusEvent) {
+    if (currentTarget.contains(relatedTarget)) return false
+    const overlay = relatedTarget?.closest(OVERLAY_SELECTOR)
+    return !overlay || overlay.contains(currentTarget)
+}
 
 export const isOverlayOpen = () =>
     document.querySelector(

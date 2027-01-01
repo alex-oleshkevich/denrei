@@ -70,9 +70,9 @@ export function visibleEpics(epics: readonly EpicData[], search: EpicsSearch): r
             (!tabStates || tabStates.includes(epic.state)) &&
             (!lead || (lead === NO_LEAD ? epic.lead_id === null : epic.lead_id === lead)),
     )
+    if (state === "trashed") return matching
     if (orderBy === "name") return [...matching].sort(byName)
     if (orderBy === "progress") return [...matching].sort((a, b) => completion(b) - completion(a) || byName(a, b))
-    if (state === "trashed") return matching
     return [...matching].sort(
         (a, b) => (a.target_date ?? NO_TARGET_DATE).localeCompare(b.target_date ?? NO_TARGET_DATE) || byName(a, b),
     )
