@@ -144,14 +144,14 @@ export function ActivityFeed<Entry extends FeedEntry>({
             {entries.map((entry) => {
                 if ("activity" in entry)
                     return (
-                        <WithAgentChange key={entry.id} id={entry.id}>
+                        <WithAgentChange key={entry.id} model="activity" id={entry.id}>
                             {(change) => describe(entry.activity, change)}
                         </WithAgentChange>
                     )
 
                 const { comment } = entry
                 return (
-                    <WithAgentChange key={entry.id} id={entry.id}>
+                    <WithAgentChange key={entry.id} model="comments" id={entry.id}>
                         {(change) => (
                             <CommentCard
                                 id={`comment-${comment.comment_id}`}
@@ -178,7 +178,7 @@ export function ActivityFeed<Entry extends FeedEntry>({
                                 onDelete={canDelete(comment) ? () => setDeletingId(comment.comment_id) : undefined}
                             >
                                 {entry.replies.map((reply) => (
-                                    <WithAgentChange key={reply.comment_id} id={reply.comment_id}>
+                                    <WithAgentChange key={reply.comment_id} model="comments" id={reply.comment_id}>
                                         {(replyChange) => (
                                             <CommentReply
                                                 id={`comment-${reply.comment_id}`}

@@ -79,7 +79,7 @@ export const IssuePeekBody = memo(function IssuePeekBody({
     onDelete,
 }: IssuePeekBodyProps) {
     const { open, setOpen, openChange } = useIssueProperties()
-    const change = useAgentChange(issue.issue_id)
+    const change = useAgentChange("issues", issue.issue_id)
     const [isAddingCriterion, setAddingCriterion] = useState(false)
     usePageCommandContext({
         issue: issueCommandContext({

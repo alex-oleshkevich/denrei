@@ -59,7 +59,7 @@ export const IssueCriteriaConnected = memo(function IssueCriteriaConnected({
         project_id,
         issue_id,
     )
-    const agentChange = useAgentChange(issue_id)
+    const agentChange = useAgentChange("acceptance_criteria", issue_id)
     const navigate = useNavigate()
     const [editingId, setEditingId] = useState<string>()
     const [focusedId, setFocusedId] = useState<string>()

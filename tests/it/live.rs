@@ -797,13 +797,18 @@ async fn a_delta_names_the_agent_that_wrote_it(app: Application) {
 
     db::query!(
         &connection,
-        "UPDATE activity SET actor_id = {agent_id} WHERE id = {activity_id}"
+        "WITH outsider AS (UPDATE users SET kind = 'agent' WHERE id = {typist_id})
+         UPDATE activity SET actor_id = {agent_id} WHERE id = {activity_id}"
     )
     .statement()
     .await
-    .expect("the agent's activity");
+    .expect("the agent's activity and an agent of no workspace");
     record(&connection, workspace_id, activity_change(Action::Update)).await;
     assert_eq!(next_json(&mut socket).await["agent"], agent);
+
+    let issue_change = a_change("issues", issue_id, Action::Update);
+    written_by(typist_id, record(&connection, workspace_id, vec![issue_change])).await;
+    assert!(next_json(&mut socket).await["agent"].is_null());
 }
 
 // GIVEN an open socket on a workspace with an issue and a committed comment holding a thumbs up

@@ -56,7 +56,7 @@ const SubIssueRow = memo(function SubIssueRow({
     const key = issueKey({ key: projectKey }, issue)
     const link = useMemo(() => <Link to="/$workspace/issue/$key" params={{ workspace, key }} />, [workspace, key])
     const { issue_id, status_id, priority, assignee_id } = issue
-    const change = useAgentChange(issue_id)
+    const change = useAgentChange("issues", issue_id)
     const isMobile = useIsMobile()
     const [picker, setPicker] = useState<IssuePickerKind | null>(null)
     const wrapProperty = useCallback<WrapProperty>(

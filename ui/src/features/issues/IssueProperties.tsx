@@ -66,7 +66,7 @@ export const IssueProperties = memo(function IssueProperties({
     children,
 }: IssuePropertiesProps) {
     const strip = usePropStrip()
-    const change = useAgentChange(issue.issue_id)
+    const change = useAgentChange("issues", issue.issue_id)
     const reporter = people.find((person) => person.id === issue.reporter_id)
     const offered = useMemo(() => offeredLabels(labels, issue.project_id), [labels, issue.project_id])
     const issueLabels = useMemo(() => labelsOf(issue.label_ids, labelMap(labels)), [issue.label_ids, labels])

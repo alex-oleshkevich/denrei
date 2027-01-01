@@ -1,52 +1,82 @@
 import { type AgentChange, CHANGE_SHOWN_MS } from "@denrei/kit/components/app/agent-change"
 import { hueFor } from "@denrei/kit/components/app/initial-mark"
-import { type ReactNode, useSyncExternalStore } from "react"
+import { type ReactNode, useCallback, useSyncExternalStore } from "react"
 import { type AgentWriter, type Change, hasEffect, isRemoval } from "./frames"
 
+type Delta = { changes: readonly Change[]; agent: AgentWriter | null }
+
+// Keyed by model and record: the criteria and the relations of an issue carry the id of the issue.
 const marks = new Map<string, AgentChange>()
-const listeners = new Set<() => void>()
+const listeners = new Map<string, Set<() => void>>()
+const markKey = (model: string, id: string) => `${model}/${id}`
 
-function subscribe(listener: () => void) {
-    listeners.add(listener)
-    return () => void listeners.delete(listener)
+function notify(keys: readonly string[]) {
+    for (const key of keys) for (const listener of listeners.get(key) ?? []) listener()
 }
 
-function notify() {
-    for (const listener of listeners) listener()
-}
-
-/** Records who wrote the records of one delta. A delta by no agent takes an earlier mark away. */
-export function markAgentChanges(delta: readonly Change[], writer: AgentWriter | null) {
-    const changes = delta.filter(hasEffect)
-    if (!writer) {
-        let isCleared = false
-        for (const { id } of changes) isCleared = marks.delete(id) || isCleared
-        if (isCleared) notify()
-        return
+/** The mark of each record that the deltas write. A record that a person also wrote has none. */
+function writtenMarks(deltas: readonly Delta[], at: number) {
+    const written = new Map<string, AgentChange | undefined>()
+    for (const { changes, agent: writer } of deltas) {
+        const agent = writer && { name: writer.name, hue: hueFor(writer.user_id), agent: true }
+        for (const change of changes.filter(hasEffect)) {
+            const key = markKey(change.model, change.id)
+            // Two writers of one record in one render: its fields cannot be told apart.
+            const isPersons = written.has(key) && !written.get(key)
+            written.set(key, !agent || isPersons ? undefined : { agent, at, isRemoval: isRemoval(change) })
+        }
     }
+    return written
+}
 
-    const agent = { name: writer.name, hue: hueFor(writer.user_id), agent: true }
+/**
+ * Records who wrote the records of the deltas that go to the screen together. A record that a person wrote loses its
+ * mark. Call the result once they have rendered.
+ */
+export function markAgentChanges(deltas: readonly Delta[]) {
     const at = performance.now()
-    const removedIds = new Set(changes.filter(isRemoval).map(({ id }) => id))
-    for (const { id } of changes) marks.set(id, { agent, at, isRemoval: removedIds.has(id) })
-    notify()
+    const written = writtenMarks(deltas, at)
+    const changed: string[] = []
+    for (const [key, mark] of written) {
+        if (mark) marks.set(key, mark)
+        else if (!marks.delete(key)) continue
+        changed.push(key)
+    }
+    notify(changed)
 
     setTimeout(() => {
-        for (const { id } of changes) if (marks.get(id)?.at === at) marks.delete(id)
-        notify()
+        const expired = changed.filter((key) => marks.get(key)?.at === at)
+        for (const key of expired) marks.delete(key)
+        notify(expired)
     }, CHANGE_SHOWN_MS)
+
+    return () => {
+        for (const mark of written.values()) if (mark) mark.isOnScreen = true
+    }
 }
 
-export const isAgentRemoval = (id: string) => marks.get(id)?.isRemoval === true
+export const isAgentRemoval = (model: string, id: string) => marks.get(markKey(model, id))?.isRemoval === true
 
-/** The change an agent just made to this record. Only the callers of a changed record render again. */
-export function useAgentChange(id: string | undefined): AgentChange | undefined {
-    return useSyncExternalStore(subscribe, () => (id ? marks.get(id) : undefined))
+/** The change an agent just made to this record. Only the callers of a changed record hear of it. */
+export function useAgentChange(model: string, id: string): AgentChange | undefined {
+    const key = markKey(model, id)
+    const subscribe = useCallback(
+        (listener: () => void) => {
+            const ofKey = listeners.get(key) ?? new Set<() => void>()
+            listeners.set(key, ofKey.add(listener))
+            return () => {
+                ofKey.delete(listener)
+                if (!ofKey.size) listeners.delete(key)
+            }
+        },
+        [key],
+    )
+    return useSyncExternalStore(subscribe, () => marks.get(key))
 }
 
-type WithAgentChangeProps = { id: string; children: (change: AgentChange | undefined) => ReactNode }
+type WithAgentChangeProps = { model: string; id: string; children: (change: AgentChange | undefined) => ReactNode }
 
 /** `useAgentChange` for one item of a list that is not a component of its own. */
-export function WithAgentChange({ id, children }: WithAgentChangeProps) {
-    return children(useAgentChange(id))
+export function WithAgentChange({ model, id, children }: WithAgentChangeProps) {
+    return children(useAgentChange(model, id))
 }

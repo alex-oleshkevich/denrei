@@ -413,7 +413,7 @@ function ConnectedRowView({
     const key = issueKey({ key: projectKey }, issue)
     const link = useMemo(() => <Link to="/$workspace/issue/$key" params={{ workspace, key }} />, [workspace, key])
     const { issue_id, status_id, priority, assignee_id, delegate_id, label_ids } = issue
-    const change = useAgentChange(issue_id)
+    const change = useAgentChange("issues", issue_id)
     const labels = useMemo(() => labelsOf(label_ids, labelById), [label_ids, labelById])
     const wrapProperty = useCallback<WrapProperty>(
         (property, trigger): ReactNode => {

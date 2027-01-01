@@ -17,6 +17,7 @@ use tokio_postgres::{AsyncMessage, Client, Config, Connection, NoTls, Socket};
 use crate::actions::activity::activity_view;
 use crate::actions::agent_memories::memory_view;
 use crate::actions::agent_sessions::{session_entry_view, session_summary};
+use crate::actions::agents::find_active_agent;
 use crate::actions::apps::app_view;
 use crate::actions::comments::comment_view;
 use crate::actions::criteria::criteria_view;
@@ -34,7 +35,7 @@ use crate::actions::relations::relations_view;
 use crate::actions::release_statuses::release_status_view;
 use crate::actions::releases::release_view;
 use crate::actions::runners::runner_view;
-use crate::models::{Comment, EpicComment, Project, User, UserKind, Workspace, WorkspaceInvitation};
+use crate::models::{Comment, EpicComment, Project, Workspace, WorkspaceInvitation};
 use crate::page_rooms::{AgentEdit, Rooms};
 use crate::runner::{RunnerKey, RunnerRegistry};
 
@@ -280,7 +281,7 @@ impl Hub {
                 _ => load(&change.model, change.id, workspace_id).await?,
             };
         }
-        let agent = writing_agent(writer_id, &changes).await?;
+        let agent = writing_agent(workspace_id, writer_id, &changes).await?;
         let _ = channel.send(Arc::new(Event::Delta {
             sync_id,
             agent,
@@ -353,7 +354,11 @@ async fn connect() -> laravel::Result<Listener> {
 }
 
 // An activity actor comes first: a request also saves what other people typed. Its own user names the rest.
-async fn writing_agent(writer_id: Option<Uuid>, changes: &[Change]) -> laravel::Result<Option<AgentWriter>> {
+async fn writing_agent(
+    workspace_id: Uuid,
+    writer_id: Option<Uuid>,
+    changes: &[Change],
+) -> laravel::Result<Option<AgentWriter>> {
     let activity_actor = changes
         .iter()
         .filter(|change| change.model == "activity")
@@ -361,7 +366,7 @@ async fn writing_agent(writer_id: Option<Uuid>, changes: &[Change]) -> laravel::
     let Some(actor_id) = activity_actor.or(writer_id) else {
         return Ok(None);
     };
-    let agent = User::first_where(User::id.eq(actor_id) & User::kind.eq(UserKind::Agent)).await?;
+    let agent = find_active_agent(workspace_id, actor_id).await?;
 
     Ok(agent.map(|user| AgentWriter {
         user_id: user.id,
