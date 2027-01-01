@@ -1,5 +1,7 @@
 import { Ban, CircleCheck, Rocket, ShieldCheck } from "lucide-react"
+import { useEffect, useState } from "react"
 import preview from "../../../.storybook/preview"
+import type { AgentChange } from "./agent-change"
 import { SampleChange } from "./agent-change-sample"
 import { HUES } from "./initial-mark"
 import { Chip, HueDot, type LabelData, LabelPill, LabelPills, Pill, PillList } from "./pills"
@@ -150,8 +152,17 @@ export const LabelSetCapped = meta.story({
     render: () => <LabelPills labels={labelSet} max={2} />,
 })
 
+type ChangingLabelsProps = { change: AgentChange }
+
+/** Takes the first label away and adds a fourth one right after the mount. */
+function ChangingLabels({ change }: ChangingLabelsProps) {
+    const [labels, setLabels] = useState(() => labelSet.slice(0, 3))
+    useEffect(() => setLabels(labelSet.slice(1, 4)), [])
+    return <LabelPills labels={labels} change={change} />
+}
+
 export const LabelSetChangedByAnAgent = meta.story({
-    render: () => <SampleChange>{(change) => <LabelPills labels={labelSet} change={change} />}</SampleChange>,
+    render: () => <SampleChange>{(change) => <ChangingLabels change={change} />}</SampleChange>,
 })
 
 export const LabelSetCappedDark = meta.story({ ...LabelSetCapped.input, globals: { theme: "dark" } })
