@@ -7,7 +7,7 @@ use crate::actions::environments::{IssueEnvironment, issue_environments};
 use crate::actions::issue_agents::{IssueAgent, issue_agents};
 use crate::actions::issue_spend::{IssueSpend, issue_spend, project_spend};
 use crate::actions::issues::{
-    IssueChange, IssueView, NewIssue, StatusView, create_issue, find_issue_by_key, issue_view, issue_views,
+    IssueChange, IssueView, NewIssue, StatusView, create_issue, find_issue_by_key, is_blocked, issue_view, issue_views,
     project_statuses, release_filter, set_deleted_at, update_issue,
 };
 use crate::actions::mockups::links::{IssueMockup, issue_mockups};
@@ -46,6 +46,8 @@ pub enum IssueTrash {
 pub struct IssueFilters {
     release_id: Option<Uuid>,
     #[default]
+    blocked: bool,
+    #[default]
     trashed: IssueTrash,
 }
 
@@ -56,10 +58,14 @@ pub async fn index(
         project_id,
     }): Params<ProjectParams>,
     Query(filters): Query<IssueFilters>,
+    projects: ProjectScope,
 ) -> laravel::Result<Json<Vec<IssueView>>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
+    if !projects.allows(project_id) {
+        return Err(laravel::abort(404));
+    }
     let project = find_project(workspace.id, project_id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
@@ -71,6 +77,9 @@ pub async fn index(
     let mut scope = Issue::project_id.eq(project.id) & trash_filter;
     if let Some(release_id) = filters.release_id {
         scope &= release_filter(Some(release_id));
+    }
+    if filters.blocked {
+        scope &= Issue::deleted_at.is_null() & is_blocked(&projects);
     }
 
     let issues = Issue::query()

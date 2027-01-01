@@ -24,8 +24,8 @@ use crate::actions::criteria::{CriteriaChanges, change_criteria, criteria_view, 
 use crate::actions::environments::issue_environments;
 use crate::actions::epics::{EpicTrash, project_epics};
 use crate::actions::issues::{
-    IssueChange, IssueSummary, NewIssue, create_issue, find_issue, issue_summaries, issue_summary, project_statuses,
-    release_filter, set_deleted_at, update_issue,
+    IssueChange, IssueSummary, NewIssue, create_issue, find_issue, is_blocked, is_open, is_ready, issue_summaries,
+    issue_summary, project_statuses, release_filter, set_deleted_at, update_issue,
 };
 use crate::actions::labels::{ensure_label_cap, set_issue_labels, usable_labels};
 use crate::actions::members::{MemberView, member_views};
@@ -36,33 +36,7 @@ use crate::actions::release_statuses::{ReleaseStatusView, release_status_rows};
 use crate::actions::search::{TextMatch, has_text, issue_text_query, text_matches};
 use crate::models::{App, Issue, Label, Project, Status, UserKind};
 
-const OPEN_CATEGORIES: &[&str] = &["backlog", "unstarted", "started"];
-const UNSTARTED_CATEGORIES: &[&str] = &["backlog", "unstarted"];
 const MAX_APP_NAME_LENGTH: usize = 64;
-
-fn open_blocker() -> db::Condition {
-    let categories = OPEN_CATEGORIES.join(",");
-
-    db::raw!(
-        "EXISTS (SELECT 1 FROM issue_relations r JOIN issues b ON b.id = r.issue_id JOIN statuses s ON s.id = b.status_id WHERE r.related_issue_id = issues.id AND r.kind = 'blocks' AND b.deleted_at IS NULL AND s.category = ANY(string_to_array({categories}, ',')))"
-    )
-    .into()
-}
-
-fn is_open() -> db::Condition {
-    in_categories(OPEN_CATEGORIES)
-}
-
-fn is_unstarted() -> db::Condition {
-    in_categories(UNSTARTED_CATEGORIES)
-}
-
-fn in_categories(categories: &[&str]) -> db::Condition {
-    let categories = categories.join(",");
-
-    db::raw!("EXISTS (SELECT 1 FROM statuses s WHERE s.id = issues.status_id AND s.category = ANY(string_to_array({categories}, ',')))")
-        .into()
-}
 
 fn matches_query(query: &str) -> db::Condition {
     let pattern = contains_pattern(query);
@@ -476,12 +450,12 @@ impl Denrei {
             None => None,
         };
         let parent_id = parse_parent(&caller, params.parent.as_deref()).await?;
-        let is_ready = params.filter.as_deref() == Some("ready");
+        let by_ready_rank = params.filter.as_deref() == Some("ready");
         let state = match params.filter.as_deref() {
             None => None,
             Some("open") => Some(is_open()),
-            Some("ready") => Some(is_unstarted() & !open_blocker()),
-            Some("blocked") => Some(is_open() & open_blocker()),
+            Some("ready") => Some(is_ready()),
+            Some("blocked") => Some(is_blocked(&caller.projects)),
             Some(_) => return Err(invalid("filter must be open, ready or blocked.")),
         };
         let project_ids = (params.project.is_some() || caller.projects != ProjectScope::All)
@@ -530,7 +504,7 @@ impl Denrei {
             }))
             .filter(text_filter)
             .filter(state);
-        if is_ready {
+        if by_ready_rank {
             query = query
                 .select((
                     "issues.*",

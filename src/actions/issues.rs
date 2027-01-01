@@ -27,6 +27,39 @@ use crate::models::{
 use crate::rules::{NoHiddenCharacters, strip_hidden_characters};
 use crate::sync::{Action, Change, record_change};
 
+const OPEN_CATEGORIES: &[&str] = &["backlog", "unstarted", "started"];
+const UNSTARTED_CATEGORIES: &[&str] = &["backlog", "unstarted"];
+
+pub(crate) fn is_open() -> db::Condition {
+    in_categories(OPEN_CATEGORIES)
+}
+
+pub(crate) fn is_ready() -> db::Condition {
+    in_categories(UNSTARTED_CATEGORIES) & !open_blocker(&ProjectScope::All)
+}
+
+pub(crate) fn is_blocked(scope: &ProjectScope) -> db::Condition {
+    is_open() & open_blocker(scope)
+}
+
+fn open_blocker(scope: &ProjectScope) -> db::Condition {
+    let categories = OPEN_CATEGORIES.join(",");
+    let (is_all, project_ids) = scope.sql_args();
+    db::raw!(
+        "EXISTS (SELECT 1 FROM issue_relations r JOIN issues b ON b.id = r.issue_id JOIN statuses s ON s.id = b.status_id
+                 WHERE r.related_issue_id = issues.id AND r.kind = 'blocks' AND b.workspace_id = issues.workspace_id
+                   AND b.deleted_at IS NULL AND s.category = ANY(string_to_array({categories}, ','))
+                   AND ({is_all} OR b.project_id = ANY(string_to_array({project_ids}, ',')::uuid[])))"
+    )
+    .into()
+}
+
+fn in_categories(categories: &[&str]) -> db::Condition {
+    let categories = categories.join(",");
+    db::raw!("EXISTS (SELECT 1 FROM statuses s WHERE s.id = issues.status_id AND s.category = ANY(string_to_array({categories}, ',')))")
+        .into()
+}
+
 #[laravel::input]
 pub struct LateFix {
     #[validate(max_length(500))]
