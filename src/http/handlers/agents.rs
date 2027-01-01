@@ -17,7 +17,7 @@ use crate::actions::oauth::RUNNER_CLIENT_ID;
 use crate::actions::runners::{active_agents, delete_agent_runners};
 use crate::actions::secrets::revoke_agent;
 use crate::http::handlers::workspaces::{SlugParam, human_workspace};
-use crate::models::{AgentSession, AgentSetting, AiProvider, Connection, User, WorkspaceMember};
+use crate::models::{AgentSession, AgentSetting, AiProvider, Connection, Project, User, WorkspaceMember};
 use crate::runner::RunnerKey;
 use crate::sync::{Action, Change, record_change};
 
@@ -401,7 +401,7 @@ pub async fn delete_provider(
     }): Params<AiProviderParams>,
 ) -> laravel::Result<NoContent> {
     let (workspace, _) = manager(&user, &slug).await?;
-    db::transaction(async |_| {
+    db::transaction(async |tx| {
         lock_workspace(workspace.id).await?;
         let provider =
             AiProvider::query().filter(AiProvider::workspace_id.eq(workspace.id) & AiProvider::id.eq(provider_id));
@@ -422,7 +422,22 @@ pub async fn delete_provider(
                 "An agent or session still uses this provider.",
             ));
         }
+        let projects = Project::query()
+            .filter(Project::workspace_id.eq(workspace.id) & Project::assistant_provider_id.eq(provider_id))
+            .pluck(Project::id)
+            .await?;
         provider.delete().await?;
+        if !projects.is_empty() {
+            let changes: Vec<_> = projects
+                .into_iter()
+                .map(|id| Change {
+                    model: "projects",
+                    id,
+                    action: Action::Update,
+                })
+                .collect();
+            record_change(tx, workspace.id, &changes).await?;
+        }
         Ok(())
     })
     .await?;

@@ -1,6 +1,6 @@
 use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
-use laravel::http::middleware::{LimitUploads, TrimStrings};
+use laravel::http::middleware::{ConvertEmptyStringsToNull, LimitUploads, TrimStrings};
 use laravel::prelude::*;
 use laravel::{Application, model};
 
@@ -56,6 +56,10 @@ pub fn configure() -> ApplicationBuilder {
 
             middleware.prepend(LimitUploads::bytes(VIDEO_LIMIT_BYTES as usize));
             middleware.replace(TrimStrings::except(["source"]));
+            middleware.replace(ConvertEmptyStringsToNull::except([
+                "assistant_model",
+                "assistant_effort",
+            ]));
             middleware.append(app_url_host_only);
             middleware.append(api_requests_are_ajax);
             middleware.append(immutable_hashed_assets);

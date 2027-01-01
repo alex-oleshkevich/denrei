@@ -176,6 +176,85 @@ async fn a_member_renames_recolors_and_rekeys_a_project(app: Application) {
     }
 }
 
+#[laravel::test]
+async fn project_assistant_defaults_follow_a_workspace_provider(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    a_workspace(&owner, "beta").await;
+    let providers = "/api/workspaces/acme/ai-providers";
+    let provider = app
+        .post(providers)
+        .json(json!({"name": "Local", "kind": "openai", "api_key": "test-key"}))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    let provider_id = id_of(&provider, "provider_id");
+    let project = a_project(&app, "acme", &owner, "Payments", "PAY").await;
+    let url = project_url("acme", &project["project_id"]);
+    let other = a_project(&app, "beta", &owner, "Billing", "BIL").await;
+    let defaults =
+        json!({"assistant_provider_id": provider_id, "assistant_model": "local", "assistant_effort": "high"});
+    let cleared = json!({"assistant_provider_id": null, "assistant_model": null, "assistant_effort": null});
+
+    app.patch(project_url("beta", &other["project_id"]))
+        .json(&defaults)
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["assistant_provider_id"]);
+    app.patch(&url)
+        .json(json!({"assistant_provider_id": provider_id}))
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["assistant_model"]);
+
+    let before = last_sync_id(&workspace).await;
+    app.patch(&url)
+        .json(&defaults)
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_json(&defaults);
+    assert_eq!(last_sync_id(&workspace).await, before + 1);
+    for field in ["assistant_model", "assistant_effort"] {
+        for value in [String::new(), "   ".to_owned(), "x".repeat(101)] {
+            app.patch(&url)
+                .json(json!({(field): value}))
+                .acting_as(&owner)
+                .await
+                .assert_unprocessable()
+                .assert_invalid(&[field]);
+        }
+    }
+
+    app.patch(&url)
+        .json(json!({"assistant_effort": null}))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_json(json!({"assistant_model": "local", "assistant_effort": null}));
+    app.patch(&url)
+        .json(json!({"assistant_provider_id": null}))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_json(&cleared);
+    app.patch(&url).json(defaults).acting_as(&owner).await.assert_ok();
+    let before_delete = last_sync_id(&workspace).await;
+    app.delete(format!("{providers}/{provider_id}"))
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
+    assert!(last_sync_id(&workspace).await > before_delete);
+    app.get(projects_url("acme"))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_json(json!([cleared]));
+}
+
 // GIVEN project PAY in "acme"
 // WHEN a user outside "acme", a disabled member, or anyone on an unknown slug lists, creates or patches
 // THEN every reply is 404 and nothing changes
