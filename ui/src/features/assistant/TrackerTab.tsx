@@ -3,7 +3,7 @@ import { RemovableChips } from "@denrei/kit/components/app/removable-chips"
 import { skipToken, useQuery } from "@tanstack/react-query"
 import { useRouteContext, useRouter } from "@tanstack/react-router"
 import { CircleAlert, ListFilter } from "lucide-react"
-import { lazy, type MouseEvent, useLayoutEffect, useState } from "react"
+import { createRef, lazy, type MouseEvent, useLayoutEffect, useMemo, useState } from "react"
 import { CommandButton } from "@/commands"
 import { useProjectApps } from "@/features/apps"
 import { useProjectEpics } from "@/features/issues/epics-data"
@@ -188,6 +188,11 @@ type TrackerListProps = {
 
 function TrackerList({ workspace, project, view }: TrackerListProps) {
     const { project_id } = project
+    const focus = useMemo(
+        () =>
+            view.focus_issue_id ? { focus_issue_id: view.focus_issue_id, applied: createRef<boolean>() } : undefined,
+        [view],
+    )
     const defaults: IssueViewSearch = { layout: view.kind === "kanban" ? "board" : "list", tab: "all" }
     const [request, setRequest] = useState(view)
     const [search, setSearch] = useState(defaults)
@@ -242,7 +247,7 @@ function TrackerList({ workspace, project, view }: TrackerListProps) {
                     search={search}
                     epicId={epicId}
                     blocked={blocked}
-                    focus={view}
+                    focus={focus}
                     empty={<EmptyState icon={<ListFilter />} title="No issues match these filters." />}
                 />
             )}

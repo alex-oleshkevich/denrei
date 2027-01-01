@@ -18,7 +18,7 @@ import { useProjectSpend } from "./issue-spend-data"
 import { type IssueChange, type IssueData, useProjectIssues, useTrackerIssues } from "./issues-data"
 import { projectLabels, useWorkspaceLabels } from "./labels-data"
 import { useProjectPullRequests } from "./pull-requests-data"
-import { TrackerNavigation } from "./tracker-navigation"
+import { type IssueFocus, TrackerNavigation } from "./tracker-navigation"
 import { useIssueRemoval } from "./use-issue-removal"
 import { useReleaseChange } from "./use-release-change"
 import { filterIssues, ISSUE_TAB_EMPTY_TITLES, type IssueViewSearch } from "./view-search"
@@ -32,7 +32,7 @@ export type ProjectIssuesProps = {
     search?: IssueViewSearch
     epicId?: string
     blocked?: boolean
-    focus?: { focus_issue_id?: string }
+    focus?: IssueFocus
     releaseId?: string
     /** The issues of the whole project, when the list shows one release. */
     otherIssues?: readonly IssueData[]

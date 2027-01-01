@@ -60,6 +60,7 @@ import { groupIssues, NO_EPIC, NO_LABEL } from "./issue-groups"
 import type { IssueSpendData } from "./issue-spend-data"
 import type { IssueChange, IssueData, StatusData } from "./issues-data"
 import { labelMap, labelsOf, type WorkspaceLabel } from "./labels-data"
+import type { IssueFocus } from "./tracker-navigation"
 import { type GroupBy, type IssueViewSearch, NO_APP, NO_RELEASE, UNASSIGNED } from "./view-search"
 
 const CARD_ESTIMATE_PX = 120
@@ -284,15 +285,15 @@ const BoardLane = memo(function BoardLane({
         overscan: OVERSCAN_CARDS,
     })
     const toggle = useCallback((next: boolean) => onCollapsedChange?.(group_id, next), [group_id, onCollapsedChange])
-    const applied = useRef<IssueBoardProps["focus"]>(undefined)
     useLayoutEffect(() => {
-        if (!focus?.focus_issue_id || applied.current === focus || !body?.clientHeight) return
+        if (!focus || focus.applied.current || !body?.clientHeight) return
         const index = issues.findIndex((issue) => issue.issue_id === focus.focus_issue_id)
         if (index < 0) return
         const card = body.querySelector<HTMLElement>(`[data-index="${index}"]`)
         if (!card) return virtualizer.scrollToIndex(index, { align: "center" })
-        applied.current = focus
         card.focus()
+        if (document.activeElement !== card) return
+        focus.applied.current = true
         card.scrollIntoView({ block: "nearest", inline: "nearest" })
     })
     return (
@@ -337,7 +338,7 @@ const BoardLane = memo(function BoardLane({
 })
 
 export type IssueBoardProps = {
-    focus?: { focus_issue_id?: string }
+    focus?: IssueFocus
     workspace: string
     projectKey: string
     issues: readonly IssueData[]
@@ -440,7 +441,7 @@ export function IssueBoard({
     const [activeGroupId, setActiveGroupId] = useState<string>()
     const requested = useRef<IssueBoardProps["focus"]>(undefined)
     useLayoutEffect(() => {
-        if (!focus?.focus_issue_id || requested.current === focus) return
+        if (!focus || focus.applied.current || requested.current === focus) return
         const group = groups.find((group) => group.issues.some((issue) => issue.issue_id === focus.focus_issue_id))
         if (!group) return
         requested.current = focus

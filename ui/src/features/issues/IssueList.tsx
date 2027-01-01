@@ -33,6 +33,7 @@ import type { IssueChange, IssueData, StatusData } from "./issues-data"
 import { labelMap, labelsOf, type WorkspaceLabel } from "./labels-data"
 import { PriorityPicker } from "./PriorityPicker"
 import { StatusPicker } from "./StatusPicker"
+import type { IssueFocus } from "./tracker-navigation"
 import type { IssueViewSearch } from "./view-search"
 
 const BAND_GAP_PX = 4
@@ -52,7 +53,7 @@ const NO_COLLAPSED: ReadonlySet<string> = new Set()
 const NO_SEARCH: IssueViewSearch = {}
 
 export type IssueListProps = {
-    focus?: { focus_issue_id?: string }
+    focus?: IssueFocus
     workspace: string
     projectKey: string
     issues: readonly IssueData[]
@@ -166,9 +167,8 @@ export function IssueList({
     })
 
     const [cursor, setCursor] = useState<{ rowKey: string | undefined; isByKeyboard: boolean }>()
-    const applied = useRef<IssueListProps["focus"]>(undefined)
     useLayoutEffect(() => {
-        if (!focus?.focus_issue_id || applied.current === focus || !scrollRef.current?.clientHeight) return
+        if (!focus || focus.applied.current || !scrollRef.current?.clientHeight || !listRef.current) return
         const index = items.findIndex((item) => item.type === "row" && item.issue.issue_id === focus.focus_issue_id)
         const row = items[index]
         if (row?.type !== "row") {
@@ -176,8 +176,9 @@ export function IssueList({
             if (group && collapsed.has(group.group_id)) toggleGroup(group.group_id)
             return
         }
-        applied.current = focus
-        listRef.current?.focus({ preventScroll: true })
+        listRef.current.focus({ preventScroll: true })
+        if (document.activeElement !== listRef.current) return
+        focus.applied.current = true
         setCursor({ rowKey: rowKeyOf(row), isByKeyboard: true })
         virtualizer.scrollToIndex(index, { align: "center" })
     })
