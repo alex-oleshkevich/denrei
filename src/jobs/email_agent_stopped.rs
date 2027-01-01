@@ -1,8 +1,8 @@
 use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
-use laravel::{cache, db, mail, url};
+use laravel::{cache, mail, url};
 
-use crate::actions::agent_sessions::find_session;
+use crate::actions::agent_sessions::{awaits_runner, find_session, is_stopped_by_person};
 use crate::actions::issues::find_issue;
 use crate::actions::projects::find_project;
 use crate::actions::session_questions::open_question;
@@ -73,26 +73,18 @@ impl EmailAgentStopped {
             return Ok(None);
         };
 
-        // A waiting prompt starts the agent again, unless a hold that no person set (`earlier_only`) keeps it back.
-        // Any other held queue means that a person pressed Stop.
-        let is_waiting_or_held = db::query!(
-            "SELECT EXISTS (SELECT 1 FROM session_entries e WHERE e.workspace_id = {workspace_id} AND e.session_id = {session_id}
-             AND ((e.kind = 'stop' AND e.body ->> 'holds_queue' = 'true' AND e.body ->> 'earlier_only' IS DISTINCT FROM 'true')
-               OR (e.kind = 'prompt' AND e.sent_at IS NULL
-                   AND (e.body -> 'question' IS NOT NULL
-                        OR NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop'
-                                       AND h.body ->> 'holds_queue' = 'true' AND e.id < h.id)))))"
-        )
-        .scalar::<bool>()
-        .await?
-        .unwrap_or_default();
+        // A waiting prompt starts the agent again, and a person who pressed Stop knows that it stopped.
+        let is_expected = AgentSession::query()
+            .filter(AgentSession::id.eq(session_id) & (awaits_runner() | is_stopped_by_person()))
+            .exists()
+            .await?;
         let issue = find_issue(workspace_id, issue_id)
             .await?
             .filter(|issue| issue.deleted_at.is_none());
         let starter = User::find(session.started_by_id)
             .await?
             .filter(|user| user.kind == UserKind::Human && user.email_on_agent_stop);
-        let (false, Some(issue), Some(starter)) = (is_waiting_or_held, issue, starter) else {
+        let (false, Some(issue), Some(starter)) = (is_expected, issue, starter) else {
             return Ok(None);
         };
         if !is_active_member(workspace_id, starter.id).await? || cache::has(&presence_key(starter.id)).await? {

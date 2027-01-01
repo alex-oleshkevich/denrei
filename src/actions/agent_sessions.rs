@@ -1084,10 +1084,20 @@ fn has_started() -> Condition {
     .into()
 }
 
-fn awaits_runner() -> Condition {
+/// A prompt waits that no hold keeps back. The automatic hold (`earlier_only`) keeps back only older messages that are
+/// not answers, as in the runner's dispatch.
+pub(crate) fn awaits_runner() -> Condition {
     db::raw!(
-        "(EXISTS (SELECT 1 FROM session_entries e WHERE e.workspace_id = agent_sessions.workspace_id AND e.session_id = agent_sessions.id AND e.kind = 'prompt' AND e.sent_at IS NULL)
-          AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.workspace_id = agent_sessions.workspace_id AND h.session_id = agent_sessions.id AND h.kind = 'stop' AND h.body ->> 'holds_queue' = 'true'))"
+        "EXISTS (SELECT 1 FROM session_entries e WHERE e.workspace_id = agent_sessions.workspace_id AND e.session_id = agent_sessions.id AND e.kind = 'prompt' AND e.sent_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.workspace_id = e.workspace_id AND h.session_id = e.session_id AND h.kind = 'stop' AND h.body ->> 'holds_queue' = 'true'
+                          AND (h.body ->> 'earlier_only' IS DISTINCT FROM 'true' OR (e.id < h.id AND e.body -> 'question' IS NULL))))"
+    )
+    .into()
+}
+
+pub(crate) fn is_stopped_by_person() -> Condition {
+    db::raw!(
+        "EXISTS (SELECT 1 FROM session_entries h WHERE h.workspace_id = agent_sessions.workspace_id AND h.session_id = agent_sessions.id AND h.kind = 'stop' AND h.body ->> 'holds_queue' = 'true' AND h.body ->> 'earlier_only' IS DISTINCT FROM 'true')"
     )
     .into()
 }
@@ -1292,7 +1302,7 @@ async fn ensure_person(user_id: Uuid) -> laravel::Result<()> {
     Ok(())
 }
 
-fn answered_question_id(prompt: &Value) -> Option<Uuid> {
+pub(crate) fn answered_question_id(prompt: &Value) -> Option<Uuid> {
     prompt[QUESTION]["entry_id"].as_str()?.parse().ok()
 }
 
