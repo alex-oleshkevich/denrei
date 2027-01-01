@@ -46,6 +46,7 @@ pub struct NewAgent {
     #[validate(min_length(1), max_length(100))]
     effort: Option<String>,
     can_read_code: Option<bool>,
+    code_provider_id: Option<Uuid>,
     #[validate(max_length(2048))]
     code_base_url: Option<String>,
 }
@@ -89,7 +90,7 @@ pub async fn store(
                 input.model,
                 input.effort,
                 input.can_read_code.unwrap_or_default(),
-                input.code_base_url,
+                (input.code_provider_id, input.code_base_url),
             )
             .await?;
         }
@@ -186,6 +187,7 @@ pub struct AgentSettingsInput {
     #[validate(min_length(1), max_length(100))]
     effort: Option<String>,
     can_read_code: Option<bool>,
+    code_provider_id: Option<Uuid>,
     #[validate(max_length(2048))]
     code_base_url: Option<String>,
 }
@@ -215,7 +217,7 @@ pub async fn set_settings(
             input.model,
             input.effort,
             input.can_read_code.unwrap_or_default(),
-            input.code_base_url,
+            (input.code_provider_id, input.code_base_url),
         )
         .await?;
         record_change(
@@ -240,7 +242,7 @@ async fn save_settings(
     model: Option<String>,
     effort: Option<String>,
     can_read_code: bool,
-    code_base_url: Option<String>,
+    (code_provider_id, code_base_url): (Option<Uuid>, Option<String>),
 ) -> laravel::Result<()> {
     if let Some(id) = provider_id {
         if model.is_none() {
@@ -251,9 +253,12 @@ async fn save_settings(
         else {
             invalid!(provider_id => "Choose a provider in this workspace.");
         };
-        // Consent covers the address the manager saw, not one set since.
-        if can_read_code && provider.base_url != code_base_url {
-            invalid!(can_read_code => "The provider's address changed. Check the new address and allow code access again.");
+        // Consent names its recipient. A saved grant stands while its provider does, since a new base URL ends it.
+        let is_granted = agent_setting(workspace_id, agent_id)
+            .await?
+            .is_some_and(|saved| saved.can_read_code && saved.provider_id == Some(id));
+        if can_read_code && !is_granted && (code_provider_id != Some(id) || provider.base_url != code_base_url) {
+            invalid!(can_read_code => "The provider changed. Check it and allow code access again.");
         }
     } else if can_read_code {
         invalid!(can_read_code => "Only assistants can use this setting.");
