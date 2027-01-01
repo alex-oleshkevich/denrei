@@ -31,7 +31,7 @@ export function RemovableChips({ chips, onRemove, className, "aria-label": ariaL
                         type="button"
                         aria-label={`Leave out ${label}`}
                         onClick={() => onRemove(id)}
-                        className="grid place-items-center rounded-sm text-fg-tertiary hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus max-md:size-touch"
+                        className="press-shrink grid place-items-center rounded-sm text-fg-tertiary hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus max-md:size-touch"
                     >
                         <X className="size-3" />
                     </button>
