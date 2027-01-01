@@ -1,6 +1,7 @@
 import { FeedEvent } from "@denrei/kit/components/app/activity"
 import type { AgentChange } from "@denrei/kit/components/app/agent-change"
 import { Person } from "@denrei/kit/components/app/people"
+import { cn } from "@denrei/kit/lib/utils"
 import { GitFork } from "lucide-react"
 import { memo } from "react"
 import { compactAgo } from "@/lib/dates"
@@ -36,19 +37,30 @@ export const IssueActivity = memo(function IssueActivity({
     const describe = (event: ActivityData, change?: AgentChange) => {
         const pullRequestVerb = PULL_REQUEST_VERBS[event.kind]
         if (pullRequestVerb) {
-            const { login, path, number, title } = event.data
+            const { login, path, number, title, blocked_by_criteria } = event.data
+            const blockedByCriteria = event.kind === "pull_request.merged" && blocked_by_criteria === true
             return (
-                <FeedEvent icon={<GitFork />} time={compactAgo(event.created_at)} change={change} singleLine>
-                    <span className="max-w-32 shrink-0 truncate">{String(login)}</span>
-                    <span>{pullRequestVerb}</span>
+                <FeedEvent
+                    icon={<GitFork />}
+                    time={compactAgo(event.created_at)}
+                    change={change}
+                    singleLine={!blockedByCriteria}
+                >
+                    <span className={cn(!blockedByCriteria && "max-w-32 shrink-0 truncate")}>{String(login)} </span>
+                    <span>{pullRequestVerb} </span>
                     <a
                         href={`https://github.com/${String(path)}/pull/${String(number)}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="truncate rounded-sm text-fg-secondary outline-none hover:text-fg-primary hover:underline focus-visible:ring-2 focus-visible:ring-focus"
+                        className={cn(
+                            "rounded-sm text-fg-secondary outline-none hover:text-fg-primary hover:underline focus-visible:ring-2 focus-visible:ring-focus",
+                            !blockedByCriteria && "truncate",
+                        )}
                     >
                         #{String(number)} {String(title)}
                     </a>
+                    {blockedByCriteria &&
+                        ". Issue stayed open because required acceptance criteria still need to pass."}
                 </FeedEvent>
             )
         }

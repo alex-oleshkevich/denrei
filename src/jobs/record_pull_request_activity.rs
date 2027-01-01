@@ -12,7 +12,7 @@ use crate::actions::pull_requests::{
     pull_request_title,
 };
 use crate::http::github::{GithubHead, repository_path};
-use crate::models::CodeHost;
+use crate::models::{Activity, CodeHost};
 use crate::rules::strip_hidden_characters;
 use crate::sync::record_change;
 
@@ -148,11 +148,20 @@ impl RecordPullRequestActivity {
                     Some(self.created_at),
                 )
                 .await?;
+                let Some(change) = recorded else {
+                    continue;
+                };
                 // Only a first delivery closes, so a redelivery cannot undo a reopen.
-                if recorded.is_some() && self.is_merge() {
-                    close_merged_issue(workspace_id, issue_id, actor_id).await?;
+                if self.is_merge() && close_merged_issue(workspace_id, issue_id, actor_id).await? {
+                    let mut data = data.clone();
+                    data["blocked_by_criteria"] = Value::Bool(true);
+                    Activity::query()
+                        .filter(Activity::workspace_id.eq(workspace_id) & Activity::id.eq(change.id))
+                        .update()
+                        .data(data)
+                        .await?;
                 }
-                changes.extend(recorded);
+                changes.push(change);
             }
             if !changes.is_empty() {
                 record_change(tx, workspace_id, &changes).await?;
