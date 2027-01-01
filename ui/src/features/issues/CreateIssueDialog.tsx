@@ -1,3 +1,4 @@
+import { DocumentEditor, type DocumentEditorProps, editorHasUnfinishedUploads, editorMarkdown } from "@denrei/editor"
 import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
 import { InitialMark } from "@denrei/kit/components/app/initial-mark"
 import { Person } from "@denrei/kit/components/app/people"
@@ -5,7 +6,6 @@ import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { Chip, HueDot, Pill } from "@denrei/kit/components/app/pills"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Kbd } from "@denrei/kit/components/ui/kbd"
-import { Textarea } from "@denrei/kit/components/ui/textarea"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { formatForDisplay } from "@tanstack/react-hotkeys"
 import { Boxes, CornerLeftUp, Rocket, X } from "lucide-react"
@@ -64,6 +64,7 @@ export type CreateIssueDialogProps = {
     parent?: CreateIssueParent
     epic?: CreateIssueEpic
     release?: CreateIssueRelease
+    descriptionEditor?: Pick<DocumentEditorProps, "references" | "renderReference" | "upload" | "resolveFile">
     onCreate: (input: IssueInput) => Promise<IssueData>
     onOpenIssue: (key: string) => void
 }
@@ -121,11 +122,14 @@ function CreateIssueForm({
     parent: initialParent,
     epic: initialEpic,
     release: initialRelease,
+    descriptionEditor,
     onCreate,
     onOpenIssue,
 }: Omit<CreateIssueDialogProps, "open">) {
     const titleRef = useRef<HTMLInputElement>(null)
-    const descriptionRef = useRef<HTMLTextAreaElement>(null)
+    const descriptionRef = useRef<HTMLDivElement>(null)
+    const [description, setDescription] = useState("")
+    const [descriptionVersion, setDescriptionVersion] = useState(0)
     const [draft, setDraft] = useState<Draft>(() => ({
         ...EMPTY_DRAFT,
         status_id: defaultStatusId,
@@ -165,6 +169,13 @@ function CreateIssueForm({
 
     const submit = async () => {
         if (!canSubmit || isSubmittingRef.current || !project || !status) return
+        const editor = descriptionRef.current
+        if (editor && editorHasUnfinishedUploads(editor)) {
+            setError("Wait for uploads to finish or remove unfinished attachments.")
+            return
+        }
+        const markdown = (editor && editorMarkdown(editor)) ?? description
+        setDescription(markdown)
         isSubmittingRef.current = true
         setIsSubmitting(true)
         setError(undefined)
@@ -172,7 +183,7 @@ function CreateIssueForm({
             const input = {
                 title: titleRef.current?.value.trim() ?? "",
                 type: draft.type,
-                description: descriptionRef.current?.value.trim() ?? "",
+                description: markdown.trim(),
                 status_id: status.status_id,
                 priority: draft.priority,
                 assignee_id: draft.assignee_id,
@@ -199,9 +210,10 @@ function CreateIssueForm({
             })
             if (createMore) {
                 if (titleRef.current) titleRef.current.value = ""
-                if (descriptionRef.current) descriptionRef.current.value = ""
                 setHasTitle(false)
                 titleRef.current?.focus()
+                setDescription("")
+                setDescriptionVersion((version) => version + 1)
             } else {
                 onOpenChange(false)
             }
@@ -213,8 +225,9 @@ function CreateIssueForm({
         }
     }
     const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+        if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
             event.preventDefault()
+            event.stopPropagation()
             void submit()
         }
     }
@@ -241,7 +254,7 @@ function CreateIssueForm({
                     <p className="text-fg-tertiary text-meta">Loading statuses…</p>
                 ) : (
                     error && (
-                        <p role="alert" className="min-w-0 truncate text-error text-meta">
+                        <p role="alert" className="min-w-0 wrap-anywhere text-error text-meta">
                             {error}
                         </p>
                     )
@@ -256,7 +269,7 @@ function CreateIssueForm({
             initialFocus={titleRef}
         >
             {/* biome-ignore lint/a11y/noStaticElementInteractions: Cmd+Enter submits from any field of the form */}
-            <div onKeyDown={onKeyDown} className="flex flex-col gap-4">
+            <div onKeyDownCapture={onKeyDown} className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
                     <input
                         ref={titleRef}
@@ -270,7 +283,7 @@ function CreateIssueForm({
                                 !event.nativeEvent.isComposing
                             ) {
                                 event.preventDefault()
-                                descriptionRef.current?.focus()
+                                descriptionRef.current?.querySelector<HTMLElement>('[aria-label="Description"]')?.focus()
                             }
                         }}
                         maxLength={TITLE_MAX_LENGTH}
@@ -278,13 +291,18 @@ function CreateIssueForm({
                         aria-label="Issue title"
                         className="h-row bg-transparent font-medium text-fg-primary text-subtitle outline-none placeholder:text-fg-quaternary"
                     />
-                    <Textarea
-                        ref={descriptionRef}
-                        readOnly={isSubmitting}
-                        placeholder="Add description…"
-                        aria-label="Description"
-                        className="min-h-28 border-0 bg-transparent px-0 text-ui focus-visible:ring-0 max-md:resize-none dark:bg-transparent"
-                    />
+                    <div ref={descriptionRef} className="min-w-0">
+                        <DocumentEditor
+                            key={descriptionVersion}
+                            {...descriptionEditor}
+                            value={description}
+                            onCommit={setDescription}
+                            editable={!isSubmitting}
+                            minHeight="7rem"
+                            placeholder="Add description…"
+                            aria-label="Description"
+                        />
+                    </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                     <ProjectPicker

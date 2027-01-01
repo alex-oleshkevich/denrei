@@ -44,5 +44,15 @@ export function CollaborativeEditor(props: CollaborativeEditorProps) {
 
 type EditorElement = HTMLElement & { editor?: Editor }
 
-export const editorMarkdown = (container: HTMLElement) =>
-    container.querySelector<EditorElement>(".ProseMirror")?.editor?.getMarkdown()
+const editorIn = (container: HTMLElement) => container.querySelector<EditorElement>(".ProseMirror")?.editor
+
+export const editorMarkdown = (container: HTMLElement) => editorIn(container)?.getMarkdown()
+
+export function editorHasUnfinishedUploads(container: HTMLElement) {
+    let hasUnfinishedUploads = false
+    editorIn(container)?.state.doc.descendants((node) => {
+        if (node.type.name === "media" && node.attrs.state !== "ready") hasUnfinishedUploads = true
+        return !hasUnfinishedUploads
+    })
+    return hasUnfinishedUploads
+}
