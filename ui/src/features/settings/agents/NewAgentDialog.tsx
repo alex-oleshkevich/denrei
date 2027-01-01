@@ -206,20 +206,30 @@ export function NewAgentDialog({
                     </form.AppField>
                     {providerId && (
                         <form.Field name="can_read_code">
-                            {(field) => (
-                                <label htmlFor={codeId} className="press-row flex items-center gap-2 text-ui">
-                                    <Switch
-                                        id={codeId}
-                                        checked={field.state.value === "true"}
-                                        onCheckedChange={(value) => {
-                                            field.handleChange(String(value))
-                                            const provider = providers.find((item) => item.provider_id === providerId)
-                                            form.setFieldValue("code_base_url", provider?.base_url ?? "")
-                                        }}
-                                    />
-                                    Allow sending project code to this provider
-                                </label>
-                            )}
+                            {(field) => {
+                                const provider = providers.find((item) => item.provider_id === providerId)
+                                const isAllowed = field.state.value === "true"
+                                // Turned on, the switch keeps naming the address it was given for.
+                                const address = isAllowed ? form.getFieldValue("code_base_url") : provider?.base_url
+                                return (
+                                    <label htmlFor={codeId} className="press-row flex items-center gap-2 text-ui">
+                                        <Switch
+                                            id={codeId}
+                                            checked={isAllowed}
+                                            onCheckedChange={(value) => {
+                                                form.setFieldValue("code_base_url", provider?.base_url ?? "")
+                                                field.handleChange(String(value))
+                                            }}
+                                        />
+                                        <span className="min-w-0">
+                                            Allow sending project code to this provider
+                                            {address && (
+                                                <span className="block break-all text-fg-secondary">{address}</span>
+                                            )}
+                                        </span>
+                                    </label>
+                                )
+                            }}
                         </form.Field>
                     )}
                     <FieldServerError form={form} name="can_read_code" />
