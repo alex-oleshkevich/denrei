@@ -79,6 +79,7 @@ export function ActivityFeed<Entry extends FeedEntry>({
     const [openReplyIds, setOpenReplyIds] = useState<readonly string[]>([])
     const section = useRef<HTMLElement>(null)
     const dock = useRef<HTMLDivElement>(null)
+    const scrolledCommentId = useRef<string>(undefined)
     const isMobile = useIsMobile()
 
     // On phones the comment box is fixed to the screen, so the section ends with room for it.
@@ -95,7 +96,15 @@ export function ActivityFeed<Entry extends FeedEntry>({
         }
     }, [isMobile, isReadOnly])
 
-    useScrollToComment(isFlat ? undefined : linkedCommentId, comments)
+    // biome-ignore lint/correctness/useExhaustiveDependencies: the linked comment can arrive after the link opens
+    useEffect(() => {
+        if (isFlat || scrolledCommentId.current === linkedCommentId) return
+        const linked = document.getElementById(`comment-${linkedCommentId}`)
+        if (linkedCommentId && !linked) return
+        linked?.scrollIntoView()
+        linked?.focus({ preventScroll: true })
+        scrolledCommentId.current = linkedCommentId
+    }, [linkedCommentId, comments])
 
     const entries = useMemo(() => {
         const topLevel: CommentData[] = []
@@ -274,21 +283,6 @@ export function ActivityFeed<Entry extends FeedEntry>({
     )
 }
 
-/** Scrolls to the linked comment once, as soon as it is on the page. */
-function useScrollToComment(linkedCommentId: string | undefined, content: unknown) {
-    const scrolledCommentId = useRef<string>(undefined)
-
-    // biome-ignore lint/correctness/useExhaustiveDependencies: the linked comment can arrive after the link opens
-    useEffect(() => {
-        if (scrolledCommentId.current === linkedCommentId) return
-        const linked = document.getElementById(`comment-${linkedCommentId}`)
-        if (linkedCommentId && !linked) return
-        linked?.scrollIntoView()
-        linked?.focus({ preventScroll: true })
-        scrolledCommentId.current = linkedCommentId
-    }, [linkedCommentId, content])
-}
-
 type VirtualEntriesProps<Item extends { id: string }> = {
     entries: readonly Item[]
     renderEntry: (entry: Item) => ReactNode
@@ -318,10 +312,23 @@ function VirtualEntries<Item extends { id: string }>({
         rangeExtractor,
     })
     const items = virtualizer.getVirtualItems()
-    useScrollToComment(linkedCommentId, items)
+    const isLinkedDrawn = items.some((item) => item.index === linkedIndex)
+
+    // The rows above are not measured yet, so the list scrolls itself and corrects the position as it measures them.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: a comment that moves in the list must not scroll again
+    useEffect(() => {
+        if (!isLinkedDrawn) return
+        virtualizer.scrollToIndex(linkedIndex, { align: "start" })
+        document.getElementById(`comment-${linkedCommentId}`)?.focus({ preventScroll: true })
+    }, [isLinkedDrawn, linkedCommentId])
 
     return (
-        <div ref={listRef} className="relative" style={{ height: virtualizer.getTotalSize() }}>
+        <div
+            ref={listRef}
+            id="activity-entries"
+            className="relative scroll-mt-4"
+            style={{ height: virtualizer.getTotalSize() }}
+        >
             {items.map((item) => {
                 const entry = entries[item.index]
                 return (
