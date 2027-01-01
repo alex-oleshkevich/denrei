@@ -86,6 +86,7 @@ const MORE_SHEET_PICKERS: readonly PropertyPicker[] = [
     "epic",
     "apps",
     "release",
+    "labels",
 ]
 
 export type IssuePageViewer = { user_id: string; role: string }

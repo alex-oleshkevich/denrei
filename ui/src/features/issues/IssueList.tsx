@@ -6,8 +6,8 @@ import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
-import { Link } from "@tanstack/react-router"
-import { useVirtualizer } from "@tanstack/react-virtual"
+import { Link, useLocation, useRouter } from "@tanstack/react-router"
+import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual"
 import { CircleDot, Plus, TriangleAlert } from "lucide-react"
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { commandActions, commandIdsOf, type IssuePickerKind, usePageCommandContext } from "@/commands"
@@ -41,6 +41,7 @@ const MOBILE_BAND_PX = 44
 const ROW_ESTIMATE_PX = 40
 const OVERSCAN_ROWS = 12
 const SKELETON_ROWS = 8
+const SAVED_LIST_POSITIONS = 8
 const LOADING_ROW_KEYS = Array.from({ length: SKELETON_ROWS }, (_, row) => `loading-${row}`)
 
 type RowItem = { type: "row"; group_id: string; issue: IssueData }
@@ -50,6 +51,11 @@ const rowKeyOf = ({ group_id, issue }: RowItem) => `${group_id}:${issue.issue_id
 
 const NO_COLLAPSED: ReadonlySet<string> = new Set()
 const NO_SEARCH: IssueViewSearch = {}
+
+const phoneListPositions = new Map<
+    string,
+    { offset: number; measurements: VirtualItem[]; rowHeight: number; collapsed: ReadonlySet<string> }
+>()
 
 export type IssueListProps = {
     workspace: string
@@ -104,8 +110,11 @@ export function IssueList({
     empty,
     onCreate,
 }: IssueListProps) {
-    const [collapsed, setCollapsed] = useState(NO_COLLAPSED)
+    const router = useRouter()
     const isMobile = useIsMobile()
+    const historyKey = useLocation({ select: ({ state }) => (isMobile ? state.__TSR_key : undefined) })
+    const savedPosition = historyKey ? phoneListPositions.get(historyKey) : undefined
+    const [collapsed, setCollapsed] = useState(savedPosition?.collapsed ?? NO_COLLAPSED)
 
     const { groupBy = "status", orderBy, completed, hide } = search
     const labelIds = useMemo(
@@ -143,10 +152,12 @@ export function IssueList({
     const listRef = useRef<HTMLDivElement>(null)
     const { activeBand, rangeExtractor } = useStickyBand(bandIndexes)
     const bandHeight = isMobile ? MOBILE_BAND_PX : BAND_ESTIMATE_PX
-    const lastRowHeight = useRef(ROW_ESTIMATE_PX)
+    const lastRowHeight = useRef(savedPosition?.rowHeight ?? ROW_ESTIMATE_PX)
     const virtualizer = useVirtualizer({
         count: items.length,
         getScrollElement: () => scrollRef.current,
+        initialOffset: savedPosition?.offset,
+        initialMeasurementsCache: savedPosition?.measurements,
         estimateSize: (index) =>
             items[index]?.type === "band" ? bandHeight + (index === 0 ? 0 : BAND_GAP_PX) : lastRowHeight.current,
         measureElement: (element) => {
@@ -162,6 +173,28 @@ export function IssueList({
         scrollPaddingStart: bandHeight,
         overscan: OVERSCAN_ROWS,
     })
+
+    useLayoutEffect(() => {
+        if (!historyKey) return
+        return router.subscribe("onBeforeLoad", ({ fromLocation, toLocation }) => {
+            if (fromLocation?.state.__TSR_key !== historyKey || !toLocation.pathname.startsWith(`/${workspace}/issue/`))
+                return
+            const offset = scrollRef.current?.scrollTop
+            if (offset === undefined) return
+
+            phoneListPositions.delete(historyKey)
+            phoneListPositions.set(historyKey, {
+                offset,
+                measurements: virtualizer.takeSnapshot(),
+                rowHeight: lastRowHeight.current,
+                collapsed,
+            })
+            if (phoneListPositions.size > SAVED_LIST_POSITIONS) {
+                const oldest = phoneListPositions.keys().next()
+                if (!oldest.done) phoneListPositions.delete(oldest.value)
+            }
+        })
+    }, [collapsed, historyKey, router, virtualizer, workspace])
 
     const [cursor, setCursor] = useState<{ rowKey: string | undefined; isByKeyboard: boolean }>()
     const cursorKey = cursor?.rowKey

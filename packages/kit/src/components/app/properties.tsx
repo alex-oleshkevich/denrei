@@ -14,7 +14,7 @@ const PropStripContext = createContext(false)
 export const usePropStrip = () => use(PropStripContext)
 
 export type PropStripProps = {
-    /** Up to four PropRows (or PropGroups of them): they show as labeled chips. */
+    /** Key properties shown as value chips. */
     children: ReactNode
     /** The complete property list as normal rows. Opens in a bottom sheet from a "More" chip after the chips. */
     more?: ReactNode
@@ -23,18 +23,21 @@ export type PropStripProps = {
     onMoreOpenChange?: (open: boolean) => void
 }
 
-/** Lays the property groups inside it out as one wrapping row of labeled chips, for narrow screens. */
+/** Lays the property groups out as one scrollable row of chips. */
 export function PropStrip({ children, more, moreOpen, onMoreOpenChange }: PropStripProps) {
     const [open, setOpen] = usePickerOpen(moreOpen, onMoreOpenChange)
     return (
-        <div className="flex flex-wrap items-center gap-controls-1.5">
+        <div className="flex min-w-0 items-center gap-controls-1.5 overflow-x-auto px-1 py-1 [scrollbar-width:none]">
             <PropStripContext value={true}>{children}</PropStripContext>
             {more && (
                 <>
                     <button
                         type="button"
                         onClick={() => setOpen(true)}
-                        className="press-shrink flex h-control items-center gap-1.5 rounded-full border border-line-secondary px-3 font-medium text-fg-secondary text-ui outline-none transition-colors duration-150 hover:bg-band focus-visible:ring-2 focus-visible:ring-focus"
+                        aria-label="More properties"
+                        aria-haspopup="dialog"
+                        aria-expanded={open}
+                        className="press-shrink flex h-control shrink-0 items-center gap-1.5 rounded-full border border-line-secondary px-3 font-medium text-fg-secondary text-ui outline-none transition-colors duration-150 hover:bg-band focus-visible:ring-2 focus-visible:ring-focus"
                     >
                         <Ellipsis aria-hidden className="size-3.5" />
                         More
@@ -105,7 +108,7 @@ export function LoadedPropGroup({ title, isLoading, hasError, onRetry, children 
 
 export type PropRowProps = useRender.ComponentProps<"button"> & {
     icon: ReactNode
-    /** The property name: visible on phones, read out everywhere. */
+    /** The property name, visible in rows on phones and read out everywhere. */
     label?: string
     /** Shown in the muted tone when `children` is empty, e.g. "No epic"; next to a visible `label` it is "None". */
     emptyText?: string
@@ -127,7 +130,7 @@ export const PropRow = memo(function PropRow({
 }: PropRowProps) {
     const strip = usePropStrip()
     const motion = useAgentMotion(changeValue, change, CORNER_BADGE)
-    const name = label && <span className="shrink-0 text-fg-tertiary md:sr-only">{label}</span>
+    const name = label && <span className={strip ? "sr-only" : "shrink-0 text-fg-tertiary md:sr-only"}>{label}</span>
     return useRender({
         defaultTagName: "button",
         render,
@@ -137,7 +140,7 @@ export const PropRow = memo(function PropRow({
                 className: cn(
                     "flex h-item w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left font-medium text-fg-secondary text-ui transition-colors duration-150 hover:bg-band hover:text-fg-primary hover:duration-0 disabled:hover:bg-transparent disabled:hover:text-fg-secondary aria-expanded:bg-band aria-expanded:text-fg-primary",
                     strip
-                        ? "press-shrink h-touch w-auto max-w-full rounded-full border border-line-secondary px-3 max-md:h-control"
+                        ? "press-shrink h-touch w-auto max-w-full shrink-0 gap-1.5 rounded-full border border-line-secondary px-3 outline-none focus-visible:ring-2 focus-visible:ring-focus max-md:h-control"
                         : "press-row max-md:text-row",
                     motion.className,
                     "relative",

@@ -52,3 +52,5 @@ export const LongTitles = meta.story({
 export const Dark = meta.story({ globals: { theme: "dark" } })
 
 export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })
+
+export const LongTitlesMobile = meta.story({ ...LongTitles.input, globals: Mobile.input.globals })

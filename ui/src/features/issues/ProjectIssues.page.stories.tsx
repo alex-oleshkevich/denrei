@@ -121,6 +121,12 @@ export const ManyIssues = meta.story({
     },
 })
 
+export const ScrollBackMobile = meta.story({
+    ...ManyIssues.input,
+    render: issuesAt(freshWorkspace()),
+    globals: Mobile.input.globals,
+})
+
 const creatingFromTheHeaderStaysOnThePageWorkspace = freshWorkspace()
 
 export const CreatingFromTheHeaderStaysOnThePage = meta.story({

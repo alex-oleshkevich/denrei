@@ -204,7 +204,7 @@ export const TitleHeader = memo(function TitleHeader({ title, back, backLabel, m
                 <Button
                     variant="ghost"
                     size="icon"
-                    nativeButton={false}
+                    nativeButton={back.type === "button"}
                     render={back}
                     aria-label={backLabel ? `Back to ${backLabel}` : "Back"}
                     className="text-fg-tertiary"

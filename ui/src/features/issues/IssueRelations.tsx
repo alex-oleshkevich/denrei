@@ -5,9 +5,10 @@ import {
     useLeaving,
     ValueSwap,
 } from "@denrei/kit/components/app/agent-change"
-import { CollapsibleSection, labeledOnPhone } from "@denrei/kit/components/app/collapsible-section"
+import { CollapsibleSection } from "@denrei/kit/components/app/collapsible-section"
 import { List, ListRow } from "@denrei/kit/components/app/list"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
+import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { cn } from "@denrei/kit/lib/utils"
@@ -52,6 +53,7 @@ type RelationRowProps = Pick<IssueRelationsProps, "workspace" | "statuses" | "on
     title: string
     issue: RelatedIssue
     isLeaving: boolean
+    isMobile: boolean
 }
 
 const relationKey = ({ kind, issue }: Relation) => `${kind}:${issue.issue_id}`
@@ -65,13 +67,15 @@ const RelationRow = memo(function RelationRow({
     issue,
     change,
     isLeaving,
+    isMobile,
 }: RelationRowProps) {
     const motion = useAgentMotion(issue.status_id, change, START_BADGE)
+    const remove = kind === "duplicates" ? undefined : () => onRemove(kind, issue)
     return (
         <ListRow
             variant="inset"
             className={cn(
-                "@max-md/panel:h-[calc(var(--spacing-row)*1.6)]",
+                "max-md:h-auto max-md:min-h-14 max-md:gap-2 max-md:py-1.5 md:@max-md/panel:h-[calc(var(--spacing-row)*1.6)]",
                 isLeaving ? "change-out" : motion.className,
             )}
         >
@@ -79,7 +83,7 @@ const RelationRow = memo(function RelationRow({
             <Link
                 to="/$workspace/issue/$key"
                 params={{ workspace, key: issue.key }}
-                className="press-row flex h-full min-w-0 flex-1 items-center gap-3 rounded-md outline-none last:mr-10 focus-visible:ring-2 focus-visible:ring-focus"
+                className="press-row flex h-full min-w-0 flex-1 items-center gap-3 rounded-md outline-none last:mr-10 focus-visible:ring-2 focus-visible:ring-focus max-md:h-auto max-md:min-h-touch max-md:gap-2 max-md:last:mr-0"
             >
                 <Link2 aria-hidden className="size-3.5 shrink-0 text-fg-tertiary" />
                 <IssueKeyColumn issueKey={issue.key} />
@@ -89,7 +93,7 @@ const RelationRow = memo(function RelationRow({
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                     <span
                         className={cn(
-                            "truncate font-medium text-row",
+                            "truncate font-medium text-row max-md:line-clamp-2 max-md:wrap-anywhere max-md:whitespace-normal",
                             isClosedRelation(issue) ? "text-fg-tertiary" : "text-fg-primary",
                         )}
                     >
@@ -104,21 +108,26 @@ const RelationRow = memo(function RelationRow({
                     <span className="shrink-0 text-fg-tertiary text-meta">{title}</span>
                 </RowColumn>
             </Link>
-            {kind !== "duplicates" && (
-                <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Remove ${issue.key} from ${title}`}
-                    className={cn(
-                        "opacity-0 focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 max-md:opacity-100",
-                        labeledOnPhone,
-                    )}
-                    onClick={() => onRemove(kind, issue)}
-                >
-                    <X />
-                    <span className="md:hidden">Remove</span>
-                </Button>
-            )}
+            {remove &&
+                (isMobile ? (
+                    <RowMenu
+                        label={`Actions for ${issue.key}`}
+                        className="shrink-0"
+                        getActions={() => [
+                            { id: "remove", label: "Remove", icon: <X />, destructive: true, onSelect: remove },
+                        ]}
+                    />
+                ) : (
+                    <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Remove ${issue.key} from ${title}`}
+                        className="opacity-0 focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+                        onClick={remove}
+                    >
+                        <X />
+                    </Button>
+                ))}
         </ListRow>
     )
 })
@@ -159,6 +168,7 @@ export const IssueRelations = memo(function IssueRelations({
                                         issue={relation.issue}
                                         change={change}
                                         isLeaving={leavingKeys.has(relationKey(relation))}
+                                        isMobile={isMobile}
                                     />
                                 )),
                         )}

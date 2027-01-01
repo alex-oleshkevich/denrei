@@ -1,7 +1,7 @@
 import { Breadcrumb, type BreadcrumbItem, TitleHeader, ViewHeader } from "@denrei/kit/components/app/chrome"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { cn } from "@denrei/kit/lib/utils"
-import { Link, useLocation, useMatches, useRouter } from "@tanstack/react-router"
+import { Link, useCanGoBack, useLocation, useMatches, useRouter } from "@tanstack/react-router"
 import { Search } from "lucide-react"
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react"
 import { createPortal } from "react-dom"
@@ -14,6 +14,7 @@ declare module "@tanstack/react-router" {
         scrollsInside?: boolean
         createCommand?: CreateCommandId
         hidesBottomNav?: boolean
+        backsThroughHistory?: boolean
     }
 }
 
@@ -124,6 +125,8 @@ type BuildLocationOptions = Parameters<ReturnType<typeof useRouter>["buildLocati
 
 function MobileHeader({ crumbs, phoneTitle, menu, actions, wideActions }: MobileHeaderProps) {
     const router = useRouter()
+    const backsThroughHistory = useMatches({ select: (matches) => matches.at(-1)?.staticData.backsThroughHistory })
+    const canGoBack = useCanGoBack()
     const pathname = useLocation({ select: (l) => l.pathname })
     const current = crumbs.at(-1)
     const parent = crumbs
@@ -136,15 +139,17 @@ function MobileHeader({ crumbs, phoneTitle, menu, actions, wideActions }: Mobile
     const parentLabel = parent?.menu?.label ?? parent?.label
     const [, workspace = "", first] = pathname.split("/")
     const isUnderMore = tabOf(pathname) === "more" && first !== "more"
+    const usesHistoryBack = backsThroughHistory && canGoBack
+    const crumbBack =
+        parent?.menu?.render ??
+        parent?.render ??
+        (isUnderMore ? <Link to="/$workspace/more" params={{ workspace }} /> : undefined)
+    const crumbBackLabel = typeof parentLabel === "string" ? parentLabel : isUnderMore ? "More" : undefined
     return (
         <TitleHeader
             title={phoneTitle ?? current?.label}
-            back={
-                parent?.menu?.render ??
-                parent?.render ??
-                (isUnderMore ? <Link to="/$workspace/more" params={{ workspace }} /> : undefined)
-            }
-            backLabel={typeof parentLabel === "string" ? parentLabel : isUnderMore ? "More" : undefined}
+            back={usesHistoryBack ? <button type="button" onClick={() => router.history.back()} /> : crumbBack}
+            backLabel={usesHistoryBack ? undefined : crumbBackLabel}
             menu={menu}
             actions={
                 <>

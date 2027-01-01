@@ -4,6 +4,7 @@ import { useWorkspaceProjects } from "@/features/projects"
 import { DocumentTitle } from "@/lib/document-title"
 
 export const Route = createFileRoute("/$workspace/issue/$key")({
+    staticData: { hidesBottomNav: true, backsThroughHistory: true },
     component: IssueRoute,
 })
 

@@ -282,49 +282,44 @@ export const IssueProperties = memo(function IssueProperties({
                             </PropRow>
                         </ReleasePicker>
                     </PropGroup>
+
+                    <PropGroup title="Labels">
+                        <LabelPicker
+                            value={issue.label_ids}
+                            labels={offered}
+                            onChange={onChangeLabels}
+                            onCreate={onCreateLabel}
+                            placeholder="Change labels…"
+                            title="Labels"
+                            open={open === "labels"}
+                            onOpenChange={onOpenChange("labels")}
+                        >
+                            <button
+                                type="button"
+                                className={cn(
+                                    "press-row relative flex flex-wrap items-center gap-1.5 rounded-md px-2 py-0.5 text-left transition-colors duration-150 hover:bg-band hover:duration-0 aria-expanded:bg-band max-md:min-h-item",
+                                    labelMotion.className,
+                                )}
+                            >
+                                {labelMotion.badge}
+                                <span className="sr-only">{issueLabels.length ? "Labels: " : "Add label"}</span>
+                                {shownLabels.items.map((label) => (
+                                    <ChangeItem
+                                        key={label.label_id}
+                                        change={change}
+                                        isLeaving={shownLabels.leavingKeys.has(label.label_id)}
+                                    >
+                                        <LabelPill name={label.name} hue={label.hue} />
+                                    </ChangeItem>
+                                ))}
+                                <span className="grid size-5 place-items-center rounded-full text-fg-tertiary">
+                                    <Plus className="size-3.5" />
+                                </span>
+                            </button>
+                        </LabelPicker>
+                    </PropGroup>
                 </>
             )}
-
-            <PropGroup title="Labels">
-                <LabelPicker
-                    value={issue.label_ids}
-                    labels={offered}
-                    onChange={onChangeLabels}
-                    onCreate={onCreateLabel}
-                    placeholder="Change labels…"
-                    title="Labels"
-                    open={open === "labels"}
-                    onOpenChange={onOpenChange("labels")}
-                >
-                    <button
-                        type="button"
-                        className={cn(
-                            "relative flex flex-wrap items-center gap-1.5 rounded-md px-2 py-0.5 text-left transition-colors duration-150 hover:bg-band hover:duration-0 aria-expanded:bg-band",
-                            strip
-                                ? "press-shrink min-h-touch rounded-full border border-line-secondary px-3 max-md:min-h-control"
-                                : "press-row",
-                            labelMotion.className,
-                        )}
-                    >
-                        {labelMotion.badge}
-                        <span className={cn("font-medium text-fg-tertiary text-ui", !strip && "sr-only")}>
-                            {strip ? "Labels" : issueLabels.length ? "Labels: " : "Add label"}
-                        </span>
-                        {shownLabels.items.map((label) => (
-                            <ChangeItem
-                                key={label.label_id}
-                                change={change}
-                                isLeaving={shownLabels.leavingKeys.has(label.label_id)}
-                            >
-                                <LabelPill name={label.name} hue={label.hue} />
-                            </ChangeItem>
-                        ))}
-                        <span className="grid size-5 place-items-center rounded-full text-fg-tertiary">
-                            <Plus className="size-3.5" />
-                        </span>
-                    </button>
-                </LabelPicker>
-            </PropGroup>
 
             {children}
         </>
