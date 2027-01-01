@@ -68,7 +68,7 @@ impl Denrei {
             Err(SearchFailure::Busy) => Err(invalid(format!("{name} has too many requests. Try again later."))),
             Err(SearchFailure::NoAnswer) => Err(invalid(format!("{name} did not answer. Try again."))),
             Err(SearchFailure::Refused) => Err(invalid(format!("{name} refused this search."))),
-            Err(SearchFailure::Unreadable) => Err(invalid(format!(
+            Err(SearchFailure::Unreadable { .. }) => Err(invalid(format!(
                 "{name} answered this search, but Denrei could not read the answer."
             ))),
         }
