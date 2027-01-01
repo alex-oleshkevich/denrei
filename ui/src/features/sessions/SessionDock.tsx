@@ -2,6 +2,7 @@ import { Composer, type ComposerDraft, type ComposerHandle } from "@denrei/kit/c
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
+import { useQueryClient } from "@tanstack/react-query"
 import { Plus } from "lucide-react"
 import {
     type ReactElement,
@@ -16,6 +17,7 @@ import {
 import { commandActions, commands, usePageCommandContext, useRunCommand } from "@/commands"
 import type { SendMode } from "@/commands/registry"
 import { ApiError } from "@/lib/api"
+import { sessionDraft } from "@/lib/carried-text"
 import { PromptAttachments } from "./PromptAttachments"
 import { agentNameOf, isRunnerOnline, type PromptEntry, type SendInput, type SessionDetail } from "./sessions-data"
 import { ATTACHMENT_ACCEPT, useAttachments } from "./use-attachments"
@@ -83,6 +85,7 @@ export function SessionDock({
     const isMobile = useIsMobile()
     const runCommand = useRunCommand()
     const files = useAttachments(workspace)
+    const queryClient = useQueryClient()
     const composer = useRef<ComposerHandle>(null)
     const draftText = useRef<string>(undefined)
     const modeOnce = useRef<SendMode>(undefined)
@@ -177,7 +180,7 @@ export function SessionDock({
     return (
         <Composer
             ref={composer}
-            draft={editing ? undefined : draft}
+            draft={editing ? undefined : sessionDraft(queryClient, session.session_id, draft)}
             aria-label="Message"
             placeholder={isMobile ? "Reply…" : `Reply to ${agentNameOf(session)}…`}
             canSubmit={!files.isUploading && !files.hasProblem}

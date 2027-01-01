@@ -36,7 +36,7 @@ export type AssistantPanelProps = {
     /** Keeps the message being typed while the panel is closed. */
     draft: ComposerDraft
     onStarted: (sessionId: string) => void
-    onSent: () => void
+    onSent: (text: string) => void
     onNewChat: () => void
     onClose: () => void
 }
@@ -131,8 +131,9 @@ function NewChat({
                     projectId={projectId}
                     context={context}
                     draft={draft}
-                    onStart={async (input) => {
+                    onStart={async (input, carryTo) => {
                         const { session_id } = await startSession({ ...input, ...about })
+                        carryTo(session_id)
                         onStarted(session_id)
                     }}
                 />
@@ -188,7 +189,7 @@ function RunningChat({
             draft={draft}
             actions={{
                 ...sessionState,
-                onSend: (input) => sessionState.onSend({ ...input, ...about }).then(onSent),
+                onSend: (input) => sessionState.onSend({ ...input, ...about }).then(() => onSent(input.text)),
             }}
             newSession={{ label: "New chat", render: <button type="button" onClick={onNewChat} /> }}
             beforeDock={
