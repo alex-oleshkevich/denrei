@@ -21,7 +21,7 @@ const EPIC_TAB_ITEMS: readonly TabItem<EpicTab>[] = [
     { value: "activity", label: "Activity" },
 ]
 
-export type EpicTabsProps = Omit<EpicFeedProps, "linkedCommentId">
+export type EpicTabsProps = Omit<EpicFeedProps, "linkedCommentId" | "isShown">
 
 /** Reads the tab from the URL itself, so a switch does not render the rest of the epic page. */
 export const EpicTabs = memo(function EpicTabs({ workspace, project, epicId, ...feed }: EpicTabsProps) {
@@ -72,6 +72,7 @@ export const EpicTabs = memo(function EpicTabs({ workspace, project, epicId, ...
                         project={project}
                         epicId={epicId}
                         linkedCommentId={linkedCommentId}
+                        isShown={tab === "activity"}
                     />
                 </div>
             )}
@@ -117,11 +118,16 @@ const EpicIssues = memo(function EpicIssues({ workspace, project, epicId }: Epic
 })
 
 type EpicFeedProps = Pick<EpicActivityProps, "people" | "renderReference" | "linkedCommentId"> &
-    EpicIssuesProps & { viewer: IssuePageViewer }
+    EpicIssuesProps & { viewer: IssuePageViewer; isShown: boolean }
 
-const EpicFeed = memo(function EpicFeed({ workspace, project, epicId, viewer, ...props }: EpicFeedProps) {
+const EpicFeed = memo(function EpicFeed({ workspace, project, epicId, viewer, isShown, ...props }: EpicFeedProps) {
     const { project_id } = project
-    const { comments, activity, isLoading, hasError, retry, post, remove } = useEpicFeed(workspace, project_id, epicId)
+    const { comments, activity, isLoading, hasError, retry, post, remove } = useEpicFeed(
+        workspace,
+        project_id,
+        epicId,
+        isShown,
+    )
     const { pages } = useEpicPages(workspace, project_id, epicId)
 
     return (

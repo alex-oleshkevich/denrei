@@ -7,16 +7,20 @@ import {
 } from "@denrei/editor"
 import { CommentCard, CommentReply, type Reaction } from "@denrei/kit/components/app/activity"
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
+import { positionStyle } from "@denrei/kit/components/app/list"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { Button } from "@denrei/kit/components/ui/button"
 import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
-import { Fragment, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { defaultRangeExtractor, type Range } from "@tanstack/react-virtual"
+import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { compactAgo } from "@/lib/dates"
+import { usePageVirtualizer } from "@/lib/use-page-virtualizer"
 import { CommentBox } from "./CommentBox"
 import { CommentFiles } from "./CommentFiles"
 import type { CommentData } from "./issue-feed-data"
 
+const ENTRY_ESTIMATE_PX = 72
 const REACTION_CHOICES = ["👍", "❤️", "🎉", "👀"]
 
 const focusElement = (element: HTMLElement | null) => element?.focus()
@@ -30,7 +34,7 @@ export type ActivityFeedProps<Entry extends FeedEntry> = {
     /** Takes the place of the "Activity" heading. */
     heading?: ReactNode
     status?: ReactNode
-    /** Comments without replies and reactions. */
+    /** Comments without replies and reactions, drawn as a virtual list. */
     isFlat?: boolean
     linkedCommentId?: string
     people: readonly PersonOption[]
@@ -73,7 +77,6 @@ export function ActivityFeed<Entry extends FeedEntry>({
     const [openReplyIds, setOpenReplyIds] = useState<readonly string[]>([])
     const section = useRef<HTMLElement>(null)
     const dock = useRef<HTMLDivElement>(null)
-    const scrolledCommentId = useRef<string>(undefined)
     const isMobile = useIsMobile()
 
     // On phones the comment box is fixed to the screen, so the section ends with room for it.
@@ -90,25 +93,27 @@ export function ActivityFeed<Entry extends FeedEntry>({
         }
     }, [isMobile, isReadOnly])
 
-    // biome-ignore lint/correctness/useExhaustiveDependencies: the linked comment can arrive after the link opens
-    useEffect(() => {
-        if (scrolledCommentId.current === linkedCommentId) return
-        const linked = document.getElementById(`comment-${linkedCommentId}`)
-        if (linkedCommentId && !linked) return
-        linked?.scrollIntoView()
-        linked?.focus({ preventScroll: true })
-        scrolledCommentId.current = linkedCommentId
-    }, [linkedCommentId, comments])
+    useScrollToComment(isFlat ? undefined : linkedCommentId, comments)
 
     const entries = useMemo(() => {
-        const topLevel = comments.filter((comment) => !comment.parent_id)
+        const topLevel: CommentData[] = []
+        const repliesOf = new Map<string, CommentData[]>()
+        for (const comment of comments) {
+            if (!comment.parent_id) {
+                topLevel.push(comment)
+                continue
+            }
+            const replies = repliesOf.get(comment.parent_id)
+            if (replies) replies.push(comment)
+            else repliesOf.set(comment.parent_id, [comment])
+        }
         return [
             ...activity.map((entry) => ({ at: entry.created_at, id: entry.activity_id, activity: entry })),
             ...topLevel.map((comment) => ({
                 at: comment.created_at,
                 id: comment.comment_id,
                 comment,
-                replies: comments.filter((reply) => reply.parent_id === comment.comment_id).sort(byTime),
+                replies: (repliesOf.get(comment.comment_id) ?? []).sort(byTime),
             })),
         ].sort((a, b) => a.at.localeCompare(b.at))
     }, [comments, activity])
@@ -139,6 +144,74 @@ export function ActivityFeed<Entry extends FeedEntry>({
             mine: user_ids.includes(currentUserId),
         }))
 
+    const renderEntry = (entry: (typeof entries)[number]) => {
+        if ("activity" in entry) return <Fragment key={entry.id}>{describe(entry.activity)}</Fragment>
+
+        const { comment } = entry
+        return (
+            <CommentCard
+                key={entry.id}
+                id={`comment-${comment.comment_id}`}
+                isMarked={comment.comment_id === linkedCommentId}
+                person={personOf(comment.author_id)}
+                name={nameOf(comment.author_id)}
+                time={compactAgo(comment.created_at)}
+                timeTitle={new Date(comment.created_at).toLocaleString()}
+                body={body(comment)}
+                reactions={reactionsOf(comment)}
+                choices={REACTION_CHOICES}
+                onReact={
+                    isReadOnly || !onReact
+                        ? undefined
+                        : (emoji) =>
+                              onReact(comment.comment_id, emoji, !comment.reactions[emoji]?.includes(currentUserId))
+                }
+                onDelete={canDelete(comment) ? () => setDeletingId(comment.comment_id) : undefined}
+            >
+                {entry.replies.map((reply) => (
+                    <CommentReply
+                        key={reply.comment_id}
+                        id={`comment-${reply.comment_id}`}
+                        isMarked={reply.comment_id === linkedCommentId}
+                        person={personOf(reply.author_id)}
+                        name={nameOf(reply.author_id)}
+                        time={compactAgo(reply.created_at)}
+                        timeTitle={new Date(reply.created_at).toLocaleString()}
+                        body={body(reply)}
+                        onDelete={canDelete(reply) ? () => setDeletingId(reply.comment_id) : undefined}
+                    />
+                ))}
+                {isReadOnly || isFlat ? null : openReplyIds.includes(comment.comment_id) ? (
+                    <CommentBox
+                        autoFocus
+                        onCancel={() => {
+                            closeReply(comment.comment_id)
+                            setClosedReplyId(comment.comment_id)
+                        }}
+                        onSubmit={(text) =>
+                            onPost(text, [], comment.comment_id).then(() => closeReply(comment.comment_id))
+                        }
+                        references={references}
+                        renderReference={renderReference}
+                    />
+                ) : (
+                    <Button
+                        ref={comment.comment_id === closedReplyId ? focusElement : undefined}
+                        variant="ghost"
+                        size="sm"
+                        className="mt-3 self-start text-fg-tertiary"
+                        onClick={() => {
+                            setOpenReplyIds((ids) => [...ids, comment.comment_id])
+                            setClosedReplyId(undefined)
+                        }}
+                    >
+                        Reply
+                    </Button>
+                )}
+            </CommentCard>
+        )
+    }
+
     return (
         // Positioned, so the comment box's sr-only legend cannot stretch the shell, which scrollIntoView then shifts.
         <section
@@ -148,77 +221,11 @@ export function ActivityFeed<Entry extends FeedEntry>({
         >
             {heading ?? <h2 className="mb-2 font-medium text-body text-fg-primary">Activity</h2>}
             {status}
-            {entries.map((entry) => {
-                if ("activity" in entry) return <Fragment key={entry.id}>{describe(entry.activity)}</Fragment>
-
-                const { comment } = entry
-                return (
-                    <CommentCard
-                        key={entry.id}
-                        id={`comment-${comment.comment_id}`}
-                        isMarked={comment.comment_id === linkedCommentId}
-                        person={personOf(comment.author_id)}
-                        name={nameOf(comment.author_id)}
-                        time={compactAgo(comment.created_at)}
-                        timeTitle={new Date(comment.created_at).toLocaleString()}
-                        body={body(comment)}
-                        reactions={reactionsOf(comment)}
-                        choices={REACTION_CHOICES}
-                        onReact={
-                            isReadOnly || !onReact
-                                ? undefined
-                                : (emoji) =>
-                                      onReact(
-                                          comment.comment_id,
-                                          emoji,
-                                          !comment.reactions[emoji]?.includes(currentUserId),
-                                      )
-                        }
-                        onDelete={canDelete(comment) ? () => setDeletingId(comment.comment_id) : undefined}
-                    >
-                        {entry.replies.map((reply) => (
-                            <CommentReply
-                                key={reply.comment_id}
-                                id={`comment-${reply.comment_id}`}
-                                isMarked={reply.comment_id === linkedCommentId}
-                                person={personOf(reply.author_id)}
-                                name={nameOf(reply.author_id)}
-                                time={compactAgo(reply.created_at)}
-                                timeTitle={new Date(reply.created_at).toLocaleString()}
-                                body={body(reply)}
-                                onDelete={canDelete(reply) ? () => setDeletingId(reply.comment_id) : undefined}
-                            />
-                        ))}
-                        {isReadOnly || isFlat ? null : openReplyIds.includes(comment.comment_id) ? (
-                            <CommentBox
-                                autoFocus
-                                onCancel={() => {
-                                    closeReply(comment.comment_id)
-                                    setClosedReplyId(comment.comment_id)
-                                }}
-                                onSubmit={(text) =>
-                                    onPost(text, [], comment.comment_id).then(() => closeReply(comment.comment_id))
-                                }
-                                references={references}
-                                renderReference={renderReference}
-                            />
-                        ) : (
-                            <Button
-                                ref={comment.comment_id === closedReplyId ? focusElement : undefined}
-                                variant="ghost"
-                                size="sm"
-                                className="mt-3 self-start text-fg-tertiary"
-                                onClick={() => {
-                                    setOpenReplyIds((ids) => [...ids, comment.comment_id])
-                                    setClosedReplyId(undefined)
-                                }}
-                            >
-                                Reply
-                            </Button>
-                        )}
-                    </CommentCard>
-                )
-            })}
+            {isFlat ? (
+                <VirtualEntries entries={entries} renderEntry={renderEntry} linkedCommentId={linkedCommentId} />
+            ) : (
+                entries.map(renderEntry)
+            )}
             {!isReadOnly && (
                 <KeyboardInset>
                     <div
@@ -243,5 +250,72 @@ export function ActivityFeed<Entry extends FeedEntry>({
                 onConfirm={() => deletingId && onDelete(deletingId)}
             />
         </section>
+    )
+}
+
+/** Scrolls to the linked comment once, as soon as it is on the page. */
+function useScrollToComment(linkedCommentId: string | undefined, content: unknown) {
+    const scrolledCommentId = useRef<string>(undefined)
+
+    // biome-ignore lint/correctness/useExhaustiveDependencies: the linked comment can arrive after the link opens
+    useEffect(() => {
+        if (scrolledCommentId.current === linkedCommentId) return
+        const linked = document.getElementById(`comment-${linkedCommentId}`)
+        if (linkedCommentId && !linked) return
+        linked?.scrollIntoView()
+        linked?.focus({ preventScroll: true })
+        scrolledCommentId.current = linkedCommentId
+    }, [linkedCommentId, content])
+}
+
+type VirtualEntriesProps<Item extends { id: string }> = {
+    entries: readonly Item[]
+    renderEntry: (entry: Item) => ReactNode
+    linkedCommentId?: string
+}
+
+function VirtualEntries<Item extends { id: string }>({
+    entries,
+    renderEntry,
+    linkedCommentId,
+}: VirtualEntriesProps<Item>) {
+    const linkedIndex = linkedCommentId ? entries.findIndex((entry) => entry.id === linkedCommentId) : -1
+    const getItemKey = useCallback((index: number) => entries[index]?.id ?? index, [entries])
+    // The linked comment is always drawn, so the link can scroll to it and focus it.
+    const rangeExtractor = useCallback(
+        (range: Range) => {
+            const indexes = defaultRangeExtractor(range)
+            if (linkedIndex < 0 || indexes.includes(linkedIndex)) return indexes
+            return [...indexes, linkedIndex].sort((a, b) => a - b)
+        },
+        [linkedIndex],
+    )
+    const { virtualizer, listRef, scrollMargin } = usePageVirtualizer({
+        count: entries.length,
+        rowEstimatePx: ENTRY_ESTIMATE_PX,
+        getItemKey,
+        rangeExtractor,
+    })
+    const items = virtualizer.getVirtualItems()
+    useScrollToComment(linkedCommentId, items)
+
+    return (
+        <div ref={listRef} className="relative" style={{ height: virtualizer.getTotalSize() }}>
+            {items.map((item) => {
+                const entry = entries[item.index]
+                return (
+                    entry && (
+                        <div
+                            key={item.key}
+                            ref={virtualizer.measureElement}
+                            data-index={item.index}
+                            style={positionStyle(item.start - scrollMargin)}
+                        >
+                            {renderEntry(entry)}
+                        </div>
+                    )
+                )
+            })}
+        </div>
     )
 }

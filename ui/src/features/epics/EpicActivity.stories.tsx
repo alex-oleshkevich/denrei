@@ -44,6 +44,15 @@ export const LongComment = meta.story({
     args: { comments: [sampleEpicComment(4, sampleUser.user_id, LONG_BODY)] },
 })
 
+export const ManyComments = meta.story({
+    args: {
+        comments: Array.from({ length: 500 }, (_, index) => ({
+            ...sampleEpicComment(6, sampleUser.user_id, `Retry ${index + 1} passed.`),
+            comment_id: `many-${index}`,
+        })),
+    },
+})
+
 export const FormerMember = meta.story({
     args: {
         activity: sampleEpicActivity.map((entry) => ({ ...entry, actor_id: "gone" })),
