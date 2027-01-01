@@ -1,6 +1,5 @@
 import { SampleChange } from "@denrei/kit/components/app/agent-change-sample"
 import { GroupBand, List, RowTitleLink } from "@denrei/kit/components/app/list"
-import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Plus } from "lucide-react"
 import type { ReactElement } from "react"
@@ -52,16 +51,8 @@ export const Selected = meta.story({ args: { selected: true } })
 export const Mobile = meta.story({
     args: {
         ...LongTitle.input.args,
-        actions: (
-            <RowMenu
-                label="Actions for PAY-12"
-                getActions={() => [
-                    { id: "status", label: "Change status…", onSelect: fn() },
-                    { id: "priority", label: "Change priority…", onSelect: fn() },
-                    { id: "copy-id", label: "Copy ID", onSelect: fn() },
-                ]}
-            />
-        ),
+        isMobile: true,
+        labels: sampleLabels,
     },
     globals: { viewport: { value: "mobile1", isRotated: false } },
 })

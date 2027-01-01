@@ -1,5 +1,6 @@
 import { OptionRow, OptionsPopover } from "@denrei/kit/components/app/options-popover"
 import { OptionSelect } from "@denrei/kit/components/app/settings/select"
+import { Button } from "@denrei/kit/components/ui/button"
 import { Switch } from "@denrei/kit/components/ui/switch"
 import { cn } from "@denrei/kit/lib/utils"
 import { SlidersHorizontal } from "lucide-react"
@@ -10,6 +11,7 @@ import {
     GROUP_BY,
     type GroupBy,
     type IssueViewSearch,
+    LAYOUTS,
     ORDER_BY,
     type OrderBy,
 } from "./view-search"
@@ -49,6 +51,23 @@ export const DisplayOptions = memo(function DisplayOptions({ search, onChange }:
     }
     return (
         <OptionsPopover label="Display options" icon={<SlidersHorizontal />}>
+            <div className="md:hidden">
+                <OptionRow label="Layout">
+                    <div className="flex items-center gap-controls-1" role="group" aria-label="Layout">
+                        {LAYOUTS.map((layout) => (
+                            <Button
+                                key={layout}
+                                variant="toggle"
+                                size="sm"
+                                aria-pressed={(search.layout ?? "list") === layout}
+                                onClick={() => onChange({ ...search, layout: layout === "list" ? undefined : layout })}
+                            >
+                                {layout === "list" ? "List" : "Board"}
+                            </Button>
+                        ))}
+                    </div>
+                </OptionRow>
+            </div>
             <OptionRow label="Grouping">
                 <OptionSelect
                     label="Grouping"

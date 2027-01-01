@@ -115,6 +115,7 @@ export type LabelData = { label_id: string; name: string; hue: Hue }
 
 export type LabelPillsProps = {
     labels: readonly LabelData[]
+    className?: string
     /** Show only the first `max` pills; the rest are named for screen readers only. */
     max?: number
     /** What an agent just changed. A label it added scales in, a label it took away fades out. */
@@ -123,14 +124,14 @@ export type LabelPillsProps = {
 
 const labelKey = (label: LabelData) => label.label_id
 
-export const LabelPills = memo(function LabelPills({ labels, max, change }: LabelPillsProps) {
+export const LabelPills = memo(function LabelPills({ labels, className, max, change }: LabelPillsProps) {
     const { items, leavingKeys, addedKeys } = useLeaving(labels, labelKey, change)
     // A leaving pill keeps its place among the first `max`, so the row never grows for the fade.
     const shown = items.slice(0, max)
     const hidden = labels.filter((label) => !shown.includes(label))
     if (!items.length) return null
     return (
-        <span className="flex min-w-0 flex-wrap gap-1">
+        <span className={cn("flex min-w-0 flex-wrap gap-1", className)}>
             {shown.map(({ label_id, name, hue }) => (
                 <LabelPill
                     key={label_id}

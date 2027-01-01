@@ -1,5 +1,5 @@
 import { type AgentChange, START_BADGE, useAgentMotion, ValueSwap } from "@denrei/kit/components/app/agent-change"
-import { ListRow, RESPONSIVE_ROW, RowTitleLink } from "@denrei/kit/components/app/list"
+import { ListRow, RESPONSIVE_ROW, RowTitleLink, TwoLineRow } from "@denrei/kit/components/app/list"
 import { Person, type PersonData } from "@denrei/kit/components/app/people"
 import { type LabelData, LabelPills, Pill } from "@denrei/kit/components/app/pills"
 import { PullRequestLink, type PullRequestLinkProps } from "@denrei/kit/components/app/pull-requests"
@@ -126,6 +126,7 @@ export type IssueRowProps = Omit<ComponentProps<typeof ListRow>, "title" | "chil
     /** Relative time, e.g. "2h". */
     updated: string
     link?: ReactElement
+    isMobile?: boolean
     wrapProperty?: WrapProperty
     actions?: ReactNode
     /** What an agent just changed. The row shows it when `changeValue` is what changed. */
@@ -135,8 +136,7 @@ export type IssueRowProps = Omit<ComponentProps<typeof ListRow>, "title" | "chil
 
 /**
  * Below `@md/panel`, where the key and value columns are hidden, the row grows to two lines: the title, then the key and
- * the assignee (virtualized lists must measure rows rather than assume `h-row`). Below `md` the title wraps to two lines
- * and the status and priority move to the meta line.
+ * the assignee (virtualized lists must measure rows rather than assume `h-row`). Issue lists use `TwoLineRow` on phones.
  */
 export const IssueRow = memo(function IssueRow({
     issueKey,
@@ -156,6 +156,7 @@ export const IssueRow = memo(function IssueRow({
     hide,
     updated,
     link,
+    isMobile,
     wrapProperty,
     actions,
     change,
@@ -164,6 +165,65 @@ export const IssueRow = memo(function IssueRow({
     ...props
 }: IssueRowProps) {
     const motion = useAgentMotion(changeValue, change, START_BADGE)
+    const shownLabels = hide?.includes("labels") ? undefined : labels
+    const showsUpdated = !hide?.includes("updated")
+
+    if (isMobile) {
+        return (
+            <TwoLineRow
+                {...props}
+                className={cn(
+                    "items-start border-b-0 before:pointer-events-none before:absolute before:right-4 before:bottom-0 before:left-11 before:border-line-secondary/60 before:border-b",
+                    motion.className,
+                    className,
+                )}
+                render={link}
+                icon={
+                    <ValueSwap value={status?.name} change={change}>
+                        <StatusIcon status={status} className="mt-1 size-4" />
+                    </ValueSwap>
+                }
+                title={<span className="wrap-anywhere text-fg-primary">{title}</span>}
+                meta={
+                    <>
+                        <span className="flex min-w-0 items-center gap-1.5">
+                            <span className="shrink-0">
+                                <ValueSwap value={priority} change={change}>
+                                    <PriorityIcon priority={priority} />
+                                </ValueSwap>
+                            </span>
+                            <span className="tabular shrink-0">{issueKey}</span>
+                            {shownLabels && (
+                                <LabelPills
+                                    labels={shownLabels}
+                                    max={ROW_LABELS}
+                                    change={change}
+                                    className="flex-nowrap [&>span]:shrink"
+                                />
+                            )}
+                            {showsUpdated && (
+                                <span className="tabular shrink-0">
+                                    <span className="sr-only">Updated </span>
+                                    {updated}
+                                </span>
+                            )}
+                            {assignee && (
+                                <span className="ml-auto shrink-0">
+                                    <ValueSwap value={assignee.name} change={change}>
+                                        <Person person={assignee} />
+                                    </ValueSwap>
+                                </span>
+                            )}
+                        </span>
+                        {actions && (
+                            <span className="absolute top-1/2 right-4 z-[1] -translate-y-1/2">{actions}</span>
+                        )}
+                    </>
+                }
+            />
+        )
+    }
+
     const priorityLabel = PRIORITY_LABELS[priority] ?? PRIORITY_LABELS[0]
     const assigneeMark = (
         <>
@@ -239,9 +299,9 @@ export const IssueRow = memo(function IssueRow({
             </span>
             <span className="ml-auto flex shrink-0 items-center gap-3 max-md:hidden">
                 {/* Mounted without labels too, so that the first one an agent adds is seen as new. */}
-                {labels && !hide?.includes("labels") && (
+                {shownLabels && (
                     <RowColumn priority={4}>
-                        <LabelPills labels={labels} max={ROW_LABELS} change={change} />
+                        <LabelPills labels={shownLabels} max={ROW_LABELS} change={change} />
                     </RowColumn>
                 )}
                 {release && !hide?.includes("release") && (
@@ -289,7 +349,7 @@ export const IssueRow = memo(function IssueRow({
                         )}
                     </span>
                 </RowColumn>
-                {!hide?.includes("updated") && (
+                {showsUpdated && (
                     <RowColumn priority={2}>
                         <span className="tabular w-[6ch] shrink-0 whitespace-nowrap text-right text-fg-secondary text-meta">
                             {updated}

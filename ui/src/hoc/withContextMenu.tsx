@@ -88,22 +88,51 @@ function LazyActions<P>({ props, getActions, isClosing, onChoose }: LazyActionsP
 export function withContextMenu<P extends object>(
     Component: ComponentType<P>,
     getActions: (props: P) => readonly ContextMenuAction[],
+    getPhoneTitle?: (props: P) => string | undefined,
 ) {
     function WithContextMenu(props: P) {
         const menu = useSheetMenu()
         const actionMovedFocus = useRef(false)
+        const suppressTap = useRef(false)
+        const phoneTitle = getPhoneTitle?.(props)
 
         return (
             <ContextMenu
                 onOpenChange={(next) => {
-                    if (next) actionMovedFocus.current = false
+                    if (next) {
+                        actionMovedFocus.current = false
+                        suppressTap.current = Boolean(phoneTitle)
+                    }
                     menu.setOpen(next)
                 }}
                 onOpenChangeComplete={menu.onOpenChangeComplete}
             >
-                <ContextMenuTrigger render={<Component {...props} />} />
+                <ContextMenuTrigger
+                    render={<Component {...props} />}
+                    onPointerDownCapture={
+                        phoneTitle
+                            ? () => {
+                                  suppressTap.current = false
+                              }
+                            : undefined
+                    }
+                    onClickCapture={
+                        phoneTitle
+                            ? (event) => {
+                                  // Releasing a long press can synthesize a click on the issue link.
+                                  if (!suppressTap.current || !event.detail) return
+                                  suppressTap.current = false
+                                  event.preventDefault()
+                                  event.stopPropagation()
+                              }
+                            : undefined
+                    }
+                />
                 {menu.isRendered && (
-                    <ContextMenuContent finalFocus={() => !actionMovedFocus.current && isFocusInMenu()}>
+                    <ContextMenuContent
+                        sheetTitle={phoneTitle}
+                        finalFocus={() => !actionMovedFocus.current && isFocusInMenu()}
+                    >
                         <LazyActions
                             props={props}
                             getActions={getActions}

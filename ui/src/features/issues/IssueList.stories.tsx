@@ -121,7 +121,16 @@ export const LongTitles = meta.story({
     args: { issues: sampleIssuesFor(5).map((issue) => ({ ...issue, title: issue.title.repeat(4) })) },
 })
 
-export const Mobile = meta.story({ ...LongTitles.input, globals: { viewport: { value: "mobile1", isRotated: false } } })
+export const Mobile = meta.story({
+    args: {
+        issues: sampleIssuesFor(5).map((issue) => ({
+            ...issue,
+            title: `${issue.title}. ${issue.title}.`,
+            label_ids: sampleLabels.filter((label) => !label.archived_at).map((label) => label.label_id),
+        })),
+    },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})
 
 export const Narrow = meta.story({
     decorators: [

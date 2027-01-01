@@ -282,12 +282,14 @@ export function IssueList({
                             <GroupBand
                                 key={virtualItem.key}
                                 style={isSticky ? stickyStyle : positionStyle(virtualItem.start + gap)}
+                                className="max-md:bg-panel max-md:[&_button>span]:font-medium"
                                 icon={groupDisplay(group_id).icon}
                                 label={groupDisplay(group_id).label}
                                 collapsed={item.collapsed}
                                 onToggle={() => toggleGroup(group_id)}
                                 onToggleAll={setAllCollapsed}
                                 actions={
+                                    !isMobile &&
                                     onCreate &&
                                     groupBy === "status" && (
                                         <Button
@@ -332,7 +334,7 @@ export function IssueList({
                             spend={spend?.get(issue.issue_id)}
                             hide={hide}
                             focused={rowKey === cursorKey && (cursor?.isByKeyboard ? "keyboard" : true)}
-                            showMenu={isMobile}
+                            isMobile={isMobile}
                             onChange={onChange}
                             getActions={getActions}
                         />
@@ -382,7 +384,7 @@ type ConnectedRowProps = {
     spend: IssueSpendData | undefined
     hide: IssueViewSearch["hide"]
     focused: ListRowProps["focused"]
-    showMenu: boolean
+    isMobile: boolean
     onChange: IssueListProps["onChange"]
     getActions: (issue: IssueData) => readonly RowMenuAction[]
 } & Omit<React.ComponentProps<"div">, "children" | "title" | "onChange">
@@ -405,7 +407,7 @@ function ConnectedRowView({
     spend,
     hide,
     focused,
-    showMenu,
+    isMobile,
     onChange,
     getActions,
     ...rest
@@ -463,14 +465,17 @@ function ConnectedRowView({
     )
     const menu = useMemo(
         () =>
-            showMenu && (
+            isMobile && (
                 <RowMenu
                     label={`Actions for ${key} · ${issue.title}`}
+                    title={`Actions for ${key}`}
                     getActions={() => getActions(issue)}
-                    className="-mr-2"
-                />
+                    className="sr-only focus-visible:not-sr-only focus-visible:h-touch focus-visible:w-auto focus-visible:bg-panel focus-visible:px-2"
+                >
+                    Actions
+                </RowMenu>
             ),
-        [showMenu, key, issue, getActions],
+        [isMobile, key, issue, getActions],
     )
     return (
         <IssueRow
@@ -492,7 +497,8 @@ function ConnectedRowView({
             hide={hide}
             updated={compactAgo(issue.updated_at)}
             link={link}
-            wrapProperty={showMenu ? undefined : wrapProperty}
+            isMobile={isMobile}
+            wrapProperty={isMobile ? undefined : wrapProperty}
             actions={menu}
             focused={focused}
             change={change}
@@ -501,7 +507,11 @@ function ConnectedRowView({
     )
 }
 
-const ConnectedRow = withContextMenu(ConnectedRowView, ({ issue, getActions }) => getActions(issue))
+const ConnectedRow = withContextMenu(
+    ConnectedRowView,
+    ({ issue, getActions }) => getActions(issue),
+    ({ isMobile, issue, projectKey }) => (isMobile ? `Actions for ${issueKey({ key: projectKey }, issue)}` : undefined),
+)
 
 type IssueListErrorProps = { message: string; onRetry?: () => void }
 
