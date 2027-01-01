@@ -227,7 +227,11 @@ impl Denrei {
         annotations(read_only_hint = true)
     )]
     async fn comment_list(&self, Parameters(params): Parameters<CommentListParams>, caller: Caller) -> ToolResult {
-        let limit = page_limit(params.limit);
+        let limit = if matches!(caller.origin, super::Origin::Prompt { .. }) {
+            1
+        } else {
+            page_limit(params.limit)
+        };
         let trashed = params.trashed.as_deref();
 
         let target = target(
