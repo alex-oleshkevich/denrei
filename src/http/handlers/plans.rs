@@ -1,6 +1,7 @@
 use laravel::http::{Created, NoContent};
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::validation::Sometimes;
 use serde::Deserialize;
 
 use super::apps::workspace_id;
@@ -47,8 +48,9 @@ pub struct NewPlanInput {
     #[validate(min_length(1), max_length(100))]
     model: Option<String>,
     #[validate(min_length(1), max_length(100))]
-    effort: Option<String>,
+    effort: Sometimes<Option<String>>,
     agent_id: Option<Uuid>,
+    provider_id: Option<Uuid>,
 }
 
 #[laravel::input]
@@ -61,10 +63,10 @@ pub struct PlanSessionInput {
     #[validate(min_length(1), max_length(100))]
     model: Option<String>,
     #[validate(min_length(1), max_length(100))]
-    effort: Option<String>,
+    effort: Sometimes<Option<String>>,
     project_id: Option<Uuid>,
-    #[validate(required)]
-    agent_id: Uuid,
+    agent_id: Option<Uuid>,
+    provider_id: Option<Uuid>,
 }
 
 #[laravel::input]
@@ -92,6 +94,14 @@ pub(super) fn ensure_can_chat(scope: &ProjectScope) -> laravel::Result<()> {
     Ok(())
 }
 
+fn ensure_assistant(agent_id: Option<Uuid>) -> laravel::Result<()> {
+    if agent_id.is_some() {
+        laravel::validation::invalid!(agent_id => "Plans use the workspace Assistant.");
+    }
+
+    Ok(())
+}
+
 pub async fn index(
     Authenticated(user): Authenticated<User>,
     Params(SlugParam(slug)): Params<SlugParam>,
@@ -112,17 +122,16 @@ pub async fn store(
     if !scope.allows_home(input.project_id) {
         return Err(laravel::abort(404));
     }
+    ensure_assistant(input.agent_id)?;
     let session = match input.prompt {
         Some(prompt) => {
             ensure_can_chat(&scope)?;
-            let Some(agent_id) = input.agent_id else {
-                laravel::validation::invalid!(agent_id => "Choose an agent.");
-            };
 
             Some(NewSession {
                 is_direct_human: user.kind == UserKind::Human,
                 project_id: input.project_id,
-                agent_id,
+                agent_id: None,
+                provider_id: input.provider_id,
                 text: prompt,
                 file_ids: input.file_ids.unwrap_or_default(),
                 context: PromptContext::default(),
@@ -196,10 +205,12 @@ pub async fn session(
 ) -> laravel::Result<Json<PlanView>> {
     let workspace_id = workspace_id(&params.slug, user.id).await?;
     ensure_can_chat(&scope)?;
+    ensure_assistant(input.agent_id)?;
     let session = NewSession {
         is_direct_human: user.kind == UserKind::Human,
         project_id: input.project_id,
-        agent_id: input.agent_id,
+        agent_id: None,
+        provider_id: input.provider_id,
         text: input.text,
         file_ids: input.file_ids.unwrap_or_default(),
         context: PromptContext {

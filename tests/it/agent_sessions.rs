@@ -97,14 +97,17 @@ async fn session_row(session: &Value) -> AgentSession {
     .expect("a session")
 }
 
-async fn an_assistant(app: &Application, owner: &User, base: &str) -> Value {
-    let provider = app
-        .post("/api/workspaces/acme/ai-providers")
+async fn a_provider(app: &Application, owner: &User, base: &str) -> Value {
+    app.post("/api/workspaces/acme/ai-providers")
         .acting_as(owner)
         .json(json!({"name":"Local","kind":"openai_compatible","base_url":base,"api_key":uuid().to_string()}))
         .await
         .assert_created()
-        .json();
+        .json()
+}
+
+async fn an_assistant(app: &Application, owner: &User, base: &str) -> Value {
+    let provider = a_provider(app, owner, base).await;
     app.post("/api/workspaces/acme/agents")
         .acting_as(owner)
         .json(json!({"name":"Analyst","provider_id":provider["provider_id"],"model":"analyst","effort":"low"}))
@@ -114,15 +117,63 @@ async fn an_assistant(app: &Application, owner: &User, base: &str) -> Value {
 }
 
 #[laravel::test]
+async fn a_plan_uses_project_defaults_and_keeps_its_chat_when_switching_providers(app: Application) {
+    let _queue = queue::fake();
+    let ada = a_user("ada@example.com").await;
+    a_workspace(&ada, "acme").await;
+    let project = a_project(&app, "acme", &ada, "PAY").await;
+    let project_id = project["project_id"].as_str().expect("project id");
+    let first = a_provider(&app, &ada, "https://example.com/v1").await;
+    let second = app
+        .post("/api/workspaces/acme/ai-providers")
+        .acting_as(&ada)
+        .json(json!({"name":"Other","kind":"openai","api_key":uuid().to_string()}))
+        .await
+        .assert_created()
+        .json();
+    app.patch(format!("/api/workspaces/acme/projects/{project_id}"))
+        .acting_as(&ada)
+        .json(json!({"assistant_provider_id":first["provider_id"],"assistant_model":"draft","assistant_effort":"low"}))
+        .await
+        .assert_ok();
+
+    let plan = app
+        .post("/api/workspaces/acme/plans")
+        .acting_as(&ada)
+        .json(json!({"project_id":project_id,"prompt":"Design it"}))
+        .await
+        .assert_created()
+        .json();
+    let before = session_row(&plan).await;
+    assert_eq!(json!(before.provider_id), first["provider_id"]);
+    assert_eq!(before.model.as_deref(), Some("draft"));
+    assert_eq!(before.effort.as_deref(), Some("low"));
+
+    let options = json!({"provider_id":second["provider_id"],"model":"review","effort":"high"});
+    app.patch(session_target(&plan))
+        .acting_as(&ada)
+        .json(&options)
+        .await
+        .assert_ok();
+    let detail = app.get(session_target(&plan)).acting_as(&ada).await.assert_ok().json();
+    assert_eq!(detail["provider_id"], second["provider_id"]);
+    assert_eq!(detail["agent"]["name"], "Assistant");
+    assert_eq!(detail["entries"][0]["kind"], "options");
+    assert_eq!(detail["entries"][0]["provider_id"], second["provider_id"]);
+    assert_eq!(detail["entries"][0]["after"], "review high");
+    assert_eq!(detail["entries"][1]["text"], "Design it");
+}
+
+#[laravel::test]
 async fn an_interrupted_assistant_turn_fails_without_replaying_the_prompt(app: Application) {
     let _queue = queue::fake();
     let ada = a_user("ada@example.com").await;
     a_workspace(&ada, "acme").await;
-    let agent = an_assistant(&app, &ada, "https://example.com/v1").await;
+    let provider = a_provider(&app, &ada, "https://example.com/v1").await;
     let session = app
         .post(sessions_url("acme"))
         .acting_as(&ada)
-        .json(json!({"text":"Create an issue","file_ids":[],"agent_id":agent["user_id"]}))
+        .json(json!({"text":"Create an issue","file_ids":[],"provider_id":provider["provider_id"],"model":"analyst"}))
         .await
         .assert_created()
         .json();
@@ -171,11 +222,11 @@ async fn an_assistant_cannot_run_again_after_attempting_a_write(app: Application
     let server = Router::new().route("/v1/chat/completions", post(handler));
     tokio::spawn(async move { axum::serve(listener, server).await });
 
-    let agent = an_assistant(&app, &ada, &base).await;
+    let provider = a_provider(&app, &ada, &base).await;
     let session = app
         .post(sessions_url("acme"))
         .acting_as(&ada)
-        .json(json!({"text":"Remember the currency","file_ids":[],"agent_id":agent["user_id"]}))
+        .json(json!({"text":"Remember the currency","file_ids":[],"provider_id":provider["provider_id"],"model":"analyst"}))
         .await
         .assert_created()
         .json();
@@ -356,12 +407,12 @@ async fn an_assistant_learns_the_page_and_selection_of_its_workspace_only(app: A
     };
     let server = Router::new().route("/v1/chat/completions", post(handler));
     tokio::spawn(async move { axum::serve(listener, server).await });
-    let agent = an_assistant(&app, &ada, &base).await;
+    let provider = a_provider(&app, &ada, &base).await;
     let ask = |page_id: &str| {
         app.post(sessions_url("acme")).acting_as(&ada).json(json!({
             "text":"Make this shorter",
             "file_ids":[],
-            "agent_id":agent["user_id"],
+            "provider_id":provider["provider_id"],"model":"analyst",
             "page_id":page_id,
             "selected_text":"Ship it",
         }))
@@ -1993,12 +2044,12 @@ async fn an_assistant_is_refused_delegation_other_projects_and_private_addresses
     let server = Router::new().route("/v1/chat/completions", post(handler));
     tokio::spawn(async move { axum::serve(listener, server).await });
 
-    let agent = an_assistant(&app, &ada, &base).await;
+    let provider = a_provider(&app, &ada, &base).await;
     let session = app
         .post(sessions_url("acme"))
         .acting_as(&ada)
         .json(
-            json!({"text":"Hand it over and read https://127.0.0.1/","file_ids":[],"agent_id":agent["user_id"],
+            json!({"text":"Hand it over and read https://127.0.0.1/","file_ids":[],"provider_id":provider["provider_id"],"model":"analyst",
             "project_id":project["project_id"]}),
         )
         .await
@@ -2018,7 +2069,7 @@ async fn an_assistant_is_refused_delegation_other_projects_and_private_addresses
     assert!(captured[2].contains("Not found"), "{}", captured[2]);
     assert!(captured[3].contains("Only public https addresses"), "{}", captured[3]);
 
-    assert_generated_prompt_cannot_fetch(&app, &ada, &agent, acme.id, &results).await;
+    assert_generated_prompt_cannot_fetch(&app, &ada, &provider, acme.id, &results).await;
     assert_eq!(Issue::query().count().await.expect("issues"), 2);
     let delegated = Issue::query()
         .filter(Issue::delegate_id.is_not_null())
@@ -2037,14 +2088,14 @@ async fn an_assistant_is_refused_delegation_other_projects_and_private_addresses
 async fn assert_generated_prompt_cannot_fetch(
     app: &Application,
     ada: &User,
-    agent: &Value,
+    provider: &Value,
     workspace_id: Uuid,
     results: &Mutex<Vec<String>>,
 ) {
     let generated = app
         .post(sessions_url("acme"))
         .acting_as(ada)
-        .json(json!({"text":"Read https://127.0.0.1/", "file_ids":[], "agent_id":agent["user_id"]}))
+        .json(json!({"text":"Read https://127.0.0.1/", "file_ids":[], "provider_id":provider["provider_id"],"model":"analyst"}))
         .await
         .assert_created()
         .json();

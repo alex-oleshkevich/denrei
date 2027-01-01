@@ -35,6 +35,7 @@ use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::stream::StreamExt;
 use laravel::testing::prelude::*;
+use laravel::validation::Sometimes;
 use roster::{a_user, a_workspace, join, last_sync_id};
 use serde_json::Value;
 use tokio::io::AsyncWriteExt;
@@ -839,12 +840,13 @@ async fn queued_in(
         NewSession {
             is_direct_human: false,
             project_id,
-            agent_id,
+            agent_id: Some(agent_id),
+            provider_id: None,
             text: text.to_owned(),
             file_ids: Vec::new(),
             context: PromptContext::default(),
             model: None,
-            effort: None,
+            effort: Sometimes::Missing,
             title: None,
             loop_id: None,
             plan_id: None,
@@ -940,12 +942,13 @@ async fn runner_choices_reach_the_composer_and_return_on_the_prompt(app: Applica
         NewSession {
             is_direct_human: false,
             project_id: None,
-            agent_id: agent.id,
+            agent_id: Some(agent.id),
+            provider_id: None,
             text: "Hello".into(),
             file_ids: Vec::new(),
             context: PromptContext::default(),
             model: Some("sonnet".into()),
-            effort: Some("low".into()),
+            effort: Sometimes::Present(Some("low".into())),
             title: None,
             loop_id: None,
             plan_id: None,
@@ -971,12 +974,13 @@ async fn a_plan_chat_names_its_plan_to_the_agent_only(app: Application) {
     let session = NewSession {
         is_direct_human: false,
         project_id: None,
-        agent_id: agent.id,
+        agent_id: Some(agent.id),
+        provider_id: None,
         text: "Draft it".into(),
         file_ids: Vec::new(),
         context: PromptContext::default(),
         model: None,
-        effort: None,
+        effort: Sometimes::Missing,
         title: Some("Offline".into()),
         loop_id: None,
         plan_id: None,
@@ -1058,8 +1062,9 @@ async fn runner_choices_are_scoped_to_the_owned_session(app: Application) {
             world.workspace.id,
             session_id,
             world.owner_id,
-            Some(model.into()),
-            Some(effort.into()),
+            None,
+            Sometimes::Present(Some(model.into())),
+            Sometimes::Present(Some(effort.into())),
         )
     };
     choose(first.id, "fast", "low").await.expect("first choices");
@@ -1919,12 +1924,13 @@ async fn releasing_an_agents_prompts_leaves_other_agents_and_workspaces_alone(ap
         NewSession {
             is_direct_human: false,
             project_id: None,
-            agent_id: foreign_agent.id,
+            agent_id: Some(foreign_agent.id),
+            provider_id: None,
             text: "Elsewhere".to_owned(),
             file_ids: Vec::new(),
             context: PromptContext::default(),
             model: None,
-            effort: None,
+            effort: Sometimes::Missing,
             title: None,
             loop_id: None,
             plan_id: None,
