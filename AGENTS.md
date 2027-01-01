@@ -104,16 +104,10 @@ them into `.apm/skills/`, then `just install-skills`.
 - **Every in-house component's props are typed**: a named `<Component>Props` type, no `any`, no
   untyped spread. Components installed from a registry (shadcn and the others on the UI components pages)
   keep their upstream typing.
-- **Every component, block and page has a Storybook story with sample data**, under one of these
-  roots, in this order: `Introduction`, `Primitives/<Name>` (`components/ui`), `Layout/<Name>`,
-  `Components/<Name>` (the rest of the library, flat A–Z), `Blocks/<Area>/<Name>` (props-driven app
-  compositions a page is built from) and `Pages/<Area>/<Page>` (a route in
-  `<feature>/<Page>.page.stories.tsx`, mounted with `ui/src/test/screen-story.tsx`, its API mocked
-  with MSW). A dialog sits beside the component or block it belongs to, shown open. Build blocks
-  first, then attach them to pages. Each root has an `Overview` MDX page; a new area updates it,
-  and library components get autodocs. Stories are a visual catalogue only: no play functions, story
-  tests, Perf stories or UI unit tests, and the play functions and tests the `write-stories` skill
-  describes are not used here.
+- **Use Storybook only for `packages/kit`.** Give every kit component a visual story per state
+  with sample data and autodocs. Keep `Primitives`, `Layout` and `Components` in the kit catalogue.
+  No play functions, story tests, Perf stories or UI unit tests. Do not create or maintain stories
+  for application blocks, features, routes or pages under `ui/`. Check those in the running app.
 - US STE English. Descriptive names; ids are `<entity>_id`.
 - Search in this order and stop at the first hit: this repo, the standard library and existing dependencies, a popular maintained library, then new code.
 - A new dependency needs the user's approval. This is a hard stop. Propose it with the current version and the reason, then wait.

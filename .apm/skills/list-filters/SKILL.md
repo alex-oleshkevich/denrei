@@ -21,15 +21,16 @@ On phones the Filters and Display buttons open titled bottom sheets (`OptionsPop
 - Filters button: `OptionsPopover` (`packages/kit/src/components/app/options-popover.tsx`) with `label="Filters"` and a `ListFilter` icon, as in `ui/src/features/issues/IssueFilters.tsx`.
 - Rows inside the popover: `OptionRow`, label left, control right. One choice among many is a native `<select className={cn(inputClass, "w-auto")}>` (`inputClass` from `components/app/settings/controls`), whose first option is "All". An on/off filter is `Switch size="sm"` with an `aria-label`.
 - Multi-select chips (labels): `Chip` with `aria-pressed`, as in `ui/src/features/settings/runners/LabelFilter.tsx`.
-- Empty list: `EmptyState` with an icon, "No <things> yet", one sentence, and the create action as a primary `Button` (as in Issues). Lists nobody creates into (Inbox, Agent memories) omit the button. No match after filtering: `EmptyState` with "No <things> match", one sentence, and an outline "Clear filters" button. Never a bare `<p>` or custom markup; settings lists use it too. Stories cover both states.
+- Empty list: `EmptyState` with an icon, "No <things> yet", one sentence, and the create action as a primary `Button` (as in Issues). Lists nobody creates into (Inbox, Agent memories) omit the button. No match after filtering: `EmptyState` with "No <things> match", one sentence, and an outline "Clear filters" button. Never a bare `<p>` or custom markup; settings lists use it too.
 
 ## Declaring a filter
 
 Filters are URL search params, one optional field each, omitted when default. Write `<feature>/<name>-search.ts` like `ui/src/features/issues/view-search.ts`: a `<Name>Search` type and `parse<Name>Search(search: Record<string, unknown>)` that whitelists every value. The route sets `validateSearch: parse<Name>Search`, reads `Route.useSearch()` and passes `onSearchChange={(next) => navigate({ search: next, replace: true })}`. The block takes `search` and `onSearchChange` props; it holds no filter state beside the search text. Apply them with one `useMemo` filter over the rows.
 
-## Stories
+## Visual checks
 
-On the block: default, empty list, no match (with Clear filters), one story per filter changed through the popover, long text, loading, error, dark, mobile. On the filters component: closed, open, applied, dark. Pages: loading and error through MSW.
+Check empty, filtered, loading, error and long lists in the running app on desktop and phone
+in both themes. Only shared filters in `packages/kit` get stories for closed, open and applied states.
 
 ## Never
 
