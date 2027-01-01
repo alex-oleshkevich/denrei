@@ -1,5 +1,5 @@
 import { type Dispatch, type FocusEvent, type SetStateAction, useEffect } from "react"
-import { leavesRow } from "@/commands"
+import { leavesRow } from "./hotkeys"
 
 export type FocusedIdSetter = Dispatch<SetStateAction<string | undefined>>
 
