@@ -367,6 +367,7 @@ fn workspace_routes(route: &mut Router) {
     route.post("/workspaces/{slug}/agents", agents::store);
     route.get("/workspaces/{slug}/agent-settings", agents::settings);
     route.put("/workspaces/{slug}/agents/{agent_id}/settings", agents::set_settings);
+    route.get("/workspaces/{slug}/assistant/models", agents::assistant_models);
     route.get("/workspaces/{slug}/ai-providers", agents::providers);
     route.post("/workspaces/{slug}/ai-providers", agents::add_provider);
     route.put(
@@ -376,6 +377,10 @@ fn workspace_routes(route: &mut Router) {
     route.get(
         "/workspaces/{slug}/ai-providers/{provider_id}/models",
         agents::provider_models,
+    );
+    route.post(
+        "/workspaces/{slug}/ai-providers/{provider_id}/models/refresh",
+        agents::refresh_provider_models,
     );
     route.delete("/workspaces/{slug}/ai-providers/{provider_id}", agents::delete_provider);
     route.delete("/workspaces/{slug}/agents/{agent_id}", agents::destroy);
