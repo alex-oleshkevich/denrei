@@ -147,7 +147,7 @@ impl RunAssistant {
             if !self.active(prompt.id).await? {
                 return Err(laravel::abort(409));
             }
-            let body = json!({"text":text});
+            let body = json!({"text":text,"prompt_entry_id":prompt.id});
             let action = if let Some(mut entry) =
                 SessionEntry::first_where(SessionEntry::workspace_id.eq(workspace_id) & SessionEntry::id.eq(id)).await?
             {

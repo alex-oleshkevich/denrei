@@ -486,12 +486,32 @@ async fn assistant_answers_inherit_the_question_context(app: Application) {
             update!(question { body }).await.expect("a legacy question");
         }
 
-        let mut answer = json!({"text":"Friday","file_ids":[],"plan_id":uuid()});
+        let url = format!("{}/messages", session_target(&session));
+        let independent = app
+            .post(&url)
+            .acting_as(&ada)
+            .json(json!({"text":"Separate request","file_ids":[],"plan_id":null}))
+            .await
+            .assert_status(202)
+            .json();
+        let independent_id = serde_json::from_value::<Uuid>(independent["entry_id"].clone()).expect("an entry id");
+        let stored = SessionEntry::find_or_fail(independent_id)
+            .await
+            .expect("an independent request");
+        assert!(stored.body["question"].is_null());
+        assert!(stored.body["page_id"].is_null());
+        let pending = SessionEntry::find_or_fail(question.id)
+            .await
+            .expect("a pending question");
+        assert!(pending.body["answer"].is_null());
+
+        let mut answer = json!({"text":"Friday","file_ids":[]});
         if !is_legacy {
             answer["question_id"] = json!(question.id);
+            answer["plan_id"] = json!(uuid());
         }
         let entry = app
-            .post(format!("{}/messages", session_target(&session)))
+            .post(&url)
             .acting_as(&ada)
             .json(answer)
             .await

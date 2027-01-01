@@ -1236,12 +1236,14 @@ async fn append_prompt(
     } else {
         Vec::new()
     };
-    let question =
-        if is_person && (session.provider_id.is_none() || prompt.is_direct_human || prompt.question_id.is_some()) {
-            open_question(workspace_id, session.id).await?
-        } else {
-            None
-        };
+    let can_answer = prompt.question_id.is_some()
+        || session.provider_id.is_none()
+        || (prompt.is_direct_human && prompt.context.plan_id.is_missing());
+    let question = if is_person && can_answer {
+        open_question(workspace_id, session.id).await?
+    } else {
+        None
+    };
     let (queue_position, steer) = if is_steer {
         (steer_position(&waiting), Some(SteerState::Requested))
     } else if question.is_some() {
@@ -1908,6 +1910,9 @@ async fn entry_views(entries: Vec<SessionEntry>) -> laravel::Result<Vec<Value>> 
             view.insert("at".into(), json!(entry.created_at));
             view.insert("sent_at".into(), json!(entry.sent_at));
             let author = json!(entry.author_id.and_then(|author_id| people.get(&author_id)));
+            if matches!(entry.kind, SessionEntryKind::Reply | SessionEntryKind::Question) {
+                view.remove("prompt_entry_id");
+            }
             match entry.kind {
                 SessionEntryKind::Prompt => {
                     view.remove("usage_recorded");
@@ -1927,7 +1932,6 @@ async fn entry_views(entries: Vec<SessionEntry>) -> laravel::Result<Vec<Value>> 
                     view.insert("by".into(), author);
                 }
                 SessionEntryKind::Question => {
-                    view.remove("prompt_entry_id");
                     if let Some(answer) = view.get_mut("answer").filter(|answer| answer.is_object()) {
                         let by = answerer_id(answer).and_then(|user_id| people.get(&user_id));
                         *answer = json!({ "text": answer["text"], "by": by });

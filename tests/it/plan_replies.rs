@@ -688,7 +688,8 @@ async fn an_assistant_plans_in_its_own_plan(app: Application) {
         let targets = targets.clone();
         async move {
             let messages = request["messages"].as_array().expect("messages");
-            if messages.last().expect("a message")["role"] == "tool" {
+            let last = messages.last().expect("a message");
+            if last["role"] == "tool" || text(&last["content"]).ends_with("Describe the second plan") {
                 return "data: {\"choices\":[{\"delta\":{\"content\":\"Done\"}}]}\n\ndata: [DONE]\n\n".to_owned();
             }
             assert!(text(&messages[0]["content"]).contains("# Planning a feature with a person"));
@@ -785,6 +786,38 @@ async fn an_assistant_plans_in_its_own_plan(app: Application) {
         .expect("the failed turn");
     assert_eq!(error["kind"], "error");
     assert!(text(&error["context_error"]).contains("selected board item"));
+
+    app.post(format!("{url}/messages"))
+        .json(json!({ "text": "Describe the second plan", "plan_id": plan_ids[1], "file_ids": [] }))
+        .acting_as(&owner)
+        .await
+        .assert_status(202);
+    RunAssistant {
+        workspace_id: workspace.id,
+        session_id,
+    }
+    .handle()
+    .await
+    .expect("the second plan's reply");
+    let detail = app.get(&url).acting_as(&owner).await.assert_ok().json();
+    let reply = detail["entries"]
+        .as_array()
+        .and_then(|entries| entries.last())
+        .expect("a reply");
+    assert_eq!(reply["kind"], "reply");
+    let fact = json!({
+        "plan_item_id": uuid(), "kind": "decision", "text": "Keep it", "source": {"entry_id": reply["entry_id"]}
+    });
+    app.post(format!("{PLANS}/{}/facts", plan_ids[0]))
+        .json(fact.clone())
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable();
+    app.post(format!("{PLANS}/{}/facts", plan_ids[1]))
+        .json(fact)
+        .acting_as(&owner)
+        .await
+        .assert_ok();
 }
 
 // Another workspace does not reach a reply.
