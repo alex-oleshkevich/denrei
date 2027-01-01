@@ -13,6 +13,7 @@ export type AnswerCardProps = {
     title: ReactNode
     choices: readonly AnswerChoice[]
     onChoose: (choiceId: string) => Promise<unknown> | undefined
+    onChooseMany?: (choiceIds: string[]) => Promise<unknown> | undefined
     note?: ReactNode
     disabled?: boolean
 }
@@ -22,14 +23,22 @@ export const AnswerCard = memo(function AnswerCard({
     title,
     choices,
     onChoose,
+    onChooseMany,
     note,
     disabled,
 }: AnswerCardProps) {
     const [isAnswering, setAnswering] = useState(false)
+    const [selected, setSelected] = useState<string[]>([])
     const isDisabled = disabled || isAnswering
     const hasHints = choices.some((choice) => choice.hint)
 
     const choose = (choiceId: string) => {
+        if (onChooseMany) {
+            setSelected((current) =>
+                current.includes(choiceId) ? current.filter((id) => id !== choiceId) : [...current, choiceId],
+            )
+            return
+        }
         setAnswering(true)
         Promise.resolve(onChoose(choiceId))
             .catch(() => undefined)
@@ -56,7 +65,8 @@ export const AnswerCard = memo(function AnswerCard({
                     {choices.map((choice, index) => (
                         <Button
                             key={choice.id}
-                            variant="outline"
+                            variant={selected.includes(choice.id) ? "secondary" : "outline"}
+                            aria-pressed={onChooseMany ? selected.includes(choice.id) : undefined}
                             disabled={isDisabled}
                             focusableWhenDisabled={isAnswering}
                             onClick={() => choose(choice.id)}
@@ -77,6 +87,19 @@ export const AnswerCard = memo(function AnswerCard({
                         </Button>
                     ))}
                 </div>
+            )}
+            {onChooseMany && choices.length > 0 && (
+                <Button
+                    disabled={isDisabled || selected.length === 0}
+                    onClick={() => {
+                        setAnswering(true)
+                        Promise.resolve(onChooseMany(selected))
+                            .catch(() => undefined)
+                            .finally(() => setAnswering(false))
+                    }}
+                >
+                    Submit answer
+                </Button>
             )}
             {note && <p className="text-fg-secondary text-meta">{note}</p>}
         </section>

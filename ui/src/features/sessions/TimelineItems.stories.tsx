@@ -112,6 +112,10 @@ export const Question = meta.story({
     args: { entry: openQuestion },
 })
 
+export const MultipleChoiceQuestion = meta.story({
+    args: { entry: { ...openQuestion, multi_select: true } },
+})
+
 export const QuestionWithoutOptions = meta.story({
     args: { entry: { ...openQuestion, options: [], recommended: null } },
 })

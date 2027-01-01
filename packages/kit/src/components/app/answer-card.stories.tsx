@@ -27,6 +27,8 @@ const meta = preview.meta({
 
 export const Options = meta.story({})
 
+export const MultipleChoices = meta.story({ args: { onChooseMany: fn() } })
+
 export const FocusRing = meta.story({})
 
 export const LabelsOnly = meta.story({

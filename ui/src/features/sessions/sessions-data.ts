@@ -144,6 +144,7 @@ type EntryBody =
           question: string
           options: { label: string; hint?: string | null }[]
           recommended: number | null
+          multi_select?: boolean
           answer: { text: string; by: MemberRef } | null
           at: string
       }

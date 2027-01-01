@@ -19,6 +19,7 @@ pub async fn ask_question(
     question: &str,
     options: Vec<AnswerOption>,
     recommended: Option<usize>,
+    multi_select: bool,
 ) -> laravel::Result<()> {
     if !is_line(question, MAX_QUESTION_CHARS) {
         invalid!(question => "Ask one line of at most 500 characters.");
@@ -28,7 +29,7 @@ pub async fn ask_question(
     } else {
         Some(ensure_valid(&options, recommended)?)
     };
-    let body = json!({ "question": question, "options": options, "recommended": recommended, "answer": null });
+    let body = json!({ "question": question, "options": options, "recommended": recommended, "multi_select": multi_select, "answer": null });
     let workspace_id = author.workspace_id;
 
     db::transaction(async |tx| {
