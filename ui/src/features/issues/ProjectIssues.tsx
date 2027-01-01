@@ -10,12 +10,12 @@ import { LateFixDialog } from "@/features/releases/LateFixDialog"
 import { useProjectReleases } from "@/features/releases/releases-data"
 import { lazyPart } from "@/lib/lazy-part"
 import { useProjectEpics } from "./epics-data"
-import { IssueList, IssueListLoading } from "./IssueList"
+import { IssueList, IssueListError, IssueListLoading } from "./IssueList"
 import { IssuePeek } from "./IssuePeek"
 import { issueKey, reportIssueError } from "./issue-format"
 import { useWorkspacePeople } from "./issue-people"
 import { useProjectSpend } from "./issue-spend-data"
-import { type IssueChange, type IssueData, useProjectIssues } from "./issues-data"
+import { type IssueChange, type IssueData, useProjectIssues, useTrackerIssues } from "./issues-data"
 import { projectLabels, useWorkspaceLabels } from "./labels-data"
 import { useProjectPullRequests } from "./pull-requests-data"
 import { TrackerNavigation } from "./tracker-navigation"
@@ -31,7 +31,7 @@ export type ProjectIssuesProps = {
     project: ProjectData
     search?: IssueViewSearch
     epicId?: string
-    filtered?: readonly IssueData[]
+    blocked?: boolean
     focus?: { focus_issue_id?: string }
     releaseId?: string
     /** The issues of the whole project, when the list shows one release. */
@@ -44,7 +44,7 @@ export function ProjectIssues({
     project,
     search,
     epicId,
-    filtered,
+    blocked,
     focus,
     releaseId,
     otherIssues,
@@ -63,6 +63,12 @@ export function ProjectIssues({
         deleteIssue,
         restoreIssue,
     } = useProjectIssues(workspace, project.project_id, releaseId)
+    const membership = useTrackerIssues(workspace, project.project_id, {
+        epicId,
+        blocked,
+        focusId: focus?.focus_issue_id,
+    })
+    const filtered = membership.data
     const scopedIssues = useMemo(() => {
         if (filtered) {
             // The server owns membership and order. The shared collection may have newer local edits.
@@ -71,7 +77,6 @@ export function ProjectIssues({
                 .map((issue) => current.get(issue.issue_id) ?? issue)
                 .filter((issue) => !issue.deleted_at && (!epicId || issue.epic_id === epicId))
         }
-        if (epicId) return projectIssues.filter((issue) => issue.epic_id === epicId)
         if (releaseId) return projectIssues.filter((issue) => issue.release_id === releaseId)
         return projectIssues
     }, [projectIssues, allIssues, epicId, filtered, releaseId])
@@ -138,6 +143,10 @@ export function ProjectIssues({
                 }
             />
         ) : undefined)
+
+    if (membership.isError)
+        return <IssueListError message="Could not load issues" onRetry={() => void membership.refetch()} />
+    if (!filtered && (epicId || blocked || focus?.focus_issue_id)) return <IssueListLoading />
 
     return (
         <>

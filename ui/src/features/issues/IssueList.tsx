@@ -171,7 +171,11 @@ export function IssueList({
         if (!focus?.focus_issue_id || applied.current === focus || !scrollRef.current?.clientHeight) return
         const index = items.findIndex((item) => item.type === "row" && item.issue.issue_id === focus.focus_issue_id)
         const row = items[index]
-        if (row?.type !== "row") return
+        if (row?.type !== "row") {
+            const group = groups.find((group) => group.issues.some((issue) => issue.issue_id === focus.focus_issue_id))
+            if (group && collapsed.has(group.group_id)) toggleGroup(group.group_id)
+            return
+        }
         applied.current = focus
         setCursor({ rowKey: rowKeyOf(row), isByKeyboard: true })
         virtualizer.scrollToIndex(index, { align: "center" })

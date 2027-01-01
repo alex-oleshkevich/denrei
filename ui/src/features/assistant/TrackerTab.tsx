@@ -6,7 +6,7 @@ import { lazy, type MouseEvent, useLayoutEffect, useState } from "react"
 import { CommandButton } from "@/commands"
 import { useProjectApps } from "@/features/apps"
 import { useProjectEpics } from "@/features/issues/epics-data"
-import { IssueListError, IssueListLoading } from "@/features/issues/IssueList"
+import { IssueListLoading } from "@/features/issues/IssueList"
 import { IssueToolbar } from "@/features/issues/IssueToolbar"
 import { issueKey } from "@/features/issues/issue-format"
 import { useWorkspacePeople } from "@/features/issues/issue-people"
@@ -157,15 +157,19 @@ type TrackerListProps = {
 
 function TrackerList({ workspace, project, view }: TrackerListProps) {
     const { project_id } = project
-    const [search, setSearch] = useState<IssueViewSearch>({
-        layout: view.kind === "kanban" ? "board" : "list",
-        tab: "all",
-    })
+    const defaults: IssueViewSearch = { layout: view.kind === "kanban" ? "board" : "list", tab: "all" }
+    const [request, setRequest] = useState(view)
+    const [search, setSearch] = useState(defaults)
     const [epicId, setEpic] = useState(view.epic_id)
     const [blocked, setBlocked] = useState(!!view.blocked)
+    if (request !== view) {
+        setRequest(view)
+        setSearch(defaults)
+        setEpic(view.epic_id)
+        setBlocked(!!view.blocked)
+    }
+
     const trash = search.tab === "trashed"
-    const filters = trash ? {} : { epicId, blocked, focusId: view.focus_issue_id }
-    const membership = useTrackerIssues(workspace, project_id, filters)
     const { epics, isLoading } = useProjectEpics(workspace, project_id)
     const epic = epics.find((item) => item.epic_id === epicId)
     const { assignable } = useWorkspacePeople(workspace)
@@ -192,11 +196,7 @@ function TrackerList({ workspace, project, view }: TrackerListProps) {
                 ]}
                 onRemove={(id) => id === "epic" ? setEpic(undefined) : setBlocked(false)}
             />
-            {membership.isLoading ? (
-                <IssueListLoading />
-            ) : membership.isError ? (
-                <IssueListError message="Could not load issues" onRetry={() => void membership.refetch()} />
-            ) : trash ? (
+            {trash ? (
                 <TrashedIssues workspace={workspace} project={project} search={search} />
             ) : (
                 <ProjectIssues
@@ -204,7 +204,7 @@ function TrackerList({ workspace, project, view }: TrackerListProps) {
                     project={project}
                     search={search}
                     epicId={epicId}
-                    filtered={membership.data}
+                    blocked={blocked}
                     focus={view}
                     empty={<EmptyState icon={<ListFilter />} title="No issues match these filters." />}
                 />
