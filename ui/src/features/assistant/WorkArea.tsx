@@ -96,7 +96,7 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
     const [active, setActive] = useState<string>()
     const [contexts, setContexts] = useState<Record<string, readonly PlanSelection[] | null>>({})
     const [keptPlan, setKeptPlan] = useState<string>()
-    const [confirming, setConfirming] = useState(false)
+    const [closing, setClosing] = useState<string>()
     const [pending] = useState<UnsavedTabs>(() => new Map())
     const isDirty = useCallback((id: string) => [...pending.values()].includes(id), [pending])
     const bar = useRef<HTMLDivElement>(null)
@@ -104,6 +104,7 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
     const titleOf = (id: string) => plans.find((plan) => plan.plan_id === id)?.title ?? "Plan"
     const visible = view === "work"
     const chatHidden = visible && (mobile || expanded)
+    if (closing && (!visible || closing !== active)) setClosing(undefined)
 
     const focusTab = () =>
         requestAnimationFrame(() => bar.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus())
@@ -177,26 +178,25 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
         },
     }
 
-    const close = () => {
-        if (active) {
-            setContexts((current) => {
-                const next = { ...current }
-                delete next[active]
-                return next
-            })
-        }
-        if (active && active === attachedPlan) setKeptPlan(active)
-        const remaining = tabs.filter((tab) => tab.id !== active)
-        const next = remaining[tabs.findIndex((tab) => tab.id === active)] ?? remaining.at(-1)
+    const close = (id: string) => {
+        setContexts((current) => {
+            const next = { ...current }
+            delete next[id]
+            return next
+        })
+        if (id === attachedPlan) setKeptPlan(id)
+        const remaining = tabs.filter((tab) => tab.id !== id)
+        const next = remaining[tabs.findIndex((tab) => tab.id === id)] ?? remaining.at(-1)
         setTabs(remaining)
+        if (id !== active) return
         setActive(next?.id)
         if (next) focusTab()
         else back()
     }
 
-    const requestClose = () => {
-        if (active && active !== attachedPlan && isDirty(active)) setConfirming(true)
-        else close()
+    const requestClose = (id: string) => {
+        if (id !== attachedPlan && isDirty(id)) setClosing(id)
+        else close(id)
     }
 
     // Phone Back hides the work area before the departure guard runs.
@@ -228,7 +228,7 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
             open: !visible && target ? () => open(target) : undefined,
             back: visible ? back : undefined,
             expand: visible && !mobile ? () => setExpanded(!expanded) : undefined,
-            close: visible ? requestClose : undefined,
+            close: visible && active ? () => requestClose(active) : undefined,
         },
     })
 
@@ -332,7 +332,7 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
                                                     tabId={id}
                                                     view={tracker}
                                                     open={open}
-                                                    close={requestClose}
+                                                    close={() => requestClose(id)}
                                                     rename={rename}
                                                 />
                                             </Suspense>
@@ -351,12 +351,12 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
                     })}
                 </section>
                 <ConfirmDialog
-                    open={confirming}
-                    onOpenChange={setConfirming}
+                    open={!!closing}
+                    onOpenChange={(open) => !open && setClosing(undefined)}
                     title="Close this tab?"
                     description="Some changes have not reached the server. Closing this tab may discard them."
                     confirmLabel="Close tab"
-                    onConfirm={close}
+                    onConfirm={() => closing && close(closing)}
                 />
                 <ConfirmDialog
                     open={leaving.status === "blocked"}
