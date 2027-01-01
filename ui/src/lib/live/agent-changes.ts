@@ -34,7 +34,7 @@ function writtenMarks(deltas: readonly Delta[], at: number) {
 
 /**
  * Records who wrote the records of the deltas that go to the screen together. A record that a person wrote loses its
- * mark. Call the result once their rows have rendered: the marks last from then.
+ * mark. Call the result once they have rendered.
  */
 export function markAgentChanges(deltas: readonly Delta[]) {
     const at = performance.now()
@@ -47,13 +47,14 @@ export function markAgentChanges(deltas: readonly Delta[]) {
     }
     notify(changed)
 
+    setTimeout(() => {
+        const expired = changed.filter((key) => marks.get(key)?.at === at)
+        for (const key of expired) marks.delete(key)
+        notify(expired)
+    }, CHANGE_SHOWN_MS)
+
     return () => {
         for (const mark of written.values()) if (mark) mark.isOnScreen = true
-        setTimeout(() => {
-            const expired = changed.filter((key) => marks.get(key)?.at === at)
-            for (const key of expired) marks.delete(key)
-            notify(expired)
-        }, CHANGE_SHOWN_MS)
     }
 }
 
