@@ -416,20 +416,25 @@ pub struct ProviderModels {
     cached_at: Option<Timestamp>,
 }
 
+async fn catalog_workspace(slug: &str, user_id: Uuid) -> laravel::Result<Uuid> {
+    let (workspace, _) = active_membership(slug, user_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    Ok(workspace.id)
+}
+
 pub async fn assistant_models(
     Authenticated(user): Authenticated<User>,
     Params(SlugParam(slug)): Params<SlugParam>,
 ) -> laravel::Result<Json<Vec<ProviderModels>>> {
-    let (workspace, _) = active_membership(&slug, user.id)
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
+    let workspace_id = catalog_workspace(&slug, user.id).await?;
     let providers = AiProvider::query()
-        .filter(AiProvider::workspace_id.eq(workspace.id))
+        .filter(AiProvider::workspace_id.eq(workspace_id))
         .order_by(AiProvider::name.asc())
         .limit(MAX_PROVIDERS_PER_WORKSPACE)
         .get()
         .await?;
-    Ok(Json(model_catalog(workspace.id, providers, false).await?))
+    Ok(Json(model_catalog(workspace_id, providers, false).await?))
 }
 
 pub async fn refresh_provider_models(
@@ -439,9 +444,9 @@ pub async fn refresh_provider_models(
         provider_id,
     }): Params<AiProviderParams>,
 ) -> laravel::Result<Json<ProviderModels>> {
-    let (workspace, _) = manager(&user, &slug).await?;
-    let provider = find_provider(workspace.id, provider_id).await?;
-    let mut groups = model_catalog(workspace.id, vec![provider], true).await?;
+    let workspace_id = catalog_workspace(&slug, user.id).await?;
+    let provider = find_provider(workspace_id, provider_id).await?;
+    let mut groups = model_catalog(workspace_id, vec![provider], true).await?;
     Ok(Json(groups.remove(0)))
 }
 

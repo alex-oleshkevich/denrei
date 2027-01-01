@@ -126,10 +126,10 @@ async fn only_a_manager_lists_the_models_of_a_provider(app: Application) {
 }
 
 // GIVEN one connected provider and one that refuses requests
-// WHEN a member opens the Assistant picker and a manager refreshes it
+// WHEN an active member opens the Assistant picker and refreshes it
 // THEN only safe fields reach members, and fresh models survive the other provider's failure.
 #[laravel::test(app = app_allowing_private_urls)]
-async fn members_share_the_catalog_but_only_managers_force_refresh(app: Application) {
+async fn active_members_can_read_and_refresh_the_shared_catalog(app: Application) {
     let owner = a_user("ada@example.com").await;
     let member = a_user("member@example.com").await;
     let disabled = a_user("disabled@example.com").await;
@@ -186,13 +186,19 @@ async fn members_share_the_catalog_but_only_managers_force_refresh(app: Applicat
     let id = ids[0];
     let provider = format!("/api/workspaces/acme/ai-providers/{id}");
     let refresh = format!("{provider}/models/refresh");
-    app.post(&refresh).acting_as(&member).await.assert_forbidden();
+    app.post(&refresh).acting_as(&disabled).await.assert_not_found();
     app.post(refresh.replace("/acme/", "/beta/"))
         .acting_as(&owner)
         .await
         .assert_not_found();
     let before = last_sync_id(&workspace).await;
-    let forced = app.post(&refresh).acting_as(&owner).await.assert_ok().json();
+    let forced = app.post(&refresh).acting_as(&member).await.assert_ok().json();
+    assert!(forced["cached_at"].is_string());
+    assert_eq!(forced["error"], false);
+    let mut expected = first[0].clone();
+    expected["models"] = forced["models"].clone();
+    expected["cached_at"] = forced["cached_at"].clone();
+    assert_eq!(forced, expected);
     assert_ne!(forced["models"][0]["id"], model);
     assert_eq!(last_sync_id(&workspace).await, before + 1);
     let cached = app.get(catalog).acting_as(&member).await.assert_ok().json();
