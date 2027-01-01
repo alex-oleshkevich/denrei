@@ -167,6 +167,15 @@ export const IssueRow = memo(function IssueRow({
     const motion = useAgentMotion(changeValue, change, START_BADGE)
     const shownLabels = hide?.includes("labels") ? undefined : labels
     const showsUpdated = !hide?.includes("updated")
+    const shownSpend = hide?.includes("spend") ? undefined : spend
+    const hasPullRequestSlot = pullRequest !== undefined && !hide?.includes("pull_request")
+    const pullRequestSlot =
+        hasPullRequestSlot &&
+        (pullRequest ? (
+            <PullRequestLink {...pullRequest} />
+        ) : (
+            !isMobile && <span className="size-5 shrink-0 max-md:size-control" />
+        ))
 
     if (isMobile) {
         return (
@@ -186,32 +195,40 @@ export const IssueRow = memo(function IssueRow({
                 title={<span className="wrap-anywhere text-fg-primary">{title}</span>}
                 meta={
                     <>
-                        <span className="flex min-w-0 items-center gap-1.5">
-                            <span className="shrink-0">
-                                <ValueSwap value={priority} change={change}>
-                                    <PriorityIcon priority={priority} />
-                                </ValueSwap>
-                            </span>
-                            <span className="tabular shrink-0">{issueKey}</span>
-                            {shownLabels && (
-                                <LabelPills
-                                    labels={shownLabels}
-                                    max={ROW_LABELS}
-                                    change={change}
-                                    className="flex-nowrap [&>span]:shrink"
-                                />
-                            )}
-                            {showsUpdated && (
-                                <span className="tabular shrink-0">
-                                    <span className="sr-only">Updated </span>
-                                    {updated}
-                                </span>
-                            )}
-                            {assignee && (
-                                <span className="ml-auto shrink-0">
-                                    <ValueSwap value={assignee.name} change={change}>
-                                        <Person person={assignee} />
+                        <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+                            <span className="flex min-w-0 flex-auto items-center gap-1.5">
+                                <span className="shrink-0">
+                                    <ValueSwap value={priority} change={change}>
+                                        <PriorityIcon priority={priority} />
                                     </ValueSwap>
+                                </span>
+                                <span className="tabular shrink-0">{issueKey}</span>
+                                {shownLabels && (
+                                    <LabelPills
+                                        labels={shownLabels}
+                                        max={ROW_LABELS}
+                                        change={change}
+                                        className="flex-nowrap [&>span]:shrink"
+                                    />
+                                )}
+                                {showsUpdated && (
+                                    <span className="tabular shrink-0">
+                                        <span className="sr-only">Updated </span>
+                                        {updated}
+                                    </span>
+                                )}
+                                {assignee && (
+                                    <span className="ml-auto shrink-0">
+                                        <ValueSwap value={assignee.name} change={change}>
+                                            <Person person={assignee} />
+                                        </ValueSwap>
+                                    </span>
+                                )}
+                            </span>
+                            {(shownSpend || pullRequestSlot) && (
+                                <span className="flex shrink-0 items-center gap-1.5">
+                                    {shownSpend && <SpendText spend={shownSpend} className="text-fg-secondary" />}
+                                    {pullRequestSlot && <span className="p-1">{pullRequestSlot}</span>}
                                 </span>
                             )}
                         </span>
@@ -232,11 +249,6 @@ export const IssueRow = memo(function IssueRow({
         </>
     )
     const wrapDelegate = canDelegate ? wrapProperty : undefined
-    const hasPullRequestSlot = pullRequest !== undefined && !hide?.includes("pull_request")
-    const pullRequestSlot =
-        hasPullRequestSlot &&
-        (pullRequest ? <PullRequestLink {...pullRequest} /> : <span className="size-5 shrink-0 max-md:size-control" />)
-    const shownSpend = hide?.includes("spend") ? undefined : spend
     return (
         <ListRow {...props} className={cn(RESPONSIVE_ROW, motion.className, className)}>
             {motion.badge}
