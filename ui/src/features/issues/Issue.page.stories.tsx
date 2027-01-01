@@ -765,6 +765,12 @@ export const Mobile = meta.story({
     globals: { viewport: { value: "mobile1", isRotated: false } },
 })
 
+export const DirectChildBackMobile = meta.story({
+    ...CrumbLinksToParent.input,
+    render: issueAt("issue-direct-child-mobile", "MOB-12"),
+    globals: Mobile.input.globals,
+})
+
 export const MobileDark = meta.story({ ...Mobile.input, globals: { ...Mobile.input.globals, theme: "dark" } })
 
 export const Dark = meta.story({ render: issueAt("issue-dark", "MOB-12"), globals: { theme: "dark" } })

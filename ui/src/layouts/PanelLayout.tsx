@@ -3,7 +3,7 @@ import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { cn } from "@denrei/kit/lib/utils"
 import { Link, useCanGoBack, useLocation, useMatches, useRouter } from "@tanstack/react-router"
 import { Search } from "lucide-react"
-import { createContext, type ReactNode, useContext, useMemo, useState } from "react"
+import { cloneElement, createContext, type ReactElement, type ReactNode, useContext, useMemo, useState } from "react"
 import { createPortal } from "react-dom"
 import { CommandButton, type CreateCommandId } from "@/commands"
 import { tabOf } from "./mobile-tabs"
@@ -140,10 +140,14 @@ function MobileHeader({ crumbs, phoneTitle, menu, actions, wideActions }: Mobile
     const [, workspace = "", first] = pathname.split("/")
     const isUnderMore = tabOf(pathname) === "more" && first !== "more"
     const usesHistoryBack = backsThroughHistory && canGoBack
-    const crumbBack =
+    const crumbLink =
         parent?.menu?.render ??
         parent?.render ??
         (isUnderMore ? <Link to="/$workspace/more" params={{ workspace }} /> : undefined)
+    const crumbBack =
+        backsThroughHistory && crumbLink
+            ? cloneElement(crumbLink as ReactElement<{ replace?: boolean }>, { replace: true })
+            : crumbLink
     const crumbBackLabel = typeof parentLabel === "string" ? parentLabel : isUnderMore ? "More" : undefined
     return (
         <TitleHeader
