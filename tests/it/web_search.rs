@@ -7,7 +7,7 @@ use crate::common::mcp;
 use app::actions::connections::create_api_key;
 use app::actions::web_search::{SearchFailure, search_web};
 use app::jobs::assistant::RunAssistant;
-use app::models::{SearchProvider, SearchProviderKind, User, WebSearch, Workspace};
+use app::models::{SearchProvider, SearchProviderKind, SessionEntry, SessionEntryKind, User, WebSearch, Workspace};
 use axum::routing::post;
 use axum::{Json, Router};
 use http::{an_api_key, app_allowing_private_urls};
@@ -103,10 +103,14 @@ async fn agent_key(app: &Application) -> (User, String) {
 // AND a result with null fields is kept, and one without a readable link or title is not
 // AND the rows hold the agent, the provider and the cost: Exa's 7000 and Brave's saved 3000
 // AND removing Brave, the default, makes Exa the default again
+// AND a reply that Exa charged 9000 for is recorded at that cost, though its results cannot be read
 #[laravel::test]
 async fn an_agent_searches_through_exa_and_brave_and_each_search_is_recorded(app: Application) {
     let (owner, token) = agent_key(&app).await;
-    let providers_fake = client::fake().prevent_stray_requests().with(EXA, exa_reply()).with(
+    let exa_replies = client::sequence()
+        .push(exa_reply())
+        .push(json!({ "results": "odd", "costDollars": { "total": 0.009 } }));
+    let providers_fake = client::fake().prevent_stray_requests().with(EXA, exa_replies).with(
         BRAVE,
         json!({ "web": { "results": [
             {
@@ -184,6 +188,15 @@ async fn an_agent_searches_through_exa_and_brave_and_each_search_is_recorded(app
     assert_eq!(left.as_array().map(Vec::len), Some(1));
     assert_eq!(left[0]["kind"], "exa");
     assert_eq!(left[0]["is_default"], true);
+
+    let unreadable = search(&app, &token).await;
+
+    assert_eq!(
+        failure_text(&unreadable),
+        "Exa answered this search, but Denrei could not read the answer."
+    );
+    app.assert_database_has("web_searches", json!({ "cost_micro_usd": 9000 }))
+        .await;
 }
 
 // A key that the provider refuses is not saved.
@@ -431,6 +444,7 @@ async fn the_search_tool_needs_a_provider_and_a_write_key(app: Application) {
 // WHEN a member asks it something and its model calls web_search
 // THEN the model is offered the tool
 // AND the row holds the Assistant, that session and the cost of 7000
+// AND the prompt is marked, so that Run again never pays for the search twice
 #[laravel::test(app = app_allowing_private_urls)]
 async fn an_assistant_search_is_recorded_with_its_session(app: Application) {
     let _queue = queue::fake();
@@ -491,4 +505,9 @@ async fn an_assistant_search_is_recorded_with_its_session(app: Application) {
     assert_eq!(row.agent_id.to_string(), assistant["user_id"].as_str().expect("an id"));
     assert_eq!(row.session_id, Some(session_id));
     assert_eq!(row.cost_micro_usd, Some(7000));
+    let prompt = SessionEntry::first_where(SessionEntry::kind.eq(SessionEntryKind::Prompt))
+        .await
+        .expect("a query")
+        .expect("the prompt");
+    assert_eq!(prompt.body["tool_write_started"], true);
 }

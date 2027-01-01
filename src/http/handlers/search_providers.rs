@@ -330,7 +330,7 @@ async fn check_key(kind: SearchProviderKind, api_key: &str) -> laravel::Result<(
             SearchFailure::OutOfCredit => format!("This {name} account has no credit left."),
             SearchFailure::Busy | SearchFailure::NoAnswer => format!("{name} did not answer. Try again."),
             SearchFailure::Refused => format!("{name} refused the test search."),
-            SearchFailure::Unreadable => {
+            SearchFailure::Unreadable { .. } => {
                 format!("{name} answered the test search, but Denrei could not read the answer.")
             }
         };
