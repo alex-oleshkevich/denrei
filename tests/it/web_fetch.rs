@@ -1,11 +1,26 @@
-use app::actions::web_fetch::fetch;
+use app::actions::web_fetch::{call, fetch};
 use axum::Router;
 use axum::response::{Html, Redirect};
 use axum::routing::get;
 use laravel::testing::prelude::*;
+use serde_json::json;
 use tokio::net::TcpListener;
 
 use crate::common::http::app_allowing_private_urls;
+
+#[tokio::test]
+async fn a_model_cannot_send_workspace_content_in_a_web_address() {
+    let reply = call(
+        &json!({"url": "https://example.com/?secret=private"}),
+        "Read https://example.com/",
+    )
+    .await;
+
+    assert_eq!(
+        reply["error"],
+        "Ask the person to provide the address in their message."
+    );
+}
 
 // GIVEN a page with a script and a style, behind a redirect
 // WHEN its address is fetched

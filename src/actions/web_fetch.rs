@@ -20,9 +20,14 @@ pub fn tool() -> Value {
     }})
 }
 
-pub async fn call(arguments: &Value) -> Value {
+pub async fn call(arguments: &Value, prompt: &str) -> Value {
+    let address = arguments["url"].as_str().unwrap_or_default();
+    if !prompt.split_whitespace().any(|word| word == address) {
+        return json!({ "error": "Ask the person to provide the address in their message." });
+    }
+
     // The model picks the address, so private ones stay refused even where an operator allows them for MCP servers.
-    match fetch(arguments["url"].as_str().unwrap_or_default(), false).await {
+    match fetch(address, false).await {
         Ok(text) => json!({ "text": text }),
         Err(error) => json!({ "error": error }),
     }

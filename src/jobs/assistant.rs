@@ -19,7 +19,8 @@ use crate::http::agent_skill::PLANNING_GUIDE;
 use crate::http::mcp::assistant;
 use crate::jobs::email_agent_stopped::EmailAgentStopped;
 use crate::models::{
-    AgentSession, AiProvider, Plan, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, User, Workspace,
+    AgentSession, AiProvider, Plan, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, User, UserKind,
+    Workspace,
 };
 use crate::sync::{Action, record_change};
 
@@ -287,7 +288,8 @@ impl RunAssistant {
     }
 
     /// What the model reads back for one of its tool calls.
-    async fn tool_result(&self, prompt_id: Uuid, call: &Value) -> laravel::Result<String> {
+    async fn tool_result(&self, prompt: &SessionEntry, call: &Value) -> laravel::Result<String> {
+        let prompt_id = prompt.id;
         let name = call["function"]["name"].as_str().ok_or_else(|| laravel::abort(502))?;
         let Ok(arguments) = serde_json::from_str(call["function"]["arguments"].as_str().unwrap_or_default()) else {
             return Ok("Invalid JSON arguments. Retry with a JSON object.".to_owned());
@@ -306,7 +308,16 @@ impl RunAssistant {
                 .await
                 .map(|value| (value, false))
         } else if name == "web_fetch" {
-            Ok((web_fetch::call(&arguments).await, false))
+            let person = match prompt.author_id {
+                Some(id) => User::find(id).await?.is_some_and(|user| user.kind == UserKind::Human),
+                None => false,
+            };
+            let text = if person {
+                prompt.body["text"].as_str().unwrap_or_default()
+            } else {
+                ""
+            };
+            Ok((web_fetch::call(&arguments, text).await, false))
         } else {
             if is_write {
                 self.mark_tool_write(prompt_id).await?;
@@ -402,7 +413,7 @@ impl RunAssistant {
                 {
                     return Err(laravel::abort(409));
                 }
-                let content = self.tool_result(prompt.id, call).await?;
+                let content = self.tool_result(prompt, call).await?;
                 messages.push(json!({"role":"tool","tool_call_id":call["id"],"content":content}));
             }
         }

@@ -89,10 +89,7 @@ fn allowed(session: &AgentSession, name: &str) -> bool {
             | "overview_write"
             | "memory_list"
             | "memory_record"
-            | "question_ask"
             | "memory_forget"
-            | "issue_create"
-            | "epic_create"
             | "web_search"
     )
 }

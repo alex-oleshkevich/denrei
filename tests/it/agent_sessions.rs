@@ -1997,8 +1997,10 @@ async fn an_assistant_is_refused_delegation_other_projects_and_private_addresses
     let session = app
         .post(sessions_url("acme"))
         .acting_as(&ada)
-        .json(json!({"text":"Hand it over","file_ids":[],"agent_id":agent["user_id"],
-            "project_id":project["project_id"]}))
+        .json(
+            json!({"text":"Hand it over and read https://127.0.0.1/","file_ids":[],"agent_id":agent["user_id"],
+            "project_id":project["project_id"]}),
+        )
         .await
         .assert_created()
         .json();
