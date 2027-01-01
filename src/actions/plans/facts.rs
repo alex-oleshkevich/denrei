@@ -101,13 +101,13 @@ async fn checked_source(plan: &Plan, source: &FactSource) -> laravel::Result<Fac
                  LEFT JOIN session_entries p ON e.kind = 'reply' AND p.id = (e.body ->> 'prompt_entry_id')::uuid
                     AND p.workspace_id = e.workspace_id AND p.session_id = e.session_id AND p.kind = 'prompt'
                  CROSS JOIN LATERAL (
-                    SELECT CASE WHEN e.kind = 'reply' AND e.body ? 'prompt_entry_id' THEN p.body ELSE e.body END AS body
+                    SELECT CASE WHEN e.kind = 'reply' AND jsonb_exists(e.body, 'prompt_entry_id') THEN p.body ELSE e.body END AS body
                  ) snapshot
                  WHERE e.workspace_id = {plan.workspace_id} AND e.id = {entry_id} AND e.kind IN ('prompt', 'reply')
                  AND snapshot.body IS NOT NULL AND
                  CASE
                     WHEN snapshot.body ->> 'attached_plan_id' IS NOT NULL THEN snapshot.body ->> 'attached_plan_id'
-                    WHEN snapshot.body ? 'context_plan_id' THEN snapshot.body ->> 'context_plan_id'
+                    WHEN jsonb_exists(snapshot.body, 'context_plan_id') THEN snapshot.body ->> 'context_plan_id'
                     WHEN snapshot.body ->> 'page_id' IS NOT NULL THEN NULL
                     ELSE s.plan_id::text
                  END = {plan.id}::uuid::text"
