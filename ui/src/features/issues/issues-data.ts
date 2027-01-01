@@ -323,8 +323,12 @@ export function useTrashedIssues(slug: string, project_id: string) {
         () => api<IssueData[]>("GET", `${projectPath(slug, project_id)}/issues?trashed=only`, undefined, getToken),
         {
             ignores: (_, changes) => {
-                const trashed = queryClient.getQueryData<IssueData[]>(workspaceQueryKey(slug, ISSUES_MODEL, scope))
+                const queryKey = workspaceQueryKey(slug, ISSUES_MODEL, scope)
+                const trashed = queryClient.getQueryData<IssueData[]>(queryKey)
+                // A load in flight can bring an issue that the cached trash does not have yet.
+                const isLoading = queryClient.isFetching({ queryKey, exact: true }) > 0
                 return (
+                    !isLoading &&
                     trashed !== undefined &&
                     changes.every(
                         ({ id, data }) => data && !data.deleted_at && !trashed.some((issue) => issue.issue_id === id),

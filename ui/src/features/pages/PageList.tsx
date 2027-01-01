@@ -193,7 +193,7 @@ export function PageList({
     const reservesExpander = useMemo(() => rows.some((row) => row.hasChildren), [rows])
     const rowById = useMemo(() => new Map(rows.map((row) => [row.page.page_id, row])), [rows])
     const byId = useMemo(() => new Map(pages.map((page) => [page.page_id, page])), [pages])
-    const focusedTrashed = isTrash && focusedId ? byId.get(focusedId) : undefined
+    const focusedTrashed = isTrash && focusedId ? rowById.get(focusedId)?.page : undefined
     const canReorder = isTree && !isMobile
     const moveTargets = useMemo(() => (moving ? moveTargetsOf(moving.page_id, homePages) : []), [moving, homePages])
     const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: DRAG_DISTANCE_PX } }))
@@ -381,7 +381,7 @@ export function PageList({
                                                 page={page}
                                                 onRestore={onRestore}
                                                 onDeleteForever={setDeleting}
-                                                onFocusPage={setFocusedId}
+                                                setFocusedId={setFocusedId}
                                             />
                                         </div>
                                     )
@@ -432,7 +432,7 @@ export function PageList({
             <ConfirmDialog
                 open={deleting !== undefined}
                 onOpenChange={(open) => !open && setDeleting(undefined)}
-                title="Delete this page forever?"
+                title={`Delete ${deleting?.title || "Untitled"} forever?`}
                 description="It is removed for everyone and cannot be restored."
                 confirmLabel="Delete forever"
                 onConfirm={() => deleting && onDeleteForever(deleting.page_id)}

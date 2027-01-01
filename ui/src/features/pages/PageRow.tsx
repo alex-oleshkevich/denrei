@@ -8,6 +8,7 @@ import { Link } from "@tanstack/react-router"
 import { ChevronRight, Plus } from "lucide-react"
 import type { ComponentProps } from "react"
 import { type CommandContext, commandActions } from "@/commands"
+import { type FocusedIdSetter, useRowFocus } from "@/features/trash"
 import { withContextMenu } from "@/hoc/withContextMenu"
 import { ago, compactAgo, formatDate } from "@/lib/dates"
 import { pageLink } from "@/lib/page-path"
@@ -177,7 +178,7 @@ export type TrashedPageRowProps = Omit<ComponentProps<"div">, "title" | "childre
     page: PageSummaryData
     onRestore: (page_id: string) => void
     onDeleteForever: (page: PageSummaryData) => void
-    onFocusPage?: (page_id: string) => void
+    setFocusedId?: FocusedIdSetter
 }
 
 export const trashedPageContext = ({
@@ -195,15 +196,15 @@ export const trashedPageContext = ({
 
 const trashedPageActions = (props: TrashedPageRowProps) => commandActions(TRASH_COMMAND_IDS, trashedPageContext(props))
 
-function TrashedPageRowView({ page, onRestore, onDeleteForever, onFocusPage, ...props }: TrashedPageRowProps) {
-    const onFocus = () => onFocusPage?.(page.page_id)
+function TrashedPageRowView({ page, onRestore, onDeleteForever, setFocusedId, ...props }: TrashedPageRowProps) {
+    const rowFocus = useRowFocus(page.page_id, setFocusedId)
     const title = page.title || "Untitled"
     const isMobile = useIsMobile()
     if (isMobile) {
         return (
             <TwoLineRow
                 {...props}
-                onFocus={onFocus}
+                {...rowFocus}
                 title={title}
                 meta={page.deleted_at && `Deleted ${formatDate(page.deleted_at)}`}
                 icon={<PageIcon icon={page.icon} />}
@@ -217,7 +218,7 @@ function TrashedPageRowView({ page, onRestore, onDeleteForever, onFocusPage, ...
         )
     }
     return (
-        <ListRow {...props} onFocus={onFocus}>
+        <ListRow {...props} {...rowFocus}>
             <PageIcon icon={page.icon} />
             <span title={title} className="min-w-0 flex-1 truncate text-fg-tertiary">
                 {title}
