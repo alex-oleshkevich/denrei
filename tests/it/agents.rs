@@ -119,6 +119,7 @@ async fn only_workspace_managers_can_configure_an_assistant_with_a_local_provide
 // THEN the reply names the api_key field and the URL stays
 // AND a new name with a new key keeps the consent
 // AND a new base URL with a key is saved and ends the consent
+// AND consent given for the old address cannot be saved again
 #[laravel::test]
 async fn a_new_base_url_needs_a_new_key(app: Application) {
     let owner = a_user("owner@example.com").await;
@@ -133,11 +134,14 @@ async fn a_new_base_url_needs_a_new_key(app: Application) {
         .json();
     let id = provider["provider_id"].as_str().expect("provider id");
     let provider_url = format!("{providers}/{id}");
-    app.post("/api/workspaces/acme/agents")
-        .json(json!({"name":"Planner", "provider_id":id, "model":"test-model", "can_read_code":true}))
+    let agent = app
+        .post("/api/workspaces/acme/agents")
+        .json(json!({"name":"Planner", "provider_id":id, "model":"test-model", "can_read_code":true, "code_base_url":"https://llm.example.com/v1"}))
         .acting_as(&owner)
         .await
-        .assert_created();
+        .assert_created()
+        .json();
+    let stale = json!({"provider_id":id, "model":"test-model", "can_read_code":true, "code_base_url":"https://llm.example.com/v1"});
     let settings = "/api/workspaces/acme/agent-settings";
 
     app.patch(&provider_url)
@@ -172,6 +176,14 @@ async fn a_new_base_url_needs_a_new_key(app: Application) {
         .await
         .assert_ok()
         .assert_json_path("0.can_read_code", false);
+
+    let agent_id = agent["user_id"].as_str().expect("agent id");
+    app.put(format!("/api/workspaces/acme/agents/{agent_id}/settings"))
+        .json(stale)
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["can_read_code"]);
 }
 
 // GIVEN an agent in "acme"
