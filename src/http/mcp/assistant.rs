@@ -11,6 +11,9 @@ use crate::actions::plans::replies::Origin;
 use crate::actions::projects::ProjectScope;
 use crate::models::{AgentSession, MockupKind, UserKind};
 
+// Far above what the model reads, so that a large reply to a write still tells whether it saved.
+const MAX_REPLY_BYTES: usize = 4 * 1024 * 1024;
+
 fn is_plan_tool(name: &str) -> bool {
     matches!(
         name,
@@ -139,7 +142,7 @@ pub(crate) async fn call(
     prompt_entry_id: Uuid,
     name: &str,
     arguments: Value,
-) -> laravel::Result<(Value, bool)> {
+) -> laravel::Result<Option<(Value, bool)>> {
     if !allowed(session, name) {
         return Err(laravel::abort(403));
     }
@@ -148,7 +151,7 @@ pub(crate) async fn call(
     if matches!(name, "issue_create" | "issue_update") && !delegate.is_null() && delegate != "none" {
         let refusal =
             "Only a person can delegate an issue to an agent. Nothing was changed. Ask them to set the delegate.";
-        return Ok((json!(refusal), true));
+        return Ok(Some((json!(refusal), true)));
     }
     let projects = match session.plan_id.filter(|_| is_plan_tool(name)) {
         Some(plan_id) => plan_scope(session, plan_id, &arguments).await?,
@@ -174,10 +177,12 @@ pub(crate) async fn call(
         .header("mcp-protocol-version", "2025-11-25")
         .body(Body::from(body.to_string()))?;
     let response = service().handle(request).await;
-    // No limit here: a failure after the tool wrote would read as not done. The job limits what the model reads.
-    let bytes = to_bytes(Body::new(response.into_body()), usize::MAX).await?;
+    // No error for a larger reply: after a write it would read as not done.
+    let Ok(bytes) = to_bytes(Body::new(response.into_body()), MAX_REPLY_BYTES).await else {
+        return Ok(None);
+    };
     let result: Value = serde_json::from_slice(&bytes)?;
     let result = result.get("result").ok_or_else(|| laravel::abort(502))?;
     let content = result.get("structuredContent").unwrap_or(&result["content"]).clone();
-    Ok((content, result["isError"] == true))
+    Ok(Some((content, result["isError"] == true)))
 }

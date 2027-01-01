@@ -311,7 +311,14 @@ impl RunAssistant {
             if is_write {
                 self.mark_tool_write(prompt_id).await?;
             }
-            assistant::call(&session, prompt_id, name, arguments).await
+            let unread = if is_write {
+                "The reply was too large to read. Read the item to see if the change was saved before you retry."
+            } else {
+                "Result too large. Narrow the request."
+            };
+            assistant::call(&session, prompt_id, name, arguments)
+                .await
+                .map(|reply| reply.unwrap_or_else(|| (json!(unread), false)))
         };
         let (content, is_refused) = match result {
             Ok((value, is_refused)) => (value.to_string(), is_refused),
