@@ -42,10 +42,14 @@ export function LayersPanel({ mockups, components, getActions, onEdit }: LayersP
     const active_id = selected?.mockup_id ?? mockups[0]?.mockup_id
     const open_id = active_id === closed_id && !selected?.part_id ? undefined : active_id
     const selected_id = selected?.part_id ?? null
-    const rows = useMemo(
-        () => layerRows({ mockups, open_id, selected_id, collapsed }),
-        [mockups, open_id, selected_id, collapsed],
-    )
+    // The selected part is always in the list: what is collapsed around it opens, and stays open.
+    const above = selected?.part_id ? pathTo(editor.partsOf(selected.mockup_id), selected.part_id).slice(0, -1) : []
+    const [revealed, setRevealed] = useState("")
+    if (above.join() !== revealed) {
+        setRevealed(above.join())
+        setCollapsed(new Set([...collapsed].filter((part_id) => !above.includes(part_id))))
+    }
+    const rows = useMemo(() => layerRows({ mockups, open_id, collapsed }), [mockups, open_id, collapsed])
     const selectedRowId = selected && rowIdOf(selected.mockup_id, selected.part_id)
     const activeIndex = rows.findIndex(({ id }) => id === selectedRowId)
     const [rowHeight] = useState(() => (matchMedia(MOBILE_QUERY).matches ? PHONE_ROW_PX : ROW_PX))

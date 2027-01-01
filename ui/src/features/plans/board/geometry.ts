@@ -11,6 +11,8 @@ export const FRAME_PADDING = 24
 /** The name of a screen stands above it. */
 export const SCREEN_HEAD = 48
 export const SCREEN_GAP = 96
+/** The least space between two cards at which the arrow between them still shows. */
+const ARROW_ROOM = 48
 /** How large each text is, and the note or shape around it, beside the medium one. */
 export const TEXT_SCALE: Record<TextSize, number> = { small: 1, medium: 1, large: 1.25, title: 2.5, display: 5 }
 /** At this zoom the medium text can just be read. */
@@ -86,6 +88,23 @@ export function freeSpot(box: Box, others: readonly Box[], side: "right" | "bott
                 : { ...spot, y: snap(hit.y + hit.h + GRID) }
     }
     return spot
+}
+
+/** For what an arrow ties to a card: `clearRight` then keeps room for the arrow above and below it too. */
+export const withArrowRoom = (box: Box): Box => ({ ...box, y: box.y - ARROW_ROOM, h: box.h + 2 * ARROW_ROOM })
+
+/** `box`, moved right until it covers none of `others` and an arrow has room beside each. */
+export function clearRight(box: Box, others: readonly Box[]): Box {
+    // The move lands exactly on the edge that is compared, so a fraction cannot make the same item hit again.
+    const edgeOf = ({ x, w }: Box) => x + w + ARROW_ROOM
+    const hit = others.find(
+        (other) =>
+            box.x < edgeOf(other) &&
+            other.x - ARROW_ROOM < box.x + box.w &&
+            box.y < other.y + other.h &&
+            other.y < box.y + box.h,
+    )
+    return hit ? clearRight({ ...box, x: edgeOf(hit) }, others) : box
 }
 
 type Line = { start: number; middle: number; end: number }

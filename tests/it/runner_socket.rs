@@ -1015,6 +1015,8 @@ async fn a_plan_chat_names_its_plan_to_the_agent_only(app: Application) {
         "{sent}"
     );
     assert!(sent.contains("- \"Map\": \"https://example.com/map\""), "{sent}");
+    let prompt_id = frame["params"]["prompt_id"].as_str().expect("a prompt id");
+    assert!(sent.contains(&format!("This message's id is {prompt_id}")), "{sent}");
     let session_id: Uuid = view["session_id"].as_str().expect("a session").parse().expect("a uuid");
     assert_eq!(timeline(session_id).await[0]["text"], "Draft it");
 }

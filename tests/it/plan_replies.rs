@@ -683,6 +683,7 @@ async fn an_assistant_plans_in_its_own_plan(app: Application) {
                 return "data: {\"choices\":[{\"delta\":{\"content\":\"Done\"}}]}\n\ndata: [DONE]\n\n".to_owned();
             }
             assert!(text(&messages[0]["content"]).contains("# Planning a feature with a person"));
+            assert!(text(&messages[1]["content"]).starts_with("[This message's id is "));
             assert!(text(&messages[1]["content"]).contains("[\"item-1\"]"));
             let tools = request["tools"].as_array().expect("tools");
             let is_offered = |name: &str| tools.iter().any(|tool| tool["function"]["name"] == name);

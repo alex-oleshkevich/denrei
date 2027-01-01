@@ -10,7 +10,7 @@ use crate::actions::agent_sessions::{entry_change, find_session, page_note, sess
 use crate::actions::agents::{agent_setting, find_active_agent};
 use crate::actions::loops::today_in_timezone;
 use crate::actions::members::lock_workspace;
-use crate::actions::plans::note::{plan_note, references_note, selection_note};
+use crate::actions::plans::note::{message_note, plan_note, references_note, selection_note};
 use crate::actions::projects::find_project;
 use crate::actions::references::plan_references;
 use crate::actions::session_questions::resting_status;
@@ -272,9 +272,15 @@ impl RunAssistant {
             let selected: Vec<String> = serde_json::from_value(entry.body["plan_item_ids"].clone()).unwrap_or_default();
             let text = entry.body["text"].as_str().or_else(|| entry.body["question"].as_str());
             let text = text.unwrap_or_default();
-            let notes = [selection_note(&selected), page_note(&entry.body)];
-            let content: Vec<String> = notes.into_iter().flatten().chain([text.to_owned()]).collect();
-            let content = content.join("\n\n");
+            let is_plan_prompt = session.plan_id.is_some() && entry.kind == SessionEntryKind::Prompt;
+            let id_note = is_plan_prompt.then(|| message_note(entry.id));
+            let parts = [
+                id_note,
+                selection_note(&selected),
+                page_note(&entry.body),
+                Some(text.to_owned()),
+            ];
+            let content = parts.into_iter().flatten().collect::<Vec<_>>().join("\n\n");
             messages.push(json!({"role":role,"content":content}));
         }
         Ok(messages)
