@@ -20,7 +20,7 @@ use crate::models::Page;
 
 const WIKI: &str = "wiki";
 const EDITS_PER_UPDATE: usize = 100;
-// A character is at most 6 bytes in JSON, so a part and its page data fit in an Assistant's 128 KiB tool result.
+// A character is at most 6 bytes in JSON, so a full part leaves 11 KiB of an Assistant's result for the other fields.
 const BODY_PART_CHARS: usize = 20_000;
 
 async fn home_project_id(caller: &Caller, home: &str) -> Result<Option<Uuid>, ToolError> {
@@ -287,7 +287,7 @@ impl Denrei {
     }
 
     #[tool(
-        description = "Update a page; omitted fields stay as they are. Change the body with edits, which never conflict while people type. Replacing the whole body needs base_version."
+        description = "Update a page; omitted fields stay as they are. Change the body with edits, which never conflict while people type. Replacing the whole body needs base_version. After you read only a part of a body with page_get, use edits, never body."
     )]
     async fn page_update(&self, Parameters(params): Parameters<PageUpdateParams>, caller: Caller) -> ToolResult {
         let page_id = parse_id("page", &params.page)?;

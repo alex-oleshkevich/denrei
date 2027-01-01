@@ -349,10 +349,13 @@ impl RunAssistant {
                     Ok(value) => value.to_string(),
                     Err(_) => "Tool unavailable or access denied.".to_owned(),
                 };
-                let content = if content.len() > MAX_TOOL_BYTES {
-                    "Result too large. Narrow the request."
-                } else {
+                let content: &str = if content.len() <= MAX_TOOL_BYTES {
                     &content
+                } else if assistant::writes(name) {
+                    // A model that is told to try again would make the change twice.
+                    "The reply was too large to read. Read the item to see if the change was saved before you retry."
+                } else {
+                    "Result too large. Narrow the request."
                 };
                 messages.push(json!({"role":"tool","tool_call_id":call["id"],"content":content}));
             }
