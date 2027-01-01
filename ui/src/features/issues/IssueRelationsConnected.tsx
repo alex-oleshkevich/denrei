@@ -1,6 +1,7 @@
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { memo, useCallback } from "react"
+import { useAgentChange } from "@/lib/live"
 import { IssueRelationProps, IssueRelationsAddMenu } from "./IssueRelationProps"
 import { IssueRelations, type IssueRelationsProps } from "./IssueRelations"
 import { reportIssueError } from "./issue-format"
@@ -23,6 +24,7 @@ export const IssueRelationsSection = memo(function IssueRelationsSection({
 }: SectionProps) {
     const { open, openChange } = usePickerOpen(pickers)
     const isMobile = useIsMobile()
+    const change = useAgentChange(issue_id)
     const { relations, isLoading, hasError, retry, add, remove } = useIssueRelations(workspace, project_id, issue_id)
     const onRemove = useCallback(
         (kind: AddableRelationKind, other: RelatedIssue) =>
@@ -54,6 +56,7 @@ export const IssueRelationsSection = memo(function IssueRelationsSection({
                 relations={relations}
                 statuses={statuses}
                 onRemove={onRemove}
+                change={change}
                 actions={
                     <AddRelations
                         workspace={workspace}

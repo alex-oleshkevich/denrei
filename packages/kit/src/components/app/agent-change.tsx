@@ -12,6 +12,12 @@ export const LEAVE_MS = 350
  * where no sticky header or scroll edge hides it.
  */
 export const CORNER_BADGE = "top-0 right-0 translate-y-0 *:origin-top-right *:scale-75"
+/**
+ * A badge at the left edge, for rows with actions on the right side. On a phone their content starts close to that
+ * edge, so the avatar is smaller there.
+ */
+export const START_BADGE = "right-auto left-0 max-md:*:origin-left max-md:*:scale-75"
+const NO_KEYS: ReadonlySet<string> = new Set()
 // The data of a change renders right after its mark, so what happens later than this was not altered by it.
 const ALTERED_WINDOW_MS = 500
 
@@ -102,19 +108,35 @@ export function ChangeItem({ change, isLeaving, children }: ChangeItemProps) {
     )
 }
 
-/** Keeps what an agent took out of a list in its place for the fade out. `items` and `keyOf` must be stable. */
+/**
+ * Keeps what an agent took out of a list in its place for the fade out, and names what it put in. `items` and `keyOf`
+ * must be stable.
+ */
 export function useLeaving<T>(items: readonly T[], keyOf: (item: T) => string, change: AgentChange | undefined) {
-    const [last, setLast] = useState<{ items: readonly T[]; removed: readonly { item: T; index: number }[] }>({
+    type Seen = {
+        items: readonly T[]
+        removed: readonly { item: T; index: number }[]
+        addedKeys: ReadonlySet<string>
+    }
+    const [last, setLast] = useState<Seen>(() => ({
         items,
         removed: [],
-    })
+        addedKeys: justMade(change) ? new Set(items.map(keyOf)) : NO_KEYS,
+    }))
     // Adjusted during the render, so that a removed item never unmounts before its fade out.
     if (last.items !== items) {
         const keys = new Set(items.map(keyOf))
+        const lastKeys = new Set(last.items.map(keyOf))
         const gone = last.items.flatMap((item, index) => (keys.has(keyOf(item)) ? [] : [{ item, index }]))
-        setLast({ items, removed: gone.length && justMade(change) ? gone : last.removed })
-    }
-    const { removed } = last
+        const added = [...keys].filter((key) => !lastKeys.has(key))
+        const isByAgent = justMade(change)
+        setLast({
+            items,
+            removed: gone.length && isByAgent ? gone : last.removed,
+            addedKeys: added.length && isByAgent ? new Set(added) : last.addedKeys,
+        })
+    } else if (last.addedKeys.size && !change) setLast({ ...last, addedKeys: NO_KEYS })
+    const { removed, addedKeys } = last
     useEffect(() => {
         if (!removed.length) return
         const timer = setTimeout(() => setLast((current) => ({ ...current, removed: [] })), LEAVE_MS)
@@ -129,5 +151,5 @@ export function useLeaving<T>(items: readonly T[], keyOf: (item: T) => string, c
         shown.splice(index, 0, item)
         leavingKeys.add(key)
     }
-    return { items: shown, leavingKeys }
+    return { items: shown, leavingKeys, addedKeys }
 }
