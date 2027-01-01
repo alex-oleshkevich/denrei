@@ -208,7 +208,7 @@ export const IssueRow = memo(function IssueRow({
                 }
                 meta={
                     <>
-                        <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+                        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                             <span className="flex min-w-0 flex-auto items-center gap-1.5">
                                 <span className="shrink-0">
                                     <ValueSwap value={priority} change={change}>
@@ -216,14 +216,6 @@ export const IssueRow = memo(function IssueRow({
                                     </ValueSwap>
                                 </span>
                                 <span className="tabular shrink-0">{issueKey}</span>
-                                {shownLabels && (
-                                    <LabelPills
-                                        labels={shownLabels}
-                                        max={ROW_LABELS}
-                                        change={change}
-                                        className="flex-nowrap [&>span]:shrink"
-                                    />
-                                )}
                                 {showsUpdated && (
                                     <span className="tabular shrink-0">
                                         <span className="sr-only">Updated </span>
@@ -238,6 +230,14 @@ export const IssueRow = memo(function IssueRow({
                                     </span>
                                 )}
                             </span>
+                            {shownLabels && (
+                                <LabelPills
+                                    labels={shownLabels}
+                                    max={ROW_LABELS}
+                                    change={change}
+                                    className="max-w-full shrink-0"
+                                />
+                            )}
                             {(shownSpend || pullRequestSlot) && (
                                 <span className="flex shrink-0 items-center gap-1.5">
                                     {shownSpend && <SpendText spend={shownSpend} className="text-fg-secondary" />}
@@ -245,9 +245,7 @@ export const IssueRow = memo(function IssueRow({
                                 </span>
                             )}
                         </span>
-                        {actions && (
-                            <span className="absolute top-1/2 right-4 z-[1] -translate-y-1/2">{actions}</span>
-                        )}
+                        {actions && <span className="absolute top-1/2 right-4 z-[1] -translate-y-1/2">{actions}</span>}
                     </>
                 }
             />

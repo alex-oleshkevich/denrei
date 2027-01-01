@@ -51,9 +51,10 @@ export const DisplayOptions = memo(function DisplayOptions({ search, onChange }:
     }
     return (
         <OptionsPopover label="Display options" icon={<SlidersHorizontal />}>
-            <div className="md:hidden">
+            <fieldset className="min-w-0 md:hidden">
+                <legend className="sr-only">Layout</legend>
                 <OptionRow label="Layout">
-                    <div className="flex items-center gap-controls-1" role="group" aria-label="Layout">
+                    <span className="flex items-center gap-controls-1">
                         {LAYOUTS.map((layout) => (
                             <Button
                                 key={layout}
@@ -65,9 +66,9 @@ export const DisplayOptions = memo(function DisplayOptions({ search, onChange }:
                                 {layout === "list" ? "List" : "Board"}
                             </Button>
                         ))}
-                    </div>
+                    </span>
                 </OptionRow>
-            </div>
+            </fieldset>
             <OptionRow label="Grouping">
                 <OptionSelect
                     label="Grouping"

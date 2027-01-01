@@ -1,6 +1,6 @@
 import { Toolbar } from "@denrei/kit/components/app/chrome"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
-import { ResponsiveTabs, TabPills } from "@denrei/kit/components/app/responsive"
+import { ResponsiveTabs, type ResponsiveTabsProps, TabPills } from "@denrei/kit/components/app/responsive"
 import { Button } from "@denrei/kit/components/ui/button"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { Columns3, Rows3 } from "lucide-react"
@@ -33,10 +33,10 @@ export const IssueToolbar = memo(function IssueToolbar({
     const isMobile = useIsMobile()
     const tab = search.tab ?? "active"
     const phoneTabs = useRef<HTMLDivElement>(null)
-    const tabs = {
+    const tabs: ResponsiveTabsProps<IssueTab | "active"> = {
         items: ISSUE_TAB_ITEMS,
         value: tab,
-        onChange: (next: IssueTab | "active") => onSearchChange({ ...search, tab: next === "active" ? undefined : next }),
+        onChange: (next) => onSearchChange({ ...search, tab: next === "active" ? undefined : next }),
         "aria-label": "Issue views",
     }
 
