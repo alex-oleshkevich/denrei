@@ -1253,7 +1253,7 @@ async fn append_prompt(
     };
     let mut body = prompt_body(&session, prompt.text, files)?;
     if let Some(question) = question.as_ref().filter(|_| session.provider_id.is_some()) {
-        inherit_answer_context(&session, question, &mut body).await?;
+        Box::pin(inherit_answer_context(&session, question, &mut body)).await?;
     } else {
         body = with_context(&session, user_id, body, &prompt.context).await?;
     }
@@ -1408,6 +1408,18 @@ async fn with_context(
     if session.provider_id.is_none() {
         return Ok(body);
     }
+
+    // Runner prompts carry board selection without retaining the Assistant lookup future.
+    Box::pin(snapshot_assistant_context(session, user_id, body, context, plan_id)).await
+}
+
+async fn snapshot_assistant_context(
+    session: &AgentSession,
+    user_id: Uuid,
+    mut body: Value,
+    context: &PromptContext,
+    plan_id: Option<Uuid>,
+) -> laravel::Result<Value> {
     if let Some(plan_id) = plan_id {
         let plan = Plan::first_where(
             Plan::workspace_id.eq(session.workspace_id) & Plan::id.eq(plan_id) & Plan::deleted_at.is_null(),

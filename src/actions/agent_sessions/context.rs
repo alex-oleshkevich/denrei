@@ -27,6 +27,11 @@ pub(crate) async fn check_write_context(workspace: &Workspace) -> laravel::Resul
     if workspace.id != workspace_id || workspace.deleted_at.is_some() {
         return Err(unavailable("The workspace is no longer accessible."));
     }
+    // Keep Assistant validation out of every workspace lock caller's future.
+    Box::pin(check_prompt_context(workspace_id, prompt_id)).await
+}
+
+async fn check_prompt_context(workspace_id: Uuid, prompt_id: Uuid) -> laravel::Result<()> {
     let prompt = SessionEntry::first_where(
         SessionEntry::workspace_id.eq(workspace_id)
             & SessionEntry::id.eq(prompt_id)
