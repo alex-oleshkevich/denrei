@@ -1,5 +1,4 @@
 import { StackedBar } from "@denrei/kit/components/app/stacked-bar"
-import { cn } from "@denrei/kit/lib/utils"
 import { type CategoryCounts, type StatusCategory, StatusIcon } from "@/features/issues"
 
 type Category = { category: StatusCategory; label: string; barClass: string }
@@ -21,7 +20,7 @@ export function CategoryBar({ counts, className }: CategoryBarProps) {
         label,
         className: barClass,
     }))
-    return <StackedBar segments={segments} emptyLabel="No issues" className={cn("md:max-w-[420px]", className)} />
+    return <StackedBar segments={segments} emptyLabel="No issues" className={className} />
 }
 
 export type CategoryLegendProps = { counts: CategoryCounts }
