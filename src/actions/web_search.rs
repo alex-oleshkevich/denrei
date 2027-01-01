@@ -42,7 +42,7 @@ pub enum SearchFailure {
     // The provider will not run this search, and the key is not the reason.
     Refused,
     // An answered search that Denrei could not read, so it was probably charged.
-    Unreadable,
+    Unreadable { reported_cost_micro_usd: Option<i64> },
 }
 
 #[derive(Serialize)]
@@ -106,9 +106,7 @@ pub async fn ask_provider(
     let body = read_capped(response).await;
 
     let answer = match status {
-        200..=299 => body
-            .and_then(|body| read_answer(kind, &body, max_results))
-            .ok_or(SearchFailure::Unreadable),
+        200..=299 => read_answer(kind, &body.unwrap_or_default(), max_results),
         _ => Err(read_failure(kind, status, &body.unwrap_or_default())),
     };
     if answer.is_err() {
@@ -132,12 +130,21 @@ pub async fn search_web(
         Ok(_) => Some(SearchProviderStatus::Connected),
         Err(SearchFailure::KeyRejected) => Some(SearchProviderStatus::KeyRejected),
         Err(SearchFailure::OutOfCredit) => Some(SearchProviderStatus::OutOfCredit),
-        Err(SearchFailure::Unreadable) => None,
+        Err(SearchFailure::Unreadable { .. }) => None,
         Err(failure) => return Ok(Err(failure)),
     };
-    let is_charged = matches!(answer, Ok(_) | Err(SearchFailure::Unreadable));
+    let is_charged = matches!(answer, Ok(_) | Err(SearchFailure::Unreadable { .. }));
     let cost_micro_usd = match provider.kind {
-        SearchProviderKind::Exa => answer.as_ref().ok().and_then(|answer| answer.reported_cost_micro_usd),
+        SearchProviderKind::Exa => match &answer {
+            Ok(Answer {
+                reported_cost_micro_usd,
+                ..
+            })
+            | Err(SearchFailure::Unreadable {
+                reported_cost_micro_usd,
+            }) => *reported_cost_micro_usd,
+            Err(_) => None,
+        },
         SearchProviderKind::Brave => provider.price_micro_usd,
     };
     let workspace_id = provider.workspace_id;
@@ -234,20 +241,21 @@ fn read_failure(kind: SearchProviderKind, status: u16, body: &[u8]) -> SearchFai
 }
 
 // Each result is read on its own, so one odd field never loses a reply that was paid for.
-fn read_answer(kind: SearchProviderKind, body: &[u8], max_results: u8) -> Option<Answer> {
-    let reply: Value = serde_json::from_slice(body).ok()?;
-    let items = match kind {
-        SearchProviderKind::Exa => reply["results"].as_array()?.as_slice(),
-        // Brave leaves `web` out when nothing matches.
-        SearchProviderKind::Brave => match &reply["web"]["results"] {
-            Value::Null => &[],
-            results => results.as_array()?.as_slice(),
-        },
-    };
+fn read_answer(kind: SearchProviderKind, body: &[u8], max_results: u8) -> Result<Answer, SearchFailure> {
+    let reply: Value = serde_json::from_slice(body).unwrap_or_default();
     let reported_cost_micro_usd = reply["costDollars"]["total"]
         .as_f64()
         .filter(|total| *total >= 0.0)
         .map(|total| (total * MICRO_USD_PER_USD).round() as i64);
+    let items = match kind {
+        SearchProviderKind::Exa => reply["results"].as_array().map(Vec::as_slice),
+        // Brave leaves `web` out when nothing matches.
+        SearchProviderKind::Brave if reply.is_object() && reply["web"]["results"].is_null() => Some(&[][..]),
+        SearchProviderKind::Brave => reply["web"]["results"].as_array().map(Vec::as_slice),
+    }
+    .ok_or(SearchFailure::Unreadable {
+        reported_cost_micro_usd,
+    })?;
     let mut size = 0;
     let results = items
         .iter()
@@ -260,7 +268,7 @@ fn read_answer(kind: SearchProviderKind, body: &[u8], max_results: u8) -> Option
         })
         .collect();
 
-    Some(Answer {
+    Ok(Answer {
         results,
         reported_cost_micro_usd,
     })

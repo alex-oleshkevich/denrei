@@ -43,10 +43,10 @@ fn allowed(session: &AgentSession, name: &str) -> bool {
             | "epic_list"
             | "epic_get"
             | "memory_list"
-            | web_search::TOOL_NAME
     ) || writes(name)
 }
 
+/// What must not happen twice when a failed prompt runs again. A search is here because each one is paid.
 pub(crate) fn writes(name: &str) -> bool {
     matches!(
         name,
@@ -62,6 +62,7 @@ pub(crate) fn writes(name: &str) -> bool {
             | "plan_write"
             | "plan_draw"
             | "mockup_write"
+            | web_search::TOOL_NAME
     )
 }
 
