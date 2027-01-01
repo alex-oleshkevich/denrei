@@ -119,10 +119,11 @@ export const ChoiceChip = memo(function ChoiceChip({
 export type AgentChipProps = {
     agents: readonly AgentChoice[]
     value: string
+    disabled?: boolean
     onChange: (agentId: string) => void
 }
 
-export const AgentChip = memo(function AgentChip({ agents, value, onChange }: AgentChipProps) {
+export const AgentChip = memo(function AgentChip({ agents, value, disabled, onChange }: AgentChipProps) {
     const choices = useMemo(() => agents.map((agent) => ({ id: agent.user_id, name: agent.name })), [agents])
     const selected = choices.find((choice) => choice.id === value)
 
@@ -132,6 +133,7 @@ export const AgentChip = memo(function AgentChip({ agents, value, onChange }: Ag
             defaultLabel={null}
             choices={choices}
             value={value}
+            disabled={disabled}
             className="min-w-20 shrink justify-end"
             mark={
                 selected && (

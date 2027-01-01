@@ -113,6 +113,49 @@ async fn an_assistant(app: &Application, owner: &User, base: &str) -> Value {
 }
 
 #[laravel::test]
+async fn switching_assistants_keeps_the_conversation(app: Application) {
+    let _queue = queue::fake();
+    let ada = a_user("ada@example.com").await;
+    a_workspace(&ada, "acme").await;
+    let first = an_assistant(&app, &ada, "https://example.com/v1").await;
+    let provider = app.post("/api/workspaces/acme/ai-providers").acting_as(&ada)
+        .json(json!({"name":"Second","kind":"openai_compatible","base_url":"https://example.org/v1","api_key":uuid().to_string()}))
+        .await.assert_created().json();
+    let second = app
+        .post("/api/workspaces/acme/agents")
+        .acting_as(&ada)
+        .json(json!({"name":"Second","provider_id":provider["provider_id"],"model":"analyst"}))
+        .await
+        .assert_created()
+        .json();
+    let session = app
+        .post(sessions_url("acme"))
+        .acting_as(&ada)
+        .json(json!({"text":"Keep this message","file_ids":[],"agent_id":first["user_id"]}))
+        .await
+        .assert_created()
+        .json();
+    let session_id = session_row(&session).await.id;
+    db::query!("UPDATE agent_sessions SET status = 'idle' WHERE id = {session_id}")
+        .statement()
+        .await
+        .expect("an idle session");
+    app.patch(session_target(&session))
+        .acting_as(&ada)
+        .json(json!({"agent_id":second["user_id"],"model":null,"effort":null}))
+        .await
+        .assert_ok();
+    let detail = app
+        .get(session_target(&session))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(detail["agent"]["user_id"], second["user_id"]);
+    assert_eq!(detail["entries"][0]["text"], "Keep this message");
+}
+
+#[laravel::test]
 async fn an_interrupted_assistant_turn_fails_without_replaying_the_prompt(app: Application) {
     let _queue = queue::fake();
     let ada = a_user("ada@example.com").await;

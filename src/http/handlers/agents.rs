@@ -382,7 +382,23 @@ pub async fn provider_models(
         provider_id,
     }): Params<AiProviderParams>,
 ) -> laravel::Result<Json<Vec<ModelChoice>>> {
-    let (workspace, _) = manager(&user, &slug).await?;
+    let workspace = human_workspace(&user, &slug).await?;
+    if let Err(error) = manager(&user, &slug).await {
+        if error.status() != axum::http::StatusCode::FORBIDDEN {
+            return Err(error);
+        }
+        let configured = AgentSetting::query()
+            .filter(AgentSetting::workspace_id.eq(workspace.id) & AgentSetting::provider_id.eq(provider_id))
+            .get()
+            .await?;
+        let agents = active_agents(workspace.id).await?;
+        if !configured
+            .iter()
+            .any(|setting| agents.iter().any(|agent| agent.id == setting.agent_id))
+        {
+            return Err(laravel::abort(404));
+        }
+    }
     let provider = find_provider(workspace.id, provider_id).await?;
     Ok(Json(list_models(&provider).await?))
 }

@@ -71,6 +71,7 @@ pub struct SendInput {
 #[laravel::input]
 #[validate(authenticated)]
 pub struct SessionOptionsInput {
+    agent_id: Option<Uuid>,
     #[validate(min_length(1), max_length(100))]
     model: Option<String>,
     #[validate(min_length(1), max_length(100))]
@@ -297,7 +298,15 @@ pub async fn update(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    set_options(workspace.id, session_id, user.id, input.model, input.effort).await?;
+    set_options(
+        workspace.id,
+        session_id,
+        user.id,
+        input.agent_id,
+        input.model,
+        input.effort,
+    )
+    .await?;
 
     Ok(Json(json!({})))
 }

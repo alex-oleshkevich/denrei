@@ -1055,6 +1055,7 @@ async fn runner_choices_are_scoped_to_the_owned_session(app: Application) {
             world.workspace.id,
             session_id,
             world.owner_id,
+            None,
             Some(model.into()),
             Some(effort.into()),
         )

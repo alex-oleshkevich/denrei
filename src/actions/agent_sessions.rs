@@ -139,6 +139,7 @@ pub(crate) struct TokenUsage {
 #[derive(Serialize)]
 pub struct SessionSummary {
     is_assistant: bool,
+    provider_id: Option<Uuid>,
     session_id: Uuid,
     title: String,
     status: SessionStatus,
@@ -181,6 +182,7 @@ struct RunnerChoice {
 #[derive(Serialize)]
 pub struct AgentChoiceView {
     is_assistant: bool,
+    provider_id: Option<Uuid>,
     user_id: Uuid,
     name: String,
     runner: Option<RunnerChoice>,
@@ -301,12 +303,12 @@ pub async fn agent_choices(workspace_id: Uuid, session_id: Option<Uuid>) -> lara
         return Err(laravel::abort(404));
     }
     let agents = active_agents(workspace_id).await?;
-    let assistants: HashSet<_> = AgentSetting::query()
+    let assistants: HashMap<_, _> = AgentSetting::query()
         .filter(AgentSetting::workspace_id.eq(workspace_id) & AgentSetting::provider_id.is_not_null())
         .get()
         .await?
         .into_iter()
-        .map(|settings| settings.agent_id)
+        .map(|settings| (settings.agent_id, settings.provider_id))
         .collect();
     let runners: HashMap<Uuid, Runner> = Runner::query()
         .filter(Runner::workspace_id.eq(workspace_id))
@@ -337,7 +339,8 @@ pub async fn agent_choices(workspace_id: Uuid, session_id: Option<Uuid>) -> lara
             });
 
             AgentChoiceView {
-                is_assistant: assistants.contains(&agent.id),
+                is_assistant: assistants.contains_key(&agent.id),
+                provider_id: assistants.get(&agent.id).copied().flatten(),
                 user_id: agent.id,
                 name: agent.name,
                 runner,
@@ -356,15 +359,6 @@ pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession)
         workspace_id,
         user_id: input.agent_id,
     };
-    check_options(
-        &key,
-        None,
-        (None, None),
-        input.model.as_deref(),
-        input.effort.as_deref(),
-    )
-    .await?;
-
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         ensure_active_member(workspace_id, user_id, "started_by_id").await?;
@@ -379,6 +373,14 @@ pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession)
         let settings = agent_setting(workspace_id, input.agent_id).await?;
         let provider_id = settings.as_ref().and_then(|s| s.provider_id);
         if provider_id.is_none() {
+            check_options(
+                &key,
+                None,
+                (None, None),
+                input.model.as_deref(),
+                input.effort.as_deref(),
+            )
+            .await?;
             let runner =
                 Runner::first_where(Runner::workspace_id.eq(workspace_id) & Runner::user_id.eq(input.agent_id)).await?;
             let Some(runner) = runner else {
@@ -995,27 +997,49 @@ pub async fn set_options(
     workspace_id: Uuid,
     session_id: Uuid,
     user_id: Uuid,
+    agent_id: Option<Uuid>,
     model: Option<String>,
     effort: Option<String>,
 ) -> laravel::Result<()> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut session = open_session(workspace_id, session_id).await?;
+        let is_changing_agent = agent_id.is_some_and(|id| id != session.agent_id);
+        if session.provider_id.is_some() && session.status == SessionStatus::Running {
+            return Err(laravel::abort_with(409, "Wait until the assistant finishes its turn."));
+        }
+        let settings = if is_changing_agent {
+            if session.provider_id.is_none() {
+                return Err(laravel::abort(422));
+            }
+            let id = agent_id.ok_or_else(|| laravel::abort(422))?;
+            let agent = find_active_agent(workspace_id, id).await?.ok_or_else(|| laravel::abort(404))?;
+            let settings = agent_setting(workspace_id, id).await?.ok_or_else(|| laravel::abort(422))?;
+            if settings.provider_id.is_none() {
+                return Err(laravel::abort_with(422, "Choose an assistant."));
+            }
+            Some((agent, settings))
+        } else {
+            None
+        };
+        let model = model.or_else(|| settings.as_ref().and_then(|(_, setting)| setting.model.clone()));
+        let effort = effort.or_else(|| settings.as_ref().and_then(|(_, setting)| setting.effort.clone()));
+        let next_agent_id = agent_id.unwrap_or(session.agent_id);
+        let provider_id = settings.as_ref().and_then(|(_, setting)| setting.provider_id).or(session.provider_id);
         let key = RunnerKey {
             workspace_id,
             user_id: session.agent_id,
         };
-        if session.provider_id.is_some() {
-            invalid!(agent_id => "Change the model in agent settings.");
-        }
         let current = (session.model.as_deref(), session.effort.as_deref());
-        if current == (model.as_deref(), effort.as_deref()) {
+        if !is_changing_agent && current == (model.as_deref(), effort.as_deref()) {
             return Ok(());
         }
-        check_options(&key, Some(session_id), current, model.as_deref(), effort.as_deref()).await?;
+        if session.provider_id.is_none() {
+            check_options(&key, Some(session_id), current, model.as_deref(), effort.as_deref()).await?;
+        }
         let body = json!({
             "before": option_label(session.model.as_deref(), session.effort.as_deref()),
-            "after": option_label(model.as_deref(), effort.as_deref()),
+            "after": settings.as_ref().map_or_else(|| option_label(model.as_deref(), effort.as_deref()), |(agent, _)| format!("{} · {}", agent.name, option_label(model.as_deref(), effort.as_deref()))),
         });
         let entry = create!(SessionEntry {
             workspace_id,
@@ -1027,6 +1051,8 @@ pub async fn set_options(
         })
         .await?;
         update!(session {
+            agent_id: next_agent_id,
+            provider_id,
             model,
             effort,
             last_activity_at: laravel::now(),
@@ -1770,6 +1796,7 @@ pub(crate) async fn summaries(workspace_id: Uuid, sessions: Vec<AgentSession>) -
 
             SessionSummary {
                 is_assistant: session.provider_id.is_some(),
+                provider_id: session.provider_id,
                 session_id: session.id,
                 title: session.title,
                 status: session.status,

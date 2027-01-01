@@ -1,5 +1,5 @@
 import type { ComposerCommand } from "@denrei/kit/components/app/composer"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useCallback } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import type { SendMode } from "@/commands/registry"
@@ -19,6 +19,12 @@ export const QUOTA_WARNING_PERCENT = 80
 export const MAX_ATTACHMENTS_PER_MESSAGE = 10
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 export const MAX_TEXT_FILE_BYTES = 1024 * 1024
+const PROVIDER_MODELS_STALE_MS = 5 * 60 * 1000
+export const ASSISTANT_EFFORTS = [
+    { id: "low", name: "Low" },
+    { id: "medium", name: "Medium" },
+    { id: "high", name: "High" },
+]
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const
 export const TEXT_FILE_EXTENSIONS = [
     "md",
@@ -58,7 +64,11 @@ export type IssueRef = { issue_id: string; key: string; title: string }
 export type RunnerRef = { runner_id: string; name: string; is_online: boolean }
 export type Choice = { id: string; name: string }
 export type RunnerChoice = RunnerRef & { models: Choice[]; efforts: Choice[] }
-export type AgentChoice = MemberRef & { is_assistant?: boolean; runner: RunnerChoice | null }
+export type AgentChoice = MemberRef & {
+    is_assistant?: boolean
+    provider_id?: string | null
+    runner: RunnerChoice | null
+}
 
 export const agentNameOf = ({ agent }: { agent: MemberRef | null }) => agent?.name ?? "Deleted agent"
 export const isRunnerOnline = (runner: RunnerRef | null) => runner?.is_online ?? false
@@ -78,6 +88,7 @@ export type SessionStep = { content: string; status: "pending" | "in_progress" |
 
 export type SessionSummary = {
     is_assistant?: boolean
+    provider_id?: string | null
     session_id: string
     title: string
     status: SessionStatus
@@ -202,7 +213,7 @@ export const canReleaseQueue = ({ status, entries }: SessionDetail) =>
     status !== "closed" && isQueueHeld(entries) && waitingMessages(entries).length > 0
 
 export type MessageChange = { text: string; file_ids: string[] } | { position: number }
-export type NewSessionInput = SendInput & { project_id?: string; agent_id: string }
+export type NewSessionInput = SendInput & { project_id?: string; agent_id: string; model?: string; effort?: string }
 
 const workspacePath = (slug: string) => `/api/workspaces/${encodeURIComponent(slug)}`
 
@@ -323,7 +334,21 @@ export function useSession(slug: string, sessionId: string) {
             send.mutateAsync({ method: "DELETE", path: `/messages/${encodeURIComponent(entry_id)}` }),
         onStop: () => send.mutateAsync({ method: "POST", path: "/stop" }),
         onRelease: () => send.mutateAsync({ method: "POST", path: "/release" }),
+        onOptions: (options: { agent_id?: string; model: string | null; effort: string | null }) =>
+            send.mutateAsync({ method: "PATCH", path: "", body: options }),
     }
+}
+
+export function useProviderModels(workspace: string, providerId?: string | null) {
+    const { getToken } = useAuthAdapter()
+    return useQuery({
+        queryKey: ["provider-models", workspace, providerId],
+        queryFn: () =>
+            api<Choice[]>("GET", `${workspacePath(workspace)}/ai-providers/${providerId}/models`, undefined, getToken),
+        enabled: Boolean(providerId),
+        retry: false,
+        staleTime: PROVIDER_MODELS_STALE_MS,
+    })
 }
 
 export function useStartSession(slug: string) {

@@ -22,6 +22,7 @@ const meta = preview.meta({
             onRemoveMessage: answered,
             onAnswer: answered,
             onRelease: answered,
+            onOptions: answered,
         },
         newSession: { label: "New session", render: <button type="button" /> },
     },
