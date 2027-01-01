@@ -98,11 +98,11 @@ impl EmailAgentStopped {
             return Ok(None);
         };
         let workspace = Workspace::find_or_fail(workspace_id).await?;
-        let is_asking = session.status == SessionStatus::Asking;
-        let excerpt = if is_asking {
-            open_question(workspace_id, session_id)
-                .await?
-                .and_then(|question| question.body["question"].as_str().map(plain_text))
+        // A turn can ask and then fail, and its question stays open.
+        let question = open_question(workspace_id, session_id).await?;
+        let is_asking = question.is_some();
+        let excerpt = if let Some(question) = question {
+            question.body["question"].as_str().map(plain_text)
         } else {
             SessionEntry::query()
                 .filter(

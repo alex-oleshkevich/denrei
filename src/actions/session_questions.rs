@@ -56,7 +56,8 @@ pub async fn ask_question(
         {
             return Err(laravel::abort_with(
                 409,
-                "Your last question has an answer. End your turn now: it arrives as your next message.",
+                "Your last question has an answer that waits in the queue, and a person may have to send it. Do not ask \
+                 again: finish what you can without it and end your turn.",
             ));
         }
         let entry = create!(SessionEntry {
