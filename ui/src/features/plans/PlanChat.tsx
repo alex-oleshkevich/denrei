@@ -206,7 +206,7 @@ export function usePlanDiscussion(
     planId: string | undefined,
     session: SessionDetail | undefined,
     conversation: RefObject<SessionConversationHandle | null>,
-    onShow?: PlanChatProps["onShow"],
+    { onShow, visible = true }: { onShow?: PlanChatProps["onShow"]; visible?: boolean } = {},
 ) {
     const isMobile = useIsMobile()
     const { replies, undo: onUndo } = usePlanUndo(workspace, planId)
@@ -236,7 +236,7 @@ export function usePlanDiscussion(
         [inChat, actionsOf],
     )
     const newest = inChat[0]
-    usePageCommandContext({ planReply: newest && actionsOf(newest) })
+    usePageCommandContext({ planReply: visible && newest ? actionsOf(newest) : undefined })
 
     const endRound = async (how: RoundEnd, shown: readonly RoundQuestion[]) => {
         await end(how, shown)
@@ -270,7 +270,7 @@ function RunningChat({
     const sessionState = useSession(workspace, sessionId)
     const { session, notFound, onStop, onRelease } = sessionState
     const hasEnded = notFound || session?.status === "closed"
-    const { turnEnds, outsideChanges, round } = usePlanDiscussion(workspace, planId, session, conversation, onShow)
+    const { turnEnds, outsideChanges, round } = usePlanDiscussion(workspace, planId, session, conversation, { onShow })
     usePageCommandContext({
         planChat: hasEnded
             ? { startNew: onNewChat }

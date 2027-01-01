@@ -16,6 +16,7 @@ import { usePlans } from "@/features/plans/plans-data"
 import { SessionConversation } from "@/features/sessions"
 import type { SessionWorkAreaProps } from "@/features/sessions/SessionPage"
 import { useAttachedPlan } from "@/features/sessions/sessions-data"
+import { assistantDraft, chatKeyOf, useAssistantChat } from "@/lib/assistant-store"
 import { UnsavedChanges, type UnsavedTabs } from "@/lib/use-unsaved-guard"
 
 const PlanPage = lazy(() => import("@/features/plans/PlanPage").then(({ PlanPage }) => ({ default: PlanPage })))
@@ -73,8 +74,12 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: Sessi
         focusTab()
     }
 
+    const chatKey = chatKeyOf(workspace, session.project?.project_id)
+    const docked = useAssistantChat(chatKey) === session.session_id
     const planId = useAttachedPlan(session, open)
-    const { turnEnds, outsideChanges, round } = usePlanDiscussion(workspace, planId, session, ref)
+    const { turnEnds, outsideChanges, round } = usePlanDiscussion(workspace, planId, session, ref, {
+        visible: !chatHidden || active === planId,
+    })
     const selected = planId && active === planId ? selection : []
     const mounted = keptPlan && keptPlan === planId && !tabs.includes(keptPlan) ? [...tabs, keptPlan] : tabs
 
@@ -170,6 +175,7 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: Sessi
                             ref={ref}
                             workspace={workspace}
                             session={session}
+                            draft={docked ? assistantDraft(chatKey) : undefined}
                             newSession={newSession}
                             actions={{
                                 ...actions,

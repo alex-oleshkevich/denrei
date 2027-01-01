@@ -268,26 +268,35 @@ export function useSessions(slug: string, filter?: SessionsFilter) {
     }
 }
 
-const localPrompts = (sessionId: string) => ["local-prompts", sessionId]
+type LocalPrompts = { ids: string[]; forwarded?: boolean }
+
+const localPrompts = (sessionId: string | undefined) => ["local-prompts", sessionId]
 
 const attachingPrompt = (entries: SessionEntry[]) =>
     entries.find((entry): entry is PromptEntry => entry.kind === "prompt" && !!entry.attached_plan_id)
 
-export function useAttachedPlan(session: SessionDetail, open: (planId: string) => void) {
+export function useAttachedPlan(
+    session: SessionDetail | undefined,
+    open: ((planId: string) => void) | undefined,
+    view: "dock" | "workspace" = "workspace",
+) {
     const client = useQueryClient()
-    const { session_id, entries } = session
-    const { data: sent } = useQuery<string[]>({ queryKey: localPrompts(session_id), queryFn: skipToken })
-    const attachment = attachingPrompt(entries)
-    const planId = session.plan_id ?? attachment?.attached_plan_id
-    const show = useEffectEvent(open)
+    const sessionId = session?.session_id
+    const { data: sent } = useQuery<LocalPrompts>({ queryKey: localPrompts(sessionId), queryFn: skipToken })
+    const attachment = session && attachingPrompt(session.entries)
+    const planId = session?.plan_id ?? attachment?.attached_plan_id
+    const ready = !!open && !(view === "dock" && sent?.forwarded)
+    const show = useEffectEvent((id: string) => open?.(id))
 
     // Either the POST or the live entry can arrive first. Only the sending tab has both.
     useEffect(() => {
-        if (!planId || attachment?.attached_plan_id !== planId || !sent?.includes(attachment.entry_id)) return
-        if (client.getQueryData(localPrompts(session_id)) !== sent) return
-        client.setQueryData(localPrompts(session_id), [])
+        if (!ready || !planId || attachment?.attached_plan_id !== planId || !sent?.ids.includes(attachment.entry_id))
+            return
+        const key = localPrompts(sessionId)
+        if (client.getQueryData(key) !== sent) return
+        client.setQueryData<LocalPrompts>(key, view === "dock" ? { ...sent, forwarded: true } : { ids: [] })
         show(planId)
-    }, [client, session_id, sent, attachment, planId])
+    }, [client, sessionId, sent, attachment, planId, ready, view])
 
     return planId
 }
@@ -341,13 +350,17 @@ export function useSession(slug: string, sessionId: string) {
                 query.data?.is_assistant &&
                 !query.data.plan_id
             )
-                queryClient.setQueryData<string[]>(localPrompts(sessionId), (ids = []) => [...ids, entry.entry_id])
+                queryClient.setQueryData<LocalPrompts>(localPrompts(sessionId), (sent) => ({
+                    ...sent,
+                    ids: [...(sent?.ids ?? []), entry.entry_id],
+                }))
         },
         onSuccess: () => queryClient.invalidateQueries({ queryKey }),
     })
 
     return {
         session: query.data,
+        isSending: send.isPending,
         isLoading: query.isLoading,
         notFound: query.error instanceof ApiError && query.error.status === 404,
         error: query.isError ? "Could not load the session. Try again." : undefined,
@@ -382,7 +395,7 @@ export function useStartSession(slug: string) {
             getToken,
         )
         if (created.prompt_entry_id)
-            queryClient.setQueryData(localPrompts(created.session_id), [created.prompt_entry_id])
+            queryClient.setQueryData<LocalPrompts>(localPrompts(created.session_id), { ids: [created.prompt_entry_id] })
         await queryClient.invalidateQueries({ queryKey: workspaceQueryKey(slug, "agent_sessions") })
         return created
     }

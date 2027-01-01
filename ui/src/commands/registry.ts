@@ -802,7 +802,7 @@ export const commands: readonly Command[] = [
         section: "General",
         keywords: ["agent", "expand", "session"],
         scope: "assistant",
-        when: ({ assistant }) => assistant?.openFull !== undefined,
+        when: ({ assistant, sessionEdit }) => assistant?.openFull !== undefined && !sessionEdit,
         run: ({ assistant }) => assistant.openFull?.(),
     },
     {
