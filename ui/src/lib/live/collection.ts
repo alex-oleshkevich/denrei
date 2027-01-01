@@ -83,7 +83,7 @@ export function createWorkspaceCollection<T extends object>({
                         // Only a later change with an effect on this row takes the place of a waiting removal.
                         clearTimeout(removals.get(id))
                         // A row an agent removed stays for its fade out.
-                        if (isRemoval(change) && isAgentRemoval(id) && isSynced(collection, id))
+                        if (isRemoval(change) && isAgentRemoval(model, id) && isSynced(collection, id))
                             removals.set(
                                 id,
                                 setTimeout(() => write(change), LEAVE_MS),

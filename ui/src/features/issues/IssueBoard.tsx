@@ -143,7 +143,7 @@ const BoardCard = memo(function BoardCard({ issue, board, ...props }: BoardCardP
         [board.workspace, key],
     )
     const labels = useMemo(() => labelsOf(issue.label_ids, board.labelById), [issue.label_ids, board.labelById])
-    const change = useAgentChange(issue.issue_id)
+    const change = useAgentChange("issues", issue.issue_id)
     const release = issue.release_id ? board.releaseById.get(issue.release_id) : undefined
     return (
         <IssueCard

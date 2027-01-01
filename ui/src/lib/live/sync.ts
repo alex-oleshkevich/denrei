@@ -113,8 +113,10 @@ export function createLiveSync({
         const batch = pending
         const batchGeneration = generation
         pending = []
-        // Before the changes reach the screen, so each row knows the writer when it renders them.
-        for (const { changes, agent } of batch) markAgentChanges(changes, agent)
+        // Marked before the changes reach the screen, so each row knows the writer when it renders them. The writes
+        // below run in microtasks, so at the next frame they have rendered. Rows that a collection holds back while a
+        // save is in flight render later, without motion: waiting for them would give a person's change the mark.
+        scheduleFrame(markAgentChanges(batch))
         const byModel = new Map<string, Change[]>()
         for (const change of batch.flatMap((frame) => frame.changes)) {
             const changes = byModel.get(change.model)

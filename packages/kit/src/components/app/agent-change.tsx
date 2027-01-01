@@ -2,8 +2,11 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "re
 import { cn } from "../../lib/utils"
 import { Person, type PersonData } from "./people"
 
-/** A change an agent just made. `at` is its `performance.now()`. */
-export type AgentChange = { agent: PersonData; at: number; isRemoval?: boolean }
+/**
+ * A change an agent just made. `at` is its `performance.now()`. Set `isOnScreen` once its data has rendered: what
+ * mounts or changes after that is not part of the change.
+ */
+export type AgentChange = { agent: PersonData; at: number; isRemoval?: boolean; isOnScreen?: boolean }
 
 export const CHANGE_SHOWN_MS = 2000
 export const LEAVE_MS = 350
@@ -18,11 +21,8 @@ export const CORNER_BADGE = "top-0 right-0 translate-y-0 *:origin-top-right *:sc
  */
 export const START_BADGE = "right-auto left-0 max-md:*:origin-left max-md:*:scale-75"
 const NO_KEYS: ReadonlySet<string> = new Set()
-// The data of a change renders right after its mark, so what happens later than this was not altered by it.
-const ALTERED_WINDOW_MS = 500
 
-const justMade = (change: AgentChange | undefined) =>
-    change && performance.now() - change.at < ALTERED_WINDOW_MS ? change : undefined
+const justMade = (change: AgentChange | undefined) => (change?.isOnScreen ? undefined : change)
 
 /**
  * The motion of one row or value: tinted with the agent's avatar when a change altered `value` or mounted it,
