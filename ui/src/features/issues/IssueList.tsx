@@ -56,7 +56,7 @@ const NO_SEARCH: IssueViewSearch = {}
 
 const phoneListPositions = new Map<
     string,
-    { anchorStart: number; scrollTop: number; measurements: VirtualItem[]; collapsed: ReadonlySet<string> }
+    { scrollTop: number; measurements: VirtualItem[]; collapsed: ReadonlySet<string> }
 >()
 
 export type IssueListProps = {
@@ -164,20 +164,19 @@ export function IssueList({
         getScrollElement: () => scrollRef.current,
         initialOffset: () => {
             if (!savedPosition) return 0
-            const measured = new Map(savedPosition.measurements.map((item) => [item.key, item]))
+            const measured = new Map(
+                savedPosition.measurements.map(({ key, start, size }, rank) => [key, { start, size, rank }]),
+            )
             let start = 0
             let offset = savedPosition.scrollTop
-            let closestDistance = Infinity
+            let bestRank = savedPosition.measurements.length
 
             for (const [index, item] of items.entries()) {
                 const previous = measured.get(listItemKey(item))
-                if (previous) {
-                    const distance = Math.abs(previous.start - savedPosition.anchorStart)
-                    if (distance < closestDistance) {
-                        offset = start + savedPosition.scrollTop - previous.start
-                        closestDistance = distance
-                        if (distance === 0) break
-                    }
+                if (previous && previous.rank < bestRank) {
+                    offset = start + savedPosition.scrollTop - previous.start
+                    bestRank = previous.rank
+                    if (bestRank === 0) break
                 }
                 start += previous?.size ?? estimateSize(index)
             }
@@ -201,22 +200,34 @@ export function IssueList({
 
     useLayoutEffect(() => {
         if (!historyKey) return
+        const issuePath = `/${workspace}/issue/`
         return router.subscribe("onBeforeLoad", ({ fromLocation, toLocation }) => {
-            if (fromLocation?.state.__TSR_key !== historyKey || !toLocation.pathname.startsWith(`/${workspace}/issue/`))
-                return
-            const scrollTop = scrollRef.current?.scrollTop
-            if (scrollTop === undefined) return
-            const anchor = virtualizer.getVirtualItemForOffset(scrollTop + (groupBy === "none" ? 0 : MOBILE_BAND_PX))
-            if (!anchor) return
-            const measurements = virtualizer
-                .getVirtualItems()
-                .filter((item) => item.key !== anchor.key && virtualizer.itemSizeCache.has(item.key))
+            if (fromLocation?.state.__TSR_key !== historyKey || !toLocation.pathname.startsWith(issuePath)) return
+            const scroller = scrollRef.current
+            if (!scroller) return
+            const { scrollTop, clientHeight } = scroller
+            const visibleTop = scrollTop + (groupBy === "none" ? 0 : MOBILE_BAND_PX)
+            const visibleBottom = scrollTop + clientHeight
+            const openedIssueKey = toLocation.pathname.slice(issuePath.length)
+            const candidates = virtualizer.getVirtualItems().flatMap((measurement) => {
+                const item = items[measurement.index]
+                if (item?.type !== "row") return []
+                const isVisible = measurement.end > visibleTop && measurement.start < visibleBottom
+                if (!isVisible && !virtualizer.itemSizeCache.has(measurement.key)) return []
+                const isOpened = issueKey({ key: projectKey }, item.issue) === openedIssueKey
+                return [{ measurement, isVisible, isOpened }]
+            })
+            // Editing the opened issue can move it to a different position in the list.
+            candidates.sort((a, b) => {
+                if (a.isOpened !== b.isOpened) return a.isOpened ? 1 : -1
+                if (a.isVisible !== b.isVisible) return a.isVisible ? -1 : 1
+                return Math.abs(a.measurement.start - visibleTop) - Math.abs(b.measurement.start - visibleTop)
+            })
 
             phoneListPositions.delete(historyKey)
             phoneListPositions.set(historyKey, {
-                anchorStart: anchor.start,
                 scrollTop,
-                measurements: [anchor, ...measurements],
+                measurements: candidates.map(({ measurement }) => measurement),
                 collapsed,
             })
             if (phoneListPositions.size > SAVED_LIST_POSITIONS) {
@@ -224,7 +235,7 @@ export function IssueList({
                 if (!oldest.done) phoneListPositions.delete(oldest.value)
             }
         })
-    }, [collapsed, groupBy, historyKey, router, virtualizer, workspace])
+    }, [collapsed, groupBy, historyKey, items, projectKey, router, virtualizer, workspace])
 
     const [cursor, setCursor] = useState<{ rowKey: string | undefined; isByKeyboard: boolean }>()
     const cursorKey = cursor?.rowKey
