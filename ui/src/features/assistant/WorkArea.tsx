@@ -1,15 +1,16 @@
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
 import { PickerList, PickerPopover } from "@denrei/kit/components/app/pickers"
+import { RemovableChips } from "@denrei/kit/components/app/removable-chips"
 import { TabPills } from "@denrei/kit/components/app/responsive"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { cn } from "@denrei/kit/lib/utils"
 import { useBlocker } from "@tanstack/react-router"
-import { ArrowLeft, Maximize2, Minimize2, PanelRightOpen, Plus, X } from "lucide-react"
-import { lazy, type RefObject, Suspense, useRef, useState } from "react"
+import { ArrowLeft, Maximize2, Minimize2, PanelRightOpen, Plus, Workflow, X } from "lucide-react"
+import { Activity, lazy, type RefObject, Suspense, useCallback, useRef, useState } from "react"
 import { CommandButton, CommandsEnabled, type PlanTab, useIsCommandAvailable, usePageCommandContext } from "@/commands"
-import { SelectionChips, usePlanDiscussion } from "@/features/plans/PlanChat"
+import { usePlanDiscussion } from "@/features/plans/PlanChat"
 import type { PlanPageProps } from "@/features/plans/PlanPage"
 import type { PlanSelection } from "@/features/plans/plan-pane"
 import { usePlans } from "@/features/plans/plans-data"
@@ -24,14 +25,26 @@ import { UnsavedChanges, type UnsavedTabs } from "@/lib/use-unsaved-guard"
 
 const PlanPage = lazy(() => import("@/features/plans/PlanPage").then(({ PlanPage }) => ({ default: PlanPage })))
 
-type PlanTabViewProps = Pick<PlanPageProps, "workspace" | "planId" | "discussion">
+type PlanTabViewProps = Pick<PlanPageProps, "workspace" | "planId"> & {
+    discussion?: Omit<NonNullable<PlanPageProps["discussion"]>, "onSelect">
+    onSelect: (planId: string, selection: readonly PlanSelection[]) => void
+}
 
-function PlanTabView(props: PlanTabViewProps) {
+function PlanTabView({ planId, discussion, onSelect, workspace }: PlanTabViewProps) {
     const [tab, setTab] = useState<PlanTab>("board")
     const [page, setPage] = useState<string>()
+    const select = useCallback((items: readonly PlanSelection[]) => onSelect(planId, items), [onSelect, planId])
     return (
         <Suspense fallback={<Skeleton role="status" aria-label="Loading plan" className="m-4 h-10" />}>
-            <PlanPage {...props} tab={tab} onTabChange={setTab} page={page} onPageChange={setPage} />
+            <PlanPage
+                workspace={workspace}
+                planId={planId}
+                discussion={discussion && { ...discussion, onSelect: select }}
+                tab={tab}
+                onTabChange={setTab}
+                page={page}
+                onPageChange={setPage}
+            />
         </Suspense>
     )
 }
@@ -58,15 +71,18 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
     const mobile = useIsMobile()
     const [picking, setPicking] = useState(false)
     const [expanded, setExpanded] = useState(false)
-    const [visible, setVisible] = useState(false)
+    const [view, setView] = useState<"hidden" | "work" | "chat">("hidden")
     const [tabs, setTabs] = useState<string[]>([])
     const [active, setActive] = useState<string>()
-    const [selection, setSelection] = useState<readonly PlanSelection[]>([])
+    const [contexts, setContexts] = useState<Record<string, readonly PlanSelection[] | null>>({})
     const [keptPlan, setKeptPlan] = useState<string>()
     const [confirming, setConfirming] = useState(false)
     const [pending] = useState<UnsavedTabs>(() => new Map())
+    const isDirty = useCallback((id: string) => [...pending.values()].includes(id), [pending])
     const bar = useRef<HTMLDivElement>(null)
     const { plans, isLoading, error, retry } = usePlans(workspace, picking || tabs.length > 0)
+    const titleOf = (id: string) => plans.find((plan) => plan.plan_id === id)?.title ?? "Plan"
+    const visible = view === "work"
     const chatHidden = visible && (mobile || expanded)
 
     const focusTab = () =>
@@ -75,30 +91,51 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
         setPicking(false)
         setTabs((ids) => (ids.includes(id) ? ids : [...ids, id]))
         setActive(id)
-        setVisible(true)
+        setView("work")
         focusTab()
     }
 
     const chatKey = chatKeyOf(workspace, session.project?.project_id)
     const docked = useAssistantChat(chatKey) === session.session_id
-    const planId = useAttachedPlan(session, open)
-    const { turnEnds, outsideChanges, round } = usePlanDiscussion(workspace, planId, session, ref, {
-        visible: !chatHidden || active === planId,
+    const attachedPlan = useAttachedPlan(session, open)
+    const activePlan = view === "hidden" ? undefined : active
+    const { turnEnds, outsideChanges, round } = usePlanDiscussion(workspace, activePlan, session, ref, {
+        roundPlanId: attachedPlan,
+        isDirty,
     })
-    const selected = planId && active === planId ? selection : []
-    const mounted = keptPlan && keptPlan === planId && !tabs.includes(keptPlan) ? [...tabs, keptPlan] : tabs
+    const mounted = keptPlan && keptPlan === attachedPlan && !tabs.includes(keptPlan) ? [...tabs, keptPlan] : tabs
+    const select = useCallback((id: string, items: readonly PlanSelection[] | null) => {
+        setContexts((current) => {
+            if (current[id] === null && !items?.length) return current
+            return { ...current, [id]: items }
+        })
+    }, [])
+
+    const subject = activePlan && contexts[activePlan] !== null ? activePlan : null
+    const selected = subject ? (contexts[subject] ?? []) : []
+    const context = subject && (
+        <RemovableChips
+            aria-label="The message is about"
+            chips={[
+                { id: "subject", label: titleOf(subject), icon: <Workflow /> },
+                ...selected.map(({ item_id, label }) => ({ id: item_id, label })),
+            ]}
+            onRemove={(id) => select(subject, id === "subject" ? null : selected.filter((item) => item.item_id !== id))}
+        />
+    )
 
     const back = () => {
-        setVisible(false)
+        // On a phone Back is the only way to type about the open tab.
+        setView(mobile ? "chat" : "hidden")
         setExpanded(false)
         requestAnimationFrame(() => ref.current?.focus())
     }
 
     const discussion = {
         sessionId: session.session_id,
-        onSelect: setSelection,
         onAsk: (text: string) => {
-            if (chatHidden) back()
+            if (mobile) back()
+            else setExpanded(false)
             requestAnimationFrame(() => ref.current?.fill(text))
         },
         showEntry: (entryId: string) => {
@@ -108,7 +145,14 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
     }
 
     const close = () => {
-        if (active && active === planId) setKeptPlan(active)
+        if (active) {
+            setContexts((current) => {
+                const next = { ...current }
+                delete next[active]
+                return next
+            })
+        }
+        if (active && active === attachedPlan) setKeptPlan(active)
         const remaining = tabs.filter((id) => id !== active)
         const next = remaining[tabs.indexOf(active ?? "")] ?? remaining.at(-1)
         setTabs(remaining)
@@ -118,7 +162,7 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
     }
 
     const requestClose = () => {
-        if (active && active !== planId && [...pending.values()].includes(active)) setConfirming(true)
+        if (active && active !== attachedPlan && isDirty(active)) setConfirming(true)
         else close()
     }
 
@@ -143,7 +187,7 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
         shouldBlockFn: ({ current, next }) => pending.size > 0 && current.pathname !== next.pathname,
     })
 
-    const target = active ?? planId
+    const target = active ?? attachedPlan
     usePageCommandContext({
         workArea: {
             pick: () => setPicking(true),
@@ -185,23 +229,17 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
                             session={session}
                             draft={docked ? assistantDraft(chatKey) : undefined}
                             newSession={newSession}
-                            actions={{
-                                ...actions,
-                                onSend: (input) =>
-                                    actions.onSend(
-                                        selected.length
-                                            ? { ...input, plan_item_ids: selected.map(({ item_id }) => item_id) }
-                                            : input,
-                                    ),
+                            actions={actions}
+                            context={context}
+                            about={{
+                                plan_id: subject,
+                                plan_item_ids: selected.length ? selected.map(({ item_id }) => item_id) : undefined,
                             }}
                             turnEnds={turnEnds}
                             beforeDock={
-                                <>
+                                <Activity mode={activePlan === attachedPlan && !chatHidden ? "visible" : "hidden"}>
                                     {round}
-                                    {selected.length > 0 && (
-                                        <SelectionChips selection={selected} onSelect={setSelection} />
-                                    )}
-                                </>
+                                </Activity>
                             }
                         />
                     </div>
@@ -224,10 +262,7 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
                         {active && (
                             <TabPills
                                 aria-label="Open plans"
-                                items={tabs.map((value) => ({
-                                    value,
-                                    label: plans.find((plan) => plan.plan_id === value)?.title ?? "Plan",
-                                }))}
+                                items={tabs.map((value) => ({ value, label: titleOf(value) }))}
                                 className="min-w-0 flex-1 overflow-x-auto [&>button]:max-w-48 [&>button]:truncate"
                                 value={active}
                                 onChange={setActive}
@@ -256,7 +291,8 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
                                         <PlanTabView
                                             workspace={workspace}
                                             planId={id}
-                                            discussion={id === planId ? discussion : undefined}
+                                            discussion={tabs.includes(id) ? discussion : undefined}
+                                            onSelect={select}
                                         />
                                     </div>
                                 </UnsavedChanges>

@@ -648,6 +648,117 @@ fn a_turn_of_calls(wanted: Vec<(&str, Value)>) -> String {
     format!("data: {event}\n\ndata: [DONE]\n\n")
 }
 
+async fn an_assistant_that_writes_plans(app: &Application, owner: &User, plan_ids: &[String], selected: Uuid) -> Value {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
+    let base = format!("http://{}/v1", listener.local_addr().expect("an address"));
+    let targets = plan_ids.to_vec();
+    let handler = move |Json(request): Json<Value>| {
+        let targets = targets.clone();
+        async move {
+            let messages = request["messages"].as_array().expect("messages");
+            let last = messages.last().expect("a message");
+            if last["role"] == "tool" || text(&last["content"]).ends_with("Describe the second plan") {
+                return "data: {\"choices\":[{\"delta\":{\"content\":\"Done\"}}]}\n\ndata: [DONE]\n\n".to_owned();
+            }
+            assert!(text(&messages[0]["content"]).contains("# Planning a feature with a person"));
+            assert!(text(&messages[1]["content"]).starts_with("[This message's id is "));
+            assert!(text(&messages[1]["content"]).contains(&selected.to_string()));
+            let tools = request["tools"].as_array().expect("tools");
+            let is_offered = |name: &str| tools.iter().any(|tool| tool["function"]["name"] == name);
+            assert!(is_offered("plan_write") && !is_offered("issue_create") && !is_offered("epic_create"));
+            let epics = json!([{ "id": "e", "title": "Offline" }]);
+            let mut wanted: Vec<(&str, Value)> = targets
+                .iter()
+                .map(|plan| ("plan_write", json!({ "plan": plan, "epics": epics })))
+                .collect();
+            wanted.push((
+                "issue_create",
+                json!({ "project": "PAY", "title": "Queue", "type": "task" }),
+            ));
+            wanted.push(("epic_create", json!({ "project": "PAY", "title": "Offline" })));
+
+            a_turn_of_calls(wanted)
+        }
+    };
+    let server = Router::new().route("/v1/chat/completions", post(handler));
+    tokio::spawn(async move { axum::serve(listener, server).await });
+    let provider = app
+        .post("/api/workspaces/acme/ai-providers")
+        .acting_as(owner)
+        .json(json!({ "name": "Local", "kind": "openai_compatible", "base_url": base, "api_key": uuid().to_string() }))
+        .await
+        .assert_created()
+        .json();
+    app.post("/api/workspaces/acme/agents")
+        .acting_as(owner)
+        .json(json!({ "name": "Analyst", "provider_id": provider["provider_id"], "model": "analyst" }))
+        .await
+        .assert_created()
+        .json()
+}
+
+async fn assert_contextual_plan_replies(
+    app: &Application,
+    owner: &User,
+    workspace_id: Uuid,
+    session_id: Uuid,
+    plan_ids: &[String],
+    selected: Uuid,
+) {
+    let url = format!("/api/workspaces/acme/sessions/{session_id}");
+    app.post(format!("{url}/messages"))
+        .json(json!({ "text": "Edit this", "plan_id": plan_ids[1], "plan_item_ids": [selected], "file_ids": [] }))
+        .acting_as(owner)
+        .await
+        .assert_status(202);
+    RunAssistant {
+        workspace_id,
+        session_id,
+    }
+    .handle()
+    .await
+    .expect("the refused turn");
+    let detail = app.get(&url).acting_as(owner).await.assert_ok().json();
+    let error = detail["entries"]
+        .as_array()
+        .and_then(|entries| entries.last())
+        .expect("the failed turn");
+    assert_eq!(error["kind"], "error");
+    assert!(text(&error["context_error"]).contains("selected board item"));
+
+    app.post(format!("{url}/messages"))
+        .json(json!({ "text": "Describe the second plan", "plan_id": plan_ids[1], "file_ids": [] }))
+        .acting_as(owner)
+        .await
+        .assert_status(202);
+    RunAssistant {
+        workspace_id,
+        session_id,
+    }
+    .handle()
+    .await
+    .expect("the second plan's reply");
+    let detail = app.get(&url).acting_as(owner).await.assert_ok().json();
+    let reply = detail["entries"]
+        .as_array()
+        .and_then(|entries| entries.last())
+        .expect("a reply");
+    assert_eq!(reply["kind"], "reply");
+    let fact = json!({
+        "plan_item_id": uuid(), "kind": "decision", "text": "Keep it", "source": {"entry_id": reply["entry_id"]}
+    });
+    app.post(format!("{PLANS}/{}/facts", plan_ids[0]))
+        .json(fact.clone())
+        .acting_as(owner)
+        .await
+        .assert_unprocessable();
+    app.post(format!("{PLANS}/{}/facts", plan_ids[1]))
+        .json(fact)
+        .acting_as(owner)
+        .await
+        .assert_ok();
+}
+
 // An assistant without a runner plans in the chat of its own plan only.
 // GIVEN a plan with a selected item, a second plan, and an assistant whose provider calls plan_write on
 // both, and then issue_create and epic_create
@@ -672,63 +783,28 @@ async fn an_assistant_plans_in_its_own_plan(app: Application) {
             .json();
         plan_ids.push(text(&plan["plan_id"]));
     }
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
-    let base = format!("http://{}/v1", listener.local_addr().expect("an address"));
-    let targets = plan_ids.clone();
-    let handler = move |Json(request): Json<Value>| {
-        let targets = targets.clone();
-        async move {
-            let messages = request["messages"].as_array().expect("messages");
-            if messages.last().expect("a message")["role"] == "tool" {
-                return "data: {\"choices\":[{\"delta\":{\"content\":\"Done\"}}]}\n\ndata: [DONE]\n\n".to_owned();
-            }
-            assert!(text(&messages[0]["content"]).contains("# Planning a feature with a person"));
-            assert!(text(&messages[1]["content"]).starts_with("[This message's id is "));
-            assert!(text(&messages[1]["content"]).contains("[\"item-1\"]"));
-            let tools = request["tools"].as_array().expect("tools");
-            let is_offered = |name: &str| tools.iter().any(|tool| tool["function"]["name"] == name);
-            assert!(is_offered("plan_write") && !is_offered("issue_create") && !is_offered("epic_create"));
-            let epics = json!([{ "id": "e", "title": "Offline" }]);
-            let mut wanted: Vec<(&str, Value)> = targets
-                .iter()
-                .map(|plan| ("plan_write", json!({ "plan": plan, "epics": epics })))
-                .collect();
-            wanted.push((
-                "issue_create",
-                json!({ "project": "PAY", "title": "Queue", "type": "task" }),
-            ));
-            wanted.push(("epic_create", json!({ "project": "PAY", "title": "Offline" })));
-
-            a_turn_of_calls(wanted)
-        }
-    };
-    let server = Router::new().route("/v1/chat/completions", post(handler));
-    tokio::spawn(async move { axum::serve(listener, server).await });
-    let provider = app
-        .post("/api/workspaces/acme/ai-providers")
+    let selected = uuid();
+    app.patch(format!("{PLANS}/{}/board", plan_ids[0]))
+        .json(json!({
+            "upsert": [{"plan_item_id": selected, "kind": "shape", "body": {}, "x": 0.0, "y": 0.0, "w": 100.0, "h": 80.0, "z": 1.0}],
+            "remove": [],
+        }))
         .acting_as(&owner)
-        .json(json!({ "name": "Local", "kind": "openai_compatible", "base_url": base, "api_key": uuid().to_string() }))
         .await
-        .assert_created()
-        .json();
-    let agent = app
-        .post("/api/workspaces/acme/agents")
-        .acting_as(&owner)
-        .json(json!({ "name": "Analyst", "provider_id": provider["provider_id"], "model": "analyst" }))
-        .await
-        .assert_created()
-        .json();
+        .assert_successful();
+    let agent = an_assistant_that_writes_plans(&app, &owner, &plan_ids, selected).await;
 
     let started = app
         .post(format!("{PLANS}/{}/session", plan_ids[0]))
-        .json(json!({ "text": "Draft it", "agent_id": agent["user_id"], "plan_item_ids": ["item-1"] }))
+        .json(json!({ "text": "Draft it", "agent_id": agent["user_id"], "plan_item_ids": [selected] }))
         .acting_as(&owner)
         .await
         .assert_ok()
         .json();
+    let session_id = text(&started["session_id"]).parse().expect("a session id");
     RunAssistant {
         workspace_id: workspace.id,
-        session_id: text(&started["session_id"]).parse().expect("an id"),
+        session_id,
     }
     .handle()
     .await
@@ -754,6 +830,8 @@ async fn an_assistant_plans_in_its_own_plan(app: Application) {
     assert_eq!(Issue::query().count().await.expect("a count"), 0);
     assert_eq!(Epic::query().count().await.expect("a count"), 0);
     assert!(offered[0]["prompt_entry_id"].is_string(), "{offered}");
+
+    assert_contextual_plan_replies(&app, &owner, workspace.id, session_id, &plan_ids, selected).await;
 }
 
 // Another workspace does not reach a reply.

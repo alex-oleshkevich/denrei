@@ -7,7 +7,7 @@ import { usePageCommandContext } from "@/commands"
 import { apiErrorMessage } from "@/lib/api"
 import { CHAT_SCROLLBAR_VAR, SessionChat, type SessionChatHandle, type SessionChatProps } from "./SessionChat"
 import { SessionDock, type SessionDockHandle } from "./SessionDock"
-import type { PromptEntry, SessionDetail, useSession } from "./sessions-data"
+import type { PromptContext, PromptEntry, SessionDetail, useSession } from "./sessions-data"
 import { reportFailure, WaitingMessagesConnected } from "./WaitingMessagesConnected"
 
 function rethrowWithToast(error: unknown): never {
@@ -30,6 +30,8 @@ export type SessionConversationProps = {
     turnEnds?: SessionChatProps["turnEnds"]
     /** What the next message is about, in the message box. */
     context?: ReactNode
+    about?: PromptContext
+    onSent?: (sent: string, isAnswer: boolean) => void
     draft?: ComposerDraft
     ref?: Ref<SessionConversationHandle>
 }
@@ -43,6 +45,8 @@ export function SessionConversation({
     beforeDock,
     turnEnds,
     context,
+    about,
+    onSent,
     draft,
     ref,
 }: SessionConversationProps) {
@@ -61,6 +65,7 @@ export function SessionConversation({
     const isClosed = session.status === "closed"
     const questions = session.entries.filter((entry) => entry.kind === "question")
     const openQuestion = isClosed ? undefined : questions.find((question) => !question.answer)
+    const target = openQuestion ? { question_id: openQuestion.entry_id } : about
     usePageCommandContext({
         sessionQuestion: openQuestion && {
             answer: () =>
@@ -118,11 +123,14 @@ export function SessionConversation({
                             session={session}
                             workspace={workspace}
                             newSession={newSession}
-                            context={context}
+                            context={openQuestion ? undefined : context}
                             draft={draft}
                             editing={editing}
                             onSend={(input) =>
-                                actions.onSend(input).then(() => chat.current?.scrollToEnd(), rethrowWithToast)
+                                actions.onSend({ ...input, ...target }).then(() => {
+                                    onSent?.(input.text, !!openQuestion)
+                                    chat.current?.scrollToEnd()
+                                }, rethrowWithToast)
                             }
                             onUpdate={(entry_id, input) =>
                                 actions.onChangeMessage(entry_id, input).catch(rethrowWithToast)

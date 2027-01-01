@@ -19,7 +19,7 @@ export function useNewSession(
     const projectId = projects.find((project) => project.key === projectKey)?.project_id
 
     const onStart = async (input: NewSessionInput, carryTo: CarryTo) => {
-        const { session_id } = await startSession(input)
+        const { session_id } = await startSession({ plan_id: null, ...input })
         carryTo(session_id)
         await navigate({ to: chatRoute, params: { workspace, session_id } })
     }

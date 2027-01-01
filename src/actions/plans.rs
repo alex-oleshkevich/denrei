@@ -392,7 +392,8 @@ pub(crate) async fn pin_waiting_prompts(plan: &Plan) -> laravel::Result<()> {
          FROM agent_sessions s
          WHERE s.workspace_id = {workspace_id} AND s.plan_id = {plan_id} AND s.provider_id IS NOT NULL
            AND e.workspace_id = s.workspace_id AND e.session_id = s.id AND e.kind = 'prompt' AND e.sent_at IS NULL
-           AND e.body -> 'plan_project_id' IS NULL"
+           AND e.body -> 'plan_project_id' IS NULL AND e.body -> 'context_plan_id' IS NULL
+           AND e.body -> 'page_id' IS NULL"
     )
     .statement()
     .await?;

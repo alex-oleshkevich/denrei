@@ -152,6 +152,7 @@ type EntryBody =
           kind: "error"
           entry_id: string
           reason: ErrorReason
+          context_error?: string
           provider_error?: "access" | "configuration" | "rate_limit" | "timeout" | "interrupted" | "failed"
           resets_at: string | null
           stop_reason?: StopReason
@@ -187,17 +188,20 @@ export type SessionDetail = SessionSummary & {
     entries: SessionEntry[]
 }
 
-export type SendInput = {
+export type PromptContext = {
+    /** Null leaves out the session's plan. An omitted field keeps it for plan chats. */
+    plan_id?: string | null
+    plan_item_ids?: string[]
+    page_id?: string
+    selected_text?: string
+}
+
+export type SendInput = PromptContext & {
     text: string
     file_ids: string[]
     mode?: SendMode
-    /** What a message in a plan's chat is about. */
-    plan_item_ids?: string[]
     /** The question that the text answers. */
     question_id?: string
-    /** The page and the selected text that an Assistant is asked about. */
-    page_id?: string
-    selected_text?: string
 }
 /** The queue is on hold and something waits in it. */
 export const canReleaseQueue = ({ status, entries }: SessionDetail) =>

@@ -11,6 +11,7 @@ use laravel::url;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
 
+use crate::actions::agent_sessions::context::check_write_context;
 use crate::actions::connections::{revoke, revoke_granted_runners};
 use crate::actions::mcp_oauth::release_member_servers;
 use crate::actions::oauth::RUNNER_CLIENT_ID;
@@ -125,12 +126,16 @@ pub async fn manager(user: &User, slug: &str) -> laravel::Result<(Workspace, Wor
 
 /// Concurrent adds, accepts and resends of one workspace take turns on this row lock until commit.
 pub async fn lock_workspace(workspace_id: Uuid) -> laravel::Result<Workspace> {
-    Workspace::query()
+    let workspace = Workspace::query()
         .filter(Workspace::id.eq(workspace_id))
         .lock_for_update()
         .first()
         .await?
-        .ok_or_else(|| laravel::abort(404))
+        .ok_or_else(|| laravel::abort(404))?;
+    // Validate Assistant context under the lock shared by target changes and membership revocation.
+    check_write_context(&workspace).await?;
+
+    Ok(workspace)
 }
 
 /// Close the returned runners after the commit. The caller records the member's own change.

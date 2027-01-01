@@ -7,12 +7,10 @@ import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { Maximize2, Sparkles, SquarePen } from "lucide-react"
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef } from "react"
 import { CommandButton, useIsCommandAvailable, useRunCommand } from "@/commands"
-import { usePlanDiscussion } from "@/features/plans/PlanChat"
 import {
     ChatUnavailable,
     canReleaseQueue,
     NewSessionComposer,
-    type SendInput,
     SessionConversation,
     type SessionConversationHandle,
     SessionStop,
@@ -20,9 +18,7 @@ import {
     useSession,
     useStartSession,
 } from "@/features/sessions"
-import { useAttachedPlan } from "@/features/sessions/sessions-data"
-
-type About = Pick<SendInput, "page_id" | "selected_text">
+import { type PromptContext, useAttachedPlan } from "@/features/sessions/sessions-data"
 
 export type AssistantPanelProps = {
     workspace: string
@@ -31,14 +27,14 @@ export type AssistantPanelProps = {
     chips: readonly RemovableChip[]
     onRemoveChip: (id: string) => void
     /** What goes with the next message: the chips that are left. */
-    about: About
+    about: PromptContext
     /** Grows each time the person asks, to put the caret in the message box. */
     focusRequest: number
     canManageAgents: boolean
     /** Keeps the message being typed while the panel is closed. */
     draft: ComposerDraft
     onStarted: (sessionId: string, sent: string) => void
-    onSent: (sent: string) => void
+    onSent: (sent: string, isAnswer: boolean) => void
     onNewChat: () => void
     onClose: () => void
 }
@@ -195,40 +191,31 @@ function RunningChat({
     const { session, onStop, onRelease } = sessionState
     const conversation = useRef<SessionConversationHandle>(null)
     useFocusOnRequest(conversation, focusRequest, session !== undefined)
-    const planId = useAttachedPlan(session, sessionState.isSending ? undefined : openFull, "dock")
-    const { turnEnds, outsideChanges, round } = usePlanDiscussion(workspace, planId, session, conversation)
+    useAttachedPlan(session, sessionState.isSending ? undefined : openFull, "dock")
 
     if (!session) return <ChatUnavailable {...sessionState} onNewChat={onNewChat} />
 
     return (
-        <>
-            {outsideChanges}
-            <SessionConversation
-                ref={conversation}
-                turnEnds={turnEnds}
-                workspace={workspace}
-                session={session}
-                context={context}
-                draft={draft}
-                actions={{
-                    ...sessionState,
-                    onSend: (input) => sessionState.onSend({ ...input, ...about }).then(() => onSent(input.text)),
-                }}
-                newSession={{ label: "New chat", render: <button type="button" onClick={onNewChat} /> }}
-                beforeDock={
-                    <>
-                        {round}
-                        <div className="flex empty:hidden">
-                            <SessionStop
-                                session={session}
-                                onStop={onStop}
-                                canRelease={canReleaseQueue(session)}
-                                onRelease={onRelease}
-                            />
-                        </div>
-                    </>
-                }
-            />
-        </>
+        <SessionConversation
+            ref={conversation}
+            workspace={workspace}
+            session={session}
+            context={context}
+            draft={draft}
+            actions={sessionState}
+            about={about}
+            onSent={onSent}
+            newSession={{ label: "New chat", render: <button type="button" onClick={onNewChat} /> }}
+            beforeDock={
+                <div className="flex empty:hidden">
+                    <SessionStop
+                        session={session}
+                        onStop={onStop}
+                        canRelease={canReleaseQueue(session)}
+                        onRelease={onRelease}
+                    />
+                </div>
+            }
+        />
     )
 }

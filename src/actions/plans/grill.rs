@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::actions::agent_sessions::{NewPrompt, send_prompt};
 use crate::actions::members::lock_workspace;
 use crate::actions::plans::facts::fact_rows;
-use crate::actions::plans::replies::{Author, running_prompt};
+use crate::actions::plans::replies::{Author, Origin, running_prompt};
 use crate::actions::plans::write::{FactEntry, Names};
 use crate::actions::plans::{find_plan, save_content};
 use crate::actions::projects::ProjectScope;
@@ -128,6 +128,11 @@ pub(crate) fn is_line(text: &str, max_chars: usize) -> bool {
 
 /// A person sends the round as their own message, so nothing outside the plan's chat may put words in it.
 pub async fn ensure_answers_chat(author: &Author, plan_id: Uuid) -> laravel::Result<()> {
+    if let Origin::Prompt { session_plan_id, .. } = author.origin
+        && session_plan_id != Some(plan_id)
+    {
+        invalid!(options => "Use question_ask for plans outside this chat.");
+    }
     if running_prompt(author, plan_id).await?.is_none() {
         invalid!(options => "Only the agent in the plan's chat can ask questions with options.");
     }

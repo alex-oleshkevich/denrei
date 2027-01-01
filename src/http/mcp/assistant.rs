@@ -4,6 +4,7 @@ use laravel::str::Uuid;
 use serde_json::{Value, json};
 
 use super::{Caller, Denrei, is_read_only, service, web_search};
+use crate::actions::agent_sessions::context::ContextUnavailable;
 use crate::actions::mockups::mockup_by_ref;
 use crate::actions::oauth::app_url;
 use crate::actions::plans::find_plan;
@@ -23,12 +24,12 @@ fn is_plan_tool(name: &str) -> bool {
     )
 }
 
-fn allowed(session: &AgentSession, name: &str) -> bool {
+fn allowed(session: &AgentSession, has_plan: bool, name: &str) -> bool {
     if matches!(name, "issue_create" | "epic_create") {
-        return session.plan_id.is_none();
+        return session.plan_id.is_none() && !has_plan;
     }
     if is_plan_tool(name) {
-        return session.plan_id.is_some();
+        return has_plan;
     }
 
     // Not here: webhooks, delivery and deployment reports, and uploads, which need bytes the chat cannot send.
@@ -104,14 +105,14 @@ pub(crate) fn writes(name: &str) -> laravel::Result<bool> {
         .is_some_and(|tool| !is_read_only(tool)))
 }
 
-pub(crate) async fn tools(session: &AgentSession) -> laravel::Result<Vec<Value>> {
+pub(crate) async fn tools(session: &AgentSession, has_plan: bool) -> laravel::Result<Vec<Value>> {
     let can_search = default_search_provider(session.workspace_id).await?.is_some();
     let mut tools: Vec<Value> = Denrei::new()?.tool_router.list_all().into_iter()
-        .filter(|tool| allowed(session, &tool.name))
+        .filter(|tool| allowed(session, has_plan, &tool.name))
         .filter(|tool| can_search || tool.name != web_search::TOOL_NAME)
         .map(|tool| json!({"type":"function","function":{"name":tool.name,"description":tool.description,"parameters":tool.input_schema.as_ref()}}))
         .collect();
-    if session.plan_id.is_none() {
+    if session.plan_id.is_none() && !has_plan {
         tools.push(json!({"type":"function","function":{
             "name": PLAN_START,
             "description": "Attach a draft plan to this chat when the person asks for a draft, plan or sketch.",
@@ -122,7 +123,7 @@ pub(crate) async fn tools(session: &AgentSession) -> laravel::Result<Vec<Value>>
     Ok(tools)
 }
 
-/// The plan tools reach the chat's own plan and nothing else, also while it has no project.
+/// The plan tools reach the turn's plan, also while it has no project.
 async fn plan_scope(session: &AgentSession, plan: &Plan, arguments: &Value) -> laravel::Result<ProjectScope> {
     let scope = ProjectScope::only_home(plan.project_id);
     find_plan(session.workspace_id, plan.id, &scope, false).await?;
@@ -153,7 +154,7 @@ pub(crate) async fn call(
     name: &str,
     arguments: Value,
 ) -> laravel::Result<Option<(Value, bool)>> {
-    if !allowed(session, name) {
+    if !allowed(session, plan.is_some(), name) {
         return Err(laravel::abort(403));
     }
     // A delegate starts a build agent, and text the assistant reads must not be able to do that.
@@ -164,12 +165,7 @@ pub(crate) async fn call(
         return Ok(Some((json!(refusal), true)));
     }
     let projects = if is_plan_tool(name) {
-        let Some(plan) = plan.filter(|plan| Some(plan.id) == session.plan_id) else {
-            return Ok(Some((
-                json!("The plan is unavailable or its project changed. Ask the person to check it."),
-                true,
-            )));
-        };
+        let plan = plan.ok_or_else(|| laravel::abort(404))?;
         plan_scope(session, plan, &arguments).await?
     } else {
         session
@@ -182,7 +178,8 @@ pub(crate) async fn call(
         user_kind: UserKind::Agent,
         projects,
         origin: Origin::Prompt {
-            plan_id: session.plan_id,
+            plan_id: plan.map(|plan| plan.id),
+            session_plan_id: session.plan_id,
             prompt_entry_id,
             plan_project_id: plan.and_then(|plan| plan.project_id),
         },
@@ -201,6 +198,11 @@ pub(crate) async fn call(
     };
     let result: Value = serde_json::from_slice(&bytes)?;
     let result = result.get("result").ok_or_else(|| laravel::abort(502))?;
+    if result["isError"] == true
+        && let Some(message) = result["structuredContent"]["context_error"].as_str()
+    {
+        return Err(laravel::Error::new(409, ContextUnavailable(message.to_owned())));
+    }
     let content = result.get("structuredContent").unwrap_or(&result["content"]).clone();
     Ok(Some((content, result["isError"] == true)))
 }

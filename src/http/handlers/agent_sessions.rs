@@ -1,6 +1,7 @@
 use laravel::http::{Created, NoContent, StatusCode};
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::validation::Sometimes;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -48,6 +49,8 @@ pub struct NewSessionInput {
     project_id: Option<Uuid>,
     #[validate(required)]
     agent_id: Uuid,
+    plan_id: Sometimes<Option<Uuid>>,
+    plan_item_ids: Option<Vec<String>>,
     /// The page the person reads, for an Assistant.
     page_id: Option<Uuid>,
     #[validate(max_length(20_000))]
@@ -62,6 +65,7 @@ pub struct SendInput {
     file_ids: Vec<Uuid>,
     /// What is selected on the board of the plan: items, or a part as `mockup id/part id`.
     plan_item_ids: Option<Vec<String>>,
+    plan_id: Sometimes<Option<Uuid>>,
     mode: Option<SendMode>,
     /// The open question that this message answers.
     question_id: Option<Uuid>,
@@ -131,9 +135,10 @@ pub async fn store(
             text: input.text,
             file_ids: input.file_ids,
             context: PromptContext {
+                plan_id: input.plan_id,
+                plan_item_ids: input.plan_item_ids.unwrap_or_default(),
                 page_id: input.page_id,
                 selected_text: input.selected_text,
-                ..PromptContext::default()
             },
             model: input.model,
             effort: input.effort,
@@ -187,6 +192,7 @@ pub async fn message(
             text: &input.text,
             file_ids: &input.file_ids,
             context: PromptContext {
+                plan_id: input.plan_id,
                 plan_item_ids: input.plan_item_ids.unwrap_or_default(),
                 page_id: input.page_id,
                 selected_text: input.selected_text,
