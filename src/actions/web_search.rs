@@ -272,9 +272,12 @@ fn read_answer(kind: SearchProviderKind, body: &[u8], max_results: u8) -> Result
         .map(|total| (total * MICRO_USD_PER_USD).round() as i64);
     let items = match kind {
         SearchProviderKind::Exa => reply["results"].as_array().map(Vec::as_slice),
-        // Brave leaves `web` out when nothing matches.
-        SearchProviderKind::Brave if reply.is_object() && reply["web"]["results"].is_null() => Some(&[][..]),
-        SearchProviderKind::Brave => reply["web"]["results"].as_array().map(Vec::as_slice),
+        SearchProviderKind::Brave => match &reply["web"] {
+            // Brave leaves `web` out when nothing matches.
+            Value::Null if reply.is_object() => Some(&[][..]),
+            Value::Object(web) if web.get("results").is_none_or(Value::is_null) => Some(&[][..]),
+            web => web["results"].as_array().map(Vec::as_slice),
+        },
     }
     .ok_or(SearchFailure::Unreadable {
         reported_cost_micro_usd,
@@ -286,7 +289,7 @@ fn read_answer(kind: SearchProviderKind, body: &[u8], max_results: u8) -> Result
         .filter_map(cleaned)
         .take(max_results.into())
         .take_while(|result| {
-            size += serde_json::to_string(result).map_or(0, |json| json.len());
+            size += reply_bytes(result);
             size <= MAX_RESULTS_BYTES
         })
         .collect();
@@ -295,6 +298,13 @@ fn read_answer(kind: SearchProviderKind, body: &[u8], max_results: u8) -> Result
         results,
         reported_cost_micro_usd,
     })
+}
+
+// An MCP reply holds its content twice: as JSON, and as that JSON escaped in a text.
+fn reply_bytes(result: &SearchResult) -> usize {
+    let json = json!(result).to_string();
+
+    json.len() + json!(json).to_string().len()
 }
 
 fn read_result(kind: SearchProviderKind, item: &Value) -> Option<SearchResult> {
