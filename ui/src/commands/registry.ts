@@ -47,6 +47,7 @@ export type CommandScope =
     | "pages"
     | "page"
     | "assistant"
+    | "workArea"
     | "session"
     | "sessionQuestion"
     | "sessionSend"
@@ -328,6 +329,7 @@ export type CommandContext = {
         remove?(): void
     }
     assistant?: { ask(): void; startNew?(): void; openFull?(): void }
+    workArea?: { pick(): void; open?(): void; back?(): void; expand?(): void; close?(): void }
     page?: {
         title: string
         isTrashed: boolean
@@ -802,6 +804,47 @@ export const commands: readonly Command[] = [
         scope: "assistant",
         when: ({ assistant }) => assistant?.openFull !== undefined,
         run: ({ assistant }) => assistant.openFull?.(),
+    },
+    {
+        id: "work-pick",
+        title: "Open a plan beside chat",
+        section: "Session",
+        scope: "workArea",
+        movesFocus: true,
+        run: ({ workArea }) => workArea.pick(),
+    },
+    {
+        id: "work-open",
+        title: "Show work area",
+        section: "Session",
+        scope: "workArea",
+        when: ({ workArea }) => !!workArea?.open,
+        run: ({ workArea }) => workArea.open?.(),
+    },
+    {
+        id: "work-back",
+        title: "Back to chat",
+        section: "Session",
+        scope: "workArea",
+        when: ({ workArea }) => !!workArea?.back,
+        run: ({ workArea }) => workArea.back?.(),
+    },
+    {
+        id: "work-expand",
+        title: "Toggle expanded work area",
+        section: "Session",
+        scope: "workArea",
+        hiddenOnPhone: true,
+        when: ({ workArea }) => !!workArea?.expand,
+        run: ({ workArea }) => workArea.expand?.(),
+    },
+    {
+        id: "work-close",
+        title: "Close current tab",
+        section: "Session",
+        scope: "workArea",
+        when: ({ workArea }) => !!workArea?.close,
+        run: ({ workArea }) => workArea.close?.(),
     },
     {
         id: "invite-members",

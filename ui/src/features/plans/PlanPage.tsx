@@ -1,7 +1,7 @@
 import { CollapsibleLabel } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
-import { SidePane, type SidePaneHandle } from "@denrei/kit/components/app/side-pane"
+import { SidePane, type SidePaneHandle, type SidePaneProps } from "@denrei/kit/components/app/side-pane"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
@@ -44,8 +44,8 @@ export type PlanPageProps = {
     page?: string
     onPageChange?: (page: string | undefined) => void
     /** Only the chat and the open tab, without the sidebar and the header. */
-    isZen: boolean
-    onZenChange: (isZen: boolean) => void
+    isZen?: boolean
+    onZenChange?: (isZen: boolean) => void
     /** The plan was started with a message, so its chat opens once. */
     opensChat?: boolean
     onChatOpened?: () => void
@@ -60,7 +60,7 @@ export function PlanPage({ workspace, planId, isZen, ...view }: PlanPageProps) {
         return <PlanScreen key={plan.plan_id} workspace={workspace} plan={plan} isZen={isZen} {...view} />
 
     if (isLoading)
-        return isZen ? (
+        return isZen !== false ? (
             <PaneSkeleton />
         ) : (
             <DetailLoading label="Loading plan" parents={[plansCrumb]} phoneTitle="Plans" />
@@ -68,7 +68,9 @@ export function PlanPage({ workspace, planId, isZen, ...view }: PlanPageProps) {
 
     return (
         <>
-            <ShellHeader crumbs={[plansCrumb, { id: planId, label: notFound ? "Plan not found" : "Plan" }]} />
+            {isZen !== undefined && (
+                <ShellHeader crumbs={[plansCrumb, { id: planId, label: notFound ? "Plan not found" : "Plan" }]} />
+            )}
             {notFound ? (
                 <NotFoundState line="Plan not found" home={home} homeLabel="Back to plans" homeIcon={<Workflow />} />
             ) : (
@@ -100,6 +102,12 @@ function PaneSkeleton() {
     )
 }
 
+type PlanFrameProps = SidePaneProps & { embedded: boolean }
+
+function PlanFrame({ embedded, ...props }: PlanFrameProps) {
+    return embedded ? props.children : <SidePane {...props} />
+}
+
 type PlanScreenProps = Omit<PlanPageProps, "planId"> & { plan: PlanView }
 
 function PlanScreen({
@@ -115,6 +123,7 @@ function PlanScreen({
     onChatOpened,
 }: PlanScreenProps) {
     const { plan_id, title, project, session_id } = plan
+    const embedded = isZen === undefined
     const navigate = useNavigate()
     const isMobile = useIsMobile()
     const actions = usePlanActions(workspace)
@@ -199,12 +208,12 @@ function PlanScreen({
         addEpic: isChatSheetOpen ? undefined : () => editOutline("epic"),
         rename: isChatSheetOpen ? undefined : () => editOutline("title"),
         pickProject: () => setPickingProject(true),
-        toggleChat,
-        toggleZen: () => onZenChange(!isZen),
+        toggleChat: embedded ? undefined : toggleChat,
+        toggleZen: onZenChange && (() => onZenChange(!isZen)),
         tab,
         openTab: changeTab,
         remove: () => {
-            void navigate({ to: "/$workspace/plans", params: { workspace } })
+            if (!embedded) void navigate({ to: "/$workspace/plans", params: { workspace } })
             removePlan(plan)
         },
     }
@@ -214,8 +223,8 @@ function PlanScreen({
 
     return (
         <>
-            <DocumentTitle parts={[title, "Plans"]} />
-            {!isZen && (
+            {!embedded && <DocumentTitle parts={[title, "Plans"]} />}
+            {!embedded && !isZen && (
                 <ShellHeader
                     crumbs={[
                         { id: "plans", label: "Plans", render: <Link to="/$workspace/plans" params={{ workspace }} /> },
@@ -244,7 +253,8 @@ function PlanScreen({
                 />
             )}
             {isZen ? <h1 className="sr-only">{title}</h1> : <h2 className="sr-only">{title}</h2>}
-            <SidePane
+            <PlanFrame
+                embedded={embedded}
                 ref={chat}
                 label="Chat"
                 icon={<MessageSquare />}
@@ -273,7 +283,7 @@ function PlanScreen({
                     onTabChange={changeTab}
                     controlsRef={setToolbar}
                     references={<PlanReferencesButton workspace={workspace} planId={plan_id} />}
-                    isZen={isZen}
+                    isZen={!!isZen}
                     onZenChange={onZenChange}
                     onToggleChat={toggleChat}
                 />
@@ -300,20 +310,20 @@ function PlanScreen({
                                 onRevealed={clearReveal}
                                 onSelect={setSelection}
                                 onAsk={
-                                    session_id
+                                    session_id && !embedded
                                         ? (text) => {
                                               chat.current?.open()
                                               conversation.current?.fill(text)
                                           }
                                         : undefined
                                 }
-                                onShowMessage={showMessage}
+                                onShowMessage={embedded ? undefined : showMessage}
                             />
                         </Suspense>
                     )}
                 </div>
-            </SidePane>
-            {isMobile && !isZen && (
+            </PlanFrame>
+            {isMobile && !embedded && !isZen && (
                 <PlanDock blocker={createBlocker} onOpenChat={toggleChat} onCreate={() => setCreating(true)} />
             )}
             <ProjectPicker

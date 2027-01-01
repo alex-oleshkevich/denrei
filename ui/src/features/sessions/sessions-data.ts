@@ -177,6 +177,7 @@ export const sentEntries = (entries: SessionEntry[]) =>
     entries.filter((entry) => entry.sent_at !== null).sort((a, b) => sentTime(a) - sentTime(b))
 
 export type SessionDetail = SessionSummary & {
+    plan_id?: string | null
     working_ms: number
     quotas: Quotas | null
     steps: SessionStep[]

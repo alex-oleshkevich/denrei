@@ -120,9 +120,9 @@ export function withItem(plan: PlanView, input: NewPlanItem): PlanView {
     return { ...plan, issues: [...plan.issues, issue] }
 }
 
-export function usePlans(slug: string) {
+export function usePlans(slug: string, enabled = true) {
     const { getToken } = useAuthAdapter()
-    const query = useLiveFetch(slug, LIST_MODELS, "", () =>
+    const query = useLiveFetch(slug, LIST_MODELS, enabled ? "" : undefined, () =>
         api<PlanSummary[]>("GET", plansPath(slug), undefined, getToken),
     )
 

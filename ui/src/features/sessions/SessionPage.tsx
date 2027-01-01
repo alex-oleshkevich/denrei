@@ -2,7 +2,7 @@ import { SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { Link } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
-import { type ReactElement, useEffect, useRef, useState } from "react"
+import { type ComponentType, type ReactElement, type ReactNode, useEffect, useRef, useState } from "react"
 import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { useDocumentTitle } from "@/lib/document-title"
@@ -13,7 +13,13 @@ import { canReleaseQueue, useSession } from "./sessions-data"
 
 type PageLink = { label: string; render: ReactElement }
 
-export type SessionArea = { crumb: PageLink; backLabel: string; newSession: PageLink; hasAside: boolean }
+export type SessionArea = {
+    crumb: PageLink
+    backLabel: string
+    newSession: PageLink
+    actions?: ReactNode
+    WorkArea?: ComponentType<{ workspace: string; planId?: string | null; focusChat: () => void; children: ReactNode }>
+}
 
 export type SessionPageProps = {
     workspace: string
@@ -27,7 +33,6 @@ const sessionsArea = (workspace: string): SessionArea => ({
     crumb: sessionsCrumb(workspace),
     backLabel: "Back to sessions",
     newSession: { label: "New session", render: <Link to="/$workspace/sessions/new" params={{ workspace }} /> },
-    hasAside: true,
 })
 
 export function SessionPage({ workspace, sessionId, area = sessionsArea(workspace), entryId }: SessionPageProps) {
@@ -63,8 +68,9 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
                     canRelease={canReleaseQueue(session)}
                     onRelease={onRelease}
                     crumb={area.crumb}
+                    extraActions={area.actions}
                 />
-                {area.hasAside ? (
+                {!area.WorkArea ? (
                     <SplitView
                         asideLabel="Details"
                         storageKey="session-aside"
@@ -75,7 +81,14 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
                         main={chat}
                     />
                 ) : (
-                    chat
+                    <area.WorkArea
+                        key={sessionId}
+                        workspace={workspace}
+                        planId={session.plan_id}
+                        focusChat={() => conversation.current?.focus()}
+                    >
+                        {chat}
+                    </area.WorkArea>
                 )}
             </div>
         )

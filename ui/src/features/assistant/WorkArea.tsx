@@ -1,0 +1,208 @@
+import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
+import { PickerList, PickerPopover } from "@denrei/kit/components/app/pickers"
+import { TabPills } from "@denrei/kit/components/app/responsive"
+import { Button } from "@denrei/kit/components/ui/button"
+import { Skeleton } from "@denrei/kit/components/ui/skeleton"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
+import { cn } from "@denrei/kit/lib/utils"
+import { useBlocker } from "@tanstack/react-router"
+import { ArrowLeft, Maximize2, Minimize2, PanelRightOpen, Plus, X } from "lucide-react"
+import { lazy, type ReactNode, Suspense, useRef, useState } from "react"
+import { CommandButton, CommandsEnabled, type PlanTab, useIsCommandAvailable, usePageCommandContext } from "@/commands"
+import { usePlans } from "@/features/plans/plans-data"
+import { UnsavedChanges } from "@/lib/use-unsaved-guard"
+
+const PlanPage = lazy(() => import("@/features/plans/PlanPage").then(({ PlanPage }) => ({ default: PlanPage })))
+
+type PlanTabProps = { workspace: string; planId: string }
+
+function PlanTabView({ workspace, planId }: PlanTabProps) {
+    const [tab, setTab] = useState<PlanTab>("board")
+    const [page, setPage] = useState<string>()
+    return (
+        <Suspense fallback={<Skeleton role="status" aria-label="Loading plan" className="m-4 h-10" />}>
+            <PlanPage
+                workspace={workspace}
+                planId={planId}
+                tab={tab}
+                onTabChange={setTab}
+                page={page}
+                onPageChange={setPage}
+            />
+        </Suspense>
+    )
+}
+
+export function WorkAreaActions() {
+    const canOpen = useIsCommandAvailable("work-open")
+    return (
+        <>
+            {canOpen && (
+                <CommandButton commandId="work-open" variant="ghost" size="icon">
+                    <PanelRightOpen />
+                </CommandButton>
+            )}
+            <CommandButton commandId="work-pick" variant="ghost" size="icon">
+                <Plus />
+            </CommandButton>
+        </>
+    )
+}
+
+type WorkAreaProps = {
+    workspace: string
+    planId?: string | null
+    focusChat: () => void
+    children: ReactNode
+}
+
+export function WorkArea({ workspace, planId, focusChat, children }: WorkAreaProps) {
+    const mobile = useIsMobile()
+    const [picking, setPicking] = useState(false)
+    const [expanded, setExpanded] = useState(false)
+    const [visible, setVisible] = useState(false)
+    const [tabs, setTabs] = useState<string[]>([])
+    const [active, setActive] = useState<string>()
+    const [confirming, setConfirming] = useState(false)
+    const [pending] = useState(() => new Set<(event: BeforeUnloadEvent) => void>())
+    const bar = useRef<HTMLDivElement>(null)
+    const { plans, isLoading, error, retry } = usePlans(workspace, picking || tabs.length > 0)
+    const chatHidden = visible && (mobile || expanded)
+
+    const focusTab = () =>
+        requestAnimationFrame(() => bar.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus())
+    const open = (id: string) => {
+        setPicking(false)
+        setTabs((ids) => (ids.includes(id) ? ids : [...ids, id]))
+        setActive(id)
+        setVisible(true)
+        focusTab()
+    }
+
+    const back = () => {
+        setVisible(false)
+        setExpanded(false)
+        requestAnimationFrame(focusChat)
+    }
+
+    const close = () => {
+        const remaining = tabs.filter((id) => id !== active)
+        const next = remaining[tabs.indexOf(active ?? "")] ?? remaining.at(-1)
+        setTabs(remaining)
+        setActive(next)
+        if (next) focusTab()
+        else back()
+    }
+
+    useBlocker({
+        disabled: !mobile || !visible,
+        enableBeforeUnload: false,
+        shouldBlockFn: ({ action, next }) => {
+            if (action !== "BACK" && next.routeId !== "/$workspace/assistant/") return false
+            back()
+            return true
+        },
+    })
+
+    const target = active ?? planId
+    usePageCommandContext({
+        workArea: {
+            pick: () => setPicking(true),
+            open: !visible && target ? () => open(target) : undefined,
+            back: visible ? back : undefined,
+            expand: visible && !mobile ? () => setExpanded(!expanded) : undefined,
+            close: visible ? () => (pending.size ? setConfirming(true) : close()) : undefined,
+        },
+    })
+
+    return (
+        <>
+            <PickerPopover title="Open a plan beside chat" align="end" open={picking} onOpenChange={setPicking}>
+                {error ? (
+                    <Button variant="ghost" onClick={retry}>
+                        {error}
+                    </Button>
+                ) : (
+                    <PickerList
+                        options={plans.map((plan) => ({
+                            value: plan.plan_id,
+                            label: plan.title,
+                            meta: plan.project?.key,
+                        }))}
+                        isSelected={(id) => id === active}
+                        onSelect={open}
+                        placeholder="Find a plan…"
+                        emptyText={isLoading ? "Loading plans…" : "No plans found"}
+                    />
+                )}
+            </PickerPopover>
+            <div className="flex min-h-0 flex-1">
+                <CommandsEnabled value={!chatHidden}>
+                    <div className={cn("flex min-w-0 flex-1 flex-col", chatHidden && "hidden")}>{children}</div>
+                </CommandsEnabled>
+                <section
+                    aria-label="Work area"
+                    className={cn(
+                        "@container/panel flex min-w-0 flex-col",
+                        !visible && "hidden",
+                        chatHidden ? "flex-1" : "w-3/5 border-line-secondary border-l",
+                    )}
+                >
+                    <div
+                        ref={bar}
+                        className="flex h-toolbar shrink-0 items-center gap-1 border-line-secondary border-b px-2 max-md:h-header"
+                    >
+                        <CommandButton commandId="work-back" size="icon-sm" variant="ghost">
+                            <ArrowLeft />
+                        </CommandButton>
+                        {active && (
+                            <TabPills
+                                aria-label="Open plans"
+                                items={tabs.map((value) => ({
+                                    value,
+                                    label: plans.find((plan) => plan.plan_id === value)?.title ?? "Plan",
+                                }))}
+                                className="min-w-0 flex-1 overflow-x-auto [&>button]:max-w-48 [&>button]:truncate"
+                                value={active}
+                                onChange={setActive}
+                            />
+                        )}
+                        {!mobile && (
+                            <CommandButton commandId="work-expand" size="icon-sm" variant="ghost">
+                                {expanded ? <Minimize2 /> : <Maximize2 />}
+                            </CommandButton>
+                        )}
+                        <CommandButton commandId="work-close" size="icon-sm" variant="ghost">
+                            <X />
+                        </CommandButton>
+                    </div>
+                    {tabs.map((id) => {
+                        const shown = visible && id === active
+                        return (
+                            <CommandsEnabled key={id} value={shown}>
+                                <UnsavedChanges value={shown ? pending : null}>
+                                    <div
+                                        className={cn(
+                                            "@container/main flex min-h-0 flex-1 flex-col",
+                                            !shown && "hidden",
+                                        )}
+                                    >
+                                        <PlanTabView workspace={workspace} planId={id} />
+                                    </div>
+                                </UnsavedChanges>
+                            </CommandsEnabled>
+                        )
+                    })}
+                </section>
+                <ConfirmDialog
+                    open={confirming}
+                    onOpenChange={setConfirming}
+                    title="Close this tab?"
+                    description="Some changes have not reached the server. Closing this tab may discard them."
+                    confirmLabel="Close tab"
+                    onConfirm={close}
+                />
+            </div>
+        </>
+    )
+}
