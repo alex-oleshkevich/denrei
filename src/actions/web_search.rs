@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use tracing::warn;
 
 use crate::actions::members::lock_workspace;
-use crate::models::{SearchProvider, SearchProviderKind, SearchProviderStatus, WebSearch};
+use crate::models::{SearchProvider, SearchProviderKind, SearchProviderStatus, WebSearch, Workspace};
 use crate::rules::strip_hidden_characters;
 use crate::sync::{Action, Change, record_change};
 
@@ -116,6 +116,29 @@ pub async fn ask_provider(
     }
 
     answer
+}
+
+/// Whether the recorded cost of this calendar month (UTC) has used up the workspace's limit.
+pub async fn is_search_limit_reached(workspace_id: Uuid) -> laravel::Result<bool> {
+    let limit = Workspace::first_where(Workspace::id.eq(workspace_id))
+        .await?
+        .and_then(|workspace| workspace.search_limit_micro_usd);
+    let Some(limit) = limit else {
+        return Ok(false);
+    };
+    let month_start = laravel::now()
+        .in_tz("UTC")?
+        .first_of_month()?
+        .start_of_day()?
+        .timestamp();
+    let spent = db::query!(
+        "SELECT coalesce(sum(cost_micro_usd), 0)::bigint FROM web_searches \
+         WHERE workspace_id = {workspace_id} AND created_at >= {month_start}"
+    )
+    .scalar::<i64>()
+    .await?;
+
+    Ok(spent.is_some_and(|spent| spent >= limit))
 }
 
 /// Searches with the workspace's provider, then keeps its status and the cost of an answered search.
