@@ -199,10 +199,11 @@ export function usePageSearch(workspace: string, query: string | null) {
     return data ?? []
 }
 
-export function useEpicPages(workspace: string, project_id: string, epic_id: string) {
+export function useEpicPages(workspace: string, project_id: string, epic_id: string, enabled = true) {
     const { getToken } = useAuthAdapter()
     const path = `/api/workspaces/${encodeURIComponent(workspace)}/projects/${project_id}/epics/${epic_id}/pages`
-    const query = useLiveFetch(workspace, ["epic_pages", PAGES_MODEL], `epic-pages:${epic_id}`, () =>
+    const scope = enabled ? `epic-pages:${epic_id}` : undefined
+    const query = useLiveFetch(workspace, ["epic_pages", PAGES_MODEL], scope, () =>
         api<PageSummaryData[]>("GET", path, undefined, getToken),
     )
     const change = async (method: "PUT" | "DELETE", page_id: string) => {

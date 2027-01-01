@@ -1,16 +1,22 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { EpicPage } from "@/features/epics"
+import { useMemo } from "react"
+import { EpicPage, parseEpicDetailSearch } from "@/features/epics"
 import { useProjectEpics } from "@/features/issues"
 import { useWorkspaceProjects } from "@/features/projects"
 import { DocumentTitle } from "@/lib/document-title"
 
 export const Route = createFileRoute("/$workspace/projects/$key/epics/$epic_id")({
+    validateSearch: parseEpicDetailSearch,
     component: EpicRoute,
 })
 
 function EpicRoute() {
     const { workspace, key: routeKey, epic_id } = Route.useParams()
     const key = routeKey.toUpperCase()
+    // The context is a new object after every navigation, a tab switch included, so only its values are read.
+    const user_id = Route.useRouteContext({ select: ({ user }) => user.user_id })
+    const role = Route.useRouteContext({ select: (context) => context.workspace.role })
+    const viewer = useMemo(() => ({ user_id, role }), [user_id, role])
     const { projects } = useWorkspaceProjects(workspace)
     const project = projects.find((candidate) => candidate.key === key)
     return (
@@ -25,7 +31,7 @@ function EpicRoute() {
             ) : (
                 <DocumentTitle parts={["Epics", key]} />
             )}
-            <EpicPage workspace={workspace} projectKey={key} epic_id={epic_id} />
+            <EpicPage workspace={workspace} projectKey={key} epic_id={epic_id} viewer={viewer} />
         </>
     )
 }

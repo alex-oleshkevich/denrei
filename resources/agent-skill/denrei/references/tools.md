@@ -210,7 +210,7 @@ curl -fsS -X PUT -T shot.png "<upload.url>"
 
 An epic's `state` comes from its issues. No tool sets it.
 
-- **`epic_get {epic_id}`** returns `{epic, issues, pages}`. `issues` holds the 100 newest by update. Use `issue_list {epic}` for more. `epic` has `epic_id`, `project_id`, `title`, `description`, `lead_id`, `start_date`, `target_date`, `hue`, `state`, `counted_issues`, `completed_issues` and `deleted_at`.
+- **`epic_get {epic_id}`** returns `{epic, issues, pages}`. `issues` holds the 100 newest by update. Use `issue_list {epic}` for more. `epic` has `epic_id`, `project_id`, `title`, `description`, `lead_id`, `start_date`, `target_date`, `hue`, `state`, `counted_issues`, `completed_issues`, `category_counts` (live issues for each status category: `backlog`, `unstarted`, `started`, `completed`, `canceled`, `duplicate`) and `deleted_at`.
 - **`epic_list {project, query?, lead?, trashed?, limit?, cursor?}`** returns `{epics, next_cursor}`, most recently updated first. `query` matches the title. `lead` is a member id, `me` or `none`. `trashed` is `include` or `only`. Pass `next_cursor` as `cursor` for the next page.
 - **`epic_create {project, title, description?, lead?, start_date?, target_date?, hue?}`** returns `{epic}`.
   - `lead`: the id of a person, or `me` with a person's API key.

@@ -1,6 +1,7 @@
 import {
     observeWindowOffset,
     observeWindowRect,
+    type Range,
     useVirtualizer,
     type VirtualizerOptions,
     windowScroll,
@@ -30,13 +31,18 @@ type PageVirtualizerOptions = {
     count: number
     rowEstimatePx: number
     getItemKey: (index: number) => string | number
+    rangeExtractor?: (range: Range) => number[]
 }
 
-/** Virtualizes a list that scrolls with its nearest scrolling ancestor, or with the page. Put `listRef` on the list. */
-export function usePageVirtualizer({ count, rowEstimatePx, getItemKey }: PageVirtualizerOptions) {
+/**
+ * Virtualizes a list that scrolls with its nearest scrolling ancestor, or with the page. Put `listRef` on the list.
+ * The CSS scroll margin of the list is the gap that `scrollToIndex` leaves above a row.
+ */
+export function usePageVirtualizer({ count, rowEstimatePx, getItemKey, rangeExtractor }: PageVirtualizerOptions) {
     const [list, listRef] = useState<HTMLElement | null>(null)
     const [scroll, setScroll] = useState<PageScroll>()
     const [scrollMargin, setScrollMargin] = useState(0)
+    const [scrollPaddingStart, setScrollPaddingStart] = useState(0)
 
     useLayoutEffect(() => {
         if (!list) return
@@ -49,6 +55,7 @@ export function usePageVirtualizer({ count, rowEstimatePx, getItemKey }: PageVir
         if (!list || !scroll) return
         const parentTop = scroll.isDocument ? 0 : scroll.parent.getBoundingClientRect().top
         setScrollMargin(list.getBoundingClientRect().top - parentTop + scroll.parent.scrollTop)
+        setScrollPaddingStart(Number.parseFloat(getComputedStyle(list).scrollMarginTop))
     })
 
     const virtualizer = useVirtualizer({
@@ -58,8 +65,10 @@ export function usePageVirtualizer({ count, rowEstimatePx, getItemKey }: PageVir
         getScrollElement: () => (scroll?.isDocument ? (window as unknown as HTMLElement) : (scroll?.parent ?? null)),
         initialOffset: () => scroll?.parent.scrollTop ?? 0,
         scrollMargin,
+        scrollPaddingStart,
         estimateSize: () => rowEstimatePx,
         getItemKey,
+        ...(rangeExtractor && { rangeExtractor }),
         overscan: OVERSCAN_ROWS,
     })
 

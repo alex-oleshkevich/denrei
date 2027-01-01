@@ -6,7 +6,8 @@ import { sampleIssues, sampleUser } from "@/test/sample-data"
 import { AppAt, screen } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import { EpicPage } from "./EpicPage"
-import { sampleEpic } from "./epics-sample"
+import { sampleEpicActivity, sampleEpicComments } from "./epic-feed-sample"
+import { noCounts, sampleEpic } from "./epics-sample"
 
 const EPICS_URL = "/api/workspaces/:slug/projects/:projectId/epics"
 const EPIC_URL = `${EPICS_URL}/:epicId`
@@ -15,11 +16,11 @@ const EPIC_ISSUE_COUNT = 4
 let workspaceNumber = 0
 
 // The data layer caches collections per workspace across stories, so each story gets a workspace of its own.
-const epicPage = (epic_id = "e1") => {
+const epicPage = (epic_id = "e1", search?: Record<string, string>) => {
     workspaceNumber += 1
     const slug = `story-epic-${workspaceNumber}`
     const user = { ...sampleUser, workspaces: [{ ...(sampleUser.workspaces[0] as WorkspaceMembership), slug }] }
-    return () => <AppAt to={Route.to} params={{ workspace: slug, key: "MOB", epic_id }} user={user} />
+    return () => <AppAt to={Route.to} params={{ workspace: slug, key: "MOB", epic_id }} search={search} user={user} />
 }
 
 const epic = sampleEpic({
@@ -30,6 +31,7 @@ const epic = sampleEpic({
     lead_id: sampleUser.user_id,
     counted_issues: EPIC_ISSUE_COUNT,
     completed_issues: 1,
+    category_counts: { ...noCounts, backlog: 1, unstarted: 1, started: 1, completed: 1 },
 })
 const issuesInEpic = (ids: readonly number[]) =>
     sampleIssues.map((issue, index) => ({ ...issue, epic_id: ids.includes(index) ? "e1" : null }))
@@ -59,7 +61,12 @@ const mockEpics = (epics = [epic], issues = issuesInEpic([0, 1, 2, 3])) =>
 const meta = preview.meta({
     title: "Pages/Epics/Epic",
     component: EpicPage,
-    args: { workspace: "acme", projectKey: "MOB", epic_id: "e1" },
+    args: {
+        workspace: "acme",
+        projectKey: "MOB",
+        epic_id: "e1",
+        viewer: { user_id: sampleUser.user_id, role: "owner" },
+    },
     parameters: screen,
     render: epicPage(),
 })
@@ -68,6 +75,22 @@ export const Loaded = meta.story({
     beforeEach({ msw }) {
         msw.use(...mockEpics())
     },
+})
+
+export const ActivityTab = meta.story({
+    render: epicPage("e1", { tab: "activity" }),
+    beforeEach({ msw }) {
+        msw.use(
+            ...mockEpics(),
+            http.get(`${EPIC_URL}/activity`, () => HttpResponse.json(sampleEpicActivity)),
+            http.get(`${EPIC_URL}/comments`, () => HttpResponse.json(sampleEpicComments)),
+        )
+    },
+})
+
+export const ActivityTabMobile = meta.story({
+    ...ActivityTab.input,
+    globals: { viewport: { value: "mobile1", isRotated: false } },
 })
 
 const PAGE_ID = "01900000-0000-7000-8000-000000000099"
@@ -91,7 +114,12 @@ export const LinksInDescription = meta.story({
 export const NoIssues = meta.story({
     render: epicPage(),
     beforeEach({ msw }) {
-        msw.use(...mockEpics([{ ...epic, state: "planned", counted_issues: 0, completed_issues: 0 }], issuesInEpic([])))
+        msw.use(
+            ...mockEpics(
+                [{ ...epic, state: "planned", counted_issues: 0, completed_issues: 0, category_counts: noCounts }],
+                issuesInEpic([]),
+            ),
+        )
     },
 })
 

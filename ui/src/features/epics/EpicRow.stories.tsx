@@ -1,6 +1,6 @@
 import preview from "../../../.storybook/preview"
 import { EpicRow } from "./EpicRow"
-import { sampleEpic, samplePeople } from "./epics-sample"
+import { noCounts, sampleEpic, samplePeople } from "./epics-sample"
 
 const meta = preview.meta({
     title: "Blocks/Epics/Epic row",
@@ -31,6 +31,7 @@ export const Planned = meta.story({
             state: "planned",
             counted_issues: 0,
             completed_issues: 0,
+            category_counts: noCounts,
         }),
     },
 })
@@ -43,6 +44,7 @@ export const Done = meta.story({
             state: "done",
             counted_issues: 6,
             completed_issues: 6,
+            category_counts: { ...noCounts, completed: 6 },
         }),
     },
 })
@@ -55,6 +57,7 @@ export const AllCanceled = meta.story({
             state: "done",
             counted_issues: 0,
             completed_issues: 0,
+            category_counts: { ...noCounts, canceled: 2 },
         }),
     },
 })
