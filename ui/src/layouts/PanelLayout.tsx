@@ -71,7 +71,7 @@ export function PanelLayout({ isZen, tabs, children }: PanelLayoutProps) {
     )
 }
 
-export const useHasPanel = () => useContext(PanelSlotsContext) !== null
+export const useHasPanel = () => useContext(PanelSlotsContext) !== undefined
 
 export type ShellHeaderProps = {
     crumbs: readonly BreadcrumbItem[]
