@@ -1,5 +1,5 @@
 import { type AgentChange, START_BADGE, useAgentMotion, ValueSwap } from "@denrei/kit/components/app/agent-change"
-import { ListRow, RowTitleLink } from "@denrei/kit/components/app/list"
+import { ListRow, RESPONSIVE_ROW, RowTitleLink } from "@denrei/kit/components/app/list"
 import { Person, type PersonData } from "@denrei/kit/components/app/people"
 import { type LabelData, LabelPills, Pill } from "@denrei/kit/components/app/pills"
 import { PullRequestLink, type PullRequestLinkProps } from "@denrei/kit/components/app/pull-requests"
@@ -178,14 +178,7 @@ export const IssueRow = memo(function IssueRow({
         (pullRequest ? <PullRequestLink {...pullRequest} /> : <span className="size-5 shrink-0" />)
     const shownSpend = hide?.includes("spend") ? undefined : spend
     return (
-        <ListRow
-            {...props}
-            className={cn(
-                "@max-md/panel:h-auto @max-md/panel:min-h-[calc(var(--spacing-row)*1.6)] max-md:h-auto max-md:min-h-[calc(var(--spacing-row)*1.6)] max-md:py-2.5",
-                motion.className,
-                className,
-            )}
-        >
+        <ListRow {...props} className={cn(RESPONSIVE_ROW, motion.className, className)}>
             {motion.badge}
             {propertyTrigger(
                 wrapProperty,

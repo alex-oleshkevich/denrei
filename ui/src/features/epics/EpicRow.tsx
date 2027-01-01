@@ -1,4 +1,4 @@
-import { ListRow, RowTitleLink } from "@denrei/kit/components/app/list"
+import { ListRow, RESPONSIVE_ROW, RowTitleLink } from "@denrei/kit/components/app/list"
 import { Person } from "@denrei/kit/components/app/people"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { HueDot, Pill } from "@denrei/kit/components/app/pills"
@@ -24,13 +24,7 @@ const EpicRowView = memo(function EpicRowView({ epic, lead, link, getActions, cl
     const { title, hue, state, target_date, counted_issues, completed_issues } = epic
     const progressLabel = `Progress of ${title}: ${completed_issues} of ${counted_issues} issues completed`
     return (
-        <ListRow
-            {...props}
-            className={cn(
-                "shrink-0 @max-md/panel:h-auto @max-md/panel:min-h-14 @max-md/panel:py-2 max-md:h-auto max-md:min-h-14 max-md:py-2",
-                className,
-            )}
-        >
+        <ListRow {...props} className={cn("shrink-0", RESPONSIVE_ROW, className)}>
             <HueDot hue={hue} />
             <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <RowTitleLink
