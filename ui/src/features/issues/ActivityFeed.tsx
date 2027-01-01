@@ -204,9 +204,7 @@ export function ActivityFeed<Entry extends FeedEntry>({
                                         time={compactAgo(reply.created_at)}
                                         timeTitle={new Date(reply.created_at).toLocaleString()}
                                         body={body(reply)}
-                                        onDelete={
-                                            canDelete(reply) ? () => setDeletingId(reply.comment_id) : undefined
-                                        }
+                                        onDelete={canDelete(reply) ? () => setDeletingId(reply.comment_id) : undefined}
                                     />
                                 )}
                             </WithAgentChange>
@@ -219,9 +217,7 @@ export function ActivityFeed<Entry extends FeedEntry>({
                                     setClosedReplyId(comment.comment_id)
                                 }}
                                 onSubmit={(text) =>
-                                    onPost(text, [], comment.comment_id).then(() =>
-                                        closeReply(comment.comment_id),
-                                    )
+                                    onPost(text, [], comment.comment_id).then(() => closeReply(comment.comment_id))
                                 }
                                 references={references}
                                 renderReference={renderReference}
