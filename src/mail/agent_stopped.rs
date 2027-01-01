@@ -22,6 +22,7 @@ static LINK: LazyLock<Regex> = LazyLock::new(|| {
 pub struct AgentStoppedEmail {
     pub agent_name: String,
     pub issue: String,
+    pub is_asking: bool,
     pub is_failed: bool,
     pub excerpt: String,
     pub url: String,
@@ -35,6 +36,7 @@ impl Mailable for AgentStoppedEmail {
             data! {
                 agent_name => self.agent_name,
                 issue => self.issue,
+                is_asking => self.is_asking,
                 is_failed => self.is_failed,
                 excerpt => self.excerpt,
                 url => self.url,

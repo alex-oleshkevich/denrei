@@ -117,7 +117,7 @@ function WaitingRow({ workspace, item, projectName }: WaitingRowProps) {
 
     return (
         <OverviewRow
-            title={item.title}
+            title={isReview ? item.title : item.question}
             link={link}
             className="mx-0 px-2.5"
             meta={joined([projectName, !isReview && `${item.agent_name} asks`, ...pullRequests])}

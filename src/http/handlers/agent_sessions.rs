@@ -5,9 +5,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::actions::agent_sessions::{
-    AgentChoiceView, NewSession, PromptChange, SendMode, SessionDetail, SessionSummary, agent_choices, change_prompt,
-    find_session, release_queue, remove_prompt, send_prompt, session_detail, session_entry_view, session_summaries,
-    set_options, start_session, steer_prompt, stop_session,
+    AgentChoiceView, NewPrompt, NewSession, PromptChange, SendMode, SessionDetail, SessionSummary, agent_choices,
+    change_prompt, find_session, release_queue, remove_prompt, send_prompt, session_detail, session_entry_view,
+    session_summaries, set_options, start_session, steer_prompt, stop_session,
 };
 use crate::actions::issue_agents;
 use crate::actions::projects::find_project_by_key;
@@ -57,6 +57,8 @@ pub struct SendInput {
     /// What is selected on the board of the plan: items, or a part as `mockup id/part id`.
     plan_item_ids: Option<Vec<String>>,
     mode: Option<SendMode>,
+    /// The open question that this message answers.
+    question_id: Option<Uuid>,
 }
 
 #[laravel::input]
@@ -163,10 +165,13 @@ pub async fn message(
         workspace.id,
         session_id,
         user.id,
-        &input.text,
-        &input.file_ids,
-        input.plan_item_ids.as_deref().unwrap_or_default(),
-        input.mode.unwrap_or(SendMode::Queue),
+        NewPrompt {
+            text: &input.text,
+            file_ids: &input.file_ids,
+            plan_item_ids: input.plan_item_ids.as_deref().unwrap_or_default(),
+            mode: input.mode.unwrap_or(SendMode::Queue),
+            question_id: input.question_id,
+        },
     )
     .await?;
     let entry = session_entry_view(workspace.id, entry_id)
@@ -242,7 +247,7 @@ pub async fn destroy_message(
     let (workspace, _) = active_membership(&params.slug.0, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    remove_prompt(workspace.id, params.session_id, params.entry_id).await?;
+    remove_prompt(workspace.id, params.session_id, user.id, params.entry_id).await?;
 
     Ok(NoContent)
 }

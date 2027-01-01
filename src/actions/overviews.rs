@@ -84,7 +84,7 @@ struct Review {
 #[derive(db::FromRow, Serialize)]
 struct Answer {
     session_id: Uuid,
-    title: String,
+    question: String,
     agent_name: String,
     project_key: Option<String>,
     since: Timestamp,
@@ -708,15 +708,17 @@ async fn waiting(workspace_id: Uuid, project_id: Option<Uuid>, user_id: Uuid) ->
     .select_as::<Review>()
     .await?;
     let answers = db::query!(
-        "SELECT s.id AS session_id, s.title, agent.name AS agent_name, p.key AS project_key, \
-                s.last_activity_at AS since \
+        "SELECT s.id AS session_id, q.body ->> 'question' AS question, agent.name AS agent_name, \
+                p.key AS project_key, q.created_at AS since \
          FROM agent_sessions s \
+         JOIN session_entries q ON q.workspace_id = s.workspace_id AND q.session_id = s.id \
+             AND q.kind = 'question' AND q.body ->> 'answer' IS NULL \
          JOIN users agent ON agent.id = s.agent_id \
          LEFT JOIN projects p ON p.id = s.project_id \
          WHERE s.workspace_id = {workspace_id} AND s.started_by_id = {user_id} \
-           AND s.status = 'asking' AND s.closed_at IS NULL \
+           AND s.status IN ('asking', 'error') AND s.closed_at IS NULL \
            AND ({project_id}::uuid IS NULL OR s.project_id = {project_id}) \
-         ORDER BY s.last_activity_at, s.id LIMIT {limit}"
+         ORDER BY q.created_at, s.id LIMIT {limit}"
     )
     .select_as::<Answer>()
     .await?;

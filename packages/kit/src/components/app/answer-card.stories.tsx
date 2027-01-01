@@ -7,12 +7,12 @@ const meta = preview.meta({
     tags: ["autodocs"],
     component: AnswerCard,
     args: {
-        label: "Waiting for approval",
-        title: "Run `rm -rf build && npm run build` in the project folder?",
+        label: "Question",
+        title: "Which database should the tests use?",
         choices: [
-            { id: "allow_once", label: "Allow once" },
-            { id: "allow_always", label: "Always allow" },
-            { id: "reject", label: "Reject" },
+            { id: "local", label: "Local", hint: "Fast, and every run starts empty.", isRecommended: true },
+            { id: "shared", label: "Shared", hint: "Slower, with real data." },
+            { id: "none", label: "No database" },
         ],
         onChoose: fn(),
     },
@@ -25,40 +25,48 @@ const meta = preview.meta({
     ],
 })
 
-export const Approval = meta.story({})
+export const Options = meta.story({})
 
 export const FocusRing = meta.story({})
 
-export const WithNote = meta.story({
-    args: { note: "The runner is offline. Stop the session or wait for it to come back." },
-})
-
-export const Disabled = meta.story({
+export const LabelsOnly = meta.story({
     args: {
-        disabled: true,
-        note: "The runner is offline. Stop the session or wait for it to come back.",
-    },
-})
-
-export const AnswerByKey = meta.story({})
-
-export const LongCommand = meta.story({
-    args: {
-        title: `cd /work/mobile && ${"DATABASE_URL=postgres://localhost/test ".repeat(4)}pnpm exec vitest run ${"src/features/authentication/".repeat(6)}\njust verify`,
         choices: [
-            { id: "allow_once", label: "Allow once" },
-            {
-                id: "allow_always",
-                label: "Always allow every command that starts with pnpm exec vitest run in this project folder",
-            },
-            { id: "reject", label: "Reject" },
+            { id: "yes", label: "Yes" },
+            { id: "no", label: "No" },
         ],
     },
 })
 
-export const LongCommandMobile = meta.story({
-    ...LongCommand.input,
+export const NoOptions = meta.story({
+    args: { choices: [], note: "Write your answer below." },
+})
+
+export const WithNote = meta.story({
+    args: { note: "Or write your own answer below." },
+})
+
+export const Disabled = meta.story({
+    args: { disabled: true, note: "You cannot answer now." },
+})
+
+export const AnswerByKey = meta.story({})
+
+const longText = (length: number) => "A long answer that must wrap on a phone. ".repeat(5).slice(0, length)
+
+export const LongContent = meta.story({
+    args: {
+        title: `Which of these should happen for ${"src/features/authentication/".repeat(6)}\nbefore the release?`,
+        choices: [
+            { id: "first", label: longText(100), hint: longText(200), isRecommended: true },
+            { id: "second", label: "x".repeat(100), hint: "y".repeat(200) },
+        ],
+    },
+})
+
+export const LongContentMobile = meta.story({
+    ...LongContent.input,
     globals: { viewport: { value: "mobile1", isRotated: false } },
 })
 
-export const Dark = meta.story({ ...Approval.input, globals: { theme: "dark" } })
+export const Dark = meta.story({ ...Options.input, globals: { theme: "dark" } })

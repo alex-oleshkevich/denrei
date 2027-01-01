@@ -11,9 +11,11 @@ use crate::actions::agents::{agent_setting, find_active_agent};
 use crate::actions::members::lock_workspace;
 use crate::actions::plans::note::{plan_note, references_note, selection_note};
 use crate::actions::references::plan_references;
+use crate::actions::session_questions::resting_status;
 use crate::actions::{assistant_code, inference};
 use crate::http::agent_skill::PLANNING_GUIDE;
 use crate::http::mcp::assistant;
+use crate::jobs::email_agent_stopped::EmailAgentStopped;
 use crate::models::{
     AgentSession, AiProvider, Plan, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus,
 };
@@ -67,7 +69,11 @@ impl RunAssistant {
             let Some(mut session) = find_session(workspace_id, session_id).await? else {
                 return Ok(None);
             };
-            if session.provider_id.is_none() || !matches!(session.status, SessionStatus::Idle | SessionStatus::Error) {
+            let is_resting = matches!(
+                session.status,
+                SessionStatus::Idle | SessionStatus::Asking | SessionStatus::Error
+            );
+            if session.provider_id.is_none() || !is_resting {
                 return Ok(None);
             }
             if SessionEntry::query()
@@ -216,7 +222,11 @@ impl RunAssistant {
             .filter(
                 SessionEntry::workspace_id.eq(self.workspace_id)
                     & SessionEntry::session_id.eq(self.session_id)
-                    & SessionEntry::kind.is_in([SessionEntryKind::Prompt, SessionEntryKind::Reply])
+                    & SessionEntry::kind.is_in([
+                        SessionEntryKind::Prompt,
+                        SessionEntryKind::Reply,
+                        SessionEntryKind::Question,
+                    ])
                     & SessionEntry::sent_at.is_not_null(),
             )
             .order_by(SessionEntry::sent_at.desc())
@@ -236,7 +246,8 @@ impl RunAssistant {
                 "assistant"
             };
             let selected: Vec<String> = serde_json::from_value(entry.body["plan_item_ids"].clone()).unwrap_or_default();
-            let text = entry.body["text"].as_str().unwrap_or_default();
+            let text = entry.body["text"].as_str().or_else(|| entry.body["question"].as_str());
+            let text = text.unwrap_or_default();
             let content = match selection_note(&selected) {
                 Some(note) => format!("{note}\n\n{text}"),
                 None => text.to_owned(),
@@ -383,8 +394,9 @@ impl RunAssistant {
                 Ok((input, output)) => {
                     let input_tokens = session.input_tokens.unwrap_or_default().saturating_add(input);
                     let output_tokens = session.output_tokens.unwrap_or_default().saturating_add(output);
+                    let status = resting_status(&session).await?;
                     update!(session {
-                        status: SessionStatus::Idle,
+                        status,
                         input_tokens,
                         output_tokens,
                         last_activity_at: laravel::now()
@@ -420,6 +432,7 @@ impl RunAssistant {
                 }
             }
             record_change(tx, workspace_id, &changes).await?;
+            EmailAgentStopped::dispatch_for(&session).await?;
             if !waiting_prompts(workspace_id, session_id).await?.is_empty() {
                 Self::enqueue(&session).await?;
             }

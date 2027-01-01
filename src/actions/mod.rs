@@ -44,6 +44,7 @@ pub mod runner_sessions;
 pub mod runners;
 pub mod search;
 pub mod secrets;
+pub mod session_questions;
 pub mod trash;
 pub mod webhook_deliveries;
 pub mod webhook_messages;

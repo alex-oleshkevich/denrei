@@ -6,8 +6,12 @@
 {% endblock %}
 
 {% block content %}
+{% if is_asking %}
+<h1>{{ agent_name }} asks about {{ issue }}</h1>
+{% else %}
 <h1>{{ agent_name }} stopped work on {{ issue }}</h1>
 <p>{{ "The session failed." if is_failed else "The session finished." }}</p>
+{% endif %}
 {% if excerpt %}<p>{{ excerpt }}</p>{% endif %}
 {{ mail.button("Open session", url) }}
 {% endblock %}

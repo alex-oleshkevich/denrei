@@ -8,7 +8,6 @@ import { commandActions, usePageCommandContext } from "@/commands"
 import type { SessionStatus, SessionSummary } from "./sessions-data"
 import { reportFailure } from "./WaitingMessagesConnected"
 
-const STOPPABLE: readonly SessionStatus[] = ["running", "asking"]
 const SESSION_MENU_IDS = ["session-stop", "session-release-queue"]
 
 export type SessionStopProps = {
@@ -30,7 +29,8 @@ export function useSessionActions({ session, onStop, canRelease, onRelease, keep
     if (stoppedFrom !== null && stoppedFrom !== session.status) setStoppedFrom(null)
     const isStopping = stoppedFrom === session.status
 
-    const canStop = STOPPABLE.includes(session.status) && !isStopping
+    const isRunning = session.status === "running"
+    const canStop = isRunning && !isStopping
 
     const stop = () => {
         setStoppedFrom(session.status)
@@ -50,7 +50,7 @@ export function useSessionActions({ session, onStop, canRelease, onRelease, keep
     const label = isStopping ? "Stopping…" : "Stop"
 
     return {
-        stopButton: STOPPABLE.includes(session.status) ? (
+        stopButton: isRunning ? (
             <Button variant="ghost" disabled={isStopping} onClick={stop} className="disabled:opacity-100">
                 {isStopping ? <LoaderCircle className="motion-safe:animate-spin" /> : <Square />}
                 {keepsLabel ? label : <CollapsibleLabel>{label}</CollapsibleLabel>}

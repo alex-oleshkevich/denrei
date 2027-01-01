@@ -301,12 +301,12 @@ only. A new term goes here before a schema or code uses it.
 
 **Session status**
 : Where a session stands: `idle` (no prompt in flight), `running` (a prompt in flight), `asking`
-  (an approval is open), `error` (the last prompt failed) or `closed`. While its runner is
+  (a question is open and no turn runs), `error` (the last prompt failed) or `closed`. While its runner is
   offline, an idle or running session shows "Offline", which is not a status.
   _Avoid_: state
 
 **Session entry**
-: One item of a session's chat: a prompt, a reply, a thought, a tool call, an approval, an error,
+: One item of a session's chat: a prompt, a reply, a thought, a tool call, a question, an error,
   a model or effort change, or a stop.
 
 **Session step**
@@ -335,10 +335,10 @@ only. A new term goes here before a schema or code uses it.
 : One action the agent took in a session, such as reading a file, editing, searching or running a
   command, with its output. Denrei keeps up to 1 MiB of output per tool call.
 
-**Approval**
-: A question the agent asks before it runs a tool, with the choices it offers. Any member answers
-  it in the session.
-  _Avoid_: permission request
+**Question**
+: What an agent asks a person in a session, with the choices it offers, if any. The next message
+  that a person sends to the session answers it.
+  _Avoid_: approval, permission request
 
 **Assistant page**
 : The chat page at `/assistant`. Each chat starts an ordinary session with the chosen agent and

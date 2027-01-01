@@ -8,6 +8,7 @@ use app::actions::agent_sessions::close_idle_sessions;
 use app::actions::files::{MAX_ATTACHMENTS_PER_MESSAGE, SESSION_IMAGE_LIMIT_BYTES, TEXT_LIMIT_BYTES, sweep_files};
 use app::actions::runners::delete_runner;
 use app::jobs::assistant::{RunAssistant, recover_interrupted_turns};
+use app::jobs::email_agent_stopped::EmailAgentStopped;
 use app::models::{
     AgentMemory, AgentSession, File, Reference, ReferenceKind, SessionEntry, SessionEntryKind, SessionStatus,
     SteerState, User, UserKind, Workspace,
@@ -20,7 +21,7 @@ use http::{
     a_project, an_issue, an_uploaded_file, app_allowing_private_urls, confirm, issue_url, put_bytes, request_upload,
 };
 use laravel::db;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::queue;
 use laravel::str::{Uuid, uuid};
 use laravel::testing::TestResponse;
@@ -267,6 +268,52 @@ async fn an_assistant_uses_workspace_tools_and_replies_without_a_runner(app: App
     assert_eq!(detail["entries"][1]["text"], "Fix the login");
 }
 
+// GIVEN an Assistant that Ada mentioned on PAY-1
+// WHEN its turn calls question_ask and ends
+// THEN the session is asking, and the email about a stopped agent is queued
+#[laravel::test(app = app_allowing_private_urls)]
+async fn an_assistant_asks_and_the_starter_gets_an_email(app: Application) {
+    let queue = queue::fake();
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let project = a_project(&app, "acme", &ada, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &ada, "Fix the login").await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
+    let base = format!("http://{}/v1", listener.local_addr().expect("an address"));
+    let handler = |Json(request): Json<Value>| async move {
+        let messages = request["messages"].as_array().expect("messages");
+        if messages.last().expect("a message")["role"] == "tool" {
+            return "data: {\"choices\":[{\"delta\":{\"content\":\"I wait.\"}}]}\n\ndata: [DONE]\n\n".to_owned();
+        }
+        let arguments = json!({ "question": "Which currency?" }).to_string();
+        let call =
+            json!({"index":0,"id":"call_1","type":"function","function":{"name":"question_ask","arguments":arguments}});
+        let event = json!({"choices":[{"delta":{"tool_calls":[call]}}]});
+        format!("data: {event}\n\ndata: [DONE]\n\n")
+    };
+    let server = Router::new().route("/v1/chat/completions", post(handler));
+    tokio::spawn(async move { axum::serve(listener, server).await });
+    let agent = an_assistant(&app, &ada, &base).await;
+    let body = format!(
+        "[[user:{}]] Review the issue",
+        agent["user_id"].as_str().expect("an id")
+    );
+    http::a_comment(&app, "acme", &project, &issue, &ada, json!({ "body": body })).await;
+    let session_id = AgentSession::query().get().await.expect("sessions")[0].id;
+
+    RunAssistant {
+        workspace_id: acme.id,
+        session_id,
+    }
+    .handle()
+    .await
+    .expect("the assistant turn");
+
+    let session = AgentSession::find_or_fail(session_id).await.expect("a session");
+    assert_eq!(session.status, SessionStatus::Asking);
+    queue.assert_pushed_where::<EmailAgentStopped>(|job| job.session_id == session_id);
+}
+
 // GIVEN an agent with a runner that is offline
 // WHEN a member starts a session with a multi-line prompt and then lists and opens it
 // THEN the session is created with the first line as its title and a queued prompt entry,
@@ -405,6 +452,37 @@ async fn the_sweep_closes_a_session_idle_past_the_limit(app: Application) {
         .acting_as(&ada)
         .await
         .assert_status(409);
+}
+
+// GIVEN a session that has waited 4 days for an answer to its question, in a workspace that closes after 3
+// WHEN the sweep runs
+// THEN it stays open
+#[laravel::test]
+async fn the_sweep_keeps_a_session_with_an_open_question(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let started = start(&app, &ada, &builder, "Hello").await;
+    mark_sent(&started).await;
+    let mut session = session_row(&started).await;
+    create!(SessionEntry {
+        workspace_id: acme.id,
+        session_id: session.id,
+        kind: SessionEntryKind::Question,
+        body: json!({ "question": "Which currency?", "options": [], "answer": null }),
+    })
+    .await
+    .expect("a question");
+    update!(session {
+        status: SessionStatus::Asking
+    })
+    .await
+    .expect("an update");
+    age(&session.id.to_string(), 4).await;
+
+    close_idle_sessions().await.expect("a sweep");
+
+    assert_eq!(session_row(&started).await.status, SessionStatus::Asking);
 }
 
 // GIVEN two started sessions idle for 4 days in a workspace that closes after 3, each with a waiting message,

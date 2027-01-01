@@ -12,7 +12,7 @@ pub enum SessionEntryKind {
     Reply,
     Thought,
     Tool,
-    Approval,
+    Question,
     Error,
     Options,
     Stop,

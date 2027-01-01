@@ -151,6 +151,35 @@ async fn a_stopped_agent_emails_the_starter_after_a_minute(app: Application) {
     mail.assert_sent_times::<AgentStoppedEmail>(1);
 }
 
+// GIVEN a session on issue DEN-1 with the open question "Which currency?", whose starter has no tab open
+// WHEN the email job runs after the turn ended, and after a turn that failed
+// THEN both emails say that Builder asks and hold the question, not the last reply
+#[laravel::test(app = configured_app)]
+async fn an_asking_agent_emails_its_question(app: Application) {
+    let world = world(&app).await;
+    let mail = mail::fake();
+    let mut session = world
+        .a_session(&world.owner, Some(world.issue_id), "I read the invoices.")
+        .await;
+    let question = json!({ "question": "Which currency?", "options": [], "answer": null });
+    world.an_entry(&session, SessionEntryKind::Question, question).await;
+    for status in [SessionStatus::Asking, SessionStatus::Error] {
+        update!(session { status }).await.expect("an update");
+        run_job(&session).await;
+    }
+
+    mail.assert_sent_times::<AgentStoppedEmail>(2);
+    for email in &mail.sent::<AgentStoppedEmail>() {
+        let html = email.html().expect("a body");
+        assert!(email.has_to("owner@example.com"));
+        assert!(
+            html.contains("Builder asks") && html.contains("Which currency?"),
+            "{html}"
+        );
+        assert!(!html.contains("I read the invoices."), "{html}");
+    }
+}
+
 // GIVEN stopped sessions where the switch is off, the starter was removed or is an agent,
 // a person pressed Stop, there is no issue, or the starter has a tab open
 // WHEN the email job runs for each

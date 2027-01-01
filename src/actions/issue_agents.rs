@@ -8,7 +8,8 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::actions::agent_sessions::{
-    SessionSummary, attached_file_ids, entry_change, find_session, insert_prompt, reopen, session_change, summaries,
+    SessionSummary, answered_question_id, attached_file_ids, entry_change, find_session, insert_prompt, reopen,
+    session_change, summaries,
 };
 use crate::actions::agents::find_active_agent;
 use crate::actions::files::attach_files_to_entry;
@@ -39,6 +40,7 @@ struct SessionFacts {
     has_waiting_prompt: bool,
     is_held: bool,
     reply_tail: Option<String>,
+    open_question: Option<String>,
     answered_at: Option<Timestamp>,
     run_started_at: Option<Timestamp>,
     has_unanswered_prompt: bool,
@@ -80,10 +82,11 @@ pub async fn issue_agents(workspace_id: Uuid, issue: &Issue) -> laravel::Result<
                 .run_started_at
                 .filter(|_| is_running(session))
                 .unwrap_or(session.last_activity_at);
-            let question = facts
-                .reply_tail
-                .filter(|_| session.status == SessionStatus::Idle)
-                .and_then(|reply| closing_question(&reply));
+            let question = match session.status {
+                SessionStatus::Asking => facts.open_question,
+                SessionStatus::Idle => facts.reply_tail.and_then(|reply| closing_question(&reply)),
+                _ => None,
+            };
 
             (since, question, is_waiting, can_run_again)
         })
@@ -151,7 +154,7 @@ pub async fn run_again(workspace_id: Uuid, session_id: Uuid, user_id: Uuid) -> l
 }
 
 fn is_running(session: &AgentSession) -> bool {
-    matches!(session.status, SessionStatus::Running | SessionStatus::Asking)
+    session.status == SessionStatus::Running
 }
 
 fn can_run_again(session: &AgentSession, facts: &SessionFacts) -> bool {
@@ -171,6 +174,7 @@ async fn session_facts(workspace_id: Uuid, session_ids: &[Uuid]) -> laravel::Res
              EXISTS (SELECT 1 FROM session_entries h WHERE h.workspace_id = {workspace_id} AND h.session_id = s.id AND h.kind = 'stop' AND h.body ->> 'holds_queue' = 'true') AS is_held,
              CASE WHEN answer.kind = 'reply' THEN right(answer.body ->> 'text', {MAX_REPLY_TAIL_CHARS}::int) END AS reply_tail,
              answer.sent_at AS answered_at,
+             (SELECT q.body ->> 'question' FROM session_entries q WHERE q.workspace_id = {workspace_id} AND q.session_id = s.id AND q.kind = 'question' AND q.body ->> 'answer' IS NULL LIMIT 1) AS open_question,
              run.sent_at AS run_started_at,
              unanswered.has_unanswered_prompt,
              unanswered.has_output,
@@ -220,9 +224,17 @@ async fn unanswered_prompts(
         .limit(MAX_RERUN_PROMPTS)
         .get()
         .await?;
+    // A question has one answer, the last one that a person gave.
+    let last_answers: HashMap<Uuid, Uuid> = prompts
+        .iter()
+        .filter_map(|prompt| Some((answered_question_id(&prompt.body)?, prompt.id)))
+        .collect();
     // An earlier run's copies repeat their originals.
     let mut seen = HashSet::new();
     prompts.retain(|prompt| {
+        if let Some(question_id) = answered_question_id(&prompt.body) {
+            return last_answers.get(&question_id) == Some(&prompt.id);
+        }
         let text = prompt.body["text"].as_str().map(str::to_owned);
 
         seen.insert((text, attached_file_ids(&prompt.body)))
