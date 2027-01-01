@@ -22,6 +22,7 @@ import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu"
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from "../ui/input-group"
+import { useSheetMenu } from "../ui/mobile-sheet"
 import { toast } from "../ui/toast"
 import { type RowMenuAction, RowMenuItems } from "./row-menu"
 
@@ -78,16 +79,16 @@ type SendButtonProps = {
 }
 
 function SendButton({ label, showsLabel, isDisabled, onSend, getMenu, onStop }: SendButtonProps) {
-    const [isOpen, setOpen] = useState(false)
+    const menu = useSheetMenu()
 
     const handle = {
         openChange(next: boolean, details: Menu.Root.ChangeEventDetails) {
             if (next && details.reason === "trigger-press") return
-            setOpen(next)
+            menu.setOpen(next)
         },
         contextMenu(event: MouseEvent<HTMLButtonElement>) {
             event.preventDefault()
-            setOpen(true)
+            menu.setOpen(true)
         },
         // Base UI opens at the last item on ArrowUp; the menu opens at its first
         keyDown(event: BaseUIEvent<KeyboardEvent<HTMLButtonElement>>) {
@@ -139,11 +140,15 @@ function SendButton({ label, showsLabel, isDisabled, onSend, getMenu, onStop }: 
     if (!getMenu) return button
 
     return (
-        <DropdownMenu open={isOpen} onOpenChange={handle.openChange}>
+        <DropdownMenu
+            open={menu.isOpen}
+            onOpenChange={handle.openChange}
+            onOpenChangeComplete={menu.onOpenChangeComplete}
+        >
             <DropdownMenuTrigger render={button} />
-            {isOpen && (
+            {menu.isRendered && (
                 <DropdownMenuContent align="end" side="top" className="w-auto min-w-56 max-w-80">
-                    <RowMenuItems actions={getMenu()} onChoose={IGNORE_CHOICE} />
+                    <RowMenuItems actions={getMenu()} isClosing={!menu.isOpen} onChoose={IGNORE_CHOICE} />
                 </DropdownMenuContent>
             )}
         </DropdownMenu>

@@ -4,12 +4,29 @@ import { cn } from "cn"
 
 import { useIsMobile } from "../../hooks/use-is-mobile"
 
-import { MobileSheetHeader, MobileSheetPortal, mobileSheetPopup, mobileSheetPositioner } from "./mobile-sheet"
+import {
+  MobileSheetHeader,
+  MobileSheetPortal,
+  mobileSheetPopup,
+  mobileSheetPositioner,
+  SheetActions,
+  useSheetActions,
+} from "./mobile-sheet"
 
-function Popover({ modal, ...props }: PopoverPrimitive.Root.Props) {
+function Popover({ modal, actionsRef, ...props }: PopoverPrimitive.Root.Props) {
   // On phones a popover is a bottom sheet, so focus must stay inside it. Locking the page scroll too would restyle the page on each open.
   const isMobile = useIsMobile()
-  return <PopoverPrimitive.Root data-slot="popover" modal={modal ?? (isMobile ? "trap-focus" : false)} {...props} />
+  const sheetActionsRef = useSheetActions(actionsRef)
+  return (
+    <SheetActions value={sheetActionsRef}>
+      <PopoverPrimitive.Root
+        data-slot="popover"
+        modal={modal ?? (isMobile ? "trap-focus" : false)}
+        actionsRef={sheetActionsRef}
+        {...props}
+      />
+    </SheetActions>
+  )
 }
 
 function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props) {

@@ -10,14 +10,19 @@ import {
     ContextMenuSubTrigger,
     ContextMenuTrigger,
 } from "@denrei/kit/components/ui/context-menu"
+import { isFocusInMenu, useSheetMenu } from "@denrei/kit/components/ui/mobile-sheet"
 import { Check } from "lucide-react"
-import { type ComponentType, memo, useRef, useState } from "react"
+import { type ComponentType, memo, useRef } from "react"
 
 export type ContextMenuAction = RowMenuAction
 
-type ActionListProps = { actions: readonly ContextMenuAction[]; onChoose: (movesFocus: boolean) => void }
+type ActionListProps = {
+    actions: readonly ContextMenuAction[]
+    isClosing: boolean
+    onChoose: (movesFocus: boolean) => void
+}
 
-function ActionList({ actions, onChoose }: ActionListProps) {
+function ActionList({ actions, isClosing, onChoose }: ActionListProps) {
     return actions.map((a) => {
         if (a.type === "separator") return <ContextMenuSeparator key={a.id} />
         if (a.type === "submenu") {
@@ -28,7 +33,7 @@ function ActionList({ actions, onChoose }: ActionListProps) {
                         {a.label}
                     </ContextMenuSubTrigger>
                     <ContextMenuSubContent className="max-h-80">
-                        <ActionList actions={a.items} onChoose={onChoose} />
+                        <ActionList actions={a.items} isClosing={isClosing} onChoose={onChoose} />
                     </ContextMenuSubContent>
                 </ContextMenuSub>
             )
@@ -46,6 +51,7 @@ function ActionList({ actions, onChoose }: ActionListProps) {
                 variant={a.destructive ? "destructive" : "default"}
                 disabled={a.disabled}
                 onClick={() => {
+                    if (isClosing) return
                     onChoose(Boolean(a.movesFocus))
                     a.onSelect()
                 }}
@@ -62,6 +68,7 @@ function ActionList({ actions, onChoose }: ActionListProps) {
 type LazyActionsProps<P> = {
     props: P
     getActions: (props: P) => readonly ContextMenuAction[]
+    isClosing: boolean
     onChoose: (movesFocus: boolean) => void
 }
 
@@ -69,9 +76,9 @@ type LazyActionsProps<P> = {
  * Builds actions only while open, so rows pay nothing for their menu until right-clicked. `getActions` runs during
  * render here, so it may be a hook (subscribe to the store, read router state); the menu then updates live.
  */
-function LazyActions<P>({ props, getActions, onChoose }: LazyActionsProps<P>) {
+function LazyActions<P>({ props, getActions, isClosing, onChoose }: LazyActionsProps<P>) {
     const useActions = getActions
-    return <ActionList actions={useActions(props)} onChoose={onChoose} />
+    return <ActionList actions={useActions(props)} isClosing={isClosing} onChoose={onChoose} />
 }
 
 /**
@@ -83,22 +90,24 @@ export function withContextMenu<P extends object>(
     getActions: (props: P) => readonly ContextMenuAction[],
 ) {
     function WithContextMenu(props: P) {
-        const [open, setOpen] = useState(false)
+        const menu = useSheetMenu()
         const actionMovedFocus = useRef(false)
 
         return (
             <ContextMenu
                 onOpenChange={(next) => {
                     if (next) actionMovedFocus.current = false
-                    setOpen(next)
+                    menu.setOpen(next)
                 }}
+                onOpenChangeComplete={menu.onOpenChangeComplete}
             >
                 <ContextMenuTrigger render={<Component {...props} />} />
-                {open && (
-                    <ContextMenuContent finalFocus={() => !actionMovedFocus.current}>
+                {menu.isRendered && (
+                    <ContextMenuContent finalFocus={() => !actionMovedFocus.current && isFocusInMenu()}>
                         <LazyActions
                             props={props}
                             getActions={getActions}
+                            isClosing={!menu.isOpen}
                             onChoose={(movesFocus) => {
                                 actionMovedFocus.current = movesFocus
                             }}
