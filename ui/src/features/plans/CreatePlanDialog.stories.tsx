@@ -5,7 +5,7 @@ import { ScreenAt } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import { CreatePlanDialog } from "./CreatePlanDialog"
 import { sampleFacts } from "./facts/facts-sample"
-import { largePlan, longPlan, samplePlan } from "./plans-sample"
+import { createdPlan, largePlan, longPlan, pickedPlan, samplePlan } from "./plans-sample"
 
 const meta = preview.meta({
     title: "Blocks/Plans/Create plan dialog",
@@ -30,6 +30,10 @@ const meta = preview.meta({
 })
 
 export const Open = meta.story({})
+
+export const ExistingEpic = meta.story({ args: { plan: pickedPlan } })
+
+export const NothingToCreate = meta.story({ args: { plan: createdPlan } })
 
 export const NoProject = meta.story({ args: { plan: { ...samplePlan, project: null } } })
 

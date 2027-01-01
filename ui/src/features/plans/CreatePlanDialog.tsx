@@ -136,7 +136,7 @@ function CreatePlanForm({
                 memory_fact_ids: decisions.map((fact) => fact.plan_item_id).filter((id) => picked.has(id)),
             })
             toast.add({
-                title: batch === null ? "Nothing was left to create" : "Created the epics and issues",
+                title: batch === null ? "Nothing was left to create" : "Plan submitted",
                 type: "success",
                 actionProps: batch === null ? undefined : { children: "Undo", onClick: () => onUndo(batch) },
             })
@@ -152,6 +152,7 @@ function CreatePlanForm({
             drafts: issuesIn(plan, epic.plan_item_id, false).filter(({ issue }) => issue === null),
         }))
         .filter(({ drafts }) => drafts.length > 0)
+    const canCreate = Boolean(project) && !isSubmitting && epics.length > 0
 
     return (
         <DialogShell
@@ -160,11 +161,11 @@ function CreatePlanForm({
             crumb={plan.title}
             title="Create epics and issues"
             width={DIALOG_WIDTH_PX}
-            initialFocus={createButton}
+            initialFocus={canCreate ? createButton : undefined}
             onSubmit={() => submitApiForm(form)}
             primary={{
                 label: isSubmitting ? "Creating…" : "Create",
-                disabled: !project || isSubmitting,
+                disabled: !canCreate,
                 ref: createButton,
             }}
         >
@@ -203,9 +204,13 @@ function CreatePlanForm({
             </div>
             <FieldServerError form={form} name="project_id" />
             <FieldServerError form={form} name="release_id" />
-            {epics.map(({ plan_item_id, title, drafts }) => (
+            {epics.length === 0 && (
+                <p className="text-fg-tertiary text-ui">There are no issues ready to create.</p>
+            )}
+            {epics.map(({ plan_item_id, title, epic, drafts }) => (
                 <section key={plan_item_id} aria-label={title}>
-                    <h3 className="wrap-anywhere mb-1 font-medium text-fg-primary text-ui">{title}</h3>
+                    <h3 className="wrap-anywhere font-medium text-fg-primary text-ui">{title}</h3>
+                    <p className="mb-1 text-fg-tertiary text-ui">{epic ? "Existing epic" : "New epic"}</p>
                     <ul>
                         {drafts.map((issue) => (
                             <li key={issue.plan_item_id} className="flex items-start gap-3 py-1 text-ui">
