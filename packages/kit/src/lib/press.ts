@@ -10,6 +10,7 @@ const UNPRESSABLE = `:disabled, [aria-disabled="true"], [data-disabled]:not([dat
 
 /** Marks what a finger or pen is on with `data-press`, in the next frame: `:active` waits for about 190 ms. */
 export function installPressFeedback() {
+    const fadeTimers = new WeakMap<Element, number>()
     let pressed: Element | null = null
     let start = { x: 0, y: 0 }
 
@@ -18,9 +19,11 @@ export function installPressFeedback() {
         if (!element) return
         pressed = null
         element.setAttribute("data-press", "off")
-        setTimeout(() => {
-            if (element.getAttribute("data-press") === "off") element.removeAttribute("data-press")
+        const timer = window.setTimeout(() => {
+            fadeTimers.delete(element)
+            element.removeAttribute("data-press")
         }, FADE_END_MS)
+        fadeTimers.set(element, timer)
     }
 
     const press = (event: PointerEvent) => {
@@ -29,6 +32,7 @@ export function installPressFeedback() {
         if (event.pointerType === "mouse") return
         const target = (event.target as Element).closest(TARGET)
         if (!target?.matches(PRESSABLE) || target.matches(UNPRESSABLE)) return
+        window.clearTimeout(fadeTimers.get(target))
         pressed = target
         start = { x: event.clientX, y: event.clientY }
         target.setAttribute("data-press", "on")
