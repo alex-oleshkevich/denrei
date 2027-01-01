@@ -73,10 +73,15 @@ impl EmailAgentStopped {
             return Ok(None);
         };
 
-        // A waiting prompt starts the agent again, and a held queue means a person pressed Stop.
+        // A waiting prompt starts the agent again, unless a hold that no person set (`earlier_only`) keeps it back.
+        // Any other held queue means that a person pressed Stop.
         let is_waiting_or_held = db::query!(
-            "SELECT EXISTS (SELECT 1 FROM session_entries WHERE workspace_id = {workspace_id} AND session_id = {session_id}
-             AND ((kind = 'prompt' AND sent_at IS NULL) OR (kind = 'stop' AND body ->> 'holds_queue' = 'true')))"
+            "SELECT EXISTS (SELECT 1 FROM session_entries e WHERE e.workspace_id = {workspace_id} AND e.session_id = {session_id}
+             AND ((e.kind = 'stop' AND e.body ->> 'holds_queue' = 'true' AND e.body ->> 'earlier_only' IS DISTINCT FROM 'true')
+               OR (e.kind = 'prompt' AND e.sent_at IS NULL
+                   AND (e.body -> 'question' IS NOT NULL
+                        OR NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop'
+                                       AND h.body ->> 'holds_queue' = 'true' AND e.id < h.id)))))"
         )
         .scalar::<bool>()
         .await?

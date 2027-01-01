@@ -448,9 +448,7 @@ pub async fn send_prompt(
         lock_workspace(workspace_id).await?;
         let session = open_session(workspace_id, session_id).await?;
         if let Some(question_id) = question_id {
-            if User::find_or_fail(user_id).await?.kind == UserKind::Agent {
-                return Err(laravel::abort(403));
-            }
+            ensure_person(user_id).await?;
             let open = open_question(workspace_id, session_id).await?;
             if open.is_none_or(|question| question.id != question_id) {
                 return Err(laravel::abort_with(409, "This question is already answered."));
@@ -592,7 +590,7 @@ pub async fn change_prompt(
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let session = open_session(workspace_id, session_id).await?;
-        let mut entry = changeable_prompt(workspace_id, &session, entry_id).await?;
+        let mut entry = changeable_prompt(workspace_id, &session, entry_id, editor_id).await?;
         let is_edit = text.is_some() || file_ids.is_some();
         let steer = if is_edit || entry.steer == Some(SteerState::Requested) {
             None
@@ -633,6 +631,9 @@ pub async fn change_prompt(
 
         if let Some(position) = position {
             let waiting = waiting_prompts(workspace_id, session_id).await?;
+            if waiting.iter().any(is_answer) {
+                ensure_person(editor_id).await?;
+            }
             for id in reorder(&waiting, entry.id, *position as usize).await? {
                 if !changed.contains(&id) {
                     changed.push(id);
@@ -645,11 +646,11 @@ pub async fn change_prompt(
     .await
 }
 
-pub async fn remove_prompt(workspace_id: Uuid, session_id: Uuid, entry_id: Uuid) -> laravel::Result<()> {
+pub async fn remove_prompt(workspace_id: Uuid, session_id: Uuid, user_id: Uuid, entry_id: Uuid) -> laravel::Result<()> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut session = open_session(workspace_id, session_id).await?;
-        let entry = changeable_prompt(workspace_id, &session, entry_id).await?;
+        let entry = changeable_prompt(workspace_id, &session, entry_id, user_id).await?;
         SessionEntry::query()
             .filter(SessionEntry::id.eq(entry.id))
             .delete()
@@ -906,11 +907,8 @@ pub(crate) async fn wake_agent(
     let mut held = None;
     if session.status == SessionStatus::Closed {
         reopen(&mut session).await?;
-        if SessionEntry::query()
-            .filter(is_waiting(workspace_id, session.id))
-            .exists()
-            .await?
-        {
+        let waiting = waiting_prompts(workspace_id, session.id).await?;
+        if waiting.iter().any(|prompt| !is_answer(prompt)) {
             let stop = create!(SessionEntry {
                 workspace_id,
                 session_id: session.id,
@@ -1209,15 +1207,17 @@ async fn append_prompt(
     } else {
         Vec::new()
     };
-    let (queue_position, steer) = if is_steer {
-        (steer_position(&waiting), Some(SteerState::Requested))
-    } else {
-        (waiting.last().map_or(0, |last| last.queue_position + 1), None)
-    };
     let question = if is_person {
         open_question(workspace_id, session.id).await?
     } else {
         None
+    };
+    let (queue_position, steer) = if is_steer {
+        (steer_position(&waiting), Some(SteerState::Requested))
+    } else if question.is_some() {
+        (front_position(&waiting), None)
+    } else {
+        (waiting.last().map_or(0, |last| last.queue_position + 1), None)
     };
     let mut body = prompt_body(&session, text, files)?;
     if let Some(question) = &question {
@@ -1276,10 +1276,23 @@ pub(crate) async fn insert_prompt(
 
 /// What a message in a plan's chat is about.
 const PLAN_ITEM_IDS: &str = "plan_item_ids";
-/// The agent's question that a message answers.
+/// The agent's question that a message answers. An answer is a person's decision that the agent waits for, so it is
+/// more than a waiting message: it goes first, no automatic hold keeps it back, and only a person changes it.
 const QUESTION: &str = "question";
 
-pub(crate) fn answered_question_id(prompt: &Value) -> Option<Uuid> {
+pub(crate) fn is_answer(prompt: &SessionEntry) -> bool {
+    answered_question_id(&prompt.body).is_some()
+}
+
+async fn ensure_person(user_id: Uuid) -> laravel::Result<()> {
+    if User::find_or_fail(user_id).await?.kind == UserKind::Agent {
+        return Err(laravel::abort(403));
+    }
+
+    Ok(())
+}
+
+fn answered_question_id(prompt: &Value) -> Option<Uuid> {
     prompt[QUESTION]["entry_id"].as_str()?.parse().ok()
 }
 
@@ -1492,8 +1505,12 @@ async fn changeable_prompt(
     workspace_id: Uuid,
     session: &AgentSession,
     entry_id: Uuid,
+    user_id: Uuid,
 ) -> laravel::Result<SessionEntry> {
     let entry = waiting_prompt(workspace_id, session, entry_id).await?;
+    if is_answer(&entry) {
+        ensure_person(user_id).await?;
+    }
     let registry = laravel::resolve::<RunnerRegistry>().await?;
     if entry.steer == Some(SteerState::Requested) && can_steer(session, &registry) {
         return Err(laravel::abort_with(409, "This message is being steered."));

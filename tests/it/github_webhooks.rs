@@ -853,6 +853,56 @@ async fn a_ci_failure_prompts_the_newest_session_once(app: Application) {
     assert_eq!(sent[0].0, "pull_request.ci_failed");
 }
 
+// GIVEN a closed session on DEN-1 that holds a member's answer and an older message, neither ever sent
+// WHEN a pull request with a failed check run syncs
+// THEN the answer goes to the runner first, and the older message stays on hold
+#[laravel::test(app = configured_app)]
+async fn a_ci_failure_sends_a_waiting_answer_first(app: Application) {
+    let ci = a_pull_with_failed_ci(&app, 201, "fix", "Process completed with exit code 1.").await;
+    let session = AgentSession::find_or_fail(ci.newest_session_id).await.unwrap();
+    let question = json!({ "entry_id": session.id, "text": "Which currency?" });
+    for (position, body) in [
+        json!({ "text": "EUR", "attachments": [], "question": question }),
+        json!({ "text": "Left unsent at the close", "attachments": [] }),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        create!(SessionEntry {
+            workspace_id: ci.workspace_id,
+            session_id: session.id,
+            kind: SessionEntryKind::Prompt,
+            author_id: session.started_by_id,
+            body,
+            queue_position: position as i32 + 1,
+        })
+        .await
+        .unwrap();
+    }
+
+    ci.sync(&app).await;
+    let key = RunnerKey {
+        workspace_id: ci.workspace_id,
+        user_id: session.agent_id,
+    };
+    let registry = laravel::resolve::<RunnerRegistry>().await.unwrap();
+    let (sender, _closed) = tokio::sync::mpsc::channel(1);
+    let generation = registry.register(key.clone(), sender);
+    let mut sent = Vec::new();
+    for _ in 0..3 {
+        let prompts = dispatch(&key, generation, 1).await.unwrap().prompts;
+        sent.extend(prompts.into_iter().map(|prompt| prompt.text));
+        db::query!("UPDATE session_entries SET sent_at = now() WHERE dispatched_at IS NOT NULL")
+            .statement()
+            .await
+            .unwrap();
+    }
+
+    assert_eq!(sent.len(), 2);
+    assert!(sent[0].ends_with("EUR"), "{sent:?}");
+    assert!(sent[1].contains("acme/api#1"), "{sent:?}");
+}
+
 // GIVEN a session of Builder on DEN-1 and a newer one of "Scout" whose only prompt was never sent
 // WHEN a pull request with a failed check run syncs
 // THEN Builder's session gets the CI prompt
