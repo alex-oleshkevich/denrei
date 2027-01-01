@@ -7,6 +7,7 @@ import type { StatusIconData } from "@/features/issues"
 import type { ProjectData } from "@/features/projects"
 import type { MemberRef, NewSessionInput } from "@/features/sessions"
 import { ApiError, type ApiMethod, api, apiErrorMessage, isRefusal } from "@/lib/api"
+import type { CarryTo } from "@/lib/carried-text"
 import { useLiveFetch } from "@/lib/live"
 import { createSaveQueue } from "@/lib/live/save-queue"
 import { workspaceQueryKey } from "@/lib/live/sync"
@@ -246,8 +247,9 @@ export function usePlanActions(slug: string) {
                 void queryClient.invalidateQueries({ queryKey: listKey, exact: true })
                 return plan
             },
-            startSession: async (planId: string, input: NewSessionInput) => {
+            startSession: async (planId: string, input: NewSessionInput, carryTo: CarryTo) => {
                 const { session_id } = await send("POST", `${planPath(slug, planId)}/session`, input)
+                if (session_id) carryTo(session_id)
                 // The rest of the reply can be older than an edit made while the session started.
                 queryClient.setQueryData<PlanView>(planKeyOf(slug, planId), (plan) => plan && { ...plan, session_id })
             },

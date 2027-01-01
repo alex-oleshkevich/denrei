@@ -1,6 +1,6 @@
 import { toast } from "@denrei/kit/components/ui/toast"
 import { createContext, type RefObject, use, useSyncExternalStore } from "react"
-import { createStore } from "../../create-store"
+import { createStore } from "@/lib/create-store"
 import type { Mockup, PartEdit, PartPlace, Parts, PartValue } from "../design-types"
 import type { MockupActions } from "../mockups/mockups-data"
 import { usesComponent } from "../own-components"

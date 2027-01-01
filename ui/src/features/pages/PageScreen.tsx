@@ -5,6 +5,7 @@ import { SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState } from "@denrei/kit/components/app/route-states"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
 import { useQueryClient } from "@tanstack/react-query"
 import {
@@ -16,9 +17,10 @@ import {
     useRouteContext,
     useRouter,
 } from "@tanstack/react-router"
-import { Trash2 } from "lucide-react"
+import { FileText, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { type CommandContext, usePageCommandContext, useRunCommand } from "@/commands"
+import { AssistantButton, AssistantDock, useIsAssistantOpen } from "@/features/assistant"
 import {
     type IssueData,
     type StatusData,
@@ -33,6 +35,7 @@ import { ShellHeader } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
 import type { PageDocumentState } from "@/lib/page-document"
 import { pageIdFromRef, pageLink } from "@/lib/page-path"
+import { MANAGER_ROLES } from "@/lib/roles"
 import { useFileTransfer } from "@/lib/uploads"
 import { FavoriteButton } from "./FavoriteButton"
 import { MoveToPicker } from "./MoveToPicker"
@@ -59,6 +62,7 @@ import { useNewPage } from "./use-new-page"
 import { usePageDocument, usePagePeople } from "./use-page-document"
 
 const NEW_PAGE_TITLE = "Untitled"
+const PAGE_BODY = "[data-page-body]"
 const WIKI_HOME = "wiki"
 const NO_ISSUES: readonly IssueData[] = []
 const NO_STATUSES: readonly StatusData[] = []
@@ -79,7 +83,7 @@ function syncNotice(shared: PageDocumentState | undefined, isTrashed: boolean): 
 
 // The text in the editor; the cached body is only what the page held when it was first loaded.
 const liveBody = () => {
-    const body = document.querySelector<HTMLElement>("[data-page-body]")
+    const body = document.querySelector<HTMLElement>(PAGE_BODY)
     return body ? editorMarkdown(body) : undefined
 }
 
@@ -179,6 +183,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
     const { upload, resolveFile } = useFileTransfer(workspace)
     const newPage = useNewPage(workspace, page.project_id)
     const viewer_id = useRouteContext({ from: "/$workspace", select: (context) => context.user.user_id })
+    const viewerRole = useRouteContext({ from: "/$workspace", select: (context) => context.workspace.role })
     const [isMoving, setMoving] = useState(false)
     const [isDuplicating, setDuplicating] = useState(false)
     const latest = useRef(page)
@@ -199,6 +204,9 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
     const latestShared = useRef(shared)
     latestShared.current = shared
     const runCommandById = useRunCommand()
+    const isMobile = useIsMobile()
+    // On a phone the chat is a sheet, so the Properties row stays.
+    const isChatBeside = useIsAssistantOpen() && !isMobile && !isTrashed
     const isUnsafeToLeave = () =>
         latestShared.current?.hasUnsent() === true || latestShared.current?.isUploading() === true
     const leaving = useBlocker({
@@ -360,6 +368,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
                 isTrashed ? undefined : (
                     <>
                         <PagePresence people={present} />
+                        <AssistantButton />
                         <PageMenu workspace={workspace} commands={commands} />
                         <MoveToPicker
                             homes={homes}
@@ -397,58 +406,77 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
     return (
         <>
             {header}
-            <SplitView
-                asideLabel="Properties"
-                storageKey="denrei.page.properties"
-                main={
-                    <>
-                        {isTrashed && (
-                            <div
-                                role="status"
-                                className="mx-4 mt-4 flex flex-wrap items-center gap-2 rounded-lg bg-band px-3 py-2 text-fg-secondary text-ui"
-                            >
-                                <Trash2 aria-hidden className="size-4" />
-                                <span className="min-w-0 flex-1 max-md:basis-[calc(100%-1.5rem)]">
-                                    This page is in the trash
-                                </span>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    render={<Link {...homeLink} />}
-                                    className="max-md:flex-1"
+            <div className="relative flex min-h-0 flex-1 max-md:contents">
+                <SplitView
+                    asideLabel="Properties"
+                    storageKey="denrei.page.properties"
+                    main={
+                        <>
+                            {isTrashed && (
+                                <div
+                                    role="status"
+                                    className="mx-4 mt-4 flex flex-wrap items-center gap-2 rounded-lg bg-band px-3 py-2 text-fg-secondary text-ui"
                                 >
-                                    Back to pages
-                                </Button>
-                                <Button size="sm" onClick={restore} className="max-md:flex-1">
-                                    Restore
-                                </Button>
-                            </div>
-                        )}
-                        <PageDocument
-                            page={page}
-                            references={references}
-                            renderReference={renderReference}
-                            upload={upload}
-                            resolveFile={resolveFile}
-                            collaboration={collaboration}
-                            notice={notice}
-                            editable={!isTrashed && !shared?.ending}
-                            onCopyMine={() => runCommandById("copy-page-text")}
-                            onChange={onChange}
-                            subpages={
-                                isTrashed ? undefined : (
-                                    <Subpages
-                                        workspace={workspace}
-                                        pages={page.children}
-                                        onAdd={() => newPage(page_id)}
-                                    />
-                                )
-                            }
-                        />
-                    </>
-                }
-                aside={<PageAside page={page} author={author} workspace={workspace} linkedFrom={linkedFrom} />}
-            />
+                                    <Trash2 aria-hidden className="size-4" />
+                                    <span className="min-w-0 flex-1 max-md:basis-[calc(100%-1.5rem)]">
+                                        This page is in the trash
+                                    </span>
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        render={<Link {...homeLink} />}
+                                        className="max-md:flex-1"
+                                    >
+                                        Back to pages
+                                    </Button>
+                                    <Button size="sm" onClick={restore} className="max-md:flex-1">
+                                        Restore
+                                    </Button>
+                                </div>
+                            )}
+                            <PageDocument
+                                page={page}
+                                references={references}
+                                renderReference={renderReference}
+                                upload={upload}
+                                resolveFile={resolveFile}
+                                collaboration={collaboration}
+                                notice={notice}
+                                editable={!isTrashed && !shared?.ending}
+                                onCopyMine={() => runCommandById("copy-page-text")}
+                                onChange={onChange}
+                                subpages={
+                                    isTrashed ? undefined : (
+                                        <Subpages
+                                            workspace={workspace}
+                                            pages={page.children}
+                                            onAdd={() => newPage(page_id)}
+                                        />
+                                    )
+                                }
+                            />
+                        </>
+                    }
+                    aside={
+                        isChatBeside ? undefined : (
+                            <PageAside page={page} author={author} workspace={workspace} linkedFrom={linkedFrom} />
+                        )
+                    }
+                />
+                {!isTrashed && (
+                    <AssistantDock
+                        workspace={workspace}
+                        projectId={page.project_id ?? undefined}
+                        subject={{
+                            label: page.title || NEW_PAGE_TITLE,
+                            icon: page.icon ?? <FileText />,
+                            input: { page_id },
+                        }}
+                        selectionWithin={PAGE_BODY}
+                        canManageAgents={MANAGER_ROLES.includes(viewerRole)}
+                    />
+                )}
+            </div>
             <ConfirmDialog
                 open={leaving.status === "blocked"}
                 onOpenChange={(open) => !open && leaving.reset?.()}

@@ -260,7 +260,7 @@ function PlanScreen({
                         onSelect={setSelection}
                         sessionId={session_id}
                         projectId={project?.project_id}
-                        onStart={(input) => actions.startSession(plan_id, input)}
+                        onStart={(input, carryTo) => actions.startSession(plan_id, input, carryTo)}
                         onOpen={() => chat.current?.open()}
                         onShow={isChatSheetOpen ? showReply : undefined}
                     />

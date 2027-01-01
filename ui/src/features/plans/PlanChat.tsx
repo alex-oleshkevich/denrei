@@ -1,12 +1,12 @@
-import { BlockState } from "@denrei/kit/components/app/block-state"
 import type { ComposerHandle } from "@denrei/kit/components/app/composer"
+import { RemovableChips } from "@denrei/kit/components/app/removable-chips"
 import { Button } from "@denrei/kit/components/ui/button"
 import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
-import { Plus, X } from "lucide-react"
 import { type Ref, useCallback, useImperativeHandle, useMemo, useRef, useState } from "react"
 import { commandActions, type PlanTab, usePageCommandContext } from "@/commands"
 import {
+    ChatUnavailable,
     canReleaseQueue,
     NewSessionComposer,
     type NewSessionInput,
@@ -18,6 +18,7 @@ import {
     useAgentChoices,
     useSession,
 } from "@/features/sessions"
+import type { CarryTo } from "@/lib/carried-text"
 import { GrillCard } from "./grill/GrillCard"
 import { type RoundEnd, type RoundQuestion, usePlanRound } from "./grill/round-data"
 import { OutsideChanges } from "./OutsideChanges"
@@ -77,26 +78,13 @@ function PromptChips({ tab, onPick }: PromptChipsProps) {
 type SelectionChipsProps = Pick<PlanChatProps, "selection" | "onSelect">
 
 function SelectionChips({ selection, onSelect }: SelectionChipsProps) {
-    if (selection.length === 0) return null
     return (
-        <ul aria-label="The message is about" className="flex flex-wrap gap-1.5 pb-2">
-            {selection.map(({ item_id, label }) => (
-                <li
-                    key={item_id}
-                    className="flex h-6 max-w-full items-center gap-1 rounded-md bg-band pr-1 pl-2 text-fg-secondary text-meta max-md:h-touch max-md:pr-0"
-                >
-                    <span className="truncate">{label}</span>
-                    <button
-                        type="button"
-                        aria-label={`Leave out ${label}`}
-                        onClick={() => onSelect(selection.filter((item) => item.item_id !== item_id))}
-                        className="grid place-items-center rounded-sm text-fg-tertiary hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus max-md:size-touch"
-                    >
-                        <X className="size-3" />
-                    </button>
-                </li>
-            ))}
-        </ul>
+        <RemovableChips
+            aria-label="The message is about"
+            className="pb-2"
+            chips={selection.map(({ item_id, label }) => ({ id: item_id, label }))}
+            onRemove={(removed) => onSelect(selection.filter(({ item_id }) => item_id !== removed))}
+        />
     )
 }
 
@@ -109,7 +97,7 @@ export type PlanChatProps = {
     ref?: Ref<SessionConversationHandle>
     sessionId: string | null
     projectId?: string
-    onStart: (input: NewSessionInput) => Promise<void>
+    onStart: (input: NewSessionInput, carryTo: CarryTo) => Promise<void>
     /** Brings the chat on the screen, for a command that writes in its message box. */
     onOpen: () => void
     /** Shows in the plan what a reply changed, while the chat covers the plan. */
@@ -198,8 +186,8 @@ function NewChat({ workspace, projectId, tab, selection, onSelect, onOpen, repli
                         agentsState={agentsState}
                         onRetryAgents={retry}
                         projectId={projectId}
-                        onStart={(input) =>
-                            onStart({ ...input, plan_item_ids: selection.map(({ item_id }) => item_id) })
+                        onStart={(input, carryTo) =>
+                            onStart({ ...input, plan_item_ids: selection.map(({ item_id }) => item_id) }, carryTo)
                         }
                     />
                 </div>
@@ -232,7 +220,7 @@ function RunningChat({
     const conversation = useRef<SessionConversationHandle>(null)
     useImperativeHandle(ref, () => conversation.current as SessionConversationHandle)
     const sessionState = useSession(workspace, sessionId)
-    const { session, isLoading, notFound, error, retry, onStop, onRelease } = sessionState
+    const { session, notFound, onStop, onRelease } = sessionState
     const hasEnded = notFound || session?.status === "closed"
     const { questions, answer, end } = usePlanRound(workspace, planId)
     const hasRound = !hasEnded && questions.length > 0
@@ -315,23 +303,5 @@ function RunningChat({
             </>
         )
 
-    if (notFound)
-        return (
-            <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
-                <p className="text-fg-tertiary text-ui">This chat was deleted.</p>
-                <Button variant="outline" onClick={onNewChat}>
-                    <Plus /> New chat
-                </Button>
-            </div>
-        )
-
-    return (
-        <BlockState
-            isLoading={isLoading}
-            loadingLabel="Loading chat"
-            error={error}
-            errorTitle="Could not load the chat"
-            onRetry={retry}
-        />
-    )
+    return <ChatUnavailable {...sessionState} onNewChat={onNewChat} />
 }

@@ -9,6 +9,7 @@ import {
     type ReactNode,
     type Ref,
     useEffect,
+    useEffectEvent,
     useId,
     useImperativeHandle,
     useMemo,
@@ -44,8 +45,13 @@ export type ComposerProps = {
     sendMenu?: () => readonly RowMenuAction[]
     onCancel?: () => void
     onStop?: () => void
+    /** Keeps the typed text outside the box, so it outlives the box. */
+    draft?: ComposerDraft
     ref?: Ref<ComposerHandle>
 }
+
+/** `text` is read once, when the box appears; `onChange` follows what is in it. */
+export type ComposerDraft = { text: string; onChange: (text: string) => void }
 
 export type ComposerHandle = {
     submit(): void
@@ -162,9 +168,10 @@ export const Composer = memo(function Composer({
     sendMenu,
     onCancel,
     onStop,
+    draft,
     ref,
 }: ComposerProps) {
-    const [text, setText] = useState("")
+    const [text, setText] = useState(draft?.text ?? "")
     const [isSending, setSending] = useState(false)
     const [dismissedText, setDismissedText] = useState<string | null>(null)
     const [highlighted, setHighlighted] = useState<string | null>(null)
@@ -184,6 +191,11 @@ export const Composer = memo(function Composer({
     useEffect(() => {
         if (autoFocus && !disabled) textarea.current?.focus()
     }, [autoFocus, disabled])
+
+    const keepDraft = useEffectEvent((typed: string) => draft?.onChange(typed))
+    useEffect(() => {
+        keepDraft(text)
+    }, [text])
 
     useEffect(() => {
         if (dictation.error) toast.add({ title: "Microphone access is blocked.", type: "error" })

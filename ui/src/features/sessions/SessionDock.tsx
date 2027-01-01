@@ -1,12 +1,23 @@
-import { Composer, type ComposerHandle } from "@denrei/kit/components/app/composer"
+import { Composer, type ComposerDraft, type ComposerHandle } from "@denrei/kit/components/app/composer"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
+import { useQueryClient } from "@tanstack/react-query"
 import { Plus } from "lucide-react"
-import { type ReactElement, type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react"
+import {
+    type ReactElement,
+    type ReactNode,
+    type Ref,
+    useEffect,
+    useEffectEvent,
+    useImperativeHandle,
+    useRef,
+    useState,
+} from "react"
 import { commandActions, commands, usePageCommandContext, useRunCommand } from "@/commands"
 import type { SendMode } from "@/commands/registry"
 import { ApiError } from "@/lib/api"
+import { sessionDraft } from "@/lib/carried-text"
 import { PromptAttachments } from "./PromptAttachments"
 import { agentNameOf, isRunnerOnline, type PromptEntry, type SendInput, type SessionDetail } from "./sessions-data"
 import { ATTACHMENT_ACCEPT, useAttachments } from "./use-attachments"
@@ -53,6 +64,9 @@ export type SessionDockProps = {
     onSend: (input: SendInput) => Promise<void>
     onUpdate: (entry_id: string, input: SendInput) => Promise<void>
     onEditEnd: () => void
+    /** What the message is about, above the text. */
+    context?: ReactNode
+    draft?: ComposerDraft
     ref?: Ref<SessionDockHandle>
 }
 
@@ -64,11 +78,14 @@ export function SessionDock({
     onSend,
     onUpdate,
     onEditEnd,
+    context,
+    draft,
     ref,
 }: SessionDockProps) {
     const isMobile = useIsMobile()
     const runCommand = useRunCommand()
     const files = useAttachments(workspace)
+    const queryClient = useQueryClient()
     const composer = useRef<ComposerHandle>(null)
     const draftText = useRef<string>(undefined)
     const modeOnce = useRef<SendMode>(undefined)
@@ -141,6 +158,8 @@ export function SessionDock({
     }
 
     const sendModeTitle = canChooseMode ? sendTitle(mode) : undefined
+    // An edit keeps what its message was sent with.
+    const shownContext = editing ? undefined : context
 
     const submit = async (text: string) => {
         const input = { text, file_ids: files.fileIds }
@@ -161,6 +180,7 @@ export function SessionDock({
     return (
         <Composer
             ref={composer}
+            draft={editing ? undefined : sessionDraft(queryClient, session.session_id, draft)}
             aria-label="Message"
             placeholder={isMobile ? "Reply…" : `Reply to ${agentNameOf(session)}…`}
             canSubmit={!files.isUploading && !files.hasProblem}
@@ -184,8 +204,17 @@ export function SessionDock({
             onCancel={editing ? cancelEdit : undefined}
             onStop={isMobile && session.status === "running" && !editing ? () => runCommand("session-stop") : undefined}
             attachments={
-                files.attachments.length > 0 && (
-                    <PromptAttachments workspace={workspace} attachments={files.attachments} onRemove={files.remove} />
+                (shownContext || files.attachments.length > 0) && (
+                    <>
+                        {shownContext}
+                        {files.attachments.length > 0 && (
+                            <PromptAttachments
+                                workspace={workspace}
+                                attachments={files.attachments}
+                                onRemove={files.remove}
+                            />
+                        )}
+                    </>
                 )
             }
             onAddFiles={session.is_assistant ? undefined : files.add}

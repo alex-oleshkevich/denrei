@@ -1,8 +1,10 @@
-import { Composer, type ComposerHandle } from "@denrei/kit/components/app/composer"
+import { Composer, type ComposerDraft, type ComposerHandle } from "@denrei/kit/components/app/composer"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
-import { type ReactNode, type Ref, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import { type ReactNode, type Ref, useRef, useState } from "react"
 import { apiErrorMessage } from "@/lib/api"
+import { type CarryTo, carryText, unsent } from "@/lib/carried-text"
 import { type AgentsState, agentSetupHint } from "./agent-setup-hint"
 import { PromptAttachments } from "./PromptAttachments"
 import { AgentChip } from "./SessionChips"
@@ -16,8 +18,12 @@ export type NewSessionComposerProps = {
     onRetryAgents?: () => void
     projectId?: string
     autoFocus?: boolean
-    onStart: (input: NewSessionInput) => Promise<void>
+    /** Call `carryTo` before the new chat shows, so that what was typed since Send goes to its message box. */
+    onStart: (input: NewSessionInput, carryTo: CarryTo) => Promise<void>
     projectChip?: ReactNode
+    /** What the message is about, above the text. */
+    context?: ReactNode
+    draft?: ComposerDraft
     ref?: Ref<ComposerHandle>
 }
 
@@ -30,11 +36,15 @@ export function NewSessionComposer({
     autoFocus,
     onStart,
     projectChip,
+    context,
+    draft,
     ref,
 }: NewSessionComposerProps) {
     const [agentId, setAgentId] = useState<string | null>(null)
     const files = useAttachments(workspace)
     const isMobile = useIsMobile()
+    const queryClient = useQueryClient()
+    const typed = useRef(draft?.text ?? "")
 
     const agent =
         agents.find((candidate) => candidate.user_id === agentId) ??
@@ -46,13 +56,9 @@ export function NewSessionComposer({
 
     const start = async (text: string) => {
         if (!agent || !canStart) return
+        const input = { text, file_ids: files.fileIds, project_id: projectId, agent_id: agent.user_id }
         try {
-            await onStart({
-                text,
-                file_ids: files.fileIds,
-                project_id: projectId,
-                agent_id: agent.user_id,
-            })
+            await onStart(input, (sessionId) => carryText(queryClient, sessionId, () => unsent(typed.current, text)))
         } catch (error) {
             toast.add({ title: apiErrorMessage(error, "text"), type: "error" })
             throw error
@@ -63,14 +69,26 @@ export function NewSessionComposer({
     return (
         <Composer
             ref={ref}
+            draft={{
+                text: draft?.text ?? "",
+                onChange: (next) => {
+                    typed.current = next
+                    draft?.onChange(next)
+                },
+            }}
             aria-label="Describe a task"
             placeholder={isMobile ? "Describe a task…" : `Describe a task for ${agent?.name ?? "an agent"}…`}
             disabled={!agent}
             canSubmit={canStart && !files.isUploading && !files.hasProblem}
             onSubmit={start}
             attachments={
-                files.attachments.length > 0 && (
-                    <PromptAttachments attachments={files.attachments} onRemove={files.remove} />
+                (context || files.attachments.length > 0) && (
+                    <>
+                        {context}
+                        {files.attachments.length > 0 && (
+                            <PromptAttachments attachments={files.attachments} onRemove={files.remove} />
+                        )}
+                    </>
                 )
             }
             onAddFiles={agent?.is_assistant ? undefined : files.add}

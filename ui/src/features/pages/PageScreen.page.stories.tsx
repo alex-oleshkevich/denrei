@@ -1,9 +1,12 @@
 import type { RouterHistory } from "@tanstack/react-router"
 import { delay, HttpResponse, http } from "msw"
 import { fn } from "storybook/test"
+import { assistantStore, CLOSED_ASSISTANT, chatKeyOf } from "@/features/assistant"
 import { Route } from "@/routes/$workspace/pages.$page_ref"
 import { sampleProjects, sampleUser } from "@/test/sample-data"
 import { AppAt, screen } from "@/test/screen-story"
+import { mockAgentChoices, mockSession } from "@/test/session-handlers"
+import { sampleAssistantChoice, sampleAssistantSession } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
 import { PageScreen } from "./PageScreen"
 import { LONG_PAGE_TITLE, samplePage, samplePageDetail, sampleTreePages } from "./pages-sample"
@@ -568,4 +571,54 @@ const outlined = samplePageDetail({
 export const OutlineBesideTheProperties = meta.story({
     render: pageAt(`release-checklist-${page.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage(outlined)),
+})
+
+const openAssistant = (sessionId?: string) => {
+    assistantStore.set({ isOpen: true, chats: { [chatKeyOf("acme", page.project_id ?? undefined)]: sessionId } })
+    return () => assistantStore.set(CLOSED_ASSISTANT)
+}
+const assistants = mockAgentChoices([sampleAssistantChoice])
+const chat = [...mockSession(sampleAssistantSession), ...assistants]
+
+export const AssistantNewChat = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => {
+        msw.use(getPage(), ...assistants)
+        return openAssistant()
+    },
+})
+
+export const AssistantChat = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => {
+        msw.use(getPage(), ...chat)
+        return openAssistant(sampleAssistantSession.session_id)
+    },
+})
+
+export const AssistantChatDark = meta.story({ ...AssistantChat.input, globals: { theme: "dark" } })
+
+export const AssistantChatMobile = meta.story({ ...AssistantChat.input, globals: { viewport: MOBILE } })
+
+export const AssistantNotSetUpForAdmin = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => {
+        msw.use(getPage(), ...mockAgentChoices([]))
+        return openAssistant()
+    },
+})
+
+const memberUser = {
+    ...sampleUser,
+    workspaces: sampleUser.workspaces.map((membership) => ({ ...membership, role: "member" as const })),
+}
+
+export const AssistantNotSetUpForMember = meta.story({
+    render: () => (
+        <AppAt to={Route.to} params={{ workspace: "acme", page_ref: `p-${page.page_id}` }} user={memberUser} />
+    ),
+    beforeEach: ({ msw }) => {
+        msw.use(getPage(), ...mockAgentChoices([]))
+        return openAssistant()
+    },
 })

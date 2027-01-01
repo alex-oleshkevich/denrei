@@ -1,5 +1,6 @@
 export { agentPerson } from "./agent-person"
 export { type AgentsState, agentSetupHint } from "./agent-setup-hint"
+export { ChatUnavailable } from "./ChatUnavailable"
 export { NewSessionComposer } from "./NewSessionComposer"
 export { NewSessionPage } from "./NewSessionPage"
 export { ProjectChip } from "./SessionChips"
@@ -33,6 +34,7 @@ export {
     useAgentChoices,
     useSession,
     useSessions,
+    useStartSession,
     waitingMessages,
 } from "./sessions-data"
 export { parseSessionsSearch, type SessionsSearch } from "./sessions-search"
