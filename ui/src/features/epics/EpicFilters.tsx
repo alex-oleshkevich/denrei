@@ -19,8 +19,8 @@ export type EpicFiltersProps = {
 }
 
 export const EpicFilters = memo(function EpicFilters({ search, people, onSearchChange }: EpicFiltersProps) {
-    // Phones have no column header to sort from.
-    const isMobile = useIsMobile()
+    // Phones have no column header to sort from. The trash always shows the last deleted first.
+    const canOrder = useIsMobile() && search.state !== "trashed"
     return (
         <OptionsPopover
             label="Filters"
@@ -51,7 +51,7 @@ export const EpicFilters = memo(function EpicFilters({ search, people, onSearchC
                     onChange={(value) => onSearchChange({ ...search, lead: value === "all" ? undefined : value })}
                 />
             </OptionRow>
-            {isMobile && (
+            {canOrder && (
                 <OptionRow label="Order by">
                     <OptionSelect
                         label="Order by"

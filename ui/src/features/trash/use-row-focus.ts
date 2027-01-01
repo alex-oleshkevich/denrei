@@ -1,5 +1,5 @@
 import { type Dispatch, type FocusEvent, type SetStateAction, useEffect } from "react"
-import { OVERLAY_SELECTOR } from "@/commands"
+import { leavesRow } from "@/commands"
 
 export type FocusedIdSetter = Dispatch<SetStateAction<string | undefined>>
 
@@ -10,9 +10,7 @@ export function useRowFocus(id: string, setFocusedId: FocusedIdSetter | undefine
     return {
         onFocus: () => setFocusedId?.(id),
         onBlur: (event: FocusEvent) => {
-            // Focus that moves into a menu, dialog or ⌘K still acts on this row.
-            const next = event.relatedTarget
-            if (!event.currentTarget.contains(next) && !next?.closest(OVERLAY_SELECTOR)) setFocusedId?.(undefined)
+            if (leavesRow(event)) setFocusedId?.(undefined)
         },
     }
 }
