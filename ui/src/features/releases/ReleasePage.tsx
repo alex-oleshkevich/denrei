@@ -322,7 +322,7 @@ function ReleaseBody({
     const { release, epics, issues } = detail
     const { release_id } = release
     const { project_id } = project
-    const { releases, updateRelease } = useProjectReleases(workspace, project_id)
+    const { releases, updateRelease, reloadRelease } = useProjectReleases(workspace, project_id)
     const { apps } = useProjectApps(workspace, project_id)
     const { people, assignable } = useWorkspacePeople(workspace)
     const { statuses } = projectIssues
@@ -357,6 +357,7 @@ function ReleaseBody({
                 <ReleaseMain
                     key={release_id}
                     release={release}
+                    reload={() => reloadRelease(release_id, { networkOnly: true })}
                     completed={categories.filter((category) => category === "completed").length}
                     counted={
                         categories.filter((category) => category !== "canceled" && category !== "duplicate").length

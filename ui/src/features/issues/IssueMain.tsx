@@ -13,6 +13,7 @@ import type { IssueChangeHandler } from "./use-issue-properties"
 
 export type IssueMainProps = {
     issue: IssueData
+    reload?: () => Promise<IssueData>
     onChange: IssueChangeHandler
     references?: readonly ReferenceSource[]
     renderReference?: RenderReference
@@ -24,6 +25,7 @@ export type IssueMainProps = {
 
 export const IssueMain = memo(function IssueMain({
     issue,
+    reload,
     onChange,
     references,
     renderReference,
@@ -32,8 +34,16 @@ export const IssueMain = memo(function IssueMain({
     properties,
     children,
 }: IssueMainProps) {
-    const title = useTitleDraft(issue.title, (title) => onChange({ title }))
-    const description = useTextDraft(issue.description, (description) => onChange({ description }))
+    const title = useTitleDraft(
+        issue.title,
+        (title) => onChange({ title }),
+        async () => (await reload?.())?.title,
+    )
+    const description = useTextDraft(
+        issue.description,
+        (description) => onChange({ description }),
+        async () => (await reload?.())?.description,
+    )
 
     return (
         <article className="doc-column flex flex-col pt-8 pb-12 max-md:pt-4">

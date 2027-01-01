@@ -6,7 +6,7 @@ import { useAuthAdapter } from "@/auth/adapter"
 import type { DeliveryCategory } from "@/features/apps/DeliveryStatusIcon"
 import type { ActivityData, IssueType } from "@/features/issues"
 import { queryErrorOf } from "@/features/issues/issues-data"
-import { ApiError, api, type TokenGetter } from "@/lib/api"
+import { ApiError, type ApiOptions, api, type TokenGetter } from "@/lib/api"
 import { collectionCache, createWorkspaceCollection, deleteSynced, useLiveFetch } from "@/lib/live"
 import { createSaveQueue } from "@/lib/live/save-queue"
 import { workspaceQueryKey } from "@/lib/live/sync"
@@ -238,8 +238,8 @@ export function useProjectReleases(slug: string, project_id: string) {
                 )
                 await transaction.when("settled")
             },
-            reloadRelease: async (release_id: string) => {
-                const detail = await api<ReleaseDetail>("GET", `${path}/${release_id}`, undefined, getToken)
+            reloadRelease: async (release_id: string, options?: ApiOptions) => {
+                const detail = await api<ReleaseDetail>("GET", `${path}/${release_id}`, undefined, getToken, options)
                 if (detail.release.deleted_at) return undefined
                 save({ ...detail, version_hint: null })
                 return withStatus(detail.release, statuses)

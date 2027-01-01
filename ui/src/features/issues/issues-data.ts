@@ -277,14 +277,19 @@ export function useProjectIssues(slug: string, project_id: string, release_id?: 
                 writeInOrder(issue_id, () =>
                     api<IssueData>("POST", `${issuePath(issue_id)}/restore`, undefined, getToken),
                 ),
-            loadIssueByKey: async (key: string) => {
+            loadIssueByKey: async (key: string, expectedId?: string) => {
                 const issue = await api<IssueData>(
                     "GET",
                     `/api/workspaces/${encodeURIComponent(slug)}/issues/${encodeURIComponent(key)}`,
                     undefined,
                     getToken,
+                    { networkOnly: !!expectedId },
                 )
-                if (issue.project_id !== project_id) throw new Error("Issue not found")
+                if (
+                    issue.project_id !== project_id ||
+                    (expectedId && (issue.issue_id !== expectedId || issue.deleted_at))
+                )
+                    throw new Error("Issue not found")
                 issues.utils.writeUpsert(issue)
                 return issue
             },

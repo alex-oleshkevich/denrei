@@ -70,7 +70,10 @@ type ProjectEpicPageProps = { workspace: string; project: ProjectData; epic_id: 
 function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) {
     const navigate = useNavigate()
     const tracker = useContext(TrackerNavigation)
-    const { epics, isLoading, error, retry, updateEpic, deleteEpic } = useProjectEpics(workspace, project.project_id)
+    const { epics, isLoading, error, retry, updateEpic, deleteEpic, reloadEpic } = useProjectEpics(
+        workspace,
+        project.project_id,
+    )
     const { people, assignable } = useWorkspacePeople(workspace)
     const [isConfirmingDelete, setConfirmingDelete] = useState(false)
     const [pickers] = useState(() => createPickerStore<EpicPickerKind>())
@@ -208,6 +211,7 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
                     <EpicMain
                         key={epic.epic_id}
                         epic={epic}
+                        reload={() => reloadEpic(epic.epic_id, { networkOnly: true })}
                         references={references}
                         renderReference={renderLinkedReference}
                         onChange={(change) =>

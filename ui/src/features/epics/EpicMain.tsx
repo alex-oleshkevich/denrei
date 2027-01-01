@@ -10,6 +10,7 @@ const MAX_TITLE_LENGTH = 255
 
 export type EpicMainProps = {
     epic: EpicData
+    reload?: () => Promise<EpicData>
     onChange: (change: EpicChange) => void | Promise<void>
     references?: readonly ReferenceSource[]
     renderReference?: RenderReference
@@ -18,13 +19,22 @@ export type EpicMainProps = {
 
 export const EpicMain = memo(function EpicMain({
     epic,
+    reload,
     onChange,
     references,
     renderReference,
     children,
 }: EpicMainProps) {
-    const title = useTitleDraft(epic.title, (title) => onChange({ title }))
-    const description = useTextDraft(epic.description, (description) => onChange({ description }))
+    const title = useTitleDraft(
+        epic.title,
+        (title) => onChange({ title }),
+        async () => (await reload?.())?.title,
+    )
+    const description = useTextDraft(
+        epic.description,
+        (description) => onChange({ description }),
+        async () => (await reload?.())?.description,
+    )
 
     return (
         <article className="doc-column flex flex-col pt-8 pb-12 max-md:pt-4">

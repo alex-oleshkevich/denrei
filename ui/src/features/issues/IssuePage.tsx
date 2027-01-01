@@ -413,6 +413,7 @@ export function ProjectIssuePage({ workspace, project, number, viewer, fallback 
                     <IssueMain
                         key={issue.issue_id}
                         issue={issue}
+                        reload={() => loadIssueByKey(key, issue.issue_id)}
                         onChange={onChange}
                         references={references}
                         renderReference={renderLinkedReference}

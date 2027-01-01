@@ -22,8 +22,8 @@ export function DraftRecovery({ field, recovery }: DraftRecoveryProps) {
                     Could not save the {field}.
                 </p>
             )}
-            <Button size="sm" variant="outline" onClick={recovery.retry}>
-                {recovery.conflict ? "Replace saved text" : "Retry"}
+            <Button size="sm" variant="outline" onClick={recovery.retry} disabled={recovery.checking}>
+                {recovery.checking ? "Checking…" : recovery.conflict ? "Replace saved text" : "Retry"}
             </Button>
             <Button size="sm" variant="ghost" onClick={recovery.discard}>
                 Discard my draft

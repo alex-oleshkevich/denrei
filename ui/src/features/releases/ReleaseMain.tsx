@@ -11,6 +11,7 @@ const MAX_NAME_LENGTH = 255
 
 export type ReleaseMainProps = {
     release: Pick<ReleaseDetail["release"], "release_id" | "version" | "name" | "release_notes" | "deleted_at">
+    reload?: () => Promise<ReleaseDetail["release"] | undefined>
     completed: number
     counted: number
     onChange: (change: ReleaseChange) => Promise<unknown>
@@ -22,6 +23,7 @@ export type ReleaseMainProps = {
 
 export function ReleaseMain({
     release,
+    reload,
     completed,
     counted,
     onChange,
@@ -32,8 +34,20 @@ export function ReleaseMain({
 }: ReleaseMainProps) {
     const { version, name, release_notes } = release
     const isTrashed = release.deleted_at !== null
-    const nameField = useTitleDraft(name ?? "", (next) => onChange({ name: next || null }), true)
-    const notes = useTextDraft(release_notes, (release_notes) => onChange({ release_notes }))
+    const nameField = useTitleDraft(
+        name ?? "",
+        (next) => onChange({ name: next || null }),
+        async () => {
+            const latest = await reload?.()
+            return latest && (latest.name ?? "")
+        },
+        true,
+    )
+    const notes = useTextDraft(
+        release_notes,
+        (release_notes) => onChange({ release_notes }),
+        async () => (await reload?.())?.release_notes,
+    )
 
     return (
         <article className="doc-column flex flex-col pt-8 pb-12 max-md:pt-4">
