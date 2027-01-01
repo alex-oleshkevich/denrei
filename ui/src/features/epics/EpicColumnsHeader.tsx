@@ -11,6 +11,7 @@ export const epicColumn = {
     target: "w-24",
     issues: "w-12 justify-end",
     progress: "w-20",
+    actions: "w-control shrink-0",
 } as const
 
 export type EpicColumnsHeaderProps = { orderBy: EpicOrder; onOrder: (order: EpicOrder) => void }
@@ -22,7 +23,7 @@ export const EpicColumnsHeader = memo(function EpicColumnsHeader({ orderBy, onOr
             aria-pressed={orderBy === order}
             onClick={() => onOrder(order)}
             className={cn(
-                "press-shrink flex items-center gap-1 whitespace-nowrap rounded-md hover:text-fg-secondary",
+                "press-shrink flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md hover:text-fg-secondary",
                 orderBy === order && "text-fg-secondary",
                 className,
             )}
@@ -32,9 +33,9 @@ export const EpicColumnsHeader = memo(function EpicColumnsHeader({ orderBy, onOr
         </button>
     )
     return (
-        <ListHeader className="shrink-0 border-line-primary border-b">
+        <ListHeader className="sticky top-0 z-10 shrink-0 border-line-secondary border-b bg-band">
             {sortable("name", "Name", "mr-auto pl-5")}
-            <span className={cn("flex", epicColumn.status)}>Status</span>
+            <span className={cn("flex shrink-0", epicColumn.status)}>Status</span>
             <RowColumn priority={4}>
                 <span className={cn("flex", epicColumn.lead)}>Lead</span>
             </RowColumn>
@@ -43,6 +44,7 @@ export const EpicColumnsHeader = memo(function EpicColumnsHeader({ orderBy, onOr
                 <span className={cn("flex", epicColumn.issues)}>Issues</span>
             </RowColumn>
             <RowColumn priority={1}>{sortable("progress", "Progress", epicColumn.progress)}</RowColumn>
+            <span className={epicColumn.actions} aria-hidden />
         </ListHeader>
     )
 })
