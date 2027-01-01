@@ -145,7 +145,14 @@ type EntryBody =
       }
     | { kind: "reply"; entry_id: string; text: string; at: string }
     | { kind: "thought"; entry_id: string; text: string; started_at: string; ended_at: string | null }
-    | { kind: "tool"; entry_id: string; tool: ToolCall; at: string; prompt_entry_id?: string; tracker_view?: TrackerView }
+    | {
+          kind: "tool"
+          entry_id: string
+          tool: ToolCall
+          at: string
+          prompt_entry_id?: string
+          tracker_view?: TrackerView
+      }
     | {
           kind: "question"
           entry_id: string

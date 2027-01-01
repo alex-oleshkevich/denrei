@@ -66,8 +66,8 @@ import { useWorkspaceLabels } from "./labels-data"
 import { MentionedIn } from "./MentionedIn"
 import { useIssuePullRequests } from "./pull-requests-data"
 import { useIssueReferences } from "./references-data"
-import { TrackerNavigation } from "./tracker-navigation"
 import { SectionStatus } from "./SectionStatus"
+import { TrackerNavigation } from "./tracker-navigation"
 import {
     createPickerStore,
     type PickerStore,
