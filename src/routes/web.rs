@@ -369,6 +369,10 @@ fn workspace_routes(route: &mut Router) {
         "/workspaces/{slug}/ai-providers/{provider_id}/key",
         agents::replace_provider_key,
     );
+    route.get(
+        "/workspaces/{slug}/ai-providers/{provider_id}/models",
+        agents::provider_models,
+    );
     route.delete("/workspaces/{slug}/ai-providers/{provider_id}", agents::delete_provider);
     route.delete("/workspaces/{slug}/agents/{agent_id}", agents::destroy);
     route.get("/workspaces/{slug}/runners", runners::index);

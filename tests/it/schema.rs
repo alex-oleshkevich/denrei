@@ -943,6 +943,10 @@ async fn a_live_release_version_is_unique_per_project(_app: Application) {
     let first_id = a_release(&pay, "V1").await.expect("the first release").id;
 
     assert!(a_release(&pay, "v1").await.is_err());
+    assert!(a_release(&pay, "v1\t").await.is_err());
+    assert!(a_release(&pay, "\t").await.is_err());
+    assert!(a_release(&pay, "\nv2").await.is_err());
+    assert!(a_release(&pay, "v2\u{a0}").await.is_err());
 
     let canceled = a_release_status(&pay, ReleaseStage::Canceled)
         .await
