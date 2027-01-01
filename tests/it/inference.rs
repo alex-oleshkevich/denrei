@@ -1,16 +1,23 @@
+use std::sync::Arc;
+use std::time::Duration;
+
 use app::actions::inference::infer;
-use app::models::AiProvider;
+use app::models::{AiProvider, User};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use laravel::db;
 use laravel::model::create;
-use laravel::str::uuid;
+use laravel::str::{Uuid, uuid};
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
+use tokio::sync::Barrier;
 
 use crate::common::http::app_allowing_private_urls;
-use crate::common::roster::{a_user, a_workspace, join};
+use crate::common::roster::{a_user, a_workspace, join, join_disabled, last_sync_id};
+
+const CATALOG: &str = "/api/workspaces/acme/assistant/models";
 
 // Anthropic receives a complete turn after the history window cuts off an old request.
 // GIVEN an orphaned reply and two tool results
@@ -118,4 +125,162 @@ async fn only_a_manager_lists_the_models_of_a_provider(app: Application) {
         .acting_as(&owner)
         .await
         .assert_not_found();
+}
+
+async fn catalog_providers(workspace_id: Uuid) -> (String, Vec<Uuid>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
+    let base = format!("http://{}", listener.local_addr().expect("an address"));
+    let server = Router::new()
+        .route(
+            "/live/models",
+            get(|| async { Json(json!({"data":[{"id":uuid().to_string()}]})) }),
+        )
+        .route("/refused/models", get(|| async { StatusCode::UNAUTHORIZED }));
+    tokio::spawn(async move { axum::serve(listener, server).await });
+
+    let mut ids = Vec::new();
+    for path in ["live", "refused"] {
+        let provider = create!(AiProvider {
+            workspace_id: workspace_id,
+            name: path,
+            kind: "openai_compatible",
+            base_url: format!("{base}/{path}"),
+            encrypted_api_key: uuid().to_string(),
+        })
+        .await
+        .expect("a provider");
+        ids.push(provider.id);
+    }
+    (base, ids)
+}
+
+async fn assert_shared_catalog(app: &Application, owner: &User, member: &User, disabled: &User, ids: &[Uuid]) -> Value {
+    a_workspace(owner, "beta").await;
+    app.get(CATALOG).acting_as(disabled).await.assert_not_found();
+    app.get("/api/workspaces/beta/assistant/models")
+        .acting_as(owner)
+        .await
+        .assert_exact_json(json!([]));
+    let first = app.get(CATALOG).acting_as(member).await.assert_ok().json();
+    let model = first[0]["models"][0]["id"].as_str().expect("a model");
+    assert!(first[0]["cached_at"].is_string());
+    assert_eq!(
+        first,
+        json!([
+            {"provider_id":ids[0],"name":"live","kind":"openai_compatible","models":[{"id":model,"name":model}],
+             "error":false,"cached_at":first[0]["cached_at"]},
+            {"provider_id":ids[1],"name":"refused","kind":"openai_compatible","models":[],"error":true,"cached_at":null}
+        ])
+    );
+    app.get(CATALOG)
+        .acting_as(owner)
+        .await
+        .assert_json_path("0.models.0.id", model);
+    first
+}
+
+fn assert_refreshed_group(first: &Value, forced: &Value) {
+    assert!(forced["cached_at"].is_string());
+    assert_eq!(forced["error"], false);
+    let mut expected = first.clone();
+    expected["models"] = forced["models"].clone();
+    expected["cached_at"] = forced["cached_at"].clone();
+    assert_eq!(*forced, expected);
+    assert_ne!(forced["models"][0]["id"], first["models"][0]["id"]);
+}
+
+// GIVEN one connected provider and one that refuses requests
+// WHEN an active member opens the Assistant picker and refreshes it
+// THEN only safe fields reach members, and fresh models survive the other provider's failure.
+#[laravel::test(app = app_allowing_private_urls)]
+async fn active_members_can_read_and_refresh_the_shared_catalog(app: Application) {
+    let owner = a_user("ada@example.com").await;
+    let member = a_user("member@example.com").await;
+    let disabled = a_user("disabled@example.com").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    join(&workspace, &member, "member").await;
+    join_disabled(&workspace, &disabled).await;
+    let (base, ids) = catalog_providers(workspace.id).await;
+
+    let first = assert_shared_catalog(&app, &owner, &member, &disabled, &ids).await;
+
+    let id = ids[0];
+    let provider = format!("/api/workspaces/acme/ai-providers/{id}");
+    let refresh = format!("{provider}/models/refresh");
+    app.post(&refresh).acting_as(&disabled).await.assert_not_found();
+    app.post(refresh.replace("/acme/", "/beta/"))
+        .acting_as(&owner)
+        .await
+        .assert_not_found();
+    let before = last_sync_id(&workspace).await;
+    let forced = app.post(&refresh).acting_as(&member).await.assert_ok().json();
+    assert_refreshed_group(&first[0], &forced);
+    assert_eq!(last_sync_id(&workspace).await, before + 1);
+    let cached = app.get(CATALOG).acting_as(&member).await.assert_ok().json();
+    assert_eq!(cached[0]["models"], forced["models"]);
+
+    db::query!("UPDATE ai_providers SET models_cached_at = now() - interval '1 hour' WHERE id = {id}")
+        .statement()
+        .await
+        .expect("expire the catalog");
+    let expired = app.get(CATALOG).acting_as(&member).await.assert_ok().json();
+    assert_ne!(expired[0]["models"], forced["models"]);
+    app.put(format!("{provider}/key"))
+        .json(json!({"api_key":uuid().to_string(),"base_url":format!("{base}/refused")}))
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
+    let saved = AiProvider::find_or_fail(id).await.expect("a provider");
+    assert!(saved.cached_models.is_none() && saved.models_cached_at.is_none());
+    app.get(CATALOG)
+        .acting_as(&member)
+        .await
+        .assert_json_path("0.error", true);
+}
+
+// GIVEN a model request in flight with the previous key
+// WHEN the manager replaces the key before the provider replies
+// THEN the previous account's models never enter the response or the cache.
+#[laravel::test(app = app_allowing_private_urls)]
+async fn key_rotation_discards_an_in_flight_catalog(app: Application) {
+    let owner = a_user("ada@example.com").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
+    let provider = create!(AiProvider {
+        workspace_id: workspace.id,
+        name: "Local",
+        kind: "openai_compatible",
+        base_url: format!("http://{}", listener.local_addr().expect("an address")),
+        encrypted_api_key: uuid().to_string(),
+    })
+    .await
+    .expect("a provider");
+    let barrier = Arc::new(Barrier::new(2));
+    let gate = barrier.clone();
+    let server = Router::new().route(
+        "/models",
+        get(move || async move {
+            gate.wait().await;
+            gate.wait().await;
+            Json(json!({"data":[{"id":"previous"}]}))
+        }),
+    );
+    tokio::spawn(async move { axum::serve(listener, server).await });
+
+    let rotate = async {
+        barrier.wait().await;
+        app.put(format!("/api/workspaces/acme/ai-providers/{}/key", provider.id))
+            .json(json!({"api_key":uuid().to_string()}))
+            .acting_as(&owner)
+            .await
+            .assert_no_content();
+        barrier.wait().await;
+    };
+    let read = app.get(CATALOG).acting_as(&owner);
+    let (response, ()) = tokio::time::timeout(Duration::from_secs(10), async { tokio::join!(read, rotate) })
+        .await
+        .expect("a concurrent key replacement");
+    response.assert_ok().assert_json_path("0.models", json!([]));
+    let saved = AiProvider::find_or_fail(provider.id).await.expect("a provider");
+    assert!(saved.cached_models.is_none() && saved.models_cached_at.is_none());
 }

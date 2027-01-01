@@ -4,7 +4,7 @@ use std::time::Duration;
 use denrei_client::guarded::{check_url, guarded_client};
 use denrei_client::login::{LoginError, read_capped};
 use denrei_client::{HttpError, Method, RequestBuilder, Response};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::actions::mcp_oauth::allow_private_urls;
@@ -28,7 +28,7 @@ pub struct Turn {
     pub output_tokens: i64,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 pub struct ModelChoice {
     pub id: String,
     pub name: String,
@@ -105,14 +105,14 @@ pub async fn list_models(provider: &AiProvider) -> laravel::Result<Vec<ModelChoi
 
 fn model_choice(entry: &Value) -> Option<ModelChoice> {
     let id = entry["id"].as_str()?;
-    if id.is_empty() || id.chars().count() > MAX_MODEL_ID_CHARS {
+    if id.is_empty() || id.contains('\0') || id.chars().count() > MAX_MODEL_ID_CHARS {
         return None;
     }
     let name = entry["display_name"].as_str().or(entry["name"].as_str()).unwrap_or(id);
 
     Some(ModelChoice {
         id: id.to_owned(),
-        name: name.chars().take(MAX_MODEL_NAME_CHARS).collect(),
+        name: name.chars().filter(|c| *c != '\0').take(MAX_MODEL_NAME_CHARS).collect(),
     })
 }
 

@@ -5,8 +5,10 @@ use laravel::http::{Created, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
 use laravel::validation::{InvalidInput, invalid};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use crate::actions::agents::{MAX_AGENTS_PER_WORKSPACE, agent_setting, create_agent, find_active_agent};
 use crate::actions::connections::{close_runners, revoke};
@@ -16,12 +18,14 @@ use crate::actions::members::{lock_workspace, manager};
 use crate::actions::oauth::RUNNER_CLIENT_ID;
 use crate::actions::runners::{active_agents, delete_agent_runners};
 use crate::actions::secrets::revoke_agent;
-use crate::http::handlers::workspaces::{SlugParam, human_workspace};
+use crate::http::handlers::workspaces::{SlugParam, active_membership, human_workspace};
 use crate::models::{AgentSession, AgentSetting, AiProvider, Connection, Project, User, WorkspaceMember};
 use crate::runner::RunnerKey;
 use crate::sync::{Action, Change, record_change};
 
 const MAX_PROVIDERS_PER_WORKSPACE: u64 = 50;
+const MODEL_CACHE_HOURS: i64 = 1;
+const CONCURRENT_MODEL_REQUESTS: usize = 6;
 
 #[derive(Serialize)]
 pub struct AgentRemoved {
@@ -300,21 +304,8 @@ pub async fn add_provider(
     Valid(input): Valid<NewAiProvider>,
 ) -> laravel::Result<Created<AiProviderView>> {
     let (workspace, _) = manager(&user, &slug).await?;
-    if input.kind.ends_with("_compatible") != input.base_url.is_some() {
-        invalid!(base_url => "Set a base URL only for a compatible provider.");
-    }
-    if let Some(url) = &input.base_url
-        && (check_url(url, allow_private_urls()).is_err()
-            || !Url::parse(url).is_ok_and(|url| {
-                url.username().is_empty()
-                    && url.password().is_none()
-                    && url.query().is_none()
-                    && url.fragment().is_none()
-            }))
-    {
-        invalid!(base_url => "Use a public HTTPS URL without credentials, a query or a fragment.");
-    }
-    let provider = db::transaction(async |_| {
+    validate_provider_url(&input.kind, input.base_url.as_deref())?;
+    let provider = db::transaction(async |tx| {
         lock_workspace(workspace.id).await?;
         let providers = AiProvider::query().filter(AiProvider::workspace_id.eq(workspace.id));
         if providers.count().await? >= MAX_PROVIDERS_PER_WORKSPACE {
@@ -327,14 +318,16 @@ pub async fn add_provider(
         {
             invalid!(name => "A provider with this name already exists.");
         }
-        create!(AiProvider {
+        let provider = create!(AiProvider {
             workspace_id: workspace.id,
             name: input.name,
             kind: input.kind,
             base_url: input.base_url,
             encrypted_api_key: input.api_key,
         })
-        .await
+        .await?;
+        record_change(tx, workspace.id, &[provider_change(provider.id, Action::Insert)]).await?;
+        Ok(provider)
     })
     .await?;
     Ok(Created(AiProviderView {
@@ -343,6 +336,32 @@ pub async fn add_provider(
         kind: provider.kind,
         base_url: provider.base_url,
     }))
+}
+
+fn validate_provider_url(kind: &str, base_url: Option<&str>) -> laravel::Result<()> {
+    if kind.ends_with("_compatible") != base_url.is_some() {
+        invalid!(base_url => "Set a base URL only for a compatible provider.");
+    }
+    if let Some(url) = base_url
+        && (check_url(url, allow_private_urls()).is_err()
+            || !Url::parse(url).is_ok_and(|url| {
+                url.username().is_empty()
+                    && url.password().is_none()
+                    && url.query().is_none()
+                    && url.fragment().is_none()
+            }))
+    {
+        invalid!(base_url => "Use a public HTTPS URL without credentials, a query or a fragment.");
+    }
+    Ok(())
+}
+
+fn provider_change(id: Uuid, action: Action) -> Change {
+    Change {
+        model: "ai_providers",
+        id,
+        action,
+    }
 }
 
 #[derive(Deserialize)]
@@ -354,6 +373,8 @@ pub struct AiProviderParams {
 #[laravel::input]
 #[validate(authenticated)]
 pub struct ProviderKey {
+    #[validate(max_length(2048))]
+    base_url: Option<String>,
     #[validate(required, max_length(4096))]
     api_key: String,
 }
@@ -367,12 +388,136 @@ pub async fn replace_provider_key(
     Valid(input): Valid<ProviderKey>,
 ) -> laravel::Result<NoContent> {
     let (workspace, _) = manager(&user, &slug).await?;
-    let mut provider = find_provider(workspace.id, provider_id).await?;
-    update!(provider {
-        encrypted_api_key: input.api_key
+    db::transaction(async |tx| {
+        lock_workspace(workspace.id).await?;
+        let mut provider = find_provider(workspace.id, provider_id).await?;
+        let base_url = input.base_url.or_else(|| provider.base_url.clone());
+        validate_provider_url(&provider.kind, base_url.as_deref())?;
+        update!(provider {
+            encrypted_api_key: input.api_key,
+            base_url: base_url,
+            cached_models: None::<db::Json<Value>>,
+            models_cached_at: None::<Timestamp>,
+        })
+        .await?;
+        record_change(tx, workspace.id, &[provider_change(provider_id, Action::Update)]).await
     })
     .await?;
     Ok(NoContent)
+}
+
+#[derive(Serialize)]
+pub struct ProviderModels {
+    provider_id: Uuid,
+    name: String,
+    kind: String,
+    models: Vec<ModelChoice>,
+    error: bool,
+    cached_at: Option<Timestamp>,
+}
+
+async fn catalog_workspace(slug: &str, user_id: Uuid) -> laravel::Result<Uuid> {
+    let (workspace, _) = active_membership(slug, user_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    Ok(workspace.id)
+}
+
+pub async fn assistant_models(
+    Authenticated(user): Authenticated<User>,
+    Params(SlugParam(slug)): Params<SlugParam>,
+) -> laravel::Result<Json<Vec<ProviderModels>>> {
+    let workspace_id = catalog_workspace(&slug, user.id).await?;
+    let providers = AiProvider::query()
+        .filter(AiProvider::workspace_id.eq(workspace_id))
+        .order_by(AiProvider::name.asc())
+        .limit(MAX_PROVIDERS_PER_WORKSPACE)
+        .get()
+        .await?;
+    Ok(Json(model_catalog(workspace_id, providers, false).await?))
+}
+
+pub async fn refresh_provider_models(
+    Authenticated(user): Authenticated<User>,
+    Params(AiProviderParams {
+        slug: SlugParam(slug),
+        provider_id,
+    }): Params<AiProviderParams>,
+) -> laravel::Result<Json<ProviderModels>> {
+    let workspace_id = catalog_workspace(&slug, user.id).await?;
+    let provider = find_provider(workspace_id, provider_id).await?;
+    let mut groups = model_catalog(workspace_id, vec![provider], true).await?;
+    Ok(Json(groups.remove(0)))
+}
+
+async fn model_catalog(
+    workspace_id: Uuid,
+    providers: Vec<AiProvider>,
+    force: bool,
+) -> laravel::Result<Vec<ProviderModels>> {
+    let cutoff = laravel::now().minus(MODEL_CACHE_HOURS.hours()).timestamp();
+    let mut groups = laravel::task::map(providers, CONCURRENT_MODEL_REQUESTS, |mut provider| async move {
+        let cached = provider
+            .cached_models
+            .take()
+            .filter(|_| !force && provider.models_cached_at.is_some_and(|at| at > cutoff))
+            .and_then(|models| serde_json::from_value::<Vec<ModelChoice>>(models.0).ok());
+        let (models, cached_at, error) = match cached {
+            Some(models) => (models, provider.models_cached_at, false),
+            None => match list_models(&provider).await {
+                Ok(models) => (models, None, false),
+                Err(_) => (Vec::new(), None, true),
+            },
+        };
+        let group = ProviderModels {
+            provider_id: provider.id,
+            name: provider.name,
+            kind: provider.kind,
+            models,
+            error,
+            cached_at,
+        };
+        Ok::<_, laravel::Error>((group, provider.updated_at))
+    })
+    .await?;
+
+    let updates: Vec<_> = groups
+        .iter()
+        .filter(|(group, _)| !group.error && group.cached_at.is_none())
+        .map(|(group, version)| json!({"id": group.provider_id, "version": version, "models": group.models}))
+        .collect();
+    if !updates.is_empty() {
+        let updates = db::Json(updates);
+        let cached_at = laravel::now().timestamp();
+        let saved = db::transaction(async |tx| {
+            lock_workspace(workspace_id).await?;
+            let ids = db::query!(
+                tx,
+                "UPDATE ai_providers p SET cached_models = incoming.models,
+                    models_cached_at = {cached_at}, updated_at = {cached_at}
+                 FROM jsonb_to_recordset({updates}) AS incoming(id uuid, version timestamptz, models jsonb)
+                 WHERE p.workspace_id = {workspace_id} AND p.id = incoming.id AND p.updated_at = incoming.version
+                 RETURNING p.id"
+            )
+            .select_as::<Uuid>()
+            .await?;
+            if !ids.is_empty() {
+                let changes: Vec<_> = ids.iter().map(|&id| provider_change(id, Action::Update)).collect();
+                record_change(tx, workspace_id, &changes).await?;
+            }
+            Ok(ids)
+        })
+        .await?;
+        for (group, _) in &mut groups {
+            if saved.contains(&group.provider_id) {
+                group.cached_at = Some(cached_at);
+            } else if group.cached_at.is_none() {
+                group.models.clear();
+                group.error = true;
+            }
+        }
+    }
+    Ok(groups.into_iter().map(|(group, _)| group).collect())
 }
 
 pub async fn provider_models(
@@ -427,17 +572,13 @@ pub async fn delete_provider(
             .pluck(Project::id)
             .await?;
         provider.delete().await?;
-        if !projects.is_empty() {
-            let changes: Vec<_> = projects
-                .into_iter()
-                .map(|id| Change {
-                    model: "projects",
-                    id,
-                    action: Action::Update,
-                })
-                .collect();
-            record_change(tx, workspace.id, &changes).await?;
-        }
+        let mut changes = vec![provider_change(provider_id, Action::Delete)];
+        changes.extend(projects.into_iter().map(|id| Change {
+            model: "projects",
+            id,
+            action: Action::Update,
+        }));
+        record_change(tx, workspace.id, &changes).await?;
         Ok(())
     })
     .await?;
