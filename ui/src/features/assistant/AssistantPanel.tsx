@@ -18,7 +18,7 @@ import {
     useSession,
     useStartSession,
 } from "@/features/sessions"
-import { type PromptContext, useAttachedPlan } from "@/features/sessions/sessions-data"
+import { type PromptContext, useWorkAreaRequests } from "@/features/sessions/sessions-data"
 
 export type AssistantPanelProps = {
     workspace: string
@@ -191,7 +191,7 @@ function RunningChat({
     const { session, onStop, onRelease } = sessionState
     const conversation = useRef<SessionConversationHandle>(null)
     useFocusOnRequest(conversation, focusRequest, session !== undefined)
-    useAttachedPlan(session, sessionState.isSending ? undefined : openFull, "dock")
+    useWorkAreaRequests(session, sessionState.isSending ? undefined : openFull, "dock")
 
     if (!session) return <ChatUnavailable {...sessionState} onNewChat={onNewChat} />
 

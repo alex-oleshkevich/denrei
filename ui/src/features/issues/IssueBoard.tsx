@@ -240,6 +240,7 @@ function DraggableCardView({
 const DraggableCard = withContextMenu(DraggableCardView, ({ issue, getActions }) => getActions(issue))
 
 type BoardLaneProps = {
+    focus?: IssueBoardProps["focus"]
     group_id: string
     issues: IssueData[]
     groupBy: GroupBy
@@ -253,6 +254,7 @@ type BoardLaneProps = {
 }
 
 const BoardLane = memo(function BoardLane({
+    focus,
     group_id,
     issues,
     groupBy,
@@ -275,6 +277,17 @@ const BoardLane = memo(function BoardLane({
         overscan: OVERSCAN_CARDS,
     })
     const toggle = useCallback((next: boolean) => onCollapsedChange?.(group_id, next), [group_id, onCollapsedChange])
+    const applied = useRef<IssueBoardProps["focus"]>(undefined)
+    useLayoutEffect(() => {
+        if (!focus?.focus_issue_id || applied.current === focus || !body?.clientHeight) return
+        const index = issues.findIndex((issue) => issue.issue_id === focus.focus_issue_id)
+        if (index < 0) return
+        const card = body.querySelector<HTMLElement>(`[data-index="${index}"]`)
+        if (!card) return virtualizer.scrollToIndex(index, { align: "center" })
+        applied.current = focus
+        card.focus()
+        card.scrollIntoView({ block: "nearest", inline: "nearest" })
+    })
     return (
         <BoardColumn
             id={group_id}
@@ -317,6 +330,7 @@ const BoardLane = memo(function BoardLane({
 })
 
 export type IssueBoardProps = {
+    focus?: { focus_issue_id?: string }
     workspace: string
     projectKey: string
     issues: readonly IssueData[]
@@ -345,6 +359,7 @@ export type IssueBoardProps = {
 }
 
 export function IssueBoard({
+    focus,
     workspace,
     projectKey,
     issues,
@@ -416,6 +431,15 @@ export function IssueBoard({
     }, [issues, statuses, assignable, groupBy, orderBy, completed, labelIds, epicIds, releases, releaseIds, appIds])
     const isMobile = useIsMobile()
     const [activeGroupId, setActiveGroupId] = useState<string>()
+    const requested = useRef<IssueBoardProps["focus"]>(undefined)
+    useLayoutEffect(() => {
+        if (!focus?.focus_issue_id || requested.current === focus) return
+        const group = groups.find((group) => group.issues.some((issue) => issue.issue_id === focus.focus_issue_id))
+        if (!group) return
+        requested.current = focus
+        setActiveGroupId(group.group_id)
+        setCollapsedByUser((previous) => new Map(previous).set(group.group_id, false))
+    }, [focus, groups])
     const board = useMemo<BoardContext>(
         () => ({
             workspace,
@@ -550,6 +574,7 @@ export function IssueBoard({
             <div className="flex min-h-0 flex-1 gap-2 overflow-x-auto px-3 pb-3 max-md:px-4">
                 {(isMobile && activeGroup ? [activeGroup] : groups).map((group) => (
                     <BoardLane
+                        focus={focus}
                         key={group.group_id}
                         group_id={group.group_id}
                         issues={group.issues}

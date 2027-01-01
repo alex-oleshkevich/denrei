@@ -30,6 +30,8 @@ export type ProjectIssuesProps = {
     project: ProjectData
     search?: IssueViewSearch
     epicId?: string
+    blockedIds?: ReadonlySet<string>
+    focus?: { focus_issue_id?: string }
     releaseId?: string
     /** The issues of the whole project, when the list shows one release. */
     otherIssues?: readonly IssueData[]
@@ -41,6 +43,8 @@ export function ProjectIssues({
     project,
     search,
     epicId,
+    blockedIds,
+    focus,
     releaseId,
     otherIssues,
     empty,
@@ -57,10 +61,13 @@ export function ProjectIssues({
         restoreIssue,
     } = useProjectIssues(workspace, project.project_id, releaseId)
     const scopedIssues = useMemo(() => {
-        if (epicId) return projectIssues.filter((issue) => issue.epic_id === epicId)
+        if (epicId || blockedIds)
+            return projectIssues.filter((issue) =>
+                (!epicId || issue.epic_id === epicId) && (!blockedIds || blockedIds.has(issue.issue_id)),
+            )
         if (releaseId) return projectIssues.filter((issue) => issue.release_id === releaseId)
         return projectIssues
-    }, [projectIssues, epicId, releaseId])
+    }, [projectIssues, epicId, blockedIds, releaseId])
     const issues = useMemo(
         () => (search ? filterIssues(scopedIssues, statuses, search) : scopedIssues),
         [scopedIssues, statuses, search],
@@ -126,6 +133,7 @@ export function ProjectIssues({
             {search?.layout === "board" ? (
                 <Suspense fallback={<IssueListLoading />}>
                     <IssueBoard
+                        focus={focus}
                         workspace={workspace}
                         projectKey={project.key}
                         issues={issues}
@@ -154,6 +162,7 @@ export function ProjectIssues({
                 </Suspense>
             ) : (
                 <IssueList
+                    focus={focus}
                     workspace={workspace}
                     projectKey={project.key}
                     issues={issues}

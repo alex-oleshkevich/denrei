@@ -52,6 +52,7 @@ const NO_COLLAPSED: ReadonlySet<string> = new Set()
 const NO_SEARCH: IssueViewSearch = {}
 
 export type IssueListProps = {
+    focus?: { focus_issue_id?: string }
     workspace: string
     projectKey: string
     issues: readonly IssueData[]
@@ -79,6 +80,7 @@ export type IssueListProps = {
 }
 
 export function IssueList({
+    focus,
     workspace,
     projectKey,
     issues,
@@ -164,6 +166,16 @@ export function IssueList({
     })
 
     const [cursor, setCursor] = useState<{ rowKey: string | undefined; isByKeyboard: boolean }>()
+    const applied = useRef<IssueListProps["focus"]>(undefined)
+    useLayoutEffect(() => {
+        if (!focus?.focus_issue_id || applied.current === focus || !scrollRef.current?.clientHeight) return
+        const index = items.findIndex((item) => item.type === "row" && item.issue.issue_id === focus.focus_issue_id)
+        const row = items[index]
+        if (row?.type !== "row") return
+        applied.current = focus
+        setCursor({ rowKey: rowKeyOf(row), isByKeyboard: true })
+        virtualizer.scrollToIndex(index, { align: "center" })
+    })
     const cursorKey = cursor?.rowKey
     const cursorIndex = rowItems.findIndex((row) => rowKeyOf(row) === cursorKey)
     const focusedRow = cursorIndex < 0 ? undefined : rowItems[cursorIndex]
