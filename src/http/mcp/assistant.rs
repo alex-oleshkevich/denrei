@@ -3,7 +3,7 @@ use axum::http::Request;
 use laravel::str::Uuid;
 use serde_json::{Value, json};
 
-use super::{Caller, Denrei, service};
+use super::{Caller, Denrei, is_read_only, service};
 use crate::actions::mockups::mockup_by_ref;
 use crate::actions::oauth::app_url;
 use crate::actions::plans::find_plan;
@@ -29,39 +29,78 @@ fn allowed(session: &AgentSession, name: &str) -> bool {
         return session.plan_id.is_some();
     }
 
+    // Not here: webhooks, delivery and deployment reports, and uploads, which need bytes the chat cannot send.
     matches!(
         name,
         "project_list"
             | "project_get"
-            | "label_list"
+            | "project_update"
             | "issue_list"
             | "issue_get"
+            | "issue_update"
+            | "issue_delete"
+            | "issue_restore"
             | "comment_list"
+            | "comment_create"
+            | "comment_update"
+            | "comment_delete"
+            | "comment_restore"
+            | "criteria_update"
+            | "relation_add"
+            | "relation_remove"
+            | "reference_add"
+            | "reference_remove"
+            | "label_list"
+            | "label_create"
+            | "label_update"
+            | "label_delete"
+            | "label_restore"
             | "page_search"
             | "page_get"
-            | "epic_list"
-            | "epic_get"
-            | "memory_list"
-    ) || writes(name)
-}
-
-pub(crate) fn writes(name: &str) -> bool {
-    matches!(
-        name,
-        "issue_create"
-            | "issue_update"
-            | "comment_create"
             | "page_create"
             | "page_update"
-            | "epic_create"
+            | "page_duplicate"
+            | "page_move"
+            | "page_delete"
+            | "page_restore"
+            | "epic_list"
+            | "epic_get"
             | "epic_update"
+            | "epic_delete"
+            | "epic_restore"
+            | "epic_page_add"
+            | "epic_page_remove"
+            | "release_list"
+            | "release_get"
+            | "release_create"
+            | "release_update"
+            | "release_ship"
+            | "release_delete"
+            | "release_restore"
+            | "app_list"
+            | "app_versions"
+            | "app_create"
+            | "app_update"
+            | "app_set_version"
+            | "environment_list"
+            | "deployment_get"
+            | "overview_get"
+            | "overview_write"
+            | "memory_list"
             | "memory_record"
-            | "criteria_update"
-            | "plan_write"
-            | "plan_draw"
-            | "mockup_write"
             | "question_ask"
+            | "memory_forget"
+            | "issue_create"
+            | "epic_create"
     )
+}
+
+// The read-only hint also holds back read-only keys, so a write tool cannot be missing from a second list.
+pub(crate) fn writes(name: &str) -> laravel::Result<bool> {
+    Ok(Denrei::new()?
+        .tool_router
+        .get(name)
+        .is_some_and(|tool| !is_read_only(tool)))
 }
 
 pub(crate) fn tools(session: &AgentSession) -> laravel::Result<Vec<Value>> {
@@ -104,6 +143,13 @@ pub(crate) async fn call(
 ) -> laravel::Result<Value> {
     if !allowed(session, name) {
         return Err(laravel::abort(403));
+    }
+    // A delegate starts a build agent, and text the assistant reads must not be able to do that.
+    let delegate = &arguments["delegate"];
+    if matches!(name, "issue_create" | "issue_update") && !delegate.is_null() && delegate != "none" {
+        return Ok(json!(
+            "Only a person can delegate an issue to an agent. Nothing was changed. Ask them to set the delegate."
+        ));
     }
     let projects = match session.plan_id.filter(|_| is_plan_tool(name)) {
         Some(plan_id) => plan_scope(session, plan_id, &arguments).await?,

@@ -10,7 +10,7 @@ use app::actions::runners::delete_runner;
 use app::jobs::assistant::{RunAssistant, recover_interrupted_turns};
 use app::jobs::email_agent_stopped::EmailAgentStopped;
 use app::models::{
-    AgentMemory, AgentSession, File, Reference, ReferenceKind, SessionEntry, SessionEntryKind, SessionStatus,
+    AgentMemory, AgentSession, File, Issue, Reference, ReferenceKind, SessionEntry, SessionEntryKind, SessionStatus,
     SteerState, User, UserKind, Workspace,
 };
 use app::runner::{AgentChoice, AgentOptions, RunnerKey, RunnerRegistry};
@@ -28,6 +28,7 @@ use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use roster::{a_user, a_workspace, join, last_sync_id};
 use serde_json::{Value, json};
+use std::sync::{Arc, Mutex};
 use tokio::net::TcpListener;
 
 fn sessions_url(slug: &str) -> String {
@@ -130,7 +131,7 @@ async fn an_interrupted_assistant_turn_fails_without_replaying_the_prompt(app: A
         .statement()
         .await
         .expect("a running session");
-    db::query!("UPDATE session_entries SET sent_at = now() - interval '6 minutes' WHERE session_id = {session_id}")
+    db::query!("UPDATE session_entries SET sent_at = now() - interval '11 minutes' WHERE session_id = {session_id}")
         .statement()
         .await
         .expect("an interrupted turn");
@@ -1932,4 +1933,99 @@ async fn an_agent_cannot_lift_a_members_hold(app: Application) {
 
     assert_eq!(stop_entry(&session).await.body["holds_queue"], true);
     assert_eq!(waiting_order(&app, &ada, &session).await, order(&[("A", 0), ("B", 1)]));
+}
+
+// An assistant cannot start a build agent, leave its chat's project or read a private address.
+// GIVEN a chat in project PAY, an issue in project OPS, a Builder, and an app that allows private MCP servers
+// WHEN the provider asks to delegate on issue_update and issue_create, to read the OPS issue,
+// and to fetch https://127.0.0.1/
+// THEN both delegations are refused with a request to ask a person
+// AND no issue was made or delegated, and no session started for the Builder
+// AND the OPS issue is not found and the address is refused
+#[laravel::test(app = app_allowing_private_urls)]
+async fn an_assistant_is_refused_delegation_other_projects_and_private_addresses(app: Application) {
+    let _queue = queue::fake();
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let project = a_project(&app, "acme", &ada, "PAY").await;
+    an_issue(&app, "acme", &project, &ada, "Fix the login").await;
+    let other = a_project(&app, "acme", &ada, "OPS").await;
+    an_issue(&app, "acme", &other, &ada, "Rotate the keys").await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
+    let base = format!("http://{}/v1", listener.local_addr().expect("an address"));
+    let results = Arc::new(Mutex::new(Vec::new()));
+    let seen = results.clone();
+    let delegate = builder.id.to_string();
+    let handler = move |Json(request): Json<Value>| async move {
+        let messages = request["messages"].as_array().expect("messages");
+        let replies: Vec<String> = messages
+            .iter()
+            .filter(|message| message["role"] == "tool")
+            .map(|message| message["content"].as_str().expect("a tool result").to_owned())
+            .collect();
+        if !replies.is_empty() {
+            *seen.lock().expect("the results") = replies;
+            return "data: {\"choices\":[{\"delta\":{\"content\":\"Done\"}}]}\n\ndata: [DONE]\n\n".to_owned();
+        }
+        let calls = [
+            ("issue_update", json!({"key":"PAY-1","delegate":delegate})),
+            (
+                "issue_create",
+                json!({"project":"PAY","title":"Queue","type":"task","delegate":delegate}),
+            ),
+            ("issue_get", json!({"key":"OPS-1"})),
+            ("web_fetch", json!({"url":"https://127.0.0.1/"})),
+        ];
+        let calls: Vec<Value> = calls
+            .iter()
+            .enumerate()
+            .map(|(index, (name, arguments))| {
+                json!({"index":index,"id":format!("call_{index}"),"type":"function",
+                    "function":{"name":name,"arguments":arguments.to_string()}})
+            })
+            .collect();
+        format!(
+            "data: {}\n\ndata: [DONE]\n\n",
+            json!({"choices":[{"delta":{"tool_calls":calls}}]})
+        )
+    };
+    let server = Router::new().route("/v1/chat/completions", post(handler));
+    tokio::spawn(async move { axum::serve(listener, server).await });
+
+    let agent = an_assistant(&app, &ada, &base).await;
+    let session = app
+        .post(sessions_url("acme"))
+        .acting_as(&ada)
+        .json(json!({"text":"Hand it over","file_ids":[],"agent_id":agent["user_id"],
+            "project_id":project["project_id"]}))
+        .await
+        .assert_created()
+        .json();
+    RunAssistant {
+        workspace_id: acme.id,
+        session_id: session_row(&session).await.id,
+    }
+    .handle()
+    .await
+    .expect("the assistant turn");
+
+    let results = results.lock().expect("the results").clone();
+    assert!(results[0].contains("Only a person can delegate"), "{}", results[0]);
+    assert!(results[1].contains("Only a person can delegate"), "{}", results[1]);
+    assert!(results[2].contains("Not found"), "{}", results[2]);
+    assert!(results[3].contains("Only public https addresses"), "{}", results[3]);
+    assert_eq!(Issue::query().count().await.expect("issues"), 2);
+    let delegated = Issue::query()
+        .filter(Issue::delegate_id.is_not_null())
+        .count()
+        .await
+        .expect("issues");
+    assert_eq!(delegated, 0);
+    let started = AgentSession::query()
+        .filter(AgentSession::agent_id.eq(builder.id))
+        .count()
+        .await
+        .expect("sessions");
+    assert_eq!(started, 0);
 }
