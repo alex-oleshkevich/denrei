@@ -374,10 +374,6 @@ fn workspace_routes(route: &mut Router) {
         "/workspaces/{slug}/ai-providers/{provider_id}/models",
         agents::provider_models,
     );
-    route.get(
-        "/workspaces/{slug}/ai-providers/{provider_id}/models",
-        agents::provider_models,
-    );
     route.delete("/workspaces/{slug}/ai-providers/{provider_id}", agents::delete_provider);
     route.get("/workspaces/{slug}/search-providers", search_providers::index);
     route.post("/workspaces/{slug}/search-providers", search_providers::store);
