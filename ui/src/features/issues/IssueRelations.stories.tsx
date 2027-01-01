@@ -1,3 +1,4 @@
+import { SampleChange } from "@denrei/kit/components/app/agent-change-sample"
 import { Toaster } from "@denrei/kit/components/ui/toast"
 import { fn } from "storybook/test"
 import { sampleStatuses } from "@/test/sample-data"
@@ -30,6 +31,10 @@ export const Empty = meta.story({
 export const RemovesWithTheCross = meta.story({})
 
 export const ClosedIssuesAreMuted = meta.story({})
+
+export const ByAnAgent = meta.story({
+    render: (args) => <SampleChange>{(change) => <IssueRelations {...args} change={change} />}</SampleChange>,
+})
 
 export const DuplicatesHaveNoCross = meta.story({
     args: { relations: sampleRelations.slice(4).map((relation) => ({ ...relation, kind: "duplicates" as const })) },

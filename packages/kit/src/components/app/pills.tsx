@@ -1,6 +1,6 @@
 import { type ComponentProps, memo, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
-import { type AgentChange, CORNER_BADGE, useAgentMotion, ValueSwap } from "./agent-change"
+import { type AgentChange, CORNER_BADGE, useAgentMotion, useLeaving, ValueSwap } from "./agent-change"
 import { type Hue, hueSolidClass } from "./initial-mark"
 
 export type PillTone = "neutral" | "brand" | "danger"
@@ -117,15 +117,27 @@ export type LabelPillsProps = {
     labels: readonly LabelData[]
     /** Show only the first `max` pills; the rest are named for screen readers only. */
     max?: number
+    /** What an agent just changed. A label it added scales in, a label it took away fades out. */
+    change?: AgentChange
 }
 
-export const LabelPills = memo(function LabelPills({ labels, max }: LabelPillsProps) {
-    const shown = labels.slice(0, max)
-    const hidden = labels.slice(shown.length)
+const labelKey = (label: LabelData) => label.label_id
+
+export const LabelPills = memo(function LabelPills({ labels, max, change }: LabelPillsProps) {
+    const { items, leavingKeys, addedKeys } = useLeaving(labels, labelKey, change)
+    // A leaving pill keeps its place among the first `max`, so the row never grows for the fade.
+    const shown = items.slice(0, max)
+    const hidden = labels.filter((label) => !shown.includes(label))
+    if (!items.length) return null
     return (
         <span className="flex min-w-0 flex-wrap gap-1">
-            {shown.map((label) => (
-                <LabelPill key={label.label_id} name={label.name} hue={label.hue} />
+            {shown.map(({ label_id, name, hue }) => (
+                <LabelPill
+                    key={label_id}
+                    name={name}
+                    hue={hue}
+                    className={cn(leavingKeys.has(label_id) && "change-out", addedKeys.has(label_id) && "change-pop")}
+                />
             ))}
             {hidden.length > 0 && <span className="sr-only">{hidden.map((label) => label.name).join(", ")}</span>}
         </span>

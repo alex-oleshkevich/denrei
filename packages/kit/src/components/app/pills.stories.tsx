@@ -150,6 +150,10 @@ export const LabelSetCapped = meta.story({
     render: () => <LabelPills labels={labelSet} max={2} />,
 })
 
+export const LabelSetChangedByAnAgent = meta.story({
+    render: () => <SampleChange>{(change) => <LabelPills labels={labelSet} change={change} />}</SampleChange>,
+})
+
 export const LabelSetCappedDark = meta.story({ ...LabelSetCapped.input, globals: { theme: "dark" } })
 
 export const LabelInsideChip = meta.story({
