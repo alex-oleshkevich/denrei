@@ -2,24 +2,13 @@ import { SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { Link } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
-import {
-    type ComponentType,
-    type ReactElement,
-    type ReactNode,
-    type RefObject,
-    useEffect,
-    useRef,
-    useState,
-} from "react"
+import { type ReactElement, useEffect, useRef, useState } from "react"
+import { WorkArea, WorkAreaActions } from "@/features/assistant/WorkArea"
 import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { useDocumentTitle } from "@/lib/document-title"
 import { SessionAside, SessionAsideSummary } from "./SessionAside"
-import {
-    SessionConversation,
-    type SessionConversationHandle,
-    type SessionConversationProps,
-} from "./SessionConversation"
+import { SessionConversation, type SessionConversationHandle } from "./SessionConversation"
 import { SessionHeader, sessionsCrumb } from "./SessionHeader"
 import { canReleaseQueue, useSession } from "./sessions-data"
 
@@ -29,11 +18,7 @@ export type SessionArea = {
     crumb: PageLink
     backLabel: string
     newSession: PageLink
-    actions?: ReactNode
-    WorkArea?: ComponentType<SessionWorkAreaProps>
 }
-
-export type SessionWorkAreaProps = SessionConversationProps & { ref: RefObject<SessionConversationHandle | null> }
 
 export type SessionPageProps = {
     workspace: string
@@ -57,11 +42,11 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
     useDocumentTitle([session?.title, area.crumb.label])
 
     const conversation = useRef<SessionConversationHandle>(null)
-    const isLoaded = session !== undefined
+    const loadedId = session?.session_id
     // Once: a later message must not pull the reader back.
     useEffect(() => {
-        if (entryId && isLoaded) conversation.current?.showEntry(entryId)
-    }, [entryId, isLoaded])
+        if (entryId && loadedId) conversation.current?.showEntry(entryId)
+    }, [entryId, loadedId])
 
     if (session) {
         const chat = { ref: conversation, workspace, session, actions: sessionState, newSession: area.newSession }
@@ -74,9 +59,11 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
                     canRelease={canReleaseQueue(session)}
                     onRelease={onRelease}
                     crumb={area.crumb}
-                    extraActions={area.actions}
+                    extraActions={session.is_assistant && <WorkAreaActions />}
                 />
-                {!area.WorkArea ? (
+                {session.is_assistant ? (
+                    <WorkArea key={sessionId} {...chat} />
+                ) : (
                     <SplitView
                         asideLabel="Details"
                         storageKey="session-aside"
@@ -86,8 +73,6 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
                         aside={<SessionAside session={session} workspace={workspace} now={now} />}
                         main={<SessionConversation {...chat} />}
                     />
-                ) : (
-                    <area.WorkArea key={sessionId} {...chat} />
                 )}
             </div>
         )
