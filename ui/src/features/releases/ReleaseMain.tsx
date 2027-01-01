@@ -3,6 +3,7 @@ import { ProgressBar } from "@denrei/kit/components/app/progress-bar"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Trash2 } from "lucide-react"
 import type { ReactNode } from "react"
+import { DraftRecovery } from "@/features/issues/DraftRecovery"
 import { useTextDraft, useTitleDraft } from "@/lib/use-text-draft"
 import type { ReleaseChange, ReleaseDetail } from "./releases-data"
 
@@ -60,17 +61,12 @@ export function ReleaseMain({
                         maxLength={MAX_NAME_LENGTH}
                         readOnly={isTrashed}
                         onBlur={(event) => nameField.save(event.target)}
-                        onKeyDown={(event) => {
-                            if (event.nativeEvent.isComposing) return
-                            if (event.key === "Escape") event.currentTarget.value = nameField.value
-                            else if (event.key !== "Enter") return
-                            event.preventDefault()
-                            event.currentTarget.blur()
-                        }}
+                        onKeyDown={nameField.onKeyDown}
                         className="field-sizing-content wrap-anywhere min-w-0 flex-1 basis-48 resize-none bg-transparent text-doc-title text-fg-primary outline-none placeholder:text-fg-tertiary"
                     />
                 )}
             </div>
+            <DraftRecovery field="name" recovery={nameField.recovery} />
             <div className="mt-3">
                 <DocumentEditor
                     value={notes.value}
@@ -81,6 +77,7 @@ export function ReleaseMain({
                     references={references}
                     renderReference={renderReference}
                 />
+                <DraftRecovery field="release notes" recovery={notes.recovery} />
             </div>
             {!isTrashed && (
                 <ProgressBar

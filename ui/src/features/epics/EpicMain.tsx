@@ -2,6 +2,7 @@ import { DocumentEditor, type ReferenceSource, type RenderReference } from "@den
 import { HueDot } from "@denrei/kit/components/app/pills"
 import { memo, type ReactNode } from "react"
 import type { EpicChange, EpicData } from "@/features/issues"
+import { DraftRecovery } from "@/features/issues/DraftRecovery"
 import { useTextDraft, useTitleDraft } from "@/lib/use-text-draft"
 import { EpicProgress } from "./EpicProgress"
 
@@ -38,18 +39,11 @@ export const EpicMain = memo(function EpicMain({
                     rows={1}
                     maxLength={MAX_TITLE_LENGTH}
                     onBlur={(event) => title.save(event.target)}
-                    onKeyDown={(event) => {
-                        if (event.key !== "Enter" || event.nativeEvent.isComposing) return
-                        event.preventDefault()
-                        event.currentTarget.blur()
-                        event.currentTarget
-                            .closest("article")
-                            ?.querySelector<HTMLElement>('[aria-label="Description"]')
-                            ?.focus()
-                    }}
+                    onKeyDown={title.onKeyDown}
                     className="field-sizing-content wrap-anywhere min-w-0 flex-1 resize-none bg-transparent text-fg-primary text-doc-title outline-none"
                 />
             </div>
+            <DraftRecovery field="title" recovery={title.recovery} />
             <div className="mt-3">
                 <DocumentEditor
                     value={description.value}
@@ -59,6 +53,7 @@ export const EpicMain = memo(function EpicMain({
                     references={references}
                     renderReference={renderReference}
                 />
+                <DraftRecovery field="description" recovery={description.recovery} />
             </div>
             <EpicProgress epic={epic} className="mt-6" />
             {children}

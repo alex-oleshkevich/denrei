@@ -7,6 +7,7 @@ import {
 } from "@denrei/editor"
 import { memo, type ReactNode } from "react"
 import { useTextDraft, useTitleDraft } from "@/lib/use-text-draft"
+import { DraftRecovery } from "./DraftRecovery"
 import { type IssueData, TITLE_MAX_LENGTH } from "./issues-data"
 import type { IssueChangeHandler } from "./use-issue-properties"
 
@@ -44,22 +45,10 @@ export const IssueMain = memo(function IssueMain({
                 rows={1}
                 maxLength={TITLE_MAX_LENGTH}
                 onBlur={(event) => title.save(event.target)}
-                onKeyDown={(event) => {
-                    if (event.key === "Escape") {
-                        event.currentTarget.value = title.value
-                        event.currentTarget.blur()
-                        return
-                    }
-                    if (event.key !== "Enter" || event.nativeEvent.isComposing) return
-                    event.preventDefault()
-                    event.currentTarget.blur()
-                    event.currentTarget
-                        .closest("article")
-                        ?.querySelector<HTMLElement>('[aria-label="Description"]')
-                        ?.focus()
-                }}
+                onKeyDown={title.onKeyDown}
                 className="field-sizing-content wrap-anywhere resize-none bg-transparent text-fg-primary text-doc-title outline-none max-md:text-doc-h2 supports-[field-sizing:content]:overflow-y-hidden"
             />
+            <DraftRecovery field="title" recovery={title.recovery} />
             {properties && <div className="mt-3">{properties}</div>}
             <div className="mt-3">
                 <DocumentEditor
@@ -72,6 +61,7 @@ export const IssueMain = memo(function IssueMain({
                     aria-label="Description"
                     placeholder="Add description…"
                 />
+                <DraftRecovery field="description" recovery={description.recovery} />
             </div>
             {children}
         </article>
