@@ -66,10 +66,29 @@ async fn only_workspace_managers_can_configure_an_assistant_with_a_local_provide
         .assert_unprocessable()
         .assert_invalid(&["provider_id"]);
     app.put(&settings)
-        .json(json!({"provider_id":id,"model":"new-model","can_read_code":true}))
+        .json(json!({"provider_id":id,"model":"new-model","can_read_code":true,"code_provider_id":id}))
         .acting_as(&owner)
         .await
         .assert_no_content();
+    // The saved grant stays for the same provider and does not move to another one.
+    app.put(&settings)
+        .json(json!({"provider_id":id,"model":"new-model","effort":"low","can_read_code":true}))
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
+    let other = app
+        .post(providers)
+        .json(json!({"name":"Claude", "kind":"anthropic", "api_key":"test-key"}))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    app.put(&settings)
+        .json(json!({"provider_id":other["provider_id"],"model":"new-model","can_read_code":true}))
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["can_read_code"]);
     app.get("/api/workspaces/acme/agent-settings")
         .acting_as(&owner)
         .await
@@ -136,12 +155,12 @@ async fn a_new_base_url_needs_a_new_key(app: Application) {
     let provider_url = format!("{providers}/{id}");
     let agent = app
         .post("/api/workspaces/acme/agents")
-        .json(json!({"name":"Planner", "provider_id":id, "model":"test-model", "can_read_code":true, "code_base_url":"https://llm.example.com/v1"}))
+        .json(json!({"name":"Planner", "provider_id":id, "model":"test-model", "can_read_code":true, "code_provider_id":id, "code_base_url":"https://llm.example.com/v1"}))
         .acting_as(&owner)
         .await
         .assert_created()
         .json();
-    let stale = json!({"provider_id":id, "model":"test-model", "can_read_code":true, "code_base_url":"https://llm.example.com/v1"});
+    let stale = json!({"provider_id":id, "model":"test-model", "can_read_code":true, "code_provider_id":id, "code_base_url":"https://llm.example.com/v1"});
     let settings = "/api/workspaces/acme/agent-settings";
 
     app.patch(&provider_url)

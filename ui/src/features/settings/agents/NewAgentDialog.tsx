@@ -80,14 +80,16 @@ export function NewAgentDialog({
             model: settings?.model ?? "",
             effort: settings?.effort ?? "",
             can_read_code: String(settings?.can_read_code ?? false),
+            code_provider_id: (settings?.can_read_code && settings.provider_id) || "",
             code_base_url: settings?.code_base_url ?? "",
         },
-        submit: async ({ name, provider_id, model, effort, can_read_code, code_base_url }) => {
+        submit: async ({ name, provider_id, model, effort, can_read_code, code_provider_id, code_base_url }) => {
             await onCreate(name.trim(), {
                 provider_id: provider_id || null,
                 model: model.trim() || null,
                 effort: effort.trim() || null,
                 can_read_code: Boolean(provider_id) && can_read_code === "true",
+                code_provider_id: code_provider_id || null,
                 code_base_url: code_base_url || null,
             })
             close()
@@ -217,6 +219,7 @@ export function NewAgentDialog({
                                             id={codeId}
                                             checked={isAllowed}
                                             onCheckedChange={(value) => {
+                                                form.setFieldValue("code_provider_id", providerId)
                                                 form.setFieldValue("code_base_url", provider?.base_url ?? "")
                                                 field.handleChange(String(value))
                                             }}
