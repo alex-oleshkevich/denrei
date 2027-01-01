@@ -124,7 +124,6 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
     const attachedPlan = useWorkAreaRequests(session, open)
     const activeTracker = tabs.find((tab) => tab.id === active)?.tracker
     const activePlan = view === "hidden" || activeTracker ? undefined : active
-    const openIssue = useRef<((key: string) => void) | null>(null)
     const { turnEnds, outsideChanges, round } = usePlanDiscussion(workspace, activePlan, session, ref, {
         roundPlanId: attachedPlan,
         isDirty,
@@ -200,25 +199,9 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
 
     // Phone Back hides the work area before the departure guard runs.
     useBlocker({
-        disabled: !visible || (!mobile && !activeTracker),
+        disabled: !mobile || !visible,
         enableBeforeUnload: false,
         shouldBlockFn: ({ action, current, next }) => {
-            if (activeTracker && next.params.workspace === workspace && (action === "PUSH" || action === "REPLACE")) {
-                if (next.routeId === "/$workspace/issue/$key") {
-                    openIssue.current?.(next.params.key)
-                    return true
-                }
-                if (next.routeId === "/$workspace/projects/$key/$section" && activeTracker.kind !== "unavailable") {
-                    if (next.params.section === "issues") open({ kind: "issues", project_id: activeTracker.project_id })
-                    else back()
-                    return true
-                }
-                if (next.routeId === "/$workspace/projects/$key/releases/" || next.routeId === "/$workspace/") {
-                    back()
-                    return true
-                }
-            }
-            if (!mobile) return false
             const parent =
                 current.routeId === "/$workspace/sessions/$session_id"
                     ? "/$workspace/sessions/"
@@ -346,7 +329,7 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
                                                     tabId={id}
                                                     view={tracker}
                                                     open={open}
-                                                    openIssue={openIssue}
+                                                    close={requestClose}
                                                     rename={rename}
                                                 />
                                             </Suspense>

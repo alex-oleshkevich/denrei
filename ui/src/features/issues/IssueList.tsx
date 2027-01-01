@@ -423,7 +423,10 @@ function ConnectedRowView({
     ...rest
 }: ConnectedRowProps) {
     const key = issueKey({ key: projectKey }, issue)
-    const link = useMemo(() => <Link to="/$workspace/issue/$key" params={{ workspace, key }} />, [workspace, key])
+    const link = useMemo(
+        () => <Link to="/$workspace/issue/$key" params={{ workspace, key }} data-issue-id={issue.issue_id} />,
+        [workspace, key, issue.issue_id],
+    )
     const { issue_id, status_id, priority, assignee_id, delegate_id, label_ids } = issue
     const change = useAgentChange("issues", issue_id)
     const labels = useMemo(() => labelsOf(label_ids, labelById), [label_ids, labelById])

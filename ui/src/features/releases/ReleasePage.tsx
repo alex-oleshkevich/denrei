@@ -8,7 +8,7 @@ import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { formatShortDay } from "@denrei/kit/lib/dates"
 import { Link, useLocation, useNavigate } from "@tanstack/react-router"
 import { CircleDot, ListPlus, Plus, Rocket } from "lucide-react"
-import { type ReactElement, type ReactNode, useCallback, useState } from "react"
+import { type ReactElement, type ReactNode, useCallback, useContext, useState } from "react"
 import { CommandButton, commandActions, commandIdsOf, usePageCommandContext } from "@/commands"
 import { useProjectApps } from "@/features/apps"
 import {
@@ -23,6 +23,7 @@ import {
 import { AddIssuesPicker } from "@/features/issues/AddIssuesPicker"
 import { reportIssueError } from "@/features/issues/issue-format"
 import { CLOSED_CATEGORIES } from "@/features/issues/issues-data"
+import { TrackerNavigation } from "@/features/issues/tracker-navigation"
 import { useReleaseChange } from "@/features/issues/use-release-change"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { DetailLoading } from "@/layouts/DetailLoading"
@@ -95,6 +96,7 @@ type ProjectReleasePageProps = {
 
 function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectReleasePageProps) {
     const navigate = useNavigate()
+    const tracker = useContext(TrackerNavigation)
     const isMobile = useIsMobile()
     const [isPickerOpen, setPickerOpen] = useState(false)
     const { detail, error, retry } = useRelease(workspace, project.project_id, release_id)
@@ -108,7 +110,7 @@ function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectR
         () => void navigate({ to: "/$workspace/projects/$key/releases", params: { workspace, key: project.key } }),
         [navigate, workspace, project.key],
     )
-    const { releaseCommands, statusPicker, dialogs } = useReleaseCommands(workspace, project, leave)
+    const { releaseCommands, statusPicker, dialogs } = useReleaseCommands(workspace, project, tracker?.close ?? leave)
     const canFill = detail?.release.deleted_at === null && isOpenRelease(detail.release)
     const pickerError = projectIssues.error ?? projectReleases.error
     const canPickIssues = canFill && !pickerError && !projectIssues.isLoading && !projectReleases.isLoading

@@ -201,6 +201,7 @@ export type CommandContext = {
         isDeleted: boolean
         previousKey?: string
         nextKey?: string
+        openNeighbor?(key: string): void
         remove?(): void
         restore?(): void
         addSubIssue(): void
@@ -226,6 +227,7 @@ export type CommandContext = {
         issuePreset: CreateIssueEpic
         previousId?: string
         nextId?: string
+        openNeighbor?(epicId: string): void
         isTrashed?: true
         openPicker?(kind: EpicPickerKind): void
         remove?(): void
@@ -608,11 +610,14 @@ const environmentCommands: readonly Command[] = [
 
 const goToEpic =
     (neighbor: "previousId" | "nextId") =>
-    ({ navigate, workspace, epic }: CommandRun) =>
-        navigate({
+    ({ navigate, workspace, epic }: CommandRun) => {
+        const epic_id = epic[neighbor] as string
+        if (epic.openNeighbor) return epic.openNeighbor(epic_id)
+        return navigate({
             to: "/$workspace/projects/$key/epics/$epic_id",
-            params: { workspace, key: epic.projectKey, epic_id: epic[neighbor] as string },
+            params: { workspace, key: epic.projectKey, epic_id },
         })
+    }
 
 const epicPickerRows: readonly (readonly [id: string, title: string, kind: EpicPickerKind])[] = [
     ["epic-lead", "Change lead…", "lead"],
@@ -670,8 +675,11 @@ const criterionMarkCommands: readonly Command[] = criterionMarkRows.map(([id, st
 
 const goToIssue =
     (neighbor: "previousKey" | "nextKey") =>
-    ({ navigate, workspace, issue }: CommandRun) =>
-        navigate({ to: "/$workspace/issue/$key", params: { workspace, key: issue[neighbor] as string } })
+    ({ navigate, workspace, issue }: CommandRun) => {
+        const key = issue[neighbor] as string
+        if (issue.openNeighbor) return issue.openNeighbor(key)
+        return navigate({ to: "/$workspace/issue/$key", params: { workspace, key } })
+    }
 
 const issuePickerRows: readonly (readonly [
     id: string,

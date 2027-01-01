@@ -6,7 +6,8 @@ import {
     type UploadFile,
 } from "@denrei/editor"
 import { useSavedText } from "@denrei/kit/lib/use-saved-text"
-import { memo, type ReactNode, useEffect, useRef } from "react"
+import { memo, type ReactNode, useEffect, useRef, useState } from "react"
+import { useUnsavedGuard } from "@/lib/use-unsaved-guard"
 import { type IssueChange, type IssueData, TITLE_MAX_LENGTH } from "./issues-data"
 import type { IssueChangeHandler } from "./use-issue-properties"
 
@@ -43,12 +44,21 @@ export const IssueMain = memo(function IssueMain({
     })
 
     const unsaved = useRef<{ change: IssueChange; send: IssueChangeHandler }>(undefined)
-    const save = (change: IssueChange, send = onChangeRef.current) =>
-        Promise.resolve(send(change)).then((saved) => {
+    const [saving, setSaving] = useState(0)
+    const [failed, setFailed] = useState(false)
+    useUnsavedGuard(saving > 0 || failed)
+    const save = async (change: IssueChange, send = onChangeRef.current) => {
+        setSaving((count) => count + 1)
+        try {
+            const saved = await send(change)
             const pending = unsaved.current?.send === send ? unsaved.current.change : {}
             if (saved === false) unsaved.current = { change: { ...pending, ...change }, send }
             else for (const field of Object.keys(change)) delete pending[field as keyof IssueChange]
-        })
+            setFailed(!!unsaved.current && Object.keys(unsaved.current.change).length > 0)
+        } finally {
+            setSaving((count) => count - 1)
+        }
+    }
 
     useEffect(() => {
         const retry = () => {

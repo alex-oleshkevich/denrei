@@ -265,7 +265,7 @@ export function useProjectIssues(slug: string, project_id: string, release_id?: 
         return {
             updateIssue: async (issue_id: string, change: IssueChange) => {
                 // A late fix is part of the request, never of the optimistic row.
-                if ("title" in change || "description" in change || "late_fix" in change) {
+                if (!issues.has(issue_id) || "title" in change || "description" in change || "late_fix" in change) {
                     await writeInOrder(issue_id, () => sendIssueChange(slug, project_id, getToken, issue_id, change))
                     return
                 }
@@ -313,24 +313,20 @@ export function useProjectIssues(slug: string, project_id: string, release_id?: 
     }
 }
 
-export function useBlockedIssues(slug: string, project_id: string, enabled: boolean) {
+type TrackerFilters = { epicId?: string; blocked?: boolean; focusId?: string }
+
+export function useTrackerIssues(slug: string, project_id: string, { epicId, blocked, focusId }: TrackerFilters) {
     const { getToken } = useAuthAdapter()
+    const filters = new URLSearchParams()
+    if (epicId) filters.set("epic_id", epicId)
+    if (blocked) filters.set("blocked", "true")
+    if (focusId) filters.set("focus_issue_id", focusId)
+
     return useLiveFetch(
         slug,
-        [ISSUES_MODEL, "issue_relations", STATUSES_MODEL],
-        enabled ? `blocked:${project_id}` : undefined,
-        async () => {
-            const path = `${projectPath(slug, project_id)}/issues?blocked=true`
-            const issues = await api<IssueData[]>("GET", path, undefined, getToken)
-            // The filtered page can contain older issues beyond the project's first page.
-            const rows = issueCollections.peek(`${slug}:${issueScope(project_id)}`)?.issues
-            if (rows?.status === "ready") {
-                for (const issue of issues) {
-                    if (!rows.has(issue.issue_id)) rows.utils.writeUpsert(issue)
-                }
-            }
-            return new Set(issues.map((issue) => issue.issue_id))
-        },
+        [ISSUES_MODEL, "issue_relations", STATUSES_MODEL, "epics"],
+        filters.size ? `tracker:${project_id}:${filters}` : undefined,
+        () => api<IssueData[]>("GET", `${projectPath(slug, project_id)}/issues?${filters}`, undefined, getToken),
     )
 }
 

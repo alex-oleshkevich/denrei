@@ -2,7 +2,7 @@ import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { useNavigate } from "@tanstack/react-router"
 import { CircleDot } from "lucide-react"
-import { type ReactNode, Suspense, useCallback, useMemo, useState } from "react"
+import { type ReactNode, Suspense, useCallback, useContext, useMemo, useState } from "react"
 import { openOverlay } from "@/commands"
 import { useProjectApps } from "@/features/apps"
 import type { ProjectData } from "@/features/projects"
@@ -18,6 +18,7 @@ import { useProjectSpend } from "./issue-spend-data"
 import { type IssueChange, type IssueData, useProjectIssues } from "./issues-data"
 import { projectLabels, useWorkspaceLabels } from "./labels-data"
 import { useProjectPullRequests } from "./pull-requests-data"
+import { TrackerNavigation } from "./tracker-navigation"
 import { useIssueRemoval } from "./use-issue-removal"
 import { useReleaseChange } from "./use-release-change"
 import { filterIssues, ISSUE_TAB_EMPTY_TITLES, type IssueViewSearch } from "./view-search"
@@ -30,7 +31,7 @@ export type ProjectIssuesProps = {
     project: ProjectData
     search?: IssueViewSearch
     epicId?: string
-    blockedIds?: ReadonlySet<string>
+    filtered?: readonly IssueData[]
     focus?: { focus_issue_id?: string }
     releaseId?: string
     /** The issues of the whole project, when the list shows one release. */
@@ -43,15 +44,17 @@ export function ProjectIssues({
     project,
     search,
     epicId,
-    blockedIds,
+    filtered,
     focus,
     releaseId,
     otherIssues,
     empty,
 }: ProjectIssuesProps) {
     const navigate = useNavigate()
+    const tracker = useContext(TrackerNavigation)
     const {
         issues: projectIssues,
+        allIssues,
         statuses,
         isLoading,
         error,
@@ -61,13 +64,17 @@ export function ProjectIssues({
         restoreIssue,
     } = useProjectIssues(workspace, project.project_id, releaseId)
     const scopedIssues = useMemo(() => {
-        if (epicId || blockedIds)
-            return projectIssues.filter((issue) =>
-                (!epicId || issue.epic_id === epicId) && (!blockedIds || blockedIds.has(issue.issue_id)),
-            )
+        if (filtered) {
+            // The server owns membership and order. The shared collection may have newer local edits.
+            const current = new Map(allIssues.map((issue) => [issue.issue_id, issue]))
+            return filtered
+                .map((issue) => current.get(issue.issue_id) ?? issue)
+                .filter((issue) => !issue.deleted_at && (!epicId || issue.epic_id === epicId))
+        }
+        if (epicId) return projectIssues.filter((issue) => issue.epic_id === epicId)
         if (releaseId) return projectIssues.filter((issue) => issue.release_id === releaseId)
         return projectIssues
-    }, [projectIssues, epicId, blockedIds, releaseId])
+    }, [projectIssues, allIssues, epicId, filtered, releaseId])
     const issues = useMemo(
         () => (search ? filterIssues(scopedIssues, statuses, search) : scopedIssues),
         [scopedIssues, statuses, search],
@@ -103,10 +110,13 @@ export function ProjectIssues({
     )
 
     const { remove } = useIssueRemoval({ deleteIssue, restoreIssue })
-    const openIssue = (issue: IssueData) =>
-        navigate({ to: "/$workspace/issue/$key", params: { workspace, key: issueKey(project, issue) } })
+    const openIssue = (issue: IssueData) => {
+        const key = issueKey(project, issue)
+        if (tracker) return tracker.openIssue(key, issue.issue_id)
+        return navigate({ to: "/$workspace/issue/$key", params: { workspace, key } })
+    }
     const peekIssue = (issue: IssueData) =>
-        isMobile
+        isMobile || tracker
             ? openIssue(issue)
             : setPeekedId((current) => (current === issue.issue_id ? undefined : issue.issue_id))
     const deleteFromView = (issue: IssueData) => {

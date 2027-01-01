@@ -15,6 +15,7 @@ import {
     memo,
     type ReactNode,
     useCallback,
+    useContext,
     useEffect,
     useLayoutEffect,
     useMemo,
@@ -65,6 +66,7 @@ import { useWorkspaceLabels } from "./labels-data"
 import { MentionedIn } from "./MentionedIn"
 import { useIssuePullRequests } from "./pull-requests-data"
 import { useIssueReferences } from "./references-data"
+import { TrackerNavigation } from "./tracker-navigation"
 import { SectionStatus } from "./SectionStatus"
 import {
     createPickerStore,
@@ -146,10 +148,17 @@ function IssueNotFound({ workspace }: { workspace: string }) {
     )
 }
 
-type ProjectIssuePageProps = { workspace: string; project: ProjectData; number: number; viewer: IssuePageViewer }
+type ProjectIssuePageProps = {
+    workspace: string
+    project: ProjectData
+    number: number
+    viewer: IssuePageViewer
+    fallback?: IssueData
+}
 
-function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePageProps) {
+export function ProjectIssuePage({ workspace, project, number, viewer, fallback }: ProjectIssuePageProps) {
     const navigate = useNavigate()
+    const tracker = useContext(TrackerNavigation)
     const { issues, allIssues, statuses, isLoading, updateIssue, deleteIssue, restoreIssue, loadIssueByKey } =
         useProjectIssues(workspace, project.project_id)
     const { epics } = useProjectEpics(workspace, project.project_id)
@@ -158,7 +167,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     const { people, assignable, agents } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
     const { upload, resolveFile } = useFileTransfer(workspace)
-    const issue = allIssues.find((candidate) => candidate.number === number)
+    const issue = allIssues.find((candidate) => candidate.number === number) ?? fallback
     const { renderLinkedReference } = useReferenceChips(workspace, project, issues, statuses, people)
     const references = useReferenceSources(workspace, project, issue?.issue_id, issues, statuses, assignable)
     const ordered = useMemo(() => listOrder(issues, statuses), [issues, statuses])
@@ -297,6 +306,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
               isDeleted,
               previousKey,
               nextKey,
+              openNeighbor: tracker?.openIssue,
               remove: onDelete,
               restore,
               addSubIssue: () =>

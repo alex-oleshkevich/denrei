@@ -139,8 +139,15 @@ type BoardCardProps = Omit<ComponentProps<"div">, "title" | "children"> & { issu
 const BoardCard = memo(function BoardCard({ issue, board, ...props }: BoardCardProps) {
     const key = issueKey({ key: board.projectKey }, issue)
     const link = useMemo(
-        () => <Link to="/$workspace/issue/$key" params={{ workspace: board.workspace, key }} tabIndex={-1} />,
-        [board.workspace, key],
+        () => (
+            <Link
+                to="/$workspace/issue/$key"
+                params={{ workspace: board.workspace, key }}
+                data-issue-id={issue.issue_id}
+                tabIndex={-1}
+            />
+        ),
+        [board.workspace, key, issue.issue_id],
     )
     const labels = useMemo(() => labelsOf(issue.label_ids, board.labelById), [issue.label_ids, board.labelById])
     const change = useAgentChange("issues", issue.issue_id)
