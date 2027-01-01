@@ -90,12 +90,18 @@ export function freeSpot(box: Box, others: readonly Box[], side: "right" | "bott
     return spot
 }
 
-/** `box`, moved right until an arrow has room between it and each of `others`. */
+/** `box`, moved right until it covers none of `others` and an arrow has room beside each. */
 export function clearRight(box: Box, others: readonly Box[]): Box {
-    const hit = others.find(({ x, y, w, h }) =>
-        overlaps(box, { x: x - ARROW_ROOM, y: y - ARROW_ROOM, w: w + 2 * ARROW_ROOM, h: h + 2 * ARROW_ROOM }),
+    // The move lands exactly on the edge that is compared, so a fraction cannot make the same item hit again.
+    const edgeOf = ({ x, w }: Box) => x + w + ARROW_ROOM
+    const hit = others.find(
+        (other) =>
+            box.x < edgeOf(other) &&
+            other.x - ARROW_ROOM < box.x + box.w &&
+            box.y < other.y + other.h &&
+            other.y < box.y + box.h,
     )
-    return hit ? clearRight({ ...box, x: hit.x + hit.w + ARROW_ROOM }, others) : box
+    return hit ? clearRight({ ...box, x: edgeOf(hit) }, others) : box
 }
 
 type Line = { start: number; middle: number; end: number }
