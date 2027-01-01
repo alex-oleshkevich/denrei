@@ -228,6 +228,15 @@ export const planCommands: readonly Command[] = [
         run: ({ plan }) => plan.rename?.(),
     },
     {
+        id: "plan-set-project",
+        title: "Set project…",
+        section: "Plan",
+        keywords: ["move", "component"],
+        scope: "plan",
+        when: ({ plan }) => plan?.pickProject !== undefined,
+        run: ({ plan }) => plan.pickProject?.(),
+    },
+    {
         id: "plan-copy-link",
         title: "Copy plan link",
         section: "Plan",

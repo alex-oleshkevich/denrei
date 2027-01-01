@@ -261,6 +261,14 @@ export function usePlanActions(slug: string) {
                     (plan) => ({ ...plan, title }),
                 )
             },
+            setProject: (planId: string, project: ProjectData) => {
+                showSummary(planId, { project })
+                return save(
+                    planId,
+                    () => send("PATCH", planPath(slug, planId), { project_id: project.project_id }),
+                    (plan) => ({ ...plan, project }),
+                )
+            },
             remove: async (planId: string) => {
                 queryClient.setQueryData<PlanSummary[]>(listKey, (plans) =>
                     plans?.filter((plan) => plan.plan_id !== planId),

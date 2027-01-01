@@ -6,6 +6,7 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
 import { useCallback, useState } from "react"
 import { usePageCommandContext } from "@/commands"
+import { useWorkspaceProjects } from "@/features/projects"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { PlanList } from "./PlanList"
 import { usePlanActions, usePlans } from "./plans-data"
@@ -18,6 +19,7 @@ export function PlansPage({ workspace }: PlansPageProps) {
     const [query, setQuery] = useState("")
     const { plans, isLoading, error, retry } = usePlans(workspace)
     const actions = usePlanActions(workspace)
+    const { projects } = useWorkspaceProjects(workspace)
     const remove = usePlanRemoval(actions)
     usePageCommandContext({ plansPage: PLANS_PAGE })
     const hasNoPlans = !isLoading && !error && plans.length === 0
@@ -60,6 +62,7 @@ export function PlansPage({ workspace }: PlansPageProps) {
             <PlanList
                 workspace={workspace}
                 plans={plans}
+                projects={projects}
                 isLoading={isLoading}
                 error={error}
                 onRetry={retry}
@@ -67,6 +70,7 @@ export function PlansPage({ workspace }: PlansPageProps) {
                 onClearSearch={() => setQuery("")}
                 onRename={actions.rename}
                 onRemove={remove}
+                onSetProject={actions.setProject}
                 onOpenPlan={openPlan}
             />
         </>
