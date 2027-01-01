@@ -7,7 +7,7 @@ import { projectSections } from "./project-sections"
 import type { ProjectData } from "./projects-data"
 
 const rowClass =
-    "flex min-h-touch w-full items-center gap-3 rounded-md px-2 font-medium text-fg-primary outline-none hover:bg-band focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-tertiary"
+    "flex min-h-touch w-full items-center gap-3 rounded-md px-2 font-medium text-fg-primary outline-none hover:bg-band focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset max-md:text-row [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-tertiary"
 
 export type ProjectSwitcherProps = {
     workspace: string

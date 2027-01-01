@@ -89,7 +89,7 @@ export const ToolRail = memo(function ToolRail(props: ToolRailProps) {
                 aria-orientation="vertical"
                 className={cn(
                     floating,
-                    "@max-xl/board:hidden absolute top-3 left-3 z-5 flex max-h-[calc(100%-1.5rem)] flex-col gap-0.5 overflow-y-auto p-1",
+                    "@max-xl/board:hidden absolute top-3 left-3 z-5 flex max-h-[calc(100%-1.5rem)] flex-col gap-controls-0.5 overflow-y-auto p-1",
                 )}
             >
                 {BEFORE_SHAPES.map(toolButton)}
@@ -160,7 +160,7 @@ function ToolGrid({ tools, tool, onPick }: ToolGridProps) {
                     variant="ghost"
                     aria-pressed={own === tool}
                     onClick={() => onPick(own)}
-                    className="h-item justify-start gap-2 px-2 font-normal text-fg-secondary text-ui aria-pressed:bg-brand/15 aria-pressed:text-fg-primary"
+                    className="justify-start gap-2 px-2 font-normal text-fg-secondary text-ui aria-pressed:bg-brand/15 aria-pressed:text-fg-primary max-md:h-item"
                 >
                     <ToolIcon tool={own} />
                     <span className="truncate">{boardToolTitles[own]}</span>
@@ -182,7 +182,12 @@ function NarrowTools({ tool, pickTool, addImage, addCard, addScreen, addMockup }
         }
     const isPicked = tool !== "select"
     return (
-        <div className={cn(floating, "@xl/board:hidden absolute bottom-3 left-3 z-5 flex items-center p-1")}>
+        <div
+            className={cn(
+                floating,
+                "@xl/board:hidden absolute bottom-3 left-3 z-5 flex items-center gap-controls-0 p-1",
+            )}
+        >
             <Popover open={isOpen} onOpenChange={setOpen}>
                 <PopoverTrigger render={<Button variant="ghost" />}>
                     {isPicked ? <ToolIcon tool={tool} /> : <PencilRuler />}
@@ -205,7 +210,7 @@ function NarrowTools({ tool, pickTool, addImage, addCard, addScreen, addMockup }
                             key={label}
                             variant="ghost"
                             onClick={close(add)}
-                            className="h-item justify-start gap-2 px-2 font-normal text-fg-secondary text-ui"
+                            className="justify-start gap-2 px-2 font-normal text-fg-secondary text-ui max-md:h-item"
                         >
                             <Icon /> {label}
                         </Button>

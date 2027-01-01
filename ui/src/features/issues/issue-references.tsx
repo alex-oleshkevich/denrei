@@ -117,7 +117,7 @@ export function useReferenceChips(
                 <Link
                     to="/$workspace/issue/$key"
                     params={{ workspace, key: issueKey(project, issue) }}
-                    className="press-shrink rounded-md outline-none [@media(hover:none)]:inline-block data-press:inline-block focus-visible:ring-2 focus-visible:ring-focus"
+                    className="press-shrink rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus max-md:inline-flex max-md:min-h-touch max-md:min-w-touch max-md:max-w-full max-md:items-center max-md:justify-center max-md:align-middle max-md:[&>span]:min-w-0 md:[@media(hover:none)]:inline-block md:data-press:inline-block"
                 >
                     {issueChip}
                 </Link>
