@@ -114,7 +114,7 @@ export function NewReleaseDialog({
                     ref={versionRef}
                 />
                 {isSemver && (
-                    <fieldset aria-label="Version bump" className="flex flex-wrap items-center gap-1.5">
+                    <fieldset aria-label="Version bump" className="flex flex-wrap items-center gap-controls-1.5">
                         {BUMPS.map(({ value, label }) => (
                             <Chip
                                 key={value}
@@ -137,7 +137,7 @@ export function NewReleaseDialog({
                 autoComplete="off"
                 error={errors.fields.name}
             />
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-controls-1.5">
                 <ProjectPicker projects={projects} value={projectId} onChange={onProjectChange}>
                     <Chip
                         icon={project && <InitialMark name={project.name} hue={project.hue} />}

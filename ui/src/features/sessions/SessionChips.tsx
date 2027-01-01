@@ -41,7 +41,7 @@ const chipTrigger = ({ title, label, mark, disabled, disabledReason, className }
         }
         icon={<ChevronDown />}
         iconClassName="@max-sm/panel:hidden"
-        className={cn("shrink-0 flex-row-reverse max-md:min-h-touch", className)}
+        className={cn("shrink-0 flex-row-reverse", className)}
     />
 )
 

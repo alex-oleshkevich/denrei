@@ -107,13 +107,14 @@ export function RecurrenceDialog({
 
                 {unit === "week" && (
                     <Row label="On">
-                        <fieldset aria-label="Days of the week" className="flex min-w-0 flex-wrap gap-1">
+                        <fieldset aria-label="Days of the week" className="flex min-w-0 flex-wrap gap-controls-1">
                             {weekdayNames.map((day) => (
                                 <Button
                                     key={day.value}
                                     type="button"
                                     variant="toggle"
                                     size="sm"
+                                    className="max-md:min-w-control"
                                     aria-label={day.name}
                                     aria-pressed={draft.weekdays.includes(day.value)}
                                     onClick={() => toggleWeekday(day.value)}

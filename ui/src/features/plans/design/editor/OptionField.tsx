@@ -78,7 +78,7 @@ export function DraftField({
                         if (event.key === "Enter") save()
                         if (event.key === "Escape") setDraft(undefined)
                     }}
-                    className={cn(fieldClass, "h-control")}
+                    className={cn(fieldClass, "h-control max-md:h-touch")}
                 />
             )}
             {hint && (
@@ -96,7 +96,7 @@ export function OptionRow({ label, children }: OptionRowProps) {
     return (
         <div className="flex min-h-control min-w-0 items-center gap-2">
             <span className="w-18 shrink-0 text-fg-tertiary text-meta">{label}</span>
-            <div className="flex min-w-0 flex-1 items-center gap-1.5">{children}</div>
+            <div className="flex min-w-0 flex-1 items-center gap-controls-1.5">{children}</div>
         </div>
     )
 }
@@ -112,7 +112,7 @@ export type IconChoicesProps<Value extends string> = {
 
 export function IconChoices<Value extends string>({ label, value, choices, onChange }: IconChoicesProps<Value>) {
     return (
-        <fieldset aria-label={label} className="flex rounded-md bg-settings-control p-0.5">
+        <fieldset aria-label={label} className="flex rounded-md bg-settings-control p-0.5 gap-controls-0">
             {choices.map((choice) => (
                 <button
                     key={choice.value}
@@ -122,7 +122,7 @@ export function IconChoices<Value extends string>({ label, value, choices, onCha
                     title={choice.label}
                     onClick={() => choice.value !== value && onChange(choice.value)}
                     className={cn(
-                        "press-shrink grid h-6 w-7 place-items-center rounded-[5px] text-fg-tertiary outline-none hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus max-md:size-touch [&_svg]:size-3.5",
+                        "press-shrink grid h-6 w-7 place-items-center rounded-[5px] text-fg-tertiary outline-none hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus max-md:h-8 max-md:w-control [&_svg]:size-3.5",
                         choice.value === value && "bg-panel text-fg-primary shadow-medium",
                     )}
                 >

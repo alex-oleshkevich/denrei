@@ -58,7 +58,7 @@ export function CommentForm({ comment_id, initialBody = "", saveLabel, onSave, o
                 onKeyDown={handleKeyDown}
                 className="max-h-48"
             />
-            <div className="flex justify-end gap-1.5">
+            <div className="flex justify-end gap-controls-1.5">
                 <Button variant="ghost" size="sm" onClick={cancel}>
                     Cancel
                 </Button>

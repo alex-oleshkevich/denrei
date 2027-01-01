@@ -73,7 +73,7 @@ export const WebhookEventsField = memo(function WebhookEventsField({
                                     {eventGroup.events.map((event) => (
                                         <li key={event.name}>
                                             {/* biome-ignore lint/a11y/noLabelWithoutControl: Base UI renders the control inside the label */}
-                                            <label className="press-row flex min-h-control items-center gap-2 py-1 text-fg-primary text-ui">
+                                            <label className="press-row flex min-h-item items-center gap-2 py-1 text-fg-primary text-ui max-md:text-row">
                                                 <Checkbox
                                                     label={event.label}
                                                     checked={value.includes(event.name)}

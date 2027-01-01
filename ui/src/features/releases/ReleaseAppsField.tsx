@@ -19,7 +19,7 @@ export function ReleaseAppsField({ apps, error, firstRef, onIncludedChange, onVe
         <Field label="Apps" group>
             <ul className="flex flex-col gap-1">
                 {apps.map((app, index) => (
-                    <li key={app.app_id} className="flex min-h-control items-center gap-3">
+                    <li key={app.app_id} className="flex min-h-item items-center gap-3">
                         {/* biome-ignore lint/a11y/noLabelWithoutControl: Base UI renders the control inside the label */}
                         <label className="press-row flex min-w-0 flex-1 items-center gap-2 py-1 text-fg-primary text-ui">
                             <Checkbox

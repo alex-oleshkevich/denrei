@@ -21,7 +21,7 @@ export function MentionedIn({ workspace, projectId, issueId }: MentionedInProps)
                     key={issue.issue_id}
                     to="/$workspace/issue/$key"
                     params={{ workspace, key: issue.key }}
-                    className="press-shrink min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                    className="press-shrink min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus max-md:inline-flex max-md:min-h-touch max-md:items-center max-md:*:min-w-0"
                 >
                     <ReferenceChip label={`${issue.key} ${issue.title}`} />
                 </Link>
@@ -30,7 +30,7 @@ export function MentionedIn({ workspace, projectId, issueId }: MentionedInProps)
                 <Link
                     key={page.page_id}
                     {...pageLink(workspace, page)}
-                    className="press-shrink min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                    className="press-shrink min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus max-md:inline-flex max-md:min-h-touch max-md:items-center max-md:*:min-w-0"
                 >
                     <ReferenceChip label={page.title} />
                 </Link>
@@ -40,7 +40,7 @@ export function MentionedIn({ workspace, projectId, issueId }: MentionedInProps)
                     key={epic.epic_id}
                     to="/$workspace/projects/$key/epics/$epic_id"
                     params={{ workspace, key: epic.home, epic_id: epic.epic_id }}
-                    className="press-shrink min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                    className="press-shrink min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus max-md:inline-flex max-md:min-h-touch max-md:items-center max-md:*:min-w-0"
                 >
                     <ReferenceChip label={epic.title} />
                 </Link>

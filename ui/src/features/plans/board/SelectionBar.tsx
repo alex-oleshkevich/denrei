@@ -81,7 +81,7 @@ function FloatingBar({ context, selected, selectedIds }: FloatingBarProps) {
             ref={bar}
             role="toolbar"
             aria-label="Selection"
-            className="absolute z-6 flex items-center gap-0.5 rounded-xl border border-line-secondary bg-popover p-1 shadow-medium"
+            className="absolute z-6 flex items-center gap-controls-0.5 rounded-xl border border-line-secondary bg-popover p-1 shadow-medium"
             style={{
                 left: clamp(box.x + box.w / 2 - size.w / 2, room.w - size.w),
                 top: clamp(top, room.h - size.h - CONTROLS_PX),

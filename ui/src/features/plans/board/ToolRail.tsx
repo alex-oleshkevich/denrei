@@ -160,7 +160,7 @@ function ToolGrid({ tools, tool, onPick }: ToolGridProps) {
                     variant="ghost"
                     aria-pressed={own === tool}
                     onClick={() => onPick(own)}
-                    className="justify-start gap-2 px-2 font-normal text-fg-secondary text-ui aria-pressed:bg-brand/15 aria-pressed:text-fg-primary"
+                    className="h-item justify-start gap-2 px-2 font-normal text-fg-secondary text-ui aria-pressed:bg-brand/15 aria-pressed:text-fg-primary"
                 >
                     <ToolIcon tool={own} />
                     <span className="truncate">{boardToolTitles[own]}</span>
@@ -205,7 +205,7 @@ function NarrowTools({ tool, pickTool, addImage, addCard, addScreen, addMockup }
                             key={label}
                             variant="ghost"
                             onClick={close(add)}
-                            className="justify-start gap-2 px-2 font-normal text-fg-secondary text-ui"
+                            className="h-item justify-start gap-2 px-2 font-normal text-fg-secondary text-ui"
                         >
                             <Icon /> {label}
                         </Button>
@@ -239,7 +239,7 @@ function PenOptions() {
                 "absolute top-3 left-16 z-5 flex w-74 max-w-[calc(100%-1.5rem)] flex-col gap-2.5 p-3 @max-xl/board:left-3",
             )}
         >
-            <div className="flex gap-1">
+            <div className="flex gap-controls-1">
                 {PEN_WIDTHS.map(({ width, label }) => (
                     <Button
                         key={width}

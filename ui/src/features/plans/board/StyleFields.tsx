@@ -28,7 +28,7 @@ type ChoiceRowProps<Value extends string> = {
 
 function ChoiceRow<Value extends string>({ label, choices, value, onChange }: ChoiceRowProps<Value>) {
     return (
-        <fieldset aria-label={label} className="flex flex-wrap gap-1">
+        <fieldset aria-label={label} className="flex flex-wrap gap-controls-1">
             {choices.map((choice) => (
                 <Button
                     key={choice.value}

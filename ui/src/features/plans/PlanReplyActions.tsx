@@ -18,13 +18,7 @@ export function PlanReplyActions({ onUndo, onShow }: PlanReplyActionsProps) {
             {actions.map(
                 (action) =>
                     "onSelect" in action && (
-                        <Button
-                            key={action.id}
-                            variant="outline"
-                            size="sm"
-                            className="max-md:h-touch"
-                            onClick={action.onSelect}
-                        >
+                        <Button key={action.id} variant="outline" size="sm" onClick={action.onSelect}>
                             {action.id === "plan-reply-undo" && <Undo2 />}
                             {action.label}
                         </Button>

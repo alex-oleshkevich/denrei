@@ -247,7 +247,7 @@ export function MobileSheetHeader({ title }: MobileSheetHeaderProps) {
     return (
         <div className="sticky top-0 z-10 -mb-1 flex shrink-0 flex-col gap-1.5 bg-popover pt-2 pb-1 md:hidden">
             <SheetHandle />
-            {title && <p className="truncate px-(--sheet-title-inset,--spacing(4)) pt-1 font-medium text-fg-primary text-ui">{title}</p>}
+            {title && <p className="truncate px-(--sheet-title-inset,--spacing(4)) pt-1 font-semibold text-fg-primary text-heading">{title}</p>}
         </div>
     )
 }

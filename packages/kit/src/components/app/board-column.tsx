@@ -74,7 +74,7 @@ export const BoardColumn = memo(function BoardColumn({
             <div className={cn("flex h-row shrink-0 items-center gap-2 pr-3 pl-4 text-ui", hidesHeader && "sr-only")}>
                 {icon}
                 <h2 className="truncate font-medium text-fg-secondary">{title}</h2>
-                <div className="ml-auto flex items-center gap-0.5">
+                <div className="ml-auto flex items-center gap-controls-0.5">
                     {actions}
                     {onCollapsedChange && (
                         <button

@@ -177,7 +177,7 @@ export function MockupScreen({ workspace, mockup, issues, issuesError, onRetryIs
                 actions={
                     <RowMenu
                         label={`Actions for ${name}`}
-                        className="size-8 max-md:size-touch"
+                        className="size-8 max-md:size-control"
                         getActions={() => mockupMenuActions(workspace, commands)}
                     />
                 }

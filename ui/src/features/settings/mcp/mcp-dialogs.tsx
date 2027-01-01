@@ -56,7 +56,7 @@ function HeaderFields({ rows, error, readOnly, firstFieldRef, onChange }: Header
     return (
         <Field group label="Headers">
             {rows.map((row, index) => (
-                <div key={row.row_id} className="flex flex-wrap items-center gap-1.5">
+                <div key={row.row_id} className="flex flex-wrap items-center gap-controls-1.5">
                     <Input
                         ref={index === 0 ? firstFieldRef : undefined}
                         aria-label={`Header ${index + 1} name`}

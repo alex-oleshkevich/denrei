@@ -14,7 +14,7 @@ export function SettingsTitle({ title, description, actions }: SettingsTitleProp
                 <h1 className="wrap-anywhere text-fg-primary text-title">{title}</h1>
                 {description && <p className="wrap-anywhere text-fg-tertiary text-ui">{description}</p>}
             </div>
-            {actions && <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">{actions}</div>}
+            {actions && <div className="ml-auto flex flex-wrap items-center justify-end gap-controls-1.5">{actions}</div>}
         </header>
     )
 }
@@ -67,7 +67,7 @@ export function SettingsGroup({ title, description, actions, children }: Setting
                         {description && <p className="wrap-anywhere text-fg-tertiary text-ui">{description}</p>}
                     </div>
                     {actions && (
-                        <div className="ml-auto flex shrink-0 items-center gap-1.5 max-md:w-full max-md:[&_[data-slot=button]]:flex-1">
+                        <div className="ml-auto flex shrink-0 items-center gap-controls-1.5 max-md:w-full max-md:[&_[data-slot=button]]:flex-1">
                             {actions}
                         </div>
                     )}
@@ -144,7 +144,7 @@ export function SettingsRow({
                         control && !columns && "@max-md/card:basis-48",
                     )}
                 >
-                    <span className="wrap-anywhere font-medium text-fg-primary text-ui">{title}</span>
+                    <span className="wrap-anywhere font-medium text-fg-primary text-ui max-md:text-row">{title}</span>
                     {meta && (
                         <span className="flex min-w-0 items-center md:col-start-2 md:row-span-2 md:row-start-1">
                             {meta}
@@ -157,8 +157,8 @@ export function SettingsRow({
                         className={cn(
                             "flex shrink-0 items-center",
                             columns
-                                ? "gap-3 @max-md/card:gap-1"
-                                : "@max-md/card:ml-auto @max-md/card:max-w-full @max-md/card:shrink @max-md/card:flex-wrap gap-1.5",
+                                ? "gap-3 @max-md/card:gap-controls-1"
+                                : "@max-md/card:ml-auto @max-md/card:max-w-full @max-md/card:shrink @max-md/card:flex-wrap gap-controls-1.5",
                         )}
                     >
                         {control}

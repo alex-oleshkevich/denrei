@@ -65,7 +65,7 @@ export const OutlineMinimap = memo(function OutlineMinimap({
                             if (event.detail > 0) event.currentTarget.blur()
                         }}
                         className={cn(
-                            "press-row flex h-item min-w-0 shrink-0 items-center rounded-md pr-2.5 text-left text-ui transition-colors duration-150 hover:bg-band hover:duration-0",
+                            "press-row flex h-item min-w-0 shrink-0 items-center rounded-md pr-2.5 text-left text-ui max-md:text-row transition-colors duration-150 hover:bg-band hover:duration-0",
                             indent[heading.level],
                             heading.id === active
                                 ? "font-medium text-fg-primary"
@@ -203,7 +203,7 @@ export const DocumentOutlineSheet = memo(function DocumentOutlineSheet({ contain
                                 setOpen(false)
                             }}
                             className={cn(
-                                "press-row flex min-h-touch min-w-0 items-center rounded-md pr-2 text-left text-fg-secondary text-ui hover:bg-band",
+                                "press-row flex min-h-touch min-w-0 items-center rounded-md pr-2 text-left text-fg-secondary text-ui max-md:text-row hover:bg-band",
                                 heading.level === 3 ? "pl-8" : "pl-2",
                             )}
                         >

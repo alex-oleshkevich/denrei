@@ -132,7 +132,7 @@ function Blockers({ issue, plan, onChange }: BlockersProps) {
     }, [plan, issue])
 
     return (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-controls-1.5">
             {blockers.length > 0 && (
                 <PillList
                     items={blockers.map(({ plan_item_id, title }) => ({ key: plan_item_id, text: title, title }))}

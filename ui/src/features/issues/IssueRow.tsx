@@ -175,7 +175,7 @@ export const IssueRow = memo(function IssueRow({
     const hasPullRequestSlot = pullRequest !== undefined && !hide?.includes("pull_request")
     const pullRequestSlot =
         hasPullRequestSlot &&
-        (pullRequest ? <PullRequestLink {...pullRequest} /> : <span className="size-5 shrink-0" />)
+        (pullRequest ? <PullRequestLink {...pullRequest} /> : <span className="size-5 shrink-0 max-md:size-control" />)
     const shownSpend = hide?.includes("spend") ? undefined : spend
     return (
         <ListRow

@@ -27,7 +27,7 @@ const listComponents: ComponentProps<typeof Frimousse.List>["components"] = {
         <button
             {...props}
             {...{ "aria-colindex": columnIndex + 1 }}
-            className="press-shrink grid h-control w-[12.5%] shrink-0 place-items-center rounded-md text-glyph-md data-active:bg-band"
+            className="press-shrink grid h-item w-[12.5%] shrink-0 place-items-center rounded-md text-glyph-md data-active:bg-band"
         >
             {emoji.emoji}
         </button>
@@ -44,7 +44,7 @@ type EmojiGridProps = {
 const EmojiSkeleton = ({ label }: { label: string }) => (
     <div role="status" aria-label={label} className="grid animate-pulse grid-cols-8 gap-0.5">
         {SKELETON_CELL_IDS.map((id) => (
-            <Skeleton key={id} className="size-control animate-none" />
+            <Skeleton key={id} className="size-item animate-none" />
         ))}
     </div>
 )
@@ -61,7 +61,7 @@ function EmojiGrid({ onEmojiSelect, searchLabel, emptyLabel, loadingLabel }: Emo
             <Frimousse.Search
                 aria-label={searchLabel}
                 placeholder={searchLabel}
-                className="h-control w-full rounded-md bg-band px-2 text-ui text-fg-primary outline-none placeholder:text-fg-tertiary focus-visible:ring-2 focus-visible:ring-focus"
+                className="h-control w-full max-md:h-touch rounded-md bg-band px-2 text-ui text-fg-primary outline-none placeholder:text-fg-tertiary focus-visible:ring-2 focus-visible:ring-focus"
             />
             <Frimousse.Viewport tabIndex={0} className="h-64 outline-none">
                 {listReady ? (

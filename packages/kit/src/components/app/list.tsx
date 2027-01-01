@@ -102,7 +102,7 @@ export const GroupBand = memo(function GroupBand({
 })
 
 const rowVariants = cva(
-    "press-row group relative flex h-row items-center gap-3 px-4 text-ui transition-colors duration-150 hover:bg-hover hover:duration-0 focus-visible:-outline-offset-2 has-focus-visible:bg-hover data-focused:bg-hover data-[focused=keyboard]:shadow-[inset_2px_0_0_var(--focus)] data-selected:bg-selected data-selected:hover:bg-selected",
+    "press-row group relative flex h-row items-center gap-3 px-4 text-ui max-md:text-row transition-colors duration-150 hover:bg-hover hover:duration-0 focus-visible:-outline-offset-2 has-focus-visible:bg-hover data-focused:bg-hover data-[focused=keyboard]:shadow-[inset_2px_0_0_var(--focus)] data-selected:bg-selected data-selected:hover:bg-selected",
     {
         variants: {
             variant: {

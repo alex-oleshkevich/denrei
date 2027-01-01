@@ -113,7 +113,7 @@ function PlayedScreen({
                     role="toolbar"
                     aria-label="Play"
                     data-keys-pass
-                    className="flex h-header shrink-0 items-center gap-1 px-2"
+                    className="flex h-header shrink-0 items-center gap-controls-1 px-2"
                 >
                     <ControlButton label="Back" onClick={onBack}>
                         <ArrowLeft />
@@ -151,7 +151,7 @@ function PlayedScreen({
                 {isHinting && (links.length > 0 || !hasSpots) && (
                     <div
                         ref={choices}
-                        className="absolute inset-x-0 bottom-4 mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-wrap justify-center gap-1 rounded-xl border border-line-secondary bg-popover p-1 shadow-medium"
+                        className="absolute inset-x-0 bottom-4 mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-wrap justify-center gap-controls-1 rounded-xl border border-line-secondary bg-popover p-1 shadow-medium"
                     >
                         {links.map(({ arrow_id, to_id, text }) => (
                             <Button key={arrow_id} variant="ghost" onClick={() => onOpen(to_id)} className="min-w-0">
