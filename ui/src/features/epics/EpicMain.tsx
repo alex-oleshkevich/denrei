@@ -1,7 +1,8 @@
 import { DocumentEditor, type ReferenceSource, type RenderReference } from "@denrei/editor"
 import { HueDot } from "@denrei/kit/components/app/pills"
-import { memo, type ReactNode, useEffect, useRef } from "react"
+import { memo, type ReactNode } from "react"
 import type { EpicChange, EpicData } from "@/features/issues"
+import { useTextDraft, useTitleDraft } from "@/lib/use-text-draft"
 import { EpicProgress } from "./EpicProgress"
 
 const MAX_TITLE_LENGTH = 255
@@ -21,22 +22,8 @@ export const EpicMain = memo(function EpicMain({
     renderReference,
     children,
 }: EpicMainProps) {
-    const sentTitle = useRef(epic.title)
-    useEffect(() => {
-        sentTitle.current = epic.title
-    }, [epic.title])
-
-    const saveTitle = (field: HTMLTextAreaElement) => {
-        const title = field.value.trim()
-        if (!title) field.value = sentTitle.current
-        else if (title !== sentTitle.current) {
-            sentTitle.current = title
-            Promise.resolve(onChange({ title })).catch(() => {
-                sentTitle.current = epic.title
-                field.value = epic.title
-            })
-        }
-    }
+    const title = useTitleDraft(epic.title, (title) => onChange({ title }))
+    const description = useTextDraft(epic.description, (description) => onChange({ description }))
 
     return (
         <article className="doc-column flex flex-col pt-8 pb-12 max-md:pt-4">
@@ -45,12 +32,12 @@ export const EpicMain = memo(function EpicMain({
                     <HueDot hue={epic.hue} className="size-[0.6em]" />
                 </span>
                 <textarea
-                    key={`${epic.epic_id}:${epic.title}`}
+                    ref={title.ref}
                     aria-label="Epic title"
-                    defaultValue={epic.title}
+                    defaultValue={title.value}
                     rows={1}
                     maxLength={MAX_TITLE_LENGTH}
-                    onBlur={(event) => saveTitle(event.target)}
+                    onBlur={(event) => title.save(event.target)}
                     onKeyDown={(event) => {
                         if (event.key !== "Enter" || event.nativeEvent.isComposing) return
                         event.preventDefault()
@@ -65,9 +52,8 @@ export const EpicMain = memo(function EpicMain({
             </div>
             <div className="mt-3">
                 <DocumentEditor
-                    key={epic.epic_id}
-                    value={epic.description}
-                    onCommit={(description) => onChange({ description })}
+                    value={description.value}
+                    onCommit={description.commit}
                     aria-label="Description"
                     placeholder="Add description…"
                     references={references}

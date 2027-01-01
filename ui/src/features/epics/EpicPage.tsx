@@ -206,6 +206,7 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
                 }
                 main={
                     <EpicMain
+                        key={epic.epic_id}
                         epic={epic}
                         references={references}
                         renderReference={renderLinkedReference}

@@ -411,6 +411,7 @@ export function ProjectIssuePage({ workspace, project, number, viewer, fallback 
                 asideSummary={<IssueSummary issue={issue} statuses={statuses} people={people} />}
                 main={
                     <IssueMain
+                        key={issue.issue_id}
                         issue={issue}
                         onChange={onChange}
                         references={references}

@@ -355,6 +355,7 @@ function ReleaseBody({
             }
             main={
                 <ReleaseMain
+                    key={release_id}
                     release={release}
                     completed={categories.filter((category) => category === "completed").length}
                     counted={

@@ -1,10 +1,9 @@
 import { DocumentEditor, type ReferenceSource, type RenderReference } from "@denrei/editor"
 import { ProgressBar } from "@denrei/kit/components/app/progress-bar"
 import { Button } from "@denrei/kit/components/ui/button"
-import { useSavedText } from "@denrei/kit/lib/use-saved-text"
 import { Trash2 } from "lucide-react"
-import { type ReactNode, useRef, useState } from "react"
-import { useUnsavedGuard } from "@/lib/use-unsaved-guard"
+import type { ReactNode } from "react"
+import { useTextDraft, useTitleDraft } from "@/lib/use-text-draft"
 import type { ReleaseChange, ReleaseDetail } from "./releases-data"
 
 const MAX_NAME_LENGTH = 255
@@ -30,39 +29,10 @@ export function ReleaseMain({
     renderReference,
     children,
 }: ReleaseMainProps) {
-    const { release_id, version, name, release_notes } = release
+    const { version, name, release_notes } = release
     const isTrashed = release.deleted_at !== null
-    const nameField = useSavedText(name ?? "")
-    const pending = useRef<Promise<unknown> | null>(null)
-    const [unsaved, setUnsaved] = useState(false)
-    useUnsavedGuard(unsaved)
-
-    const saveNotes = async (next: string) => {
-        if (next === release_notes && !pending.current) {
-            setUnsaved(false)
-            return
-        }
-        setUnsaved(true)
-        const save = onChange({ release_notes: next })
-        pending.current = save
-        try {
-            await save
-            if (pending.current === save) setUnsaved(false)
-        } catch {
-            // The caller reports the failure. Keep the draft guarded until a newer save succeeds.
-        } finally {
-            if (pending.current === save) pending.current = null
-        }
-    }
-
-    const saveName = (field: HTMLTextAreaElement) => {
-        const next = field.value.trim() || null
-        field.value = next ?? ""
-        if (next === name) return
-        onChange({ name: next }).catch(() => {
-            field.value = name ?? ""
-        })
-    }
+    const nameField = useTitleDraft(name ?? "", (next) => onChange({ name: next || null }), true)
+    const notes = useTextDraft(release_notes, (release_notes) => onChange({ release_notes }))
 
     return (
         <article className="doc-column flex flex-col pt-8 pb-12 max-md:pt-4">
@@ -82,18 +52,17 @@ export function ReleaseMain({
                 </h1>
                 {(name || !isTrashed) && (
                     <textarea
-                        key={`${release_id}:name`}
-                        ref={nameField}
+                        ref={nameField.ref}
                         aria-label="Release name"
                         placeholder="Add a name"
-                        defaultValue={name ?? ""}
+                        defaultValue={nameField.value}
                         rows={1}
                         maxLength={MAX_NAME_LENGTH}
                         readOnly={isTrashed}
-                        onBlur={(event) => saveName(event.target)}
+                        onBlur={(event) => nameField.save(event.target)}
                         onKeyDown={(event) => {
                             if (event.nativeEvent.isComposing) return
-                            if (event.key === "Escape") event.currentTarget.value = name ?? ""
+                            if (event.key === "Escape") event.currentTarget.value = nameField.value
                             else if (event.key !== "Enter") return
                             event.preventDefault()
                             event.currentTarget.blur()
@@ -104,9 +73,8 @@ export function ReleaseMain({
             </div>
             <div className="mt-3">
                 <DocumentEditor
-                    key={release_id}
-                    value={release_notes}
-                    onCommit={saveNotes}
+                    value={notes.value}
+                    onCommit={notes.commit}
                     editable={!isTrashed}
                     aria-label="Release notes"
                     placeholder="Describe what ships…"
