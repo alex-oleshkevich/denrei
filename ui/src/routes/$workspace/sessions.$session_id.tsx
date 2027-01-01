@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { SessionPage } from "@/features/sessions"
+import { SessionPage } from "@/features/sessions/SessionPage"
 
 export const Route = createFileRoute("/$workspace/sessions/$session_id")({
     staticData: { scrollsInside: true, hidesBottomNav: true },

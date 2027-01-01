@@ -7,14 +7,17 @@ import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { cn } from "@denrei/kit/lib/utils"
 import { useBlocker } from "@tanstack/react-router"
 import { ArrowLeft, Maximize2, Minimize2, PanelRightOpen, Plus, X } from "lucide-react"
-import { lazy, Suspense, useRef, useState } from "react"
+import { lazy, type RefObject, Suspense, useRef, useState } from "react"
 import { CommandButton, CommandsEnabled, type PlanTab, useIsCommandAvailable, usePageCommandContext } from "@/commands"
 import { SelectionChips, usePlanDiscussion } from "@/features/plans/PlanChat"
 import type { PlanPageProps } from "@/features/plans/PlanPage"
 import type { PlanSelection } from "@/features/plans/plan-pane"
 import { usePlans } from "@/features/plans/plans-data"
-import { SessionConversation } from "@/features/sessions"
-import type { SessionWorkAreaProps } from "@/features/sessions/SessionPage"
+import {
+    SessionConversation,
+    type SessionConversationHandle,
+    type SessionConversationProps,
+} from "@/features/sessions/SessionConversation"
 import { useAttachedPlan } from "@/features/sessions/sessions-data"
 import { assistantDraft, chatKeyOf, useAssistantChat } from "@/lib/assistant-store"
 import { UnsavedChanges, type UnsavedTabs } from "@/lib/use-unsaved-guard"
@@ -49,7 +52,9 @@ export function WorkAreaActions() {
     )
 }
 
-export function WorkArea({ workspace, session, ref, actions, newSession }: SessionWorkAreaProps) {
+type WorkAreaProps = SessionConversationProps & { ref: RefObject<SessionConversationHandle | null> }
+
+export function WorkArea({ workspace, session, ref, actions, newSession }: WorkAreaProps) {
     const mobile = useIsMobile()
     const [picking, setPicking] = useState(false)
     const [expanded, setExpanded] = useState(false)
@@ -121,9 +126,12 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: Sessi
     useBlocker({
         disabled: !mobile || !visible,
         enableBeforeUnload: false,
-        shouldBlockFn: ({ action, next }) => {
-            const toChat = next.routeId === "/$workspace/assistant/" && next.params.workspace === workspace
-            if (action !== "BACK" && !toChat) return false
+        shouldBlockFn: ({ action, current, next }) => {
+            const parent =
+                current.routeId === "/$workspace/sessions/$session_id"
+                    ? "/$workspace/sessions/"
+                    : "/$workspace/assistant/"
+            if (action !== "BACK" && (next.routeId !== parent || next.params.workspace !== workspace)) return false
             back()
             return true
         },
