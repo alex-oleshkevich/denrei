@@ -215,6 +215,10 @@ impl Denrei {
             let edits: Vec<PartEdit> = read_as("edits", Value::Array(edits))?;
 
             let mockup = find_mockup(caller.workspace_id, mockup_ref, &caller.projects, false).await?;
+            if matches!(caller.origin, super::Origin::Prompt { .. }) {
+                check_mockup_size(&mockup).await?;
+                check_component_size(caller.workspace_id, mockup.project_id).await?;
+            }
             let write = edit(&caller, mockup_ref, edits);
             // A component belongs to its project, so only the chat that makes the call says which plan it is for.
             let plan_id = match mockup.plan_id {
@@ -259,6 +263,10 @@ impl Denrei {
         .checked()?;
 
         let plan_id = parse_id("plan", &plan)?;
+        if matches!(caller.origin, super::Origin::Prompt { .. }) {
+            let plan = find_plan(caller.workspace_id, plan_id, &caller.projects, false).await?;
+            check_component_size(caller.workspace_id, plan.project_id).await?;
+        }
         let write = create(&caller, plan_id, input, device);
 
         reply(json!(
