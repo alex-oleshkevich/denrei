@@ -51,7 +51,8 @@ function createActivityCollection(slug: string, path: string, epic_id: string, g
 const commentCollections = collectionCache((collection: ReturnType<typeof createCommentCollection>) => collection)
 const activityCollections = collectionCache((collection: ReturnType<typeof createActivityCollection>) => collection)
 
-export function useEpicFeed(slug: string, project_id: string, epic_id: string) {
+/** A hidden feed is not subscribed, so changes cost it nothing. */
+export function useEpicFeed(slug: string, project_id: string, epic_id: string, isShown: boolean) {
     const { getToken } = useAuthAdapter()
     const path = epicPath(slug, project_id, epic_id)
     const comments = commentCollections(`${slug}:${epic_id}`, () =>
@@ -60,8 +61,8 @@ export function useEpicFeed(slug: string, project_id: string, epic_id: string) {
     const activity = activityCollections(`${slug}:${epic_id}`, () =>
         createActivityCollection(slug, path, epic_id, getToken),
     )
-    const commentsQuery = useLiveQuery(comments)
-    const activityQuery = useLiveQuery(activity)
+    const commentsQuery = useLiveQuery(() => (isShown ? comments : null))
+    const activityQuery = useLiveQuery(() => (isShown ? activity : null))
 
     const actions = useMemo(
         () => ({
@@ -76,8 +77,8 @@ export function useEpicFeed(slug: string, project_id: string, epic_id: string) {
     )
 
     return {
-        comments: commentsQuery.data,
-        activity: activityQuery.data,
+        comments: commentsQuery.data ?? [],
+        activity: activityQuery.data ?? [],
         isLoading: commentsQuery.isLoading || activityQuery.isLoading,
         hasError:
             commentsQuery.isLoadingError ||

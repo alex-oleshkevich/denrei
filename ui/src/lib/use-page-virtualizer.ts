@@ -1,6 +1,7 @@
 import {
     observeWindowOffset,
     observeWindowRect,
+    type Range,
     useVirtualizer,
     type VirtualizerOptions,
     windowScroll,
@@ -30,10 +31,11 @@ type PageVirtualizerOptions = {
     count: number
     rowEstimatePx: number
     getItemKey: (index: number) => string | number
+    rangeExtractor?: (range: Range) => number[]
 }
 
 /** Virtualizes a list that scrolls with its nearest scrolling ancestor, or with the page. Put `listRef` on the list. */
-export function usePageVirtualizer({ count, rowEstimatePx, getItemKey }: PageVirtualizerOptions) {
+export function usePageVirtualizer({ count, rowEstimatePx, getItemKey, rangeExtractor }: PageVirtualizerOptions) {
     const [list, listRef] = useState<HTMLElement | null>(null)
     const [scroll, setScroll] = useState<PageScroll>()
     const [scrollMargin, setScrollMargin] = useState(0)
@@ -60,6 +62,7 @@ export function usePageVirtualizer({ count, rowEstimatePx, getItemKey }: PageVir
         scrollMargin,
         estimateSize: () => rowEstimatePx,
         getItemKey,
+        ...(rangeExtractor && { rangeExtractor }),
         overscan: OVERSCAN_ROWS,
     })
 
