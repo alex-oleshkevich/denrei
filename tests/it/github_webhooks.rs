@@ -466,19 +466,111 @@ async fn a_merge_closes_the_issue_once(app: Application) {
     assert_eq!(linked.status(&app).await, linked.backlog);
 }
 
-// GIVEN DEN-1 with an open criterion and one linked pull request
-// WHEN the pull request merges
-// THEN DEN-1 is Done.
+// GIVEN one pull request linked to four issues with open, failed, passed or unenforced criteria
+// WHEN GitHub delivers the same merge twice
+// THEN only the issues with passed or unenforced criteria move to Done
+// AND each blocked issue records one merge and one explanation
+// AND a person can still move a blocked issue to Done.
 #[laravel::test(app = configured_app)]
-async fn a_merge_closes_an_issue_with_open_criteria(app: Application) {
+async fn a_merge_checks_required_criteria_for_each_linked_issue(app: Application) {
     let linked = an_issue_with_open_pulls(&app, &[1]).await;
-    app.post(format!("{}/criteria", linked.url))
-        .json(json!({ "text": "Retries stop after 3 attempts" }))
+    let other = a_project(&app, "acme", &linked.owner, "OPT").await;
+    let other_id = other["project_id"].as_str().unwrap();
+    app.patch(format!("/api/workspaces/acme/projects/{other_id}"))
+        .json(json!({ "require_passed_criteria": false }))
         .acting_as(&linked.owner)
         .await
-        .assert_created();
+        .assert_ok();
 
-    merge_pull(&app, 1).await;
+    let failed = an_issue(&app, "acme", &linked.project, &linked.owner, "Failed check").await;
+    let passed = an_issue(&app, "acme", &linked.project, &linked.owner, "Passed check").await;
+    let unenforced = an_issue(&app, "acme", &other, &linked.owner, "Optional check").await;
+    let cases = [
+        ("DEN-1", linked.url.clone(), "open", true),
+        ("DEN-2", issue_url("acme", &linked.project, &failed), "failed", true),
+        ("DEN-3", issue_url("acme", &linked.project, &passed), "passed", false),
+        ("OPT-1", issue_url("acme", &other, &unenforced), "open", false),
+    ];
+    for (_, url, status, _) in &cases {
+        app.post(format!("{url}/criteria"))
+            .json(json!({ "text": "Retries stop after 3 attempts", "status": status }))
+            .acting_as(&linked.owner)
+            .await
+            .assert_created();
+    }
+
+    let delivery = json!({
+        "action": "closed", "number": 1,
+        "installation": {"id": 101}, "repository": {"id": 201, "full_name": "acme/api"},
+        "pull_request": {"number": 1, "title": "DEN-1 DEN-2 DEN-3 OPT-1 Retry webhooks", "merged": true,
+            "merged_by": {"login": "octocat"}, "merged_at": "2026-12-19T12:00:00Z"},
+    });
+    for _ in 0..2 {
+        signed_delivery(&app, "pull_request", delivery.to_string())
+            .await
+            .assert_status(202);
+    }
+    work_queue(&app).await;
+    app.travel(30.seconds());
+    work_queue(&app).await;
+
+    let other_id = other_id.parse::<Uuid>().unwrap();
+    let other_done =
+        Status::first_where(Status::project_id.eq(other_id) & Status::category.eq(StatusCategory::Completed))
+            .await
+            .unwrap()
+            .unwrap();
+    let expected_statuses = [
+        linked.backlog.clone(),
+        linked.backlog.clone(),
+        linked.done.clone(),
+        json!(other_done.id),
+    ];
+    for ((key, url, _, blocked), expected_status) in cases.into_iter().zip(expected_statuses) {
+        let activity = app
+            .get(format!("{url}/activity"))
+            .acting_as(&linked.owner)
+            .await
+            .assert_ok()
+            .json();
+        let activity = activity.as_array().unwrap();
+        assert_eq!(
+            activity
+                .iter()
+                .filter(|entry| entry["kind"] == "pull_request.merged")
+                .count(),
+            1
+        );
+        let comments = app
+            .get(format!("{url}/comments"))
+            .acting_as(&linked.owner)
+            .await
+            .assert_ok()
+            .json();
+        let comments = comments.as_array().unwrap();
+        assert_eq!(comments.len(), usize::from(blocked));
+        if blocked {
+            assert!(
+                comments[0]["body"]
+                    .as_str()
+                    .unwrap()
+                    .contains("required acceptance criteria")
+            );
+        }
+        let issue = app
+            .get(format!("/api/workspaces/acme/issues/{key}"))
+            .acting_as(&linked.owner)
+            .await
+            .assert_ok()
+            .json();
+        assert_eq!(issue["status_id"], expected_status, "{key}");
+    }
+
+    app.patch(&linked.url)
+        .json(json!({ "status_id": linked.done }))
+        .acting_as(&linked.owner)
+        .await
+        .assert_ok();
     assert_eq!(linked.status(&app).await, linked.done);
 }
 

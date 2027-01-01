@@ -150,7 +150,7 @@ impl RecordPullRequestActivity {
                 .await?;
                 // Only a first delivery closes, so a redelivery cannot undo a reopen.
                 if recorded.is_some() && self.is_merge() {
-                    close_merged_issue(workspace_id, issue_id, actor_id).await?;
+                    close_merged_issue(workspace_id, issue_id, actor_id, self.number).await?;
                 }
                 changes.extend(recorded);
             }

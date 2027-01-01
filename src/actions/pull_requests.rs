@@ -8,6 +8,8 @@ use laravel::validation::regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::actions::comments::{CommentSubject, NewComment, create_comment};
+use crate::actions::criteria::unpassed_criteria;
 use crate::actions::issues::{IssueChange, update_issue};
 use crate::actions::projects::ProjectScope;
 use crate::actions::webhook_deliveries::{has_webhook, queue_event};
@@ -170,10 +172,15 @@ pub(crate) async fn matching_issue_ids(workspace_id: Uuid, keys: &[String]) -> l
     .await
 }
 
-pub(crate) async fn close_merged_issue(workspace_id: Uuid, issue_id: Uuid, actor_id: Uuid) -> laravel::Result<()> {
+pub(crate) async fn close_merged_issue(
+    workspace_id: Uuid,
+    issue_id: Uuid,
+    actor_id: Uuid,
+    pull_number: i32,
+) -> laravel::Result<()> {
     // Pull request states sync later, so a recorded merge counts while the stored state still says open.
     let target = db::query!(
-        "SELECT i.project_id, done.id FROM issues i
+        "SELECT i.project_id, done.id, p.require_passed_criteria FROM issues i
          JOIN projects p ON p.id = i.project_id AND p.workspace_id = {workspace_id} AND p.close_on_merge
          JOIN statuses current ON current.id = i.status_id
          JOIN statuses done ON done.project_id = p.id AND done.category = 'completed'
@@ -191,11 +198,30 @@ pub(crate) async fn close_merged_issue(workspace_id: Uuid, issue_id: Uuid, actor
            )
          ORDER BY done.sort_order, done.id LIMIT 1"
     )
-    .select_as::<(Uuid, Uuid)>()
+    .select_as::<(Uuid, Uuid, bool)>()
     .await?;
-    let Some(&(project_id, status_id)) = target.first() else {
+    let Some(&(project_id, status_id, require_passed_criteria)) = target.first() else {
         return Ok(());
     };
+
+    if require_passed_criteria && !unpassed_criteria(workspace_id, issue_id).await?.is_empty() {
+        create_comment(
+            workspace_id,
+            actor_id,
+            project_id,
+            CommentSubject::Issue(issue_id),
+            NewComment {
+                body: format!(
+                    "Pull request #{pull_number} merged. This issue stayed open because some required acceptance criteria still need to pass."
+                ),
+                parent_id: None,
+                file_ids: None,
+            },
+            &ProjectScope::All,
+        )
+        .await?;
+        return Ok(());
+    }
 
     let change = IssueChange {
         status_id: Sometimes::Present(status_id),

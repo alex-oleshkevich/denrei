@@ -151,8 +151,7 @@ pub async fn ensure_criteria_passed(
         return Ok(());
     }
 
-    let mut unpassed = rows_of(workspace_id, issue.id).await?;
-    unpassed.retain(|row| row.status != CriterionStatus::Passed);
+    let unpassed = unpassed_criteria(workspace_id, issue.id).await?;
     if unpassed.is_empty() {
         return Ok(());
     }
@@ -179,6 +178,12 @@ pub async fn ensure_criteria_passed(
             format!("Criteria not passed: {named}. Check each one, then mark it with criteria_update."),
         )
         .into())
+}
+
+pub(crate) async fn unpassed_criteria(workspace_id: Uuid, issue_id: Uuid) -> laravel::Result<Vec<AcceptanceCriterion>> {
+    let mut rows = rows_of(workspace_id, issue_id).await?;
+    rows.retain(|row| row.status != CriterionStatus::Passed);
+    Ok(rows)
 }
 
 async fn ensure_evidence_allowed(
