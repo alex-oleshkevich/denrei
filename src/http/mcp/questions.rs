@@ -14,6 +14,9 @@ struct QuestionAskParams {
     /// 2 to 4 answers to choose from. Omit it for an open question.
     #[serde(default)]
     options: Vec<AnswerOption>,
+    /// Let the person choose more than one option.
+    #[serde(default)]
+    multi_select: bool,
     /// Required with options: the one you recommend, counted from 0.
     recommended: Option<usize>,
     /// Your session id, the one in the path of your working folder. Needed when you have several running sessions.
@@ -34,6 +37,7 @@ impl Denrei {
             &params.question,
             params.options,
             params.recommended,
+            params.multi_select,
         )
         .await?;
 

@@ -276,6 +276,15 @@ export const EntryView = memo(function EntryView({
                         isRecommended: index === entry.recommended,
                     }))}
                     onChoose={(index) => onAnswer?.(entry.entry_id, entry.options[Number(index)]?.label ?? "")}
+                    onChooseMany={
+                        entry.multi_select
+                            ? (indexes) =>
+                                  onAnswer?.(
+                                      entry.entry_id,
+                                      indexes.map((index) => entry.options[Number(index)]?.label ?? "").join(", "),
+                                  )
+                            : undefined
+                    }
                     note={questionNote(entry.options.length > 0, onAnswer !== undefined)}
                     disabled={!onAnswer}
                 />

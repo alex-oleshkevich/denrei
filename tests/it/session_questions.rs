@@ -38,6 +38,41 @@ async fn entries(session_id: Uuid) -> Vec<SessionEntry> {
         .expect("entries")
 }
 
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_question_accepts_multiple_choices(app: Application) {
+    let world = world(app.clone()).await;
+    let owner = User::find_or_fail(world.owner_id).await.expect("the owner");
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    let asked = tool(
+        &app,
+        &token,
+        "question_ask",
+        json!({
+            "question": "Which currencies?", "options": [{"label":"EUR"}, {"label":"USD"}],
+            "recommended": 0, "multi_select": true, "session": session.id
+        }),
+    )
+    .await;
+    assert_eq!(asked["structuredContent"]["asked"], true, "{asked}");
+    let question = entries(session.id).await.remove(0);
+    assert_eq!(question.body["multi_select"], true);
+    end_turn(&mut runner, &session).await;
+    when_status(session.id, SessionStatus::Asking).await;
+
+    app.post(format!("/api/workspaces/acme/sessions/{}/messages", session.id))
+        .json(json!({"text":"EUR, USD", "file_ids":[], "question_id":question.id}))
+        .acting_as(&owner)
+        .await
+        .assert_status(202);
+    let prompt = next_prompt(&mut runner).await;
+    assert_eq!(
+        prompt["params"]["text"],
+        "[This answers your question: Which currencies?]\n\nEUR, USD"
+    );
+}
+
 async fn an_asking_session(app: &Application, world: &World) -> (Socket, AgentSession, String) {
     let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
     let mut runner = world.online(&token, "laptop").await;
