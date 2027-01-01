@@ -30,11 +30,7 @@ export function MentionedIn({ workspace, projectId, issueId }: MentionedInProps)
                 </Link>
             ))}
             {mentions.pages.map((page) => (
-                <Link
-                    key={page.page_id}
-                    {...pageLink(workspace, page)}
-                    className={linkClass}
-                >
+                <Link key={page.page_id} {...pageLink(workspace, page)} className={linkClass}>
                     <ReferenceChip label={page.title} />
                 </Link>
             ))}
