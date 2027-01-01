@@ -200,9 +200,12 @@ export const IssueRow = memo(function IssueRow({
                 )}
                 render={link}
                 icon={
-                    <ValueSwap value={status?.name} change={change}>
-                        <StatusIcon status={status} className="mt-1 size-4" />
-                    </ValueSwap>
+                    <>
+                        {motion.badge}
+                        <ValueSwap value={status?.name} change={change}>
+                            <StatusIcon status={status} className="mt-1 size-4" />
+                        </ValueSwap>
+                    </>
                 }
                 title={
                     <span className="wrap-anywhere text-fg-primary">
