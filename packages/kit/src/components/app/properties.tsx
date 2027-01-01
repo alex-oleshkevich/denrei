@@ -34,7 +34,7 @@ export function PropStrip({ children, more, moreOpen, onMoreOpenChange }: PropSt
                     <button
                         type="button"
                         onClick={() => setOpen(true)}
-                        className="flex h-touch items-center gap-1.5 rounded-full border border-line-secondary px-3 font-medium text-fg-secondary text-ui outline-none transition-colors duration-150 hover:bg-band focus-visible:ring-2 focus-visible:ring-focus"
+                        className="press-shrink flex h-touch items-center gap-1.5 rounded-full border border-line-secondary px-3 font-medium text-fg-secondary text-ui outline-none transition-colors duration-150 hover:bg-band focus-visible:ring-2 focus-visible:ring-focus"
                     >
                         <Ellipsis aria-hidden className="size-3.5" />
                         More
@@ -136,7 +136,9 @@ export const PropRow = memo(function PropRow({
                 type: render ? undefined : "button",
                 className: cn(
                     "flex h-control w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left font-medium text-fg-secondary text-ui transition-colors duration-150 hover:bg-band hover:text-fg-primary hover:duration-0 disabled:hover:bg-transparent disabled:hover:text-fg-secondary aria-expanded:bg-band aria-expanded:text-fg-primary",
-                    strip && "h-touch w-auto max-w-full rounded-full border border-line-secondary px-3",
+                    strip
+                        ? "press-shrink h-touch w-auto max-w-full rounded-full border border-line-secondary px-3"
+                        : "press-row",
                     motion.className,
                     "relative",
                     className,
@@ -201,7 +203,7 @@ export const ItemRow = memo(function ItemRow({
         <div
             data-list-row
             className={cn(
-                "group/row relative -mx-2 flex min-h-prop w-[calc(100%+1rem)] items-start gap-2.5 rounded-lg px-2 text-ui outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus",
+                "press-row group/row relative -mx-2 flex min-h-prop w-[calc(100%+1rem)] items-start gap-2.5 rounded-lg px-2 text-ui outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus",
                 isLeaving ? "change-out" : motion.className,
                 className,
             )}
@@ -214,7 +216,7 @@ export const ItemRow = memo(function ItemRow({
                     aria-label={indicatorLabel}
                     title={indicatorLabel}
                     onClick={onIndicatorClick}
-                    className="-mx-1 grid h-prop w-6 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                    className="press-shrink -mx-1 grid h-prop w-6 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                     {indicator}
                 </button>

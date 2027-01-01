@@ -12,11 +12,11 @@ use crate::actions::plans::items::{
 };
 use crate::actions::plans::replies::{PlanReply, UndoneReply, undo_reply, undoable_replies};
 use crate::actions::plans::{
-    NewPlan, PlanRename, PlanSummary, PlanView, create_plan, find_plan, list_plans, plan_view, rename_plan,
-    set_plan_deleted, start_plan_session,
+    NewPlan, PlanSummary, PlanUpdate, PlanView, create_plan, find_plan, list_plans, plan_view, set_plan_deleted,
+    start_plan_session, update_plan,
 };
 use crate::actions::projects::ProjectScope;
-use crate::models::User;
+use crate::models::{User, UserKind};
 
 #[derive(Deserialize)]
 pub struct PlanParams {
@@ -120,6 +120,7 @@ pub async fn store(
             };
 
             Some(NewSession {
+                is_direct_human: user.kind == UserKind::Human,
                 project_id: input.project_id,
                 agent_id,
                 text: prompt,
@@ -157,13 +158,11 @@ pub async fn update(
     Authenticated(user): Authenticated<User>,
     Params(params): Params<PlanParams>,
     scope: ProjectScope,
-    Valid(input): Valid<PlanRename>,
+    Valid(input): Valid<PlanUpdate>,
 ) -> laravel::Result<Json<PlanView>> {
     let workspace_id = workspace_id(&params.slug, user.id).await?;
 
-    Ok(Json(
-        rename_plan(workspace_id, params.plan_id, input.title, &scope).await?,
-    ))
+    Ok(Json(update_plan(workspace_id, params.plan_id, input, &scope).await?))
 }
 
 pub async fn destroy(
@@ -198,6 +197,7 @@ pub async fn session(
     let workspace_id = workspace_id(&params.slug, user.id).await?;
     ensure_can_chat(&scope)?;
     let session = NewSession {
+        is_direct_human: user.kind == UserKind::Human,
         project_id: input.project_id,
         agent_id: input.agent_id,
         text: input.text,

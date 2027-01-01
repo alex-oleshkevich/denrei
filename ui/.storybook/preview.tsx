@@ -9,6 +9,7 @@ import addonMsw from "msw-storybook-addon"
 import { type FunctionComponent, type ReactNode, useState } from "react"
 import addonPseudoStates from "storybook-addon-pseudo-states"
 import "../src/index.css"
+import { installPressFeedback } from "@denrei/kit/lib/press"
 import { THEME_STORAGE_KEY, type ThemeMode, ThemeProvider } from "@denrei/kit/theme"
 import { sampleOverview } from "../src/test/overview-samples"
 import { mockApps, mockReleases } from "../src/test/release-handlers"
@@ -22,6 +23,8 @@ import {
     sampleProjects,
     sampleStatuses,
 } from "../src/test/sample-data"
+
+installPressFeedback()
 
 type StoryThemeProviderProps = { theme: { mode: ThemeMode }; children: ReactNode }
 

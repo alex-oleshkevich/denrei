@@ -84,7 +84,7 @@ function Summary({ name, summary, onChange }: SummaryProps) {
             type="button"
             title="Edit summary"
             onClick={() => setEditing(true)}
-            className="w-full break-words rounded-md text-left text-fg-tertiary text-ui hover:bg-hover max-md:min-h-touch"
+            className="press-row w-full break-words rounded-md text-left text-fg-tertiary text-ui hover:bg-hover max-md:min-h-touch"
         >
             {summary || "Add a summary"}
         </button>
@@ -160,7 +160,7 @@ export const ReferenceRow = memo(function ReferenceRow({
                     type="button"
                     aria-label={`Preview ${name}`}
                     onClick={onPreview}
-                    className="shrink-0 rounded-md"
+                    className="press-shrink shrink-0 rounded-md"
                 >
                     {thumb}
                 </button>
@@ -170,7 +170,7 @@ export const ReferenceRow = memo(function ReferenceRow({
                     target="_blank"
                     rel="noreferrer"
                     aria-label={`Open ${name}`}
-                    className="shrink-0 rounded-md"
+                    className="press-shrink shrink-0 rounded-md"
                 >
                     {thumb}
                 </a>
@@ -190,7 +190,7 @@ export const ReferenceRow = memo(function ReferenceRow({
                     <button
                         type="button"
                         onClick={onPreview}
-                        className="h-5 max-w-full self-start truncate rounded-md text-left text-fg-primary text-ui outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus"
+                        className="press-row h-5 max-w-full self-start truncate rounded-md text-left text-fg-primary text-ui outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus"
                     >
                         {name}
                     </button>

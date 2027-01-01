@@ -299,7 +299,7 @@ export const IssueProperties = memo(function IssueProperties({
                     <button
                         type="button"
                         className={cn(
-                            "relative flex flex-wrap items-center gap-1.5 rounded-md px-2 py-0.5 text-left transition-colors duration-150 hover:bg-band hover:duration-0 aria-expanded:bg-band",
+                            "press-row relative flex flex-wrap items-center gap-1.5 rounded-md px-2 py-0.5 text-left transition-colors duration-150 hover:bg-band hover:duration-0 aria-expanded:bg-band",
                             strip && "min-h-touch rounded-full border border-line-secondary px-3",
                             labelMotion.className,
                         )}

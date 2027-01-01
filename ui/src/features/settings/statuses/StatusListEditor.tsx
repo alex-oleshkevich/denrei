@@ -285,7 +285,7 @@ function StatusRowView({ status, canMove, onOpenDialog, handle, ...props }: Stat
                 <button
                     type="button"
                     onClick={() => onOpenDialog({ kind: "rename", status })}
-                    className="wrap-anywhere rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-focus max-md:relative max-md:z-[1] max-md:-my-3 max-md:py-3"
+                    className="press-row wrap-anywhere rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-focus max-md:relative max-md:z-[1] max-md:-my-3 max-md:py-3"
                 >
                     {status.name}
                 </button>

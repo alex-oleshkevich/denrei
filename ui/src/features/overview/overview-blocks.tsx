@@ -82,7 +82,7 @@ export function WaitingList({ workspace, waiting, projectNames }: WaitingListPro
                 <button
                     type="button"
                     onClick={() => setIsExpanded(!isExpanded)}
-                    className="mt-1 rounded-md px-0.5 py-1.5 text-fg-tertiary text-meta outline-none hover:text-fg-secondary focus-visible:ring-2 focus-visible:ring-focus"
+                    className="press-shrink mt-1 rounded-md px-0.5 py-1.5 text-fg-tertiary text-meta outline-none hover:text-fg-secondary focus-visible:ring-2 focus-visible:ring-focus"
                 >
                     {isExpanded ? "Show less" : "Show more"}
                 </button>
@@ -108,7 +108,7 @@ function WaitingRow({ workspace, item, projectName }: WaitingRowProps) {
                   target="_blank"
                   rel="noreferrer"
                   aria-label={`Pull request #${number}`}
-                  className="relative z-[1] rounded-sm hover:text-fg-secondary focus-visible:outline-2 focus-visible:outline-focus"
+                  className="press-row relative z-[1] rounded-sm hover:text-fg-secondary focus-visible:outline-2 focus-visible:outline-focus"
               >
                   #{number}
               </a>

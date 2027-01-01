@@ -30,7 +30,7 @@ export function PageReferenceChip({ workspace, page_id, linked, kind = "page" }:
             <Link
                 to="/$workspace/projects/$key/epics/$epic_id"
                 params={{ workspace, key: target.home, epic_id: page_id }}
-                className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                className="press-shrink rounded-md outline-none [@media(hover:none)]:inline-block data-press:inline-block focus-visible:ring-2 focus-visible:ring-focus"
             >
                 {chip}
             </Link>
@@ -38,7 +38,7 @@ export function PageReferenceChip({ workspace, page_id, linked, kind = "page" }:
     return (
         <Link
             {...pageLink(workspace, { page_id, title: target.title })}
-            className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            className="press-shrink rounded-md outline-none [@media(hover:none)]:inline-block data-press:inline-block focus-visible:ring-2 focus-visible:ring-focus"
         >
             {chip}
         </Link>

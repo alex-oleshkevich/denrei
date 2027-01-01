@@ -1,4 +1,5 @@
 import { AppShellSkeleton } from "@denrei/kit/components/app/app-shell-skeleton"
+import { installPressFeedback } from "@denrei/kit/lib/press"
 import { focusManager, QueryClientProvider } from "@tanstack/react-query"
 import { RouterProvider, useRouterState } from "@tanstack/react-router"
 import { StrictMode } from "react"
@@ -50,6 +51,8 @@ function App() {
 
 const root = document.getElementById("root")
 if (!root) throw new Error("index.html has no #root element")
+
+installPressFeedback()
 
 createRoot(root).render(
     <StrictMode>

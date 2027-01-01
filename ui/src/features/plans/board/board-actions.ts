@@ -25,7 +25,19 @@ import {
 import type { PlanStep } from "./board-history"
 import type { BoardScreens } from "./board-screens"
 import { kindLabel, labelOf, nameOfScreen } from "./flow-nodes"
-import { type Box, boundsOf, CARD_SIZE, freeSpot, GRID, readableSize, roomOf, SCREEN_GAP, snap } from "./geometry"
+import {
+    type Box,
+    boundsOf,
+    CARD_SIZE,
+    clearRight,
+    freeSpot,
+    GRID,
+    readableSize,
+    roomOf,
+    SCREEN_GAP,
+    snap,
+    withArrowRoom,
+} from "./geometry"
 import { tidyBoard } from "./layout"
 
 const COPY_SHIFT = 32
@@ -199,6 +211,21 @@ export function createBoardActions(board: Board, screens: BoardScreens) {
             const places = notes.map((note, index) =>
                 newItem("issue", {}, { x: note.x, y: note.y, ...CARD_SIZE }, top + index),
             )
+            // A card covers nothing that stays. Arrows follow their ends, and a frame is there to hold cards.
+            const converted = idsOf(notes)
+            const taken = items()
+                .filter((item) => item.kind !== "arrow" && item.kind !== "frame" && !converted.has(item.plan_item_id))
+                .map((item) => ({ id: item.plan_item_id, box: roomOf(item.kind, board.boxOfItem(item)) }))
+            const arrows = items().filter(({ kind }) => kind === "arrow")
+            const isTied = (a: string, b: string) =>
+                arrows.some(({ from_id, to_id }) => (from_id === a && to_id === b) || (from_id === b && to_id === a))
+            // Left to right, so that the cards keep the order of their notes.
+            const cards = places.map((place, index) => ({ place, id: notes[index]?.plan_item_id ?? "" }))
+            for (const { place, id } of cards.sort((a, b) => a.place.x - b.place.x)) {
+                const others = taken.map((other) => (isTied(id, other.id) ? withArrowRoom(other.box) : other.box))
+                place.x = clearRight(place, others).x
+                taken.push({ id, box: place })
+            }
             const issueIds = new Map(notes.map((note, index) => [note.plan_item_id, places[index]?.plan_item_id ?? ""]))
             const issues = notes.map((note): PlanIssue => {
                 return {
@@ -216,7 +243,7 @@ export function createBoardActions(board: Board, screens: BoardScreens) {
             const all = [...plan().issues.map((issue) => ({ ...issue, blocked_by: [...issue.blocked_by] })), ...issues]
             const blockersOf = new Map<string, string[]>()
             const kept: BoardItem[] = []
-            for (const arrow of items().filter(({ kind }) => kind === "arrow")) {
+            for (const arrow of arrows) {
                 const from = issueIds.get(arrow.from_id ?? "")
                 const to = issueIds.get(arrow.to_id ?? "")
                 if (!from && !to) continue

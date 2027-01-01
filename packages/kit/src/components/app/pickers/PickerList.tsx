@@ -207,7 +207,7 @@ function groupOptions(options: readonly PickerOption[]) {
 }
 
 export const pickerItem =
-    "relative flex cursor-default select-none items-center outline-hidden h-item gap-2.5 rounded-md px-2.5 py-0 max-md:px-3 text-fg-secondary text-ui data-selected:bg-band data-selected:text-fg-primary [&_svg:not([class*='size-'])]:size-3.5"
+    "press-row relative flex cursor-default select-none items-center outline-hidden h-item gap-2.5 rounded-md px-2.5 py-0 max-md:px-3 text-fg-secondary text-ui data-selected:bg-band data-selected:text-fg-primary [&_svg:not([class*='size-'])]:size-3.5"
 
 export type PickerListProps = {
     options: readonly PickerOption[]

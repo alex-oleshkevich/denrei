@@ -79,7 +79,7 @@ const RelationRow = memo(function RelationRow({
             <Link
                 to="/$workspace/issue/$key"
                 params={{ workspace, key: issue.key }}
-                className="flex h-full min-w-0 flex-1 items-center gap-3 rounded-md outline-none last:mr-10 focus-visible:ring-2 focus-visible:ring-focus"
+                className="press-row flex h-full min-w-0 flex-1 items-center gap-3 rounded-md outline-none last:mr-10 focus-visible:ring-2 focus-visible:ring-focus"
             >
                 <Link2 aria-hidden className="size-3.5 shrink-0 text-fg-tertiary" />
                 <IssueKeyColumn issueKey={issue.key} />

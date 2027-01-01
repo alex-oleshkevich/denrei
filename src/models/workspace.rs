@@ -13,6 +13,7 @@ pub struct Workspace {
     pub session_close_days: i16,
     #[default]
     pub timezone: String,
+    pub search_limit_micro_usd: Option<i64>,
     pub deleted_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

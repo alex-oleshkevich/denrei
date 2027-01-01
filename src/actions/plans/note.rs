@@ -13,6 +13,11 @@ pub fn plan_note(plan_id: Uuid, title: &str, guide: &str) -> String {
     )
 }
 
+/// Goes with the message that it names, so an agent never has to guess which message an id belongs to.
+pub fn message_note(entry_id: Uuid) -> String {
+    format!("[This message's id is {entry_id}: give it as the source of a fact that comes from it.]")
+}
+
 pub fn selection_note(selected: &[String]) -> Option<String> {
     (!selected.is_empty()).then(|| {
         format!(

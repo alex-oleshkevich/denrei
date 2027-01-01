@@ -76,7 +76,7 @@ export function VersionsDialog({ workspace, mockup, onSaveVersion, onRestore, on
                                     aria-pressed={version === shown}
                                     onClick={() => setChosen(version.number)}
                                     className={cn(
-                                        "flex w-full flex-col gap-0.5 rounded-lg px-2.5 py-2 text-left text-ui outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus",
+                                        "press-row flex w-full flex-col gap-0.5 rounded-lg px-2.5 py-2 text-left text-ui outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus",
                                         version === shown && "bg-selected hover:bg-selected",
                                     )}
                                 >

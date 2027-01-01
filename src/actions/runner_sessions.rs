@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use crate::actions::agent_sessions::{clear_stop_flag, entry_change, find_prompt, session_change};
 use crate::actions::members::lock_workspace;
 use crate::actions::oauth::app_url;
-use crate::actions::plans::note::{plan_note, references_note, selection_note};
+use crate::actions::plans::note::{message_note, plan_note, references_note, selection_note};
 use crate::actions::references::plan_references;
 use crate::actions::runners::{refresh_state, running_count};
 use crate::actions::session_questions::resting_status;
@@ -750,6 +750,7 @@ fn into_prompt(
         prompt_id: queued.id.to_string(),
         text: with_plan_note(
             queued.plan_id.zip(queued.plan_title),
+            queued.id,
             references.map_or(&[], Vec::as_slice),
             &body.plan_item_ids,
             text,
@@ -765,6 +766,7 @@ fn into_prompt(
 // Added on the way to the runner only, so the chat never shows it as the person's words.
 fn with_plan_note(
     plan: Option<(Uuid, String)>,
+    entry_id: Uuid,
     references: &[Reference],
     selected: &[String],
     text: String,
@@ -779,6 +781,7 @@ fn with_plan_note(
     );
     let notes = [
         Some(plan_note(plan_id, &title, &guide)),
+        Some(message_note(entry_id)),
         selection_note(selected),
         references_note(references)?,
     ];

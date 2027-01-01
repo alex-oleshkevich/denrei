@@ -215,7 +215,7 @@ export function NewAgentDialog({
                                 // Turned on, the switch keeps naming the address it was given for.
                                 const address = isAllowed ? form.getFieldValue("code_base_url") : provider?.base_url
                                 return (
-                                    <label htmlFor={codeId} className="flex items-center gap-2 text-ui">
+                                    <label htmlFor={codeId} className="press-row flex items-center gap-2 text-ui">
                                         <Switch
                                             id={codeId}
                                             checked={isAllowed}

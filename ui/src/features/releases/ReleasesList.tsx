@@ -151,7 +151,7 @@ function ReleaseColumns({ search, onSearchChange }: ReleaseColumnsProps) {
             aria-pressed={order === current}
             onClick={() => onSearchChange({ ...search, orderBy: order === "date" ? undefined : order })}
             className={cn(
-                "flex items-center gap-1 whitespace-nowrap rounded-md hover:text-fg-secondary",
+                "press-shrink flex items-center gap-1 whitespace-nowrap rounded-md hover:text-fg-secondary",
                 order === current && "text-fg-secondary",
                 className,
             )}

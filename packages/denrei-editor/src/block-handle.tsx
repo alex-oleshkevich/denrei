@@ -252,7 +252,7 @@ export default function BlockHandle({ editor, container, commit, trackBlock = tr
                                 stopFollowingDrag.current?.()
                                 editor.view.dragging = null
                             }}
-                            className="absolute -left-6 grid size-5 cursor-grab place-items-center rounded-md text-fg-tertiary opacity-0 outline-none hover:bg-band hover:text-fg-primary focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4 aria-expanded:opacity-100 group-focus-within/editor:opacity-100 group-hover/editor:opacity-100 md:pointer-coarse:left-0 md:pointer-coarse:opacity-100 max-md:pointer-events-none max-md:-right-4 max-md:left-auto max-md:-mt-2.5 max-md:size-touch max-md:justify-end max-md:group-focus-within/editor:pointer-events-auto max-md:aria-expanded:pointer-events-auto"
+                            className="press-shrink absolute -left-6 grid size-5 cursor-grab place-items-center rounded-md text-fg-tertiary opacity-0 outline-none hover:bg-band hover:text-fg-primary focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4 aria-expanded:opacity-100 group-focus-within/editor:opacity-100 group-hover/editor:opacity-100 md:pointer-coarse:left-0 md:pointer-coarse:opacity-100 max-md:pointer-events-none max-md:-right-4 max-md:left-auto max-md:-mt-2.5 max-md:size-touch max-md:justify-end max-md:group-focus-within/editor:pointer-events-auto max-md:aria-expanded:pointer-events-auto"
                             style={{ top: placement.top }}
                         />
                     }

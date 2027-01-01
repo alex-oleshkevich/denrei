@@ -24,7 +24,7 @@ export const HuePicker = memo(function HuePicker({ value, onChange }: HuePickerP
                     value={hue}
                     aria-label={hue}
                     title={hue}
-                    className="group/swatch grid size-6 place-items-center outline-none max-md:size-touch"
+                    className="press-shrink group/swatch grid size-6 place-items-center outline-none max-md:size-touch"
                 >
                     <span
                         className={cn(

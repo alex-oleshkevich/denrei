@@ -6,6 +6,7 @@ import { Link } from "@tanstack/react-router"
 import { ListFilter, Plus, Workflow } from "lucide-react"
 import { type SyntheticEvent, useCallback, useDeferredValue, useMemo, useState } from "react"
 import { usePageCommandContext } from "@/commands"
+import { type ProjectData, ProjectPicker } from "@/features/projects"
 import { GroupedRows } from "@/features/releases"
 import { PlanColumnsHeader, PlanRow } from "./PlanRow"
 import type { PlanSummary } from "./plans-data"
@@ -17,6 +18,7 @@ const LOADING_ROW_KEYS = Array.from({ length: SKELETON_ROWS }, (_, row) => `load
 export type PlanListProps = {
     workspace: string
     plans: readonly PlanSummary[]
+    projects: readonly ProjectData[]
     isLoading: boolean
     error?: string
     onRetry: () => void
@@ -24,12 +26,14 @@ export type PlanListProps = {
     onClearSearch: () => void
     onRename: (plan_id: string, title: string) => void
     onRemove: (plan: PlanSummary) => void
+    onSetProject: (plan_id: string, project: ProjectData) => void
     onOpenPlan: (plan_id: string) => void
 }
 
 export function PlanList({
     workspace,
     plans,
+    projects,
     isLoading,
     error,
     onRetry,
@@ -37,10 +41,13 @@ export function PlanList({
     onClearSearch,
     onRename,
     onRemove,
+    onSetProject,
     onOpenPlan,
 }: PlanListProps) {
     const [cursor, setCursor] = useState<{ plan_id: string; isByKeyboard: boolean }>()
     const [renamingId, setRenamingId] = useState<string>()
+    const [pickingId, setPickingId] = useState<string>()
+    const picking = plans.find(({ plan_id }) => plan_id === pickingId)
     const stopRenaming = useCallback(() => setRenamingId(undefined), [])
     const deferredQuery = useDeferredValue(query.trim().toLowerCase())
     const items = useMemo(
@@ -56,6 +63,7 @@ export function PlanList({
             plan_id: plan.plan_id,
             title: plan.title,
             rename: () => setRenamingId(plan.plan_id),
+            pickProject: () => setPickingId(plan.plan_id),
             remove: () => onRemove(plan),
         }),
         [onRemove],
@@ -152,6 +160,16 @@ export function PlanList({
                         getCommands={getCommands}
                     />
                 )}
+            />
+            <ProjectPicker
+                projects={projects}
+                value={picking?.project?.project_id ?? ""}
+                open={picking !== undefined}
+                onOpenChange={(isOpen) => !isOpen && setPickingId(undefined)}
+                onChange={(projectId) => {
+                    const project = projects.find(({ project_id }) => project_id === projectId)
+                    if (picking && project) onSetProject(picking.plan_id, project)
+                }}
             />
         </>
     )

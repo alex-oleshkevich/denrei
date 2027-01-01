@@ -114,10 +114,11 @@ export function MakeComponentDialog({ piece, components, onMake, onClose }: Make
                             {shown.map((offer) => (
                                 <label
                                     key={offer.id}
-                                    className="flex min-h-6 items-center gap-2 text-fg-secondary text-ui"
+                                    className="press-row flex min-h-6 items-center gap-2 text-fg-secondary text-ui"
                                 >
                                     <input
                                         type="checkbox"
+                                        data-row-target=""
                                         checked={chosen.has(offer.id)}
                                         onChange={() => toggle(offer.id)}
                                         className="size-3.5 accent-primary"

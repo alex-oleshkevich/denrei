@@ -68,7 +68,7 @@ function Decisions({ decisions, picked, onPick }: DecisionsProps) {
                 {decisions.map(({ plan_item_id, text }) => (
                     <li key={plan_item_id}>
                         {/* biome-ignore lint/a11y/noLabelWithoutControl: Base UI renders the control inside the label */}
-                        <label className="flex items-start gap-2 py-1 text-ui max-md:min-h-touch">
+                        <label className="press-row flex items-start gap-2 py-1 text-ui max-md:min-h-touch">
                             <Checkbox
                                 label={text}
                                 checked={picked.has(plan_item_id)}

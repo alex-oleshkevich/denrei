@@ -24,7 +24,7 @@ function PlanItemHeadView({ plan_item_id, getCommands: _, className, ...props }:
             data-list-row=""
             data-plan-item-id={plan_item_id}
             className={cn(
-                "group/head relative flex rounded-lg outline-none hover:bg-hover focus-visible:bg-hover focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset",
+                "press-row group/head relative flex rounded-lg outline-none hover:bg-hover focus-visible:bg-hover focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset",
                 className,
             )}
             {...props}

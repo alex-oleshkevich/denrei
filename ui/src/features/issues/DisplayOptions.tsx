@@ -66,7 +66,7 @@ export const DisplayOptions = memo(function DisplayOptions({ search, onChange }:
                 />
             </OptionRow>
             {/* biome-ignore lint/a11y/noLabelWithoutControl: Base UI Switch renders the control inside the label */}
-            <label>
+            <label className="press-row block">
                 <OptionRow label="Show completed issues">
                     <Switch
                         size="sm"
@@ -87,7 +87,7 @@ export const DisplayOptions = memo(function DisplayOptions({ search, onChange }:
                                 aria-pressed={shown}
                                 onClick={() => toggleProperty(property)}
                                 className={cn(
-                                    "h-control rounded-md border px-2.5 font-medium text-meta transition-colors duration-150 hover:duration-0",
+                                    "press-shrink h-control rounded-md border px-2.5 font-medium text-meta transition-colors duration-150 hover:duration-0",
                                     shown
                                         ? "border-line-secondary bg-band text-fg-primary"
                                         : "border-line-primary text-fg-tertiary hover:text-fg-secondary",
