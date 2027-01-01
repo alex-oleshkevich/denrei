@@ -177,6 +177,7 @@ export function IssueList({
             return
         }
         applied.current = focus
+        listRef.current?.focus({ preventScroll: true })
         setCursor({ rowKey: rowKeyOf(row), isByKeyboard: true })
         virtualizer.scrollToIndex(index, { align: "center" })
     })

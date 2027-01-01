@@ -117,7 +117,8 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
         })
         setActive(id)
         setView("work")
-        focusTab()
+        const targeted = tracker && "focus_issue_id" in tracker && tracker.focus_issue_id
+        if (!targeted) focusTab()
     }
 
     const chatKey = chatKeyOf(workspace, session.project?.project_id)
