@@ -253,7 +253,7 @@ async fn save_settings(
         };
         // Consent covers the address the manager saw, not one set since.
         if can_read_code && provider.base_url != code_base_url {
-            invalid!(can_read_code => "The provider's address changed. Turn code access off and on again.");
+            invalid!(can_read_code => "The provider's address changed. Check the new address and allow code access again.");
         }
     } else if can_read_code {
         invalid!(can_read_code => "Only assistants can use this setting.");
@@ -399,26 +399,26 @@ pub async fn update_provider(
         let others =
             AiProvider::query().filter(AiProvider::workspace_id.eq(workspace.id) & AiProvider::id.ne(provider_id));
         check_name_free(others, &input.name).await?;
+        let mut changes = vec![Change {
+            model: "ai_providers",
+            id: provider_id,
+            action: Action::Update,
+        }];
         if moved {
             // Consent to send code was given for the old address.
             let workspace_id = workspace.id;
-            let changes: Vec<Change> = db::query!(
+            let revoked = db::query!(
                 "UPDATE agent_settings SET can_read_code = FALSE
                  WHERE workspace_id = {workspace_id} AND provider_id = {provider_id} AND can_read_code
                  RETURNING agent_id"
             )
             .select_as::<(Uuid,)>()
-            .await?
-            .into_iter()
-            .map(|(agent_id,)| Change {
+            .await?;
+            changes.extend(revoked.into_iter().map(|(agent_id,)| Change {
                 model: "agent_settings",
                 id: agent_id,
                 action: Action::Update,
-            })
-            .collect();
-            if !changes.is_empty() {
-                record_change(tx, workspace.id, &changes).await?;
-            }
+            }));
         }
         update!(provider {
             name: input.name,
@@ -431,6 +431,7 @@ pub async fn update_provider(
             })
             .await?;
         }
+        record_change(tx, workspace.id, &changes).await?;
         Ok(())
     })
     .await?;
