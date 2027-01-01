@@ -469,7 +469,7 @@ async fn a_merge_closes_the_issue_once(app: Application) {
 // GIVEN one pull request linked to four issues with open, failed, passed or unenforced criteria
 // WHEN GitHub delivers the same merge twice
 // THEN only the issues with passed or unenforced criteria move to Done
-// AND each blocked issue records one merge and one explanation
+// AND each issue records one merge with the reason attached only when closure is blocked
 // AND a person can still move a blocked issue to Done.
 #[laravel::test(app = configured_app)]
 async fn a_merge_checks_required_criteria_for_each_linked_issue(app: Application) {
@@ -533,28 +533,15 @@ async fn a_merge_checks_required_criteria_for_each_linked_issue(app: Application
             .await
             .assert_ok()
             .json();
-        let activity = activity.as_array().unwrap();
-        assert_eq!(
-            activity
-                .iter()
-                .filter(|entry| entry["kind"] == "pull_request.merged")
-                .count(),
-            1
-        );
-        let comments = app
-            .get(format!("{url}/comments"))
-            .acting_as(&linked.owner)
-            .await
-            .assert_ok()
-            .json();
-        let comments = comments.as_array().unwrap();
-        assert_eq!(comments.len(), usize::from(blocked));
-        assert!(comments.iter().all(|comment| {
-            comment["body"]
-                .as_str()
-                .unwrap()
-                .contains("required acceptance criteria")
-        }));
+        let mut merges = activity
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|entry| entry["kind"] == "pull_request.merged");
+        let merge = merges.next().unwrap();
+        assert!(merges.next().is_none());
+        assert_eq!(merge["actor_name"], "GitHub");
+        assert_eq!(merge["data"]["blocked_by_criteria"].as_bool().unwrap_or(false), blocked);
         let issue = app
             .get(format!("/api/workspaces/acme/issues/{key}"))
             .acting_as(&linked.owner)

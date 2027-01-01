@@ -8,7 +8,6 @@ use laravel::validation::regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::actions::comments::{CommentSubject, NewComment, create_comment};
 use crate::actions::criteria::unpassed_criteria;
 use crate::actions::issues::{IssueChange, update_issue};
 use crate::actions::projects::ProjectScope;
@@ -172,12 +171,8 @@ pub(crate) async fn matching_issue_ids(workspace_id: Uuid, keys: &[String]) -> l
     .await
 }
 
-pub(crate) async fn close_merged_issue(
-    workspace_id: Uuid,
-    issue_id: Uuid,
-    actor_id: Uuid,
-    pull_number: i32,
-) -> laravel::Result<()> {
+/// Returns whether required acceptance criteria blocked the close.
+pub(crate) async fn close_merged_issue(workspace_id: Uuid, issue_id: Uuid, actor_id: Uuid) -> laravel::Result<bool> {
     // Pull request states sync later, so a recorded merge counts while the stored state still says open.
     let target = db::query!(
         "SELECT i.project_id, done.id, p.require_passed_criteria FROM issues i
@@ -201,26 +196,11 @@ pub(crate) async fn close_merged_issue(
     .select_as::<(Uuid, Uuid, bool)>()
     .await?;
     let Some(&(project_id, status_id, require_passed_criteria)) = target.first() else {
-        return Ok(());
+        return Ok(false);
     };
 
     if require_passed_criteria && !unpassed_criteria(workspace_id, issue_id).await?.is_empty() {
-        create_comment(
-            workspace_id,
-            actor_id,
-            project_id,
-            CommentSubject::Issue(issue_id),
-            NewComment {
-                body: format!(
-                    "Pull request #{pull_number} merged. This issue stayed open because some required acceptance criteria still need to pass."
-                ),
-                parent_id: None,
-                file_ids: None,
-            },
-            &ProjectScope::All,
-        )
-        .await?;
-        return Ok(());
+        return Ok(true);
     }
 
     let change = IssueChange {
@@ -228,7 +208,7 @@ pub(crate) async fn close_merged_issue(
         ..IssueChange::default()
     };
     update_issue(workspace_id, actor_id, project_id, issue_id, change, &ProjectScope::All).await?;
-    Ok(())
+    Ok(false)
 }
 
 pub(crate) async fn delete_orphaned_pull_requests(workspace_id: Uuid) -> laravel::Result<()> {

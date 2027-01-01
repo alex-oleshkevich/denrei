@@ -185,6 +185,12 @@ export const PullRequestsMobileDark = meta.story({
     globals: { theme: "dark", viewport: mobile },
 })
 
+const blockedMerge = pullRequestLine("pull_request.merged", "octocat", "Retry webhooks", "2026-02-04T12:00:00Z")
+export const MergeBlockedByCriteria = meta.story({
+    args: { comments: [], activity: [{ ...blockedMerge, data: { ...blockedMerge.data, blocked_by_criteria: true } }] },
+    globals: { viewport: mobile },
+})
+
 const changeLine = (field: string, to: string | string[] | null, created_at: string): ActivityData => ({
     activity_id: created_at,
     issue_id: sampleActivity[0]?.issue_id ?? "",

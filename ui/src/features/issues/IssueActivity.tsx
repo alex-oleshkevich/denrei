@@ -36,11 +36,17 @@ export const IssueActivity = memo(function IssueActivity({
     const describe = (event: ActivityData, change?: AgentChange) => {
         const pullRequestVerb = PULL_REQUEST_VERBS[event.kind]
         if (pullRequestVerb) {
-            const { login, path, number, title } = event.data
+            const { login, path, number, title, blocked_by_criteria } = event.data
+            const blockedByCriteria = event.kind === "pull_request.merged" && blocked_by_criteria === true
             return (
-                <FeedEvent icon={<GitFork />} time={compactAgo(event.created_at)} change={change} singleLine>
-                    <span className="max-w-32 shrink-0 truncate">{String(login)}</span>
-                    <span>{pullRequestVerb}</span>
+                <FeedEvent
+                    icon={<GitFork />}
+                    time={compactAgo(event.created_at)}
+                    change={change}
+                    singleLine={!blockedByCriteria}
+                >
+                    <span className="max-w-32 shrink-0 truncate">{String(login)} </span>
+                    <span>{pullRequestVerb} </span>
                     <a
                         href={`https://github.com/${String(path)}/pull/${String(number)}`}
                         target="_blank"
@@ -49,6 +55,8 @@ export const IssueActivity = memo(function IssueActivity({
                     >
                         #{String(number)} {String(title)}
                     </a>
+                    {blockedByCriteria &&
+                        ". Issue stayed open because required acceptance criteria still need to pass."}
                 </FeedEvent>
             )
         }
