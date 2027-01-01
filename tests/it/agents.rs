@@ -113,11 +113,12 @@ async fn only_workspace_managers_can_configure_an_assistant_with_a_local_provide
         .assert_no_content();
 }
 
-// A saved API key never follows a new base URL.
-// GIVEN a compatible provider with a saved key
+// A saved API key and code consent never follow a new base URL.
+// GIVEN a compatible provider with a saved key and an assistant that may read code
 // WHEN the owner changes its base URL without a key
 // THEN the reply names the api_key field and the URL stays
-// AND the same change with a new key is saved
+// AND a new name with a new key keeps the consent
+// AND a new base URL with a key is saved and ends the consent
 #[laravel::test]
 async fn a_new_base_url_needs_a_new_key(app: Application) {
     let owner = a_user("owner@example.com").await;
@@ -132,6 +133,23 @@ async fn a_new_base_url_needs_a_new_key(app: Application) {
         .json();
     let id = provider["provider_id"].as_str().expect("provider id");
     let provider_url = format!("{providers}/{id}");
+    app.post("/api/workspaces/acme/agents")
+        .json(json!({"name":"Planner", "provider_id":id, "model":"test-model", "can_read_code":true}))
+        .acting_as(&owner)
+        .await
+        .assert_created();
+    let settings = "/api/workspaces/acme/agent-settings";
+
+    app.patch(&provider_url)
+        .json(json!({"name":"Renamed", "base_url":"https://llm.example.com/v1", "api_key":"rotated-key"}))
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
+    app.get(settings)
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_json_path("0.can_read_code", true);
 
     app.patch(&provider_url)
         .json(json!({"name":"Local", "base_url":"https://other.example.com/v1"}))
@@ -149,6 +167,11 @@ async fn a_new_base_url_needs_a_new_key(app: Application) {
         .acting_as(&owner)
         .await
         .assert_no_content();
+    app.get(settings)
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_json_path("0.can_read_code", false);
 }
 
 // GIVEN an agent in "acme"
