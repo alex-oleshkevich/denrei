@@ -124,8 +124,9 @@ export const LongTitles = meta.story({
 export const Mobile = meta.story({
     args: {
         ...WithSpend.input.args,
-        issues: sampleIssues.slice(0, 6).map((issue) => ({
+        issues: sampleReleasedIssues.slice(0, 6).map((issue, index) => ({
             ...issue,
+            app_ids: index === 0 ? [] : issue.app_ids,
             delegate_id: issue.type === "bug" ? buildAgent.id : issue.delegate_id,
             title: `${issue.title}. ${issue.title}.`,
             label_ids: sampleLabels.filter((label) => !label.archived_at).map((label) => label.label_id),

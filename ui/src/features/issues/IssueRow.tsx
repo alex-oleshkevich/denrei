@@ -167,6 +167,10 @@ export const IssueRow = memo(function IssueRow({
     const motion = useAgentMotion(changeValue, change, START_BADGE)
     const shownLabels = hide?.includes("labels") ? undefined : labels
     const showsUpdated = !hide?.includes("updated")
+    const releasePill = release && !hide?.includes("release") && (
+        <PropertyPill name="Release" value={release} status={releaseStatus} change={change} />
+    )
+    const appsPill = apps && !hide?.includes("app") && <PropertyPill name="Apps" value={apps} change={change} />
     const shownSpend = hide?.includes("spend") ? undefined : spend
     const hasPullRequestSlot = pullRequest !== undefined && !hide?.includes("pull_request")
     const pullRequestSlot =
@@ -238,6 +242,8 @@ export const IssueRow = memo(function IssueRow({
                                     className="max-w-full shrink-0"
                                 />
                             )}
+                            {releasePill}
+                            {appsPill}
                             {(shownSpend || pullRequestSlot) && (
                                 <span className="flex shrink-0 items-center gap-1.5">
                                     {shownSpend && <SpendText spend={shownSpend} className="text-fg-secondary" />}
@@ -321,16 +327,8 @@ export const IssueRow = memo(function IssueRow({
                         <LabelPills labels={shownLabels} max={ROW_LABELS} change={change} />
                     </RowColumn>
                 )}
-                {release && !hide?.includes("release") && (
-                    <RowColumn priority={4}>
-                        <PropertyPill name="Release" value={release} status={releaseStatus} change={change} />
-                    </RowColumn>
-                )}
-                {apps && !hide?.includes("app") && (
-                    <RowColumn priority={4}>
-                        <PropertyPill name="Apps" value={apps} change={change} />
-                    </RowColumn>
-                )}
+                {releasePill && <RowColumn priority={4}>{releasePill}</RowColumn>}
+                {appsPill && <RowColumn priority={4}>{appsPill}</RowColumn>}
                 {shownSpend && (
                     <RowColumn priority={3}>
                         <Pill>
