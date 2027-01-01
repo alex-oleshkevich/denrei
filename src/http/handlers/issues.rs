@@ -1,5 +1,6 @@
 use std::cmp::Reverse;
 
+use laravel::db;
 use laravel::http::Created;
 use laravel::prelude::*;
 use laravel::str::Uuid;
