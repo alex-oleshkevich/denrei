@@ -509,6 +509,7 @@ async fn start_run(loop_: Loop) -> laravel::Result<Uuid> {
         loop_.workspace_id,
         loop_.owner_id,
         NewSession {
+            is_direct_human: false,
             project_id: loop_.project_id,
             agent_id,
             text: loop_.instructions,

@@ -308,9 +308,13 @@ impl RunAssistant {
                 .await
                 .map(|value| (value, false))
         } else if name == "web_fetch" {
-            let person = match prompt.author_id {
-                Some(id) => User::find(id).await?.is_some_and(|user| user.kind == UserKind::Human),
-                None => false,
+            let person = if prompt.body["direct_human"].as_bool() == Some(true) {
+                match prompt.author_id {
+                    Some(id) => User::find(id).await?.is_some_and(|user| user.kind == UserKind::Human),
+                    None => false,
+                }
+            } else {
+                false
             };
             let text = if person {
                 prompt.body["text"].as_str().unwrap_or_default()

@@ -2012,11 +2012,40 @@ async fn an_assistant_is_refused_delegation_other_projects_and_private_addresses
     .await
     .expect("the assistant turn");
 
-    let results = results.lock().expect("the results").clone();
-    assert!(results[0].contains("Only a person can delegate"), "{}", results[0]);
-    assert!(results[1].contains("Only a person can delegate"), "{}", results[1]);
-    assert!(results[2].contains("Not found"), "{}", results[2]);
-    assert!(results[3].contains("Only public https addresses"), "{}", results[3]);
+    let captured = results.lock().expect("the results").clone();
+    assert!(captured[0].contains("Only a person can delegate"), "{}", captured[0]);
+    assert!(captured[1].contains("Only a person can delegate"), "{}", captured[1]);
+    assert!(captured[2].contains("Not found"), "{}", captured[2]);
+    assert!(captured[3].contains("Only public https addresses"), "{}", captured[3]);
+
+    let generated = app
+        .post(sessions_url("acme"))
+        .acting_as(&ada)
+        .json(json!({"text":"Read https://127.0.0.1/", "file_ids":[], "agent_id":agent["user_id"]}))
+        .await
+        .assert_created()
+        .json();
+    let generated_id = session_row(&generated).await.id;
+    let mut entry = SessionEntry::first_where(SessionEntry::session_id.eq(generated_id))
+        .await
+        .expect("lookup")
+        .expect("prompt");
+    let mut body = entry.body.clone();
+    body["direct_human"] = json!(false);
+    update!(entry { body }).await.expect("mark generated prompt");
+    RunAssistant {
+        workspace_id: acme.id,
+        session_id: generated_id,
+    }
+    .handle()
+    .await
+    .expect("generated turn");
+    let captured = results.lock().expect("the results").clone();
+    assert!(
+        captured[3].contains("Ask the person to provide the address"),
+        "{}",
+        captured[3]
+    );
     assert_eq!(Issue::query().count().await.expect("issues"), 2);
     let delegated = Issue::query()
         .filter(Issue::delegate_id.is_not_null())
