@@ -1,7 +1,7 @@
 import type { RemovableChip } from "@denrei/kit/components/app/removable-chips"
 import { SelectionToolbar } from "@denrei/kit/components/app/selection-toolbar"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
-import { useNavigate } from "@tanstack/react-router"
+import { useRouter } from "@tanstack/react-router"
 import { Sparkles, TextSelect } from "lucide-react"
 import { type ReactNode, Suspense, useRef, useState } from "react"
 import { CommandButton, commands, usePageCommandContext } from "@/commands"
@@ -51,7 +51,7 @@ export type AssistantDockProps = {
 
 /** The Assistant beside a screen: its command, the button on a text selection and the chat panel. */
 export function AssistantDock({ workspace, projectId, subject, selectionWithin, canManageAgents }: AssistantDockProps) {
-    const navigate = useNavigate()
+    const router = useRouter()
     const chatKey = chatKeyOf(workspace, projectId)
     const isOpen = useIsAssistantOpen()
     const sessionId = useAssistantChat(chatKey)
@@ -90,8 +90,10 @@ export function AssistantDock({ workspace, projectId, subject, selectionWithin, 
         requestFocus()
     }
     const openFull = (session_id: string) => {
-        close()
-        void navigate({ to: "/$workspace/assistant/$session_id", params: { workspace, session_id } })
+        const target = { to: "/$workspace/assistant/$session_id" as const, params: { workspace, session_id } }
+        void router.navigate(target).then(() => {
+            if (router.state.location.pathname === router.buildLocation(target).pathname) close()
+        })
     }
     const hasChat = isOpen && sessionId !== undefined
     usePageCommandContext({

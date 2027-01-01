@@ -23,17 +23,17 @@ export type RoundEnd = "answered" | "recommended" | "draft"
 const NO_QUESTIONS: RoundQuestion[] = []
 
 /** The questions of the agent that wait for a person. They are facts, so every tab shows the same. */
-export function usePlanRound(slug: string, planId: string) {
+export function usePlanRound(slug: string, planId: string | undefined) {
     const { getToken } = useAuthAdapter()
     const queryClient = useQueryClient()
-    const path = `${planPath(slug, planId)}/round`
+    const path = `${planPath(slug, planId ?? "")}/round`
     // Only the key of the query comes from the first name. The questions change with the facts.
     const { data } = useLiveFetch(slug, ["plan_round", "plan_facts"], planId, () =>
         api<RoundQuestion[]>("GET", path, undefined, getToken),
     )
 
     const actions = useMemo(() => {
-        const queryKey = workspaceQueryKey(slug, "plan_round", planId)
+        const queryKey = workspaceQueryKey(slug, "plan_round", planId ?? "")
         const show = async (questions: RoundQuestion[]) => {
             await queryClient.cancelQueries({ queryKey, exact: true })
             queryClient.setQueryData(queryKey, questions)

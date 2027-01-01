@@ -307,6 +307,7 @@ function usePaste() {
     useEffect(() => {
         const { ui, actions, images } = board
         const onPaste = (event: ClipboardEvent) => {
+            if (!board.root.current?.getClientRects().length) return
             if (ui.get().keyZone === "typing" || ui.get().playId || isOverlayOpen() || hasPartSelected(board)) return
             const files = imageFiles(event.clipboardData)
             event.preventDefault()

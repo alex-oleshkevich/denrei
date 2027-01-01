@@ -36,10 +36,10 @@ Everything else gets no test:
 - No test for a rare edge case users never see, and no test that cannot fail.
 - When you touch a file with tests outside these areas, delete them in the same change.
 
-**The UI has no automated tests.** Storybook stories are visual only: one story per state, with
-sample data. No `play` functions, story tests, Perf stories, Vitest unit tests or Playwright e2e
-tests. Check a UI change by looking at it: Storybook, screenshots at 375 and 1280 px in light and
-dark, and a live run on dev (skill `live-testing`).
+**The UI has no automated tests.** Use Storybook only for `packages/kit`, with one visual story
+per state and sample data. No `play` functions, story tests, Perf stories, Vitest unit tests or
+Playwright e2e tests. Check app changes in the running app. Capture screenshots at 375 and
+1280 px in light and dark themes and check on dev (skill `live-testing`).
 
 ## Where a test lives
 

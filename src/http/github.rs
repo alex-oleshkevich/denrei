@@ -19,6 +19,7 @@ const MAX_GITHUB_BODY_BYTES: usize = 1024 * 1024;
 const INSTALLATIONS_PER_PAGE: usize = 100;
 const CHECK_RUNS_PER_PAGE: usize = 100;
 const REPOSITORIES_PER_PAGE: usize = 100;
+const CODE_MATCHES_PER_PAGE: usize = 20;
 // A job that never started has very few annotations, and a small page stays under the body limit.
 const ANNOTATIONS_PER_PAGE: usize = 10;
 const MAX_INSTALLATION_PAGES: usize = 10;
@@ -95,6 +96,31 @@ pub(crate) struct GithubReviewComment {
     pub body: String,
     pub in_reply_to_id: Option<u64>,
     pub pull_request_review_id: Option<u64>,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct GithubCodeSearch {
+    pub incomplete_results: bool,
+    pub items: Vec<GithubCodeMatch>,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct GithubCodeMatch {
+    pub path: String,
+    #[serde(default)]
+    pub text_matches: Vec<GithubTextMatch>,
+    #[serde(skip_serializing)]
+    repository: GithubMatchedRepository,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct GithubTextMatch {
+    pub fragment: String,
+}
+
+#[derive(Deserialize)]
+struct GithubMatchedRepository {
+    id: i64,
 }
 
 #[derive(Deserialize)]
@@ -248,27 +274,39 @@ async fn send(request: PendingRequest) -> laravel::Result<StreamedResponse> {
     Ok(response)
 }
 
-async fn send_raw(request: PendingRequest) -> laravel::Result<StreamedResponse> {
-    request.accept_json().stream().await.map_err(|_| github_error())
+async fn send_raw(mut request: PendingRequest) -> laravel::Result<StreamedResponse> {
+    if request.header_value("accept").is_none() {
+        request = request.accept_json();
+    }
+
+    request.stream().await.map_err(|_| github_error())
 }
 
 async fn send_app(request: PendingRequest) -> laravel::Result<StreamedResponse> {
     let response = send_raw(request).await?;
-    if matches!(response.status().as_u16(), 403 | 429) {
-        let delay = response
-            .header("retry-after")
-            .and_then(|seconds| seconds.parse::<i64>().ok())
-            .filter(|seconds| *seconds >= 0);
-        let reset = (response.header("x-ratelimit-remaining") == Some("0"))
-            .then(|| response.header("x-ratelimit-reset")?.parse::<i64>().ok())
-            .flatten()
-            .map(|reset| reset.saturating_sub(laravel::now().timestamp().as_second()));
-        if let Some(seconds) = delay.or(reset) {
-            return Err(GithubRateLimit(seconds.clamp(1, MAX_RATE_LIMIT_DELAY_SECONDS)).into());
-        }
+    if matches!(response.status().as_u16(), 403 | 429)
+        && let Some(seconds) = rate_limit_delay(&response)
+    {
+        return Err(GithubRateLimit(seconds).into());
     }
 
     Ok(response)
+}
+
+/// The seconds to wait, when the headers of a response say that a limit is spent.
+fn rate_limit_delay(response: &StreamedResponse) -> Option<i64> {
+    let delay = response
+        .header("retry-after")
+        .and_then(|seconds| seconds.parse::<i64>().ok())
+        .filter(|seconds| *seconds >= 0);
+    let reset = (response.header("x-ratelimit-remaining") == Some("0"))
+        .then(|| response.header("x-ratelimit-reset")?.parse::<i64>().ok())
+        .flatten()
+        .map(|reset| reset.saturating_sub(laravel::now().timestamp().as_second()));
+
+    delay
+        .or(reset)
+        .map(|seconds| seconds.clamp(1, MAX_RATE_LIMIT_DELAY_SECONDS))
 }
 
 pub(crate) fn repository_path(path: &str) -> Option<(&str, &str)> {
@@ -432,31 +470,96 @@ pub(crate) async fn review_comments(
     Ok((comments, may_have_more))
 }
 
-pub(crate) async fn repository_object(
+/// One GraphQL read of a repository. The query takes `$owner` and `$name`, and selects `databaseId`.
+pub(crate) async fn repository_query(
     installation_id: u64,
     repository_id: i64,
     repository: &str,
-    path: &str,
+    query: &str,
+    mut variables: Value,
 ) -> laravel::Result<Value> {
     let (owner, name) = repository_path(repository).ok_or_else(github_error)?;
-    let request = APP_CLIENT.post("https://api.github.com/graphql").json(json!({
-        "query": "query($owner:String!, $name:String!, $expression:String!) {
-            repository(owner:$owner, name:$name) {
-                databaseId
-                object(expression:$expression) {
-                    ... on Tree { entries { name type } }
-                    ... on Blob { text isTruncated }
-                }
-            }
-        }",
-        "variables": {"owner": owner, "name": name, "expression": format!("HEAD:{path}")}
-    }));
-    let mut result: Value = read_with_installation_token(installation_id, request).await?;
+    variables["owner"] = json!(owner);
+    variables["name"] = json!(name);
+    let request = APP_CLIENT
+        .post("https://api.github.com/graphql")
+        .json(json!({"query": query, "variables": variables}));
+    let response = send_with_installation_token(installation_id, request).await?;
+    let delay = rate_limit_delay(&response);
+    let mut result: Value = read(response).await?;
+    // GraphQL reports a spent rate limit as a 200 with errors.
+    if !result["errors"].is_null()
+        && let Some(seconds) = delay
+    {
+        return Err(GithubRateLimit(seconds).into());
+    }
     // A GitHub path can be reassigned to another repository.
     if !result["errors"].is_null() || result["data"]["repository"]["databaseId"] != repository_id {
         return Err(github_error());
     }
-    Ok(result["data"]["repository"]["object"].take())
+
+    Ok(result["data"]["repository"].take())
+}
+
+/// GitHub searches the default branch only, and allows 10 code searches a minute.
+pub(crate) async fn search_code(
+    installation_id: u64,
+    repository_id: i64,
+    repository: &str,
+    query: &str,
+) -> laravel::Result<GithubCodeSearch> {
+    repository_path(repository).ok_or_else(github_error)?;
+    // Inside quotes a word is literal text, so none works as a qualifier such as `repo:`.
+    let words: String = query
+        .replace(['"', '\\'], " ")
+        .split_whitespace()
+        .map(|word| format!("\"{word}\" "))
+        .collect();
+    let request = APP_CLIENT
+        .get("https://api.github.com/search/code")
+        .query([
+            ("q", format!("{words}repo:{repository}")),
+            ("per_page", CODE_MATCHES_PER_PAGE.to_string()),
+        ])
+        .accept("application/vnd.github.text-match+json");
+    let mut found: GithubCodeSearch = read_with_installation_token(installation_id, request).await?;
+    // The installation also reaches repositories that no project links.
+    found.items.retain(|item| item.repository.id == repository_id);
+
+    Ok(found)
+}
+
+/// The first `max_bytes` of the diff, and whether that cut it. `None` when GitHub finds it too large to render.
+pub(crate) async fn pull_request_diff(
+    installation_id: u64,
+    repository: &str,
+    number: i32,
+    max_bytes: usize,
+) -> laravel::Result<Option<(String, bool)>> {
+    let (owner, repo) = repository_path(repository).ok_or_else(github_error)?;
+    let request = APP_CLIENT
+        .get("https://api.github.com/repos/{owner}/{repo}/pulls/{number}")
+        .url_parameters([("owner", owner), ("repo", repo), ("number", &number.to_string())])
+        .accept("application/vnd.github.diff");
+    let response = send_with_installation_token(installation_id, request).await?;
+    if response.status().as_u16() == 406 {
+        return Ok(None);
+    }
+    if !response.successful() {
+        return Err(github_error());
+    }
+
+    let mut body = Vec::new();
+    let mut chunks = response.chunks();
+    while body.len() <= max_bytes
+        && let Some(chunk) = chunks.try_next().await.map_err(|_| github_error())?
+    {
+        body.extend_from_slice(&chunk);
+    }
+    let is_truncated = body.len() > max_bytes;
+    body.truncate(max_bytes);
+
+    Ok(Some((String::from_utf8_lossy(&body).into_owned(), is_truncated)))
 }
 
 async fn read_with_installation_token<T: DeserializeOwned>(

@@ -7,13 +7,13 @@ use serde_json::{Value, json};
 use crate::actions::agent_sessions::{
     AgentChoiceView, NewPrompt, NewSession, PromptChange, PromptContext, SendMode, SessionDetail, SessionSummary,
     agent_choices, change_prompt, find_session, release_queue, remove_prompt, send_prompt, session_detail,
-    session_entry_view, session_summaries, set_options, start_session, steer_prompt, stop_session,
+    session_entry_view, session_summaries, set_options, start_session_with_prompt, steer_prompt, stop_session,
 };
 use crate::actions::issue_agents;
 use crate::actions::projects::find_project_by_key;
 use crate::http::handlers::workspaces::{SlugParam, active_membership, human_workspace};
 use crate::http::principal::Principal;
-use crate::models::User;
+use crate::models::{User, UserKind};
 
 #[derive(Deserialize)]
 pub struct SessionParams {
@@ -31,6 +31,8 @@ pub struct MessageParams {
 #[derive(Serialize)]
 pub struct SessionStarted {
     pub(super) session_id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) prompt_entry_id: Option<Uuid>,
 }
 
 #[laravel::input]
@@ -119,10 +121,11 @@ pub async fn store(
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    let session_id = start_session(
+    let (session_id, prompt_entry_id) = start_session_with_prompt(
         workspace.id,
         user.id,
         NewSession {
+            is_direct_human: user.kind == UserKind::Human,
             project_id: input.project_id,
             agent_id: input.agent_id,
             text: input.text,
@@ -141,7 +144,10 @@ pub async fn store(
     )
     .await?;
 
-    Ok(Created(SessionStarted { session_id }))
+    Ok(Created(SessionStarted {
+        session_id,
+        prompt_entry_id,
+    }))
 }
 
 pub async fn show(
@@ -177,6 +183,7 @@ pub async fn message(
         session_id,
         user.id,
         NewPrompt {
+            is_direct_human: user.kind == UserKind::Human,
             text: &input.text,
             file_ids: &input.file_ids,
             context: PromptContext {

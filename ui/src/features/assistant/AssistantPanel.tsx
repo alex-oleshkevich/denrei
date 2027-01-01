@@ -6,7 +6,8 @@ import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { Maximize2, Sparkles, SquarePen } from "lucide-react"
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef } from "react"
-import { CommandButton } from "@/commands"
+import { CommandButton, useIsCommandAvailable, useRunCommand } from "@/commands"
+import { usePlanDiscussion } from "@/features/plans/PlanChat"
 import {
     ChatUnavailable,
     canReleaseQueue,
@@ -19,6 +20,7 @@ import {
     useSession,
     useStartSession,
 } from "@/features/sessions"
+import { useAttachedPlan } from "@/features/sessions/sessions-data"
 
 type About = Pick<SendInput, "page_id" | "selected_text">
 
@@ -56,6 +58,8 @@ export function AssistantPanel({
     onNewChat,
     onClose,
 }: AssistantPanelProps) {
+    const run = useRunCommand()
+    const openFull = useIsCommandAvailable("assistant-chat-open") ? () => run("assistant-chat-open") : undefined
     const context =
         chips.length > 0 ? (
             <RemovableChips aria-label="The message is about" chips={chips} onRemove={onRemoveChip} />
@@ -73,15 +77,24 @@ export function AssistantPanel({
                         <CommandButton commandId="assistant-chat-new" variant="ghost" size="icon-sm">
                             <SquarePen />
                         </CommandButton>
-                        <CommandButton commandId="assistant-chat-open" variant="ghost" size="icon-sm">
-                            <Maximize2 />
-                        </CommandButton>
+                        {openFull && (
+                            <CommandButton commandId="assistant-chat-open" variant="ghost" size="icon-sm">
+                                <Maximize2 />
+                            </CommandButton>
+                        )}
                     </>
                 )
             }
         >
             {sessionId ? (
-                <RunningChat key={sessionId} sessionId={sessionId} onSent={onSent} onNewChat={onNewChat} {...chat} />
+                <RunningChat
+                    key={sessionId}
+                    sessionId={sessionId}
+                    onSent={onSent}
+                    onNewChat={onNewChat}
+                    openFull={openFull}
+                    {...chat}
+                />
             ) : (
                 <NewChat projectId={projectId} canManageAgents={canManageAgents} onStarted={onStarted} {...chat} />
             )}
@@ -161,7 +174,11 @@ function NotSetUp({ canManage }: { canManage: boolean }) {
     )
 }
 
-type RunningChatProps = ChatProps & Pick<AssistantPanelProps, "onSent" | "onNewChat"> & { sessionId: string }
+type RunningChatProps = ChatProps &
+    Pick<AssistantPanelProps, "onSent" | "onNewChat"> & {
+        sessionId: string
+        openFull?: () => void
+    }
 
 function RunningChat({
     workspace,
@@ -172,36 +189,46 @@ function RunningChat({
     draft,
     onSent,
     onNewChat,
+    openFull,
 }: RunningChatProps) {
     const sessionState = useSession(workspace, sessionId)
     const { session, onStop, onRelease } = sessionState
     const conversation = useRef<SessionConversationHandle>(null)
     useFocusOnRequest(conversation, focusRequest, session !== undefined)
+    const planId = useAttachedPlan(session, sessionState.isSending ? undefined : openFull, "dock")
+    const { turnEnds, outsideChanges, round } = usePlanDiscussion(workspace, planId, session, conversation)
 
     if (!session) return <ChatUnavailable {...sessionState} onNewChat={onNewChat} />
 
     return (
-        <SessionConversation
-            ref={conversation}
-            workspace={workspace}
-            session={session}
-            context={context}
-            draft={draft}
-            actions={{
-                ...sessionState,
-                onSend: (input) => sessionState.onSend({ ...input, ...about }).then(() => onSent(input.text)),
-            }}
-            newSession={{ label: "New chat", render: <button type="button" onClick={onNewChat} /> }}
-            beforeDock={
-                <div className="flex empty:hidden">
-                    <SessionStop
-                        session={session}
-                        onStop={onStop}
-                        canRelease={canReleaseQueue(session)}
-                        onRelease={onRelease}
-                    />
-                </div>
-            }
-        />
+        <>
+            {outsideChanges}
+            <SessionConversation
+                ref={conversation}
+                turnEnds={turnEnds}
+                workspace={workspace}
+                session={session}
+                context={context}
+                draft={draft}
+                actions={{
+                    ...sessionState,
+                    onSend: (input) => sessionState.onSend({ ...input, ...about }).then(() => onSent(input.text)),
+                }}
+                newSession={{ label: "New chat", render: <button type="button" onClick={onNewChat} /> }}
+                beforeDock={
+                    <>
+                        {round}
+                        <div className="flex empty:hidden">
+                            <SessionStop
+                                session={session}
+                                onStop={onStop}
+                                canRelease={canReleaseQueue(session)}
+                                onRelease={onRelease}
+                            />
+                        </div>
+                    </>
+                }
+            />
+        </>
     )
 }

@@ -2,18 +2,38 @@ import { SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { Link } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
-import { type ReactElement, useEffect, useRef, useState } from "react"
+import {
+    type ComponentType,
+    type ReactElement,
+    type ReactNode,
+    type RefObject,
+    useEffect,
+    useRef,
+    useState,
+} from "react"
 import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { useDocumentTitle } from "@/lib/document-title"
 import { SessionAside, SessionAsideSummary } from "./SessionAside"
-import { SessionConversation, type SessionConversationHandle } from "./SessionConversation"
+import {
+    SessionConversation,
+    type SessionConversationHandle,
+    type SessionConversationProps,
+} from "./SessionConversation"
 import { SessionHeader, sessionsCrumb } from "./SessionHeader"
 import { canReleaseQueue, useSession } from "./sessions-data"
 
 type PageLink = { label: string; render: ReactElement }
 
-export type SessionArea = { crumb: PageLink; backLabel: string; newSession: PageLink; hasAside: boolean }
+export type SessionArea = {
+    crumb: PageLink
+    backLabel: string
+    newSession: PageLink
+    actions?: ReactNode
+    WorkArea?: ComponentType<SessionWorkAreaProps>
+}
+
+export type SessionWorkAreaProps = SessionConversationProps & { ref: RefObject<SessionConversationHandle | null> }
 
 export type SessionPageProps = {
     workspace: string
@@ -27,7 +47,6 @@ const sessionsArea = (workspace: string): SessionArea => ({
     crumb: sessionsCrumb(workspace),
     backLabel: "Back to sessions",
     newSession: { label: "New session", render: <Link to="/$workspace/sessions/new" params={{ workspace }} /> },
-    hasAside: true,
 })
 
 export function SessionPage({ workspace, sessionId, area = sessionsArea(workspace), entryId }: SessionPageProps) {
@@ -45,15 +64,7 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
     }, [entryId, isLoaded])
 
     if (session) {
-        const chat = (
-            <SessionConversation
-                ref={conversation}
-                workspace={workspace}
-                session={session}
-                actions={sessionState}
-                newSession={area.newSession}
-            />
-        )
+        const chat = { ref: conversation, workspace, session, actions: sessionState, newSession: area.newSession }
 
         return (
             <div className="flex min-h-0 flex-1 flex-col">
@@ -63,8 +74,9 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
                     canRelease={canReleaseQueue(session)}
                     onRelease={onRelease}
                     crumb={area.crumb}
+                    extraActions={area.actions}
                 />
-                {area.hasAside ? (
+                {!area.WorkArea ? (
                     <SplitView
                         asideLabel="Details"
                         storageKey="session-aside"
@@ -72,10 +84,10 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
                         asideFirstWhenStacked
                         asideSummary={<SessionAsideSummary session={session} />}
                         aside={<SessionAside session={session} workspace={workspace} now={now} />}
-                        main={chat}
+                        main={<SessionConversation {...chat} />}
                     />
                 ) : (
-                    chat
+                    <area.WorkArea key={sessionId} {...chat} />
                 )}
             </div>
         )

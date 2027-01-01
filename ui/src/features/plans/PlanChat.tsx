@@ -3,7 +3,7 @@ import { RemovableChips } from "@denrei/kit/components/app/removable-chips"
 import { Button } from "@denrei/kit/components/ui/button"
 import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
-import { type Ref, useCallback, useImperativeHandle, useMemo, useRef, useState } from "react"
+import { type Ref, type RefObject, useCallback, useImperativeHandle, useMemo, useRef, useState } from "react"
 import { commandActions, type PlanTab, usePageCommandContext } from "@/commands"
 import {
     ChatUnavailable,
@@ -77,7 +77,7 @@ function PromptChips({ tab, onPick }: PromptChipsProps) {
 
 type SelectionChipsProps = Pick<PlanChatProps, "selection" | "onSelect">
 
-function SelectionChips({ selection, onSelect }: SelectionChipsProps) {
+export function SelectionChips({ selection, onSelect }: SelectionChipsProps) {
     return (
         <RemovableChips
             aria-label="The message is about"
@@ -104,16 +104,13 @@ export type PlanChatProps = {
     onShow?: (reply: PlanReply) => void
 }
 
-/** The agent session a plan is discussed in, or a composer that starts one. */
-export function PlanChat({ sessionId, projectId, onStart, onShow, ref, ...chat }: PlanChatProps) {
-    const { workspace, planId } = chat
-    const [replacedId, setReplacedId] = useState<string>()
+function usePlanUndo(workspace: string, planId: string | undefined) {
     const replies = usePlanReplies(workspace, planId) ?? NO_REPLIES
     const { undoReply } = usePlanActions(workspace)
     const undoing = useRef(new Set<string>())
     const undo = useCallback(
         (change_id: string) => {
-            if (undoing.current.has(change_id)) return
+            if (!planId || undoing.current.has(change_id)) return
             undoing.current.add(change_id)
             undoReply(planId, change_id).then(reportUndoneReply, (failure) => {
                 undoing.current.delete(change_id)
@@ -123,6 +120,12 @@ export function PlanChat({ sessionId, projectId, onStart, onShow, ref, ...chat }
         [undoReply, planId],
     )
 
+    return { replies, undo }
+}
+
+/** The agent session a plan is discussed in, or a composer that starts one. */
+export function PlanChat({ sessionId, projectId, onStart, onShow, ref, ...chat }: PlanChatProps) {
+    const [replacedId, setReplacedId] = useState<string>()
     return (
         <div data-keys-pass className="flex min-h-0 flex-1 flex-col">
             {sessionId && sessionId !== replacedId ? (
@@ -130,27 +133,23 @@ export function PlanChat({ sessionId, projectId, onStart, onShow, ref, ...chat }
                     key={sessionId}
                     ref={ref}
                     sessionId={sessionId}
-                    replies={replies}
-                    onUndo={undo}
                     onShow={onShow}
                     onNewChat={() => setReplacedId(sessionId)}
                     {...chat}
                 />
             ) : (
-                <NewChat projectId={projectId} replies={replies} onUndo={undo} onStart={onStart} {...chat} />
+                <NewChat projectId={projectId} onStart={onStart} {...chat} />
             )}
         </div>
     )
 }
 
-type ChatProps = Pick<PlanChatProps, "workspace" | "planId" | "tab" | "selection" | "onSelect" | "onOpen"> & {
-    replies: readonly PlanReply[]
-    onUndo: (change_id: string) => void
-}
+type ChatProps = Pick<PlanChatProps, "workspace" | "planId" | "tab" | "selection" | "onSelect" | "onOpen">
 
 type NewChatProps = ChatProps & Pick<PlanChatProps, "projectId" | "onStart">
 
-function NewChat({ workspace, projectId, tab, selection, onSelect, onOpen, replies, onUndo, onStart }: NewChatProps) {
+function NewChat({ workspace, projectId, planId, tab, selection, onSelect, onOpen, onStart }: NewChatProps) {
+    const { replies, undo } = usePlanUndo(workspace, planId)
     const { agents, agentsState, retry } = useAgentChoices(workspace)
     const composer = useRef<ComposerHandle>(null)
     const hasAgents = agents.length > 0
@@ -167,7 +166,7 @@ function NewChat({ workspace, projectId, tab, selection, onSelect, onOpen, repli
 
     return (
         <>
-            <OutsideChanges changes={replies} onUndo={onUndo} />
+            <OutsideChanges changes={replies} onUndo={undo} />
             <KeyboardInset>
                 <div className="flex min-h-0 flex-1 flex-col justify-end gap-2 overflow-y-auto px-4 pb-4 max-md:mb-(--keyboard-inset) max-md:pb-safe-keyboard">
                     <p className="pb-1 text-fg-tertiary text-ui">
@@ -202,28 +201,16 @@ type RunningChatProps = ChatProps &
         onNewChat: () => void
     }
 
-function RunningChat({
-    workspace,
-    planId,
-    tab,
-    selection,
-    onSelect,
-    onOpen,
-    replies,
-    onUndo,
-    onShow,
-    sessionId,
-    onNewChat,
-    ref,
-}: RunningChatProps) {
+export function usePlanDiscussion(
+    workspace: string,
+    planId: string | undefined,
+    session: SessionDetail | undefined,
+    conversation: RefObject<SessionConversationHandle | null>,
+    { onShow, visible = true }: { onShow?: PlanChatProps["onShow"]; visible?: boolean } = {},
+) {
     const isMobile = useIsMobile()
-    const conversation = useRef<SessionConversationHandle>(null)
-    useImperativeHandle(ref, () => conversation.current as SessionConversationHandle)
-    const sessionState = useSession(workspace, sessionId)
-    const { session, notFound, onStop, onRelease } = sessionState
-    const hasEnded = notFound || session?.status === "closed"
+    const { replies, undo: onUndo } = usePlanUndo(workspace, planId)
     const { questions, answer, end } = usePlanRound(workspace, planId)
-    const hasRound = !hasEnded && questions.length > 0
     const { inChat, outside } = useMemo(
         () => (session ? splitReplies(replies, session) : { inChat: NO_REPLIES, outside: NO_REPLIES }),
         [replies, session],
@@ -249,6 +236,41 @@ function RunningChat({
         [inChat, actionsOf],
     )
     const newest = inChat[0]
+    usePageCommandContext({ planReply: visible && newest ? actionsOf(newest) : undefined })
+
+    const endRound = async (how: RoundEnd, shown: readonly RoundQuestion[]) => {
+        await end(how, shown)
+        // The card had the focus. On a phone this would open the keyboard.
+        if (!isMobile) conversation.current?.focus()
+    }
+
+    return {
+        turnEnds,
+        outsideChanges: outside.length > 0 && <OutsideChanges changes={outside} onUndo={onUndo} />,
+        round: session?.status !== "closed" && questions.length > 0 && (
+            <GrillCard questions={questions} onAnswer={answer} onEnd={endRound} />
+        ),
+    }
+}
+
+function RunningChat({
+    workspace,
+    planId,
+    tab,
+    selection,
+    onSelect,
+    onOpen,
+    onShow,
+    sessionId,
+    onNewChat,
+    ref,
+}: RunningChatProps) {
+    const conversation = useRef<SessionConversationHandle>(null)
+    useImperativeHandle(ref, () => conversation.current as SessionConversationHandle)
+    const sessionState = useSession(workspace, sessionId)
+    const { session, notFound, onStop, onRelease } = sessionState
+    const hasEnded = notFound || session?.status === "closed"
+    const { turnEnds, outsideChanges, round } = usePlanDiscussion(workspace, planId, session, conversation, { onShow })
     usePageCommandContext({
         planChat: hasEnded
             ? { startNew: onNewChat }
@@ -258,19 +280,12 @@ function RunningChat({
                       conversation.current?.fill(prompt)
                   },
               },
-        planReply: newest && actionsOf(newest),
     })
-
-    const endRound = async (how: RoundEnd, shown: readonly RoundQuestion[]) => {
-        await end(how, shown)
-        // The card had the focus. On a phone this would open the keyboard.
-        if (!isMobile) conversation.current?.focus()
-    }
 
     if (session)
         return (
             <>
-                <OutsideChanges changes={outside} onUndo={onUndo} />
+                {outsideChanges}
                 <SessionConversation
                     ref={conversation}
                     workspace={workspace}
@@ -284,10 +299,10 @@ function RunningChat({
                     newSession={{ label: "New chat", render: <button type="button" onClick={onNewChat} /> }}
                     beforeDock={
                         <>
-                            {hasRound && <GrillCard questions={questions} onAnswer={answer} onEnd={endRound} />}
+                            {round}
                             <SelectionChips selection={selection} onSelect={onSelect} />
                             <div className="flex pb-2 empty:hidden">
-                                {session.status === "idle" && !hasRound && (
+                                {session.status === "idle" && !round && (
                                     <PromptChips tab={tab} onPick={(prompt) => conversation.current?.fill(prompt)} />
                                 )}
                                 <SessionStop

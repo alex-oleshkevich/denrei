@@ -16,7 +16,7 @@ export type PlanToolbarProps = {
     controlsRef: (element: HTMLElement | null) => void
     references: ReactNode
     isZen: boolean
-    onZenChange: (isZen: boolean) => void
+    onZenChange?: (isZen: boolean) => void
     onToggleChat: () => void
 }
 
@@ -70,7 +70,7 @@ export function PlanToolbar({
             )}
             <div ref={controlsRef} className="ml-auto flex items-center gap-1" />
             {!isPhoneZen && references}
-            {(isZen || !isMobile) && (
+            {onZenChange && (isZen || !isMobile) && (
                 <Button
                     variant="ghost"
                     size="icon-sm"

@@ -16,7 +16,7 @@ use crate::actions::plans::{
     start_plan_session, update_plan,
 };
 use crate::actions::projects::ProjectScope;
-use crate::models::User;
+use crate::models::{User, UserKind};
 
 #[derive(Deserialize)]
 pub struct PlanParams {
@@ -120,6 +120,7 @@ pub async fn store(
             };
 
             Some(NewSession {
+                is_direct_human: user.kind == UserKind::Human,
                 project_id: input.project_id,
                 agent_id,
                 text: prompt,
@@ -196,6 +197,7 @@ pub async fn session(
     let workspace_id = workspace_id(&params.slug, user.id).await?;
     ensure_can_chat(&scope)?;
     let session = NewSession {
+        is_direct_human: user.kind == UserKind::Human,
         project_id: input.project_id,
         agent_id: input.agent_id,
         text: input.text,

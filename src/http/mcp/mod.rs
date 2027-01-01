@@ -19,6 +19,7 @@ mod skill;
 mod web_search;
 mod webhooks;
 
+use std::io::{self, Write};
 use std::sync::{Arc, OnceLock};
 
 use axum::body::Body;
@@ -58,6 +59,9 @@ use crate::sync::written_by;
 
 const DEFAULT_PAGE_LIMIT: u64 = 50;
 const MAX_PAGE_LIMIT: u64 = 100;
+const MAX_ASSISTANT_REPLY_BYTES: usize = 120 * 1024;
+// shortcut: oversized plans and mockups are refused, add paged reads when they must be opened.
+const MAX_ASSISTANT_SOURCE_BYTES: i64 = crate::actions::plans::replies::MAX_SNAPSHOT_BYTES;
 const ECHOED_ARGUMENTS: usize = 5;
 const ECHOED_ARGUMENT_CHARS: usize = 64;
 const CLEAR: &str = "none";
@@ -65,6 +69,7 @@ const CALLER: &str = "me";
 const READ_ONLY_MESSAGE: &str = "This key is read-only.";
 
 static SERVICE: OnceLock<StreamableHttpService<Denrei, NeverSessionManager>> = OnceLock::new();
+tokio::task_local! { static ASSISTANT_WRITE: bool; }
 
 fn service() -> &'static StreamableHttpService<Denrei, NeverSessionManager> {
     SERVICE.get_or_init(|| {
@@ -125,8 +130,59 @@ impl IntoCallToolResult for ToolError {
 
 type ToolResult = Result<CallToolResult, ToolError>;
 
+struct ReplyBudget(usize);
+
+impl Write for ReplyBudget {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0 = self
+            .0
+            .checked_add(bytes.len())
+            .ok_or_else(|| io::Error::other("reply too large"))?;
+        if self.0 > MAX_ASSISTANT_REPLY_BYTES {
+            return Err(io::Error::other("reply too large"));
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 fn reply(value: Value) -> ToolResult {
+    if let Ok(is_write) = ASSISTANT_WRITE.try_with(|write| *write)
+        && serde_json::to_writer(ReplyBudget(0), &value).is_err()
+    {
+        return if is_write {
+            Ok(CallToolResult::structured(json!(
+                "The tool completed. Its reply is too large; check the result before retrying."
+            )))
+        } else {
+            Ok(CallToolResult::error(vec![ContentBlock::text(
+                "Result too large. Narrow the request.",
+            )]))
+        };
+    }
     Ok(CallToolResult::structured(value))
+}
+
+#[cfg(test)]
+mod reply_tests {
+    use super::{ASSISTANT_WRITE, MAX_ASSISTANT_REPLY_BYTES, reply};
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn large_replies_preserve_whether_the_tool_wrote() {
+        for is_write in [false, true] {
+            let result = ASSISTANT_WRITE
+                .scope(is_write, async {
+                    reply(json!({"text": "x".repeat(MAX_ASSISTANT_REPLY_BYTES)}))
+                })
+                .await;
+            let Ok(result) = result else { panic!("reply failed") };
+            assert_eq!(result.is_error, Some(!is_write));
+        }
+    }
 }
 
 fn page_limit(limit: Option<u64>) -> u64 {
@@ -474,9 +530,18 @@ impl ServerHandler for Denrei {
             Some(caller) => caller.user_id,
             None => principal(&context)?.user.id,
         };
+        let is_assistant = assistant(&context).is_some();
+        let is_write = self
+            .tool_router
+            .get(&request.name)
+            .is_some_and(|tool| !is_read_only(tool));
         let call = self.tool_router.call(ToolCallContext::new(self, request, context));
-
-        self.context.clone().scope(written_by(writer_id, call)).await
+        let call = self.context.clone().scope(written_by(writer_id, call));
+        if is_assistant {
+            ASSISTANT_WRITE.scope(is_write, call).await
+        } else {
+            call.await
+        }
     }
 }
 

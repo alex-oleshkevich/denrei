@@ -56,6 +56,7 @@ pub enum SendMode {
 
 pub struct NewPrompt<'a> {
     pub text: &'a str,
+    pub is_direct_human: bool,
     pub file_ids: &'a [Uuid],
     pub context: PromptContext,
     pub mode: SendMode,
@@ -67,6 +68,7 @@ impl<'a> NewPrompt<'a> {
     pub fn queued(text: &'a str) -> Self {
         Self {
             text,
+            is_direct_human: false,
             file_ids: &[],
             context: PromptContext::default(),
             mode: SendMode::Queue,
@@ -162,6 +164,7 @@ pub struct SessionSummary {
 pub struct SessionDetail {
     #[serde(flatten)]
     summary: SessionSummary,
+    plan_id: Option<Uuid>,
     quotas: Option<Value>,
     steps: [Value; 0],
     commands: [Value; 0],
@@ -190,6 +193,7 @@ pub struct NewSession {
     pub project_id: Option<Uuid>,
     pub agent_id: Uuid,
     pub text: String,
+    pub is_direct_human: bool,
     pub file_ids: Vec<Uuid>,
     pub context: PromptContext,
     pub model: Option<String>,
@@ -251,6 +255,7 @@ pub async fn session_summary(workspace_id: Uuid, session_id: Uuid) -> laravel::R
 
 pub async fn session_detail(session: AgentSession) -> laravel::Result<SessionDetail> {
     let workspace_id = session.workspace_id;
+    let plan_id = session.plan_id;
     let quotas = Runner::first_where(Runner::workspace_id.eq(workspace_id) & Runner::user_id.eq(session.agent_id))
         .await?
         .and_then(|runner| {
@@ -276,6 +281,7 @@ pub async fn session_detail(session: AgentSession) -> laravel::Result<SessionDet
 
     Ok(SessionDetail {
         summary,
+        plan_id,
         quotas,
         steps: [],
         commands: [],
@@ -347,6 +353,15 @@ pub async fn agent_choices(workspace_id: Uuid, session_id: Option<Uuid>) -> lara
 }
 
 pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession) -> laravel::Result<Uuid> {
+    let (session_id, _) = start_session_with_prompt(workspace_id, user_id, input).await?;
+    Ok(session_id)
+}
+
+pub(crate) async fn start_session_with_prompt(
+    workspace_id: Uuid,
+    user_id: Uuid,
+    input: NewSession,
+) -> laravel::Result<(Uuid, Option<Uuid>)> {
     let first_line = first_line(&input.text)?;
     let title = input.title.clone().unwrap_or(first_line);
     if let Some(project_id) = input.project_id {
@@ -413,7 +428,8 @@ pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession)
         })
         .await?;
         let body = prompt_body(&session, &input.text, &files)?;
-        let body = with_context(&session, body, &input.context).await?;
+        let mut body = with_context(&session, body, &input.context).await?;
+        body["direct_human"] = json!(input.is_direct_human);
         let entry = insert_prompt(workspace_id, &session, user_id, body, 0, None).await?;
         attach_files_to_entry(entry.id, &files).await?;
         let changes = [
@@ -425,7 +441,7 @@ pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession)
             notify_runner(tx, &key).await?;
         }
 
-        Ok(session.id)
+        Ok((session.id, provider_id.map(|_| entry.id)))
     })
     .await
 }
@@ -436,43 +452,20 @@ pub async fn send_prompt(
     user_id: Uuid,
     prompt: NewPrompt<'_>,
 ) -> laravel::Result<Uuid> {
-    let NewPrompt {
-        text,
-        file_ids,
-        context,
-        mode,
-        question_id,
-    } = prompt;
-    first_line(text)?;
+    first_line(prompt.text)?;
 
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let session = open_session(workspace_id, session_id).await?;
-        if let Some(question_id) = question_id {
+        if let Some(question_id) = prompt.question_id {
             ensure_person(user_id).await?;
             let open = open_question(workspace_id, session_id).await?;
             if open.is_none_or(|question| question.id != question_id) {
                 return Err(laravel::abort_with(409, "This question is already answered."));
             }
         }
-        let files = attachable_files(workspace_id, user_id, file_ids, None).await?;
-        let mut body = with_context(&session, prompt_body(&session, text, &files)?, &context).await?;
-        let changes = append_prompt(workspace_id, session, user_id, text, &files, mode).await?;
-        if [PLAN_ITEM_IDS, PAGE_ID, SELECTED_TEXT]
-            .iter()
-            .any(|key| body.get(key).is_some())
-        {
-            // `append_prompt` marks a message that answers a question, and this body replaces its body.
-            let appended = SessionEntry::find_or_fail(changes[1].id).await?;
-            if let Some(question) = appended.body.get(QUESTION) {
-                body[QUESTION] = question.clone();
-            }
-            SessionEntry::query()
-                .filter(SessionEntry::id.eq(changes[1].id))
-                .update()
-                .body(body)
-                .await?;
-        }
+        let files = attachable_files(workspace_id, user_id, prompt.file_ids, None).await?;
+        let changes = append_prompt(workspace_id, session, user_id, prompt, &files).await?;
 
         record_change(tx, workspace_id, &changes).await?;
 
@@ -609,17 +602,28 @@ pub async fn change_prompt(
         let mut changed = Vec::new();
 
         if is_edit {
+            let is_direct_text = text.is_some() || entry.body["direct_human"].as_bool() == Some(true);
             let text = text
                 .cloned()
                 .unwrap_or_else(|| entry.body["text"].as_str().unwrap_or_default().to_owned());
             let file_ids = file_ids.cloned().unwrap_or_else(|| attached_file_ids(&entry.body));
             let files = attachable_files(workspace_id, editor_id, &file_ids, Some(entry.id)).await?;
             let mut body = prompt_body(&session, &text, &files)?;
+            body["direct_human"] =
+                json!(is_direct_text && User::find_or_fail(editor_id).await?.kind == UserKind::Human);
             detach_files_from_entry(entry.id, &file_ids).await?;
             attach_files_to_entry(entry.id, &files).await?;
-            for key in [PLAN_ITEM_IDS, PAGE_ID, SELECTED_TEXT, QUESTION, "is_delegation"] {
-                if let Some(value) = entry.body.get(key) {
-                    body[key] = value.clone();
+            for field in [
+                PLAN_ITEM_IDS,
+                PAGE_ID,
+                SELECTED_TEXT,
+                QUESTION,
+                "is_delegation",
+                "plan_project_id",
+                "attached_plan_id",
+            ] {
+                if let Some(value) = entry.body.get(field) {
+                    body[field] = value.clone();
                 }
             }
             update!(entry {
@@ -720,7 +724,7 @@ pub async fn start_delegated_session(
                 return Ok(Vec::new());
             }
             let (_, prompt) = issue_prompt(workspace_id, issue).await?;
-            append_prompt(workspace_id, session, user_id, &prompt, &[], SendMode::Queue).await?
+            append_prompt(workspace_id, session, user_id, NewPrompt::queued(&prompt), &[]).await?
         }
         None => {
             let settings = agent_setting(workspace_id, agent_id).await?;
@@ -800,8 +804,16 @@ pub async fn continue_mentioned_sessions(
     };
     for agent in agents {
         match open_sessions.remove(&agent.id) {
-            Some(session) => changes
-                .extend(append_prompt(workspace_id, session, author_id, &comment_prompt, &[], SendMode::Queue).await?),
+            Some(session) => changes.extend(
+                append_prompt(
+                    workspace_id,
+                    session,
+                    author_id,
+                    NewPrompt::queued(&comment_prompt),
+                    &[],
+                )
+                .await?,
+            ),
             None => changes.extend(
                 open_issue_session(
                     workspace_id,
@@ -954,7 +966,7 @@ pub(crate) async fn wake_agent(
         workspace_id,
         user_id: session.agent_id,
     };
-    let mut changes = append_prompt(workspace_id, session, github_id, &prompt, &[], SendMode::Queue).await?;
+    let mut changes = append_prompt(workspace_id, session, github_id, NewPrompt::queued(&prompt), &[]).await?;
     let queued = changes.iter().find(|change| matches!(change.action, Action::Insert));
     if let Some(branch) = pushable_branch(pull)
         && let Some(entry_id) = queued.map(|change| change.id)
@@ -1210,13 +1222,12 @@ async fn append_prompt(
     workspace_id: Uuid,
     mut session: AgentSession,
     user_id: Uuid,
-    text: &str,
+    prompt: NewPrompt<'_>,
     files: &[File],
-    mode: SendMode,
 ) -> laravel::Result<Vec<Change>> {
     let waiting = waiting_prompts(workspace_id, session.id).await?;
     let registry = laravel::resolve::<RunnerRegistry>().await?;
-    let is_steer = mode == SendMode::Steer
+    let is_steer = prompt.mode == SendMode::Steer
         && can_steer(&session, &registry)
         && !has_pending_stop(workspace_id, session.id).await?;
     // Only a person can undo a Stop.
@@ -1238,7 +1249,8 @@ async fn append_prompt(
     } else {
         (waiting.last().map_or(0, |last| last.queue_position + 1), None)
     };
-    let mut body = prompt_body(&session, text, files)?;
+    let mut body = with_context(&session, prompt_body(&session, prompt.text, files)?, &prompt.context).await?;
+    body["direct_human"] = json!(prompt.is_direct_human);
     if let Some(question) = &question {
         body[QUESTION] = json!({ "entry_id": question.id, "text": question.body["question"] });
     }
@@ -1255,7 +1267,7 @@ async fn append_prompt(
     changes.extend(released.into_iter().map(|id| entry_change(id, Action::Update)));
     let mut status = session.status;
     if let Some(question) = question {
-        set_answer(workspace_id, question.id, Some((text, user_id))).await?;
+        set_answer(workspace_id, question.id, Some((prompt.text, user_id))).await?;
         changes.push(entry_change(question.id, Action::Update));
         if status == SessionStatus::Asking {
             status = SessionStatus::Idle;
@@ -1295,8 +1307,6 @@ pub(crate) async fn insert_prompt(
 
 /// What a message in a plan's chat is about.
 const PLAN_ITEM_IDS: &str = "plan_item_ids";
-const PAGE_ID: &str = "page_id";
-const SELECTED_TEXT: &str = "selected_text";
 /// The agent's question that a message answers. An answer is a person's decision that the agent waits for, so it is
 /// more than a waiting message: it goes first, no automatic hold keeps it back, and only a person changes it.
 const QUESTION: &str = "question";
@@ -1316,6 +1326,8 @@ async fn ensure_person(user_id: Uuid) -> laravel::Result<()> {
 pub(crate) fn answered_question_id(prompt: &Value) -> Option<Uuid> {
     prompt[QUESTION]["entry_id"].as_str()?.parse().ok()
 }
+const PAGE_ID: &str = "page_id";
+const SELECTED_TEXT: &str = "selected_text";
 
 async fn wake_session_executor(session: &AgentSession) -> laravel::Result<()> {
     if session.provider_id.is_some() {
@@ -1847,6 +1859,7 @@ async fn entry_views(entries: Vec<SessionEntry>) -> laravel::Result<Vec<Value>> 
                 SessionEntryKind::Prompt => {
                     view.remove("usage_recorded");
                     view.remove("tool_write_started");
+                    view.remove("plan_project_id");
                     view.remove("pull_request");
                     view.remove("is_delegation");
                     view.remove(QUESTION);

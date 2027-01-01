@@ -295,7 +295,7 @@ async fn a_key_refused_during_a_search_marks_the_provider(app: Application) {
 
 // A reached limit stops searches until it is raised or cleared, and counts this month only.
 // GIVEN Exa at 7000 micro-dollars a search, a limit of 7000 and an older search of last month
-// WHEN the agent searches twice, then after the limit is 14001, and after it is cleared
+// WHEN the agent searches twice, then after the limit is 14000, and after it is cleared
 // THEN only the second search is refused, without a call to Exa
 // AND the refusal names the limit but no amount
 #[laravel::test]
@@ -326,7 +326,7 @@ async fn a_reached_monthly_limit_refuses_searches(app: Application) {
     );
     providers_fake.assert_sent_count(2);
 
-    set_limit(Some(14_001)).await;
+    set_limit(Some(14_000)).await;
     let raised = search(&app, &token).await;
     set_limit(None).await;
     let cleared = search(&app, &token).await;

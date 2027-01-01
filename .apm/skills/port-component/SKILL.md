@@ -1,6 +1,6 @@
 ---
 name: port-component
-description: How to bring one UI component into Denrei, ported from the prototype (`../tasktracker/ui`) or written new. Find what already exists, plan the composition, interface and files, write it with container queries, then give it a story and check it live in light, dark, desktop and mobile. Use before porting any prototype component and before adding any component to `ui/src`.
+description: How to bring one UI component into Denrei, ported from the prototype (`../tasktracker/ui`) or written new. Find what already exists, plan the composition, interface and files, write it with container queries, then check it live in light, dark, desktop and mobile. Use before porting any prototype component and before adding any component to `ui/src`.
 ---
 
 # Port a component
@@ -48,7 +48,7 @@ Write the plan into the issue description (`issue_update`) before any code:
   children and named slots over configuration flags; events as `onX` callbacks; no prop the
   first caller does not pass.
 - **Files**: one path per component, in the layer that page assigns (`components/ui`,
-  `components/app`, `containers`, `features/<name>`), with its `.stories.tsx` beside it.
+  `components/app`, `containers`, `features/<name>`). Only kit components get `.stories.tsx` files.
 - List every action the screen offers and name the registry command for each (new or existing).
   A planned action with no command is not planned.
 - Second-level settings (opened from a settings page, such as a project's Labels) open in a
@@ -70,7 +70,10 @@ targets) follows the viewport instead: `max-md:` or `useIsMobile`, as the page P
 **Done when** `just ui-typecheck` and `just ui-lint` pass, and a diff against the prototype file
 shows no variant, prop, export, token, helper or branch that nothing in Denrei calls yet.
 
-## 4. Story and live check
+## 4. Live check
+
+For `ui/`, check the running app at 375 and 1280 px in both themes and stop here.
+The Storybook instructions below apply only to `packages/kit`.
 
 Follow `write-stories` for the stories: one per state a person can meet (empty, loading, error,
 long content, every variant), with no `play` function (stories are visual only).

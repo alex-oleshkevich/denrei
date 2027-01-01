@@ -34,7 +34,7 @@ pub async fn ask_question(
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let session = asking_session(author, session_id).await?;
-        if session.plan_id.is_some() {
+        if session.plan_id.is_some() && matches!(author.origin, Origin::Runner) {
             return Err(laravel::abort_with(
                 409,
                 "In a plan's chat, ask with plan_write and options.",

@@ -327,6 +327,13 @@ pub async fn plan_screens(plan: &Plan, scope: &ProjectScope) -> laravel::Result<
     screen_list(plan.workspace_id, scope, Some(plan.id)).await
 }
 
+fn project_filter(scope: &ProjectScope) -> Option<db::Condition> {
+    match scope {
+        ProjectScope::NoProject => Some(Mockup::project_id.is_null()),
+        _ => scope.project_ids().map(|ids| Mockup::project_id.is_in(ids)),
+    }
+}
+
 async fn screen_list(
     workspace_id: Uuid,
     scope: &ProjectScope,
@@ -336,7 +343,7 @@ async fn screen_list(
         .filter(
             Mockup::workspace_id.eq(workspace_id) & Mockup::kind.eq(MockupKind::Screen) & Mockup::deleted_at.is_null(),
         )
-        .filter(scope.project_ids().map(|ids| Mockup::project_id.is_in(ids)))
+        .filter(project_filter(scope))
         .filter(plan_id.map(|plan_id| Mockup::plan_id.eq(plan_id)))
         .select([
             "id",
@@ -371,7 +378,7 @@ pub async fn plan_mockups(plan: &Plan, scope: &ProjectScope) -> laravel::Result<
                 & Mockup::kind.eq(MockupKind::Screen)
                 & Mockup::deleted_at.is_null(),
         )
-        .filter(scope.project_ids().map(|ids| Mockup::project_id.is_in(ids)))
+        .filter(project_filter(scope))
         .order_by(Mockup::created_at.asc())
         .order_by(Mockup::id.asc())
         .limit(MAX_LISTED_MOCKUPS)
@@ -426,7 +433,7 @@ pub async fn previews(workspace_id: Uuid, mockup_ids: Vec<Uuid>, scope: &Project
                 & Mockup::deleted_at.is_null()
                 & Mockup::id.is_in(mockup_ids),
         )
-        .filter(scope.project_ids().map(|ids| Mockup::project_id.is_in(ids)))
+        .filter(project_filter(scope))
         .get()
         .await?;
     let plan_ids = screens.iter().filter_map(|screen| screen.plan_id).collect();
@@ -594,7 +601,7 @@ async fn ensure_screens(
                 & Mockup::kind.eq(MockupKind::Screen)
                 & Mockup::id.is_in(wanted.iter().copied().collect::<Vec<_>>()),
         )
-        .filter(scope.project_ids().map(|ids| Mockup::project_id.is_in(ids)))
+        .filter(project_filter(scope))
         .count()
         .await?;
     if usize::try_from(found).unwrap_or_default() != wanted.len() {

@@ -11,7 +11,8 @@ use crate::actions::agents::{agent_setting, find_active_agent};
 use crate::actions::loops::today_in_timezone;
 use crate::actions::members::lock_workspace;
 use crate::actions::plans::note::{message_note, plan_note, references_note, selection_note};
-use crate::actions::projects::find_project;
+use crate::actions::plans::{find_plan, insert_draft, pin_waiting_prompts, plan_change};
+use crate::actions::projects::{ProjectScope, find_project};
 use crate::actions::references::plan_references;
 use crate::actions::session_questions::resting_status;
 use crate::actions::{assistant_code, inference, web_fetch};
@@ -19,7 +20,8 @@ use crate::http::agent_skill::PLANNING_GUIDE;
 use crate::http::mcp::assistant;
 use crate::jobs::email_agent_stopped::EmailAgentStopped;
 use crate::models::{
-    AgentSession, AiProvider, Plan, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, User, Workspace,
+    AgentSession, AiProvider, Plan, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, User, UserKind,
+    Workspace,
 };
 use crate::sync::{Action, record_change};
 
@@ -57,7 +59,7 @@ impl RunAssistant {
         .await
     }
 
-    async fn claim(&self) -> laravel::Result<Option<(AgentSession, SessionEntry)>> {
+    async fn claim(&self) -> laravel::Result<Option<(AgentSession, SessionEntry, Option<Plan>)>> {
         let workspace_id = self.workspace_id;
         let session_id = self.session_id;
         db::transaction(async |tx| {
@@ -89,7 +91,25 @@ impl RunAssistant {
             let Some(mut prompt) = waiting_prompts(workspace_id, session_id).await?.into_iter().next() else {
                 return Ok(None);
             };
+            let mut body = prompt.body.take();
+            let mut plan = if let Some(plan_id) = session.plan_id {
+                Plan::first_where(
+                    Plan::workspace_id.eq(workspace_id) & Plan::id.eq(plan_id) & Plan::deleted_at.is_null(),
+                )
+                .await?
+            } else {
+                None
+            };
+            if let Some(draft) = &plan {
+                let project_id = json!(draft.project_id);
+                match body.get("plan_project_id") {
+                    Some(expected) if *expected != project_id => plan = None,
+                    Some(_) => {}
+                    None => body["plan_project_id"] = project_id,
+                }
+            }
             update!(prompt {
+                body,
                 sent_at: laravel::now()
             })
             .await?;
@@ -108,7 +128,7 @@ impl RunAssistant {
                 ],
             )
             .await?;
-            Ok(Some((session, prompt)))
+            Ok(Some((session, prompt, plan)))
         })
         .await
     }
@@ -193,15 +213,52 @@ impl RunAssistant {
         .await
     }
 
-    /// What an agent on a runner gets with each prompt and from the skill.
-    async fn plan_instructions(&self, plan_id: Uuid) -> laravel::Result<String> {
-        let Some(plan) = Plan::first_where(
-            Plan::workspace_id.eq(self.workspace_id) & Plan::id.eq(plan_id) & Plan::deleted_at.is_null(),
-        )
-        .await?
-        else {
-            return Ok(String::new());
-        };
+    async fn attach_plan(&self, prompt: &SessionEntry) -> laravel::Result<Plan> {
+        let workspace_id = self.workspace_id;
+        db::transaction(async |tx| {
+            lock_workspace(workspace_id).await?;
+            if !self.active(prompt.id).await? {
+                return Err(laravel::abort(409));
+            }
+            let mut session = find_session(workspace_id, self.session_id)
+                .await?
+                .ok_or_else(|| laravel::abort(404))?;
+            if let Some(plan_id) = session.plan_id {
+                return find_plan(workspace_id, plan_id, &ProjectScope::All, false).await;
+            }
+            let mut prompt = SessionEntry::first_where(
+                SessionEntry::workspace_id.eq(workspace_id)
+                    & SessionEntry::session_id.eq(session.id)
+                    & SessionEntry::id.eq(prompt.id),
+            )
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+            let mut body = prompt.body.take();
+            let author_id = prompt.author_id.ok_or_else(|| laravel::abort(403))?;
+            let text = body["text"].as_str().unwrap_or_default();
+            let plan = insert_draft(workspace_id, author_id, session.project_id, text).await?;
+            body["plan_project_id"] = json!(plan.project_id);
+            body["attached_plan_id"] = json!(plan.id);
+            update!(prompt { body }).await?;
+            update!(session { plan_id: Some(plan.id) }).await?;
+            pin_waiting_prompts(&plan).await?;
+            record_change(
+                tx,
+                workspace_id,
+                &[
+                    plan_change(plan.id, Action::Insert),
+                    session_change(session.id, Action::Update),
+                    entry_change(prompt.id, Action::Update),
+                ],
+            )
+            .await?;
+
+            Ok(plan)
+        })
+        .await
+    }
+
+    async fn plan_instructions(plan: &Plan) -> laravel::Result<String> {
         let references = plan_references(&[plan.id]).await?.remove(&plan.id).unwrap_or_default();
         let parts = [
             Some(plan_note(plan.id, &plan.title, "Follow the planning guide below")),
@@ -240,7 +297,12 @@ impl RunAssistant {
         ))
     }
 
-    async fn messages(&self, session: &AgentSession, prompt: &SessionEntry) -> laravel::Result<Vec<Value>> {
+    async fn messages(
+        &self,
+        session: &AgentSession,
+        prompt: &SessionEntry,
+        plan: Option<&Plan>,
+    ) -> laravel::Result<Vec<Value>> {
         let history = SessionEntry::query()
             .filter(
                 SessionEntry::workspace_id.eq(self.workspace_id)
@@ -258,8 +320,8 @@ impl RunAssistant {
             .get()
             .await?;
         let mut system = format!("{PROMPT}\n{}", self.chat_note(session, prompt).await?);
-        if let Some(plan_id) = session.plan_id {
-            system = format!("{system}\n\n{}", self.plan_instructions(plan_id).await?);
+        if let Some(plan) = plan {
+            system = format!("{system}\n\n{}", Self::plan_instructions(plan).await?);
         }
         let mut messages = vec![json!({"role":"system","content":system})];
         for entry in history.into_iter().rev() {
@@ -271,49 +333,98 @@ impl RunAssistant {
             let selected: Vec<String> = serde_json::from_value(entry.body["plan_item_ids"].clone()).unwrap_or_default();
             let text = entry.body["text"].as_str().or_else(|| entry.body["question"].as_str());
             let text = text.unwrap_or_default();
-            let is_plan_prompt = session.plan_id.is_some() && entry.kind == SessionEntryKind::Prompt;
+            let is_plan_prompt = entry.kind == SessionEntryKind::Prompt && plan.is_some();
             let id_note = is_plan_prompt.then(|| message_note(entry.id));
-            let notes = [id_note, selection_note(&selected), page_note(&entry.body)];
-            let content: Vec<String> = notes.into_iter().flatten().chain([text.to_owned()]).collect();
-            let content = content.join("\n\n");
+            let parts = [
+                id_note,
+                selection_note(&selected),
+                page_note(&entry.body),
+                Some(text.to_owned()),
+            ];
+            let content = parts.into_iter().flatten().collect::<Vec<_>>().join("\n\n");
             messages.push(json!({"role":role,"content":content}));
         }
         Ok(messages)
     }
 
     async fn can_read_code(session: &AgentSession) -> laravel::Result<bool> {
-        Ok(session.project_id.is_some()
-            && agent_setting(session.workspace_id, session.agent_id)
-                .await?
-                .is_some_and(|s| s.can_read_code && s.provider_id == session.provider_id))
+        Ok(agent_setting(session.workspace_id, session.agent_id)
+            .await?
+            .is_some_and(|s| s.can_read_code && s.provider_id == session.provider_id))
+    }
+
+    async fn tools(session: &AgentSession) -> laravel::Result<Vec<Value>> {
+        let mut tools = assistant::tools(session).await?;
+        tools.push(web_fetch::tool());
+        if Self::can_read_code(session).await? {
+            tools.extend(assistant_code::tools());
+        }
+
+        Ok(tools)
     }
 
     /// What the model reads back for one of its tool calls.
-    async fn tool_result(&self, prompt_id: Uuid, call: &Value) -> laravel::Result<String> {
+    async fn tool_result(
+        &self,
+        prompt: &SessionEntry,
+        plan: &mut Option<Plan>,
+        call: &Value,
+    ) -> laravel::Result<String> {
+        let prompt_id = prompt.id;
         let name = call["function"]["name"].as_str().ok_or_else(|| laravel::abort(502))?;
         let Ok(arguments) = serde_json::from_str(call["function"]["arguments"].as_str().unwrap_or_default()) else {
             return Ok("Invalid JSON arguments. Retry with a JSON object.".to_owned());
         };
-        // "Set project…" and plan_write move the chat during a turn, so each call reads its session again.
         let session = find_session(self.workspace_id, self.session_id)
             .await?
             .ok_or_else(|| laravel::abort(404))?;
         let is_write = assistant::writes(name)?;
-        let result = if name.starts_with("repository_") {
-            let project_id = session.project_id.ok_or_else(|| laravel::abort(403))?;
+        let result = if name == assistant::PLAN_START {
+            if arguments != json!({}) {
+                return Ok("Call plan_start with an empty object.".to_owned());
+            }
+            match session.plan_id {
+                Some(plan_id) => Ok((json!({ "plan_id": plan_id }), false)),
+                None => self.attach_plan(prompt).await.map(|draft| {
+                    let plan_id = draft.id;
+                    *plan = Some(draft);
+                    (json!({ "plan_id": plan_id }), false)
+                }),
+            }
+        } else if name.starts_with("repository_") {
             if !Self::can_read_code(&session).await? {
                 return Err(laravel::abort(403));
             }
-            assistant_code::call(self.workspace_id, project_id, name, arguments)
+            assistant_code::call(&session, prompt_id, name, arguments)
                 .await
                 .map(|value| (value, false))
         } else if name == "web_fetch" {
-            Ok((web_fetch::call(&arguments).await, false))
+            let person = if prompt.body["direct_human"].as_bool() == Some(true) {
+                match prompt.author_id {
+                    Some(id) => User::find(id).await?.is_some_and(|user| user.kind == UserKind::Human),
+                    None => false,
+                }
+            } else {
+                false
+            };
+            let text = if person {
+                prompt.body["text"].as_str().unwrap_or_default()
+            } else {
+                ""
+            };
+            Ok((web_fetch::call(&arguments, text).await, false))
         } else {
             if is_write {
                 self.mark_tool_write(prompt_id).await?;
             }
-            assistant::call(&session, prompt_id, name, arguments).await
+            let unread = if is_write {
+                "The reply was too large to read. Read the item to see if the change was saved before you retry."
+            } else {
+                "Result too large. Narrow the request."
+            };
+            assistant::call(&session, prompt_id, plan.as_ref(), name, arguments)
+                .await
+                .map(|reply| reply.unwrap_or_else(|| (json!(unread), false)))
         };
         let (content, is_refused) = match result {
             Ok((value, is_refused)) => (value.to_string(), is_refused),
@@ -332,7 +443,12 @@ impl RunAssistant {
         Ok(content)
     }
 
-    async fn run(&self, session: &AgentSession, prompt: &SessionEntry) -> laravel::Result<(i64, i64)> {
+    async fn run(
+        &self,
+        session: &mut AgentSession,
+        prompt: &SessionEntry,
+        mut plan: Option<Plan>,
+    ) -> laravel::Result<(i64, i64)> {
         let workspace_id = self.workspace_id;
         let provider = AiProvider::first_where(
             AiProvider::workspace_id.eq(workspace_id)
@@ -341,12 +457,8 @@ impl RunAssistant {
         .await?
         .ok_or_else(|| laravel::abort(404))?;
         let model = session.model.as_deref().ok_or_else(|| laravel::abort(409))?;
-        let mut messages = self.messages(session, prompt).await?;
-        let mut tools = assistant::tools(session).await?;
-        tools.push(web_fetch::tool());
-        if Self::can_read_code(session).await? {
-            tools.extend(assistant_code::tools());
-        }
+        let mut messages = self.messages(session, prompt, plan.as_ref()).await?;
+        let mut tools = Self::tools(session).await?;
         let mut input = 0;
         let mut output = 0;
         for _ in 0..MAX_ROUNDS {
@@ -397,8 +509,18 @@ impl RunAssistant {
                 {
                     return Err(laravel::abort(409));
                 }
-                let content = self.tool_result(prompt.id, call).await?;
+                let content = self.tool_result(prompt, &mut plan, call).await?;
                 messages.push(json!({"role":"tool","tool_call_id":call["id"],"content":content}));
+            }
+            if let Some(draft) = &plan
+                && session.plan_id.is_none()
+            {
+                session.plan_id = Some(draft.id);
+                let instructions = Self::plan_instructions(draft).await?;
+                let source = message_note(prompt.id);
+                let system = messages[0]["content"].as_str().unwrap_or_default();
+                messages[0]["content"] = json!(format!("{system}\n\n{instructions}\n\nCurrent user message: {source}"));
+                tools = Self::tools(session).await?;
             }
         }
         Err(laravel::abort(502))
@@ -408,10 +530,10 @@ impl RunAssistant {
 #[job(queue = "assistant", tries = 1, timeout = 10.minutes())]
 impl RunAssistant {
     pub async fn handle(self) -> laravel::Result<()> {
-        let Some((session, prompt)) = self.claim().await? else {
+        let Some((mut session, prompt, plan)) = self.claim().await? else {
             return Ok(());
         };
-        let result = tokio::time::timeout(TURN_TIMEOUT, self.run(&session, &prompt))
+        let result = tokio::time::timeout(TURN_TIMEOUT, self.run(&mut session, &prompt, plan))
             .await
             .unwrap_or_else(|_| Err(laravel::abort(504)));
         self.finish(session, prompt.id, result).await

@@ -344,7 +344,7 @@ pub async fn plan_view(plan: Plan) -> laravel::Result<PlanView> {
     })
 }
 
-fn plan_change(plan_id: Uuid, action: Action) -> Change {
+pub(crate) fn plan_change(plan_id: Uuid, action: Action) -> Change {
     Change {
         model: "plans",
         id: plan_id,
@@ -383,11 +383,29 @@ async fn ensure_can_move(
     Ok(())
 }
 
-/// Screens and the chat of a plan work in its project, so they move with it.
+pub(crate) async fn pin_waiting_prompts(plan: &Plan) -> laravel::Result<()> {
+    let workspace_id = plan.workspace_id;
+    let plan_id = plan.id;
+    let project_id = plan.project_id;
+    db::query!(
+        "UPDATE session_entries e SET body = e.body || jsonb_build_object('plan_project_id', {project_id}::uuid)
+         FROM agent_sessions s
+         WHERE s.workspace_id = {workspace_id} AND s.plan_id = {plan_id} AND s.provider_id IS NOT NULL
+           AND e.workspace_id = s.workspace_id AND e.session_id = s.id AND e.kind = 'prompt' AND e.sent_at IS NULL
+           AND e.body -> 'plan_project_id' IS NULL"
+    )
+    .statement()
+    .await?;
+
+    Ok(())
+}
+
+/// Runner chats follow the plan's repository. An Assistant keeps its conversation scope.
 async fn move_plan(tx: &mut Transaction<'_>, plan: &mut Plan, project_id: Uuid) -> laravel::Result<()> {
     if plan.project_id == Some(project_id) {
         return Ok(());
     }
+    pin_waiting_prompts(plan).await?;
     // A removed row keeps its link for Undo, but not to an epic of a project the plan leaves.
     PlanItem::query()
         .filter(PlanItem::plan_id.eq(plan.id) & PlanItem::deleted_at.is_not_null())
@@ -396,7 +414,11 @@ async fn move_plan(tx: &mut Transaction<'_>, plan: &mut Plan, project_id: Uuid) 
         .await?;
     let mut changes = move_plan_mockups(tx, plan, project_id).await?;
     let session_ids: Vec<Uuid> = AgentSession::query()
-        .filter(AgentSession::workspace_id.eq(plan.workspace_id) & AgentSession::plan_id.eq(plan.id))
+        .filter(
+            AgentSession::workspace_id.eq(plan.workspace_id)
+                & AgentSession::plan_id.eq(plan.id)
+                & AgentSession::provider_id.is_null(),
+        )
         .pluck(AgentSession::id)
         .await?;
     AgentSession::query()
@@ -443,28 +465,36 @@ pub struct NewPlan {
     pub session: Option<NewSession>,
 }
 
-pub async fn create_plan(workspace_id: Uuid, user_id: Uuid, input: NewPlan) -> laravel::Result<PlanView> {
-    let first_line = input
-        .session
-        .as_ref()
-        .and_then(|session| session.text.lines().map(str::trim).find(|line| !line.is_empty()));
+pub(crate) async fn insert_draft(
+    workspace_id: Uuid,
+    user_id: Uuid,
+    project_id: Option<Uuid>,
+    text: &str,
+) -> laravel::Result<Plan> {
+    let first_line = text.lines().map(str::trim).find(|line| !line.is_empty());
     let title: String = first_line
         .map(|line| strip_hidden_characters(line).chars().take(PROMPT_TITLE_CHARS).collect())
         .filter(|title: &String| !title.is_empty())
         .unwrap_or_else(|| UNTITLED.to_owned());
 
+    if let Some(project_id) = project_id {
+        ensure_project(workspace_id, project_id).await?;
+    }
+
+    create!(Plan {
+        workspace_id,
+        project_id,
+        title,
+        created_by: user_id,
+    })
+    .await
+}
+
+pub async fn create_plan(workspace_id: Uuid, user_id: Uuid, input: NewPlan) -> laravel::Result<PlanView> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
-        if let Some(project_id) = input.project_id {
-            ensure_project(workspace_id, project_id).await?;
-        }
-        let mut plan = create!(Plan {
-            workspace_id,
-            project_id: input.project_id,
-            title,
-            created_by: user_id,
-        })
-        .await?;
+        let text = input.session.as_ref().map_or("", |session| session.text.as_str());
+        let mut plan = insert_draft(workspace_id, user_id, input.project_id, text).await?;
         if let Some(session) = input.session {
             let session = NewSession {
                 plan_id: Some(plan.id),

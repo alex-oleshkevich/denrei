@@ -10,7 +10,11 @@ use crate::actions::plans::find_plan;
 use crate::actions::plans::replies::Origin;
 use crate::actions::projects::ProjectScope;
 use crate::actions::web_search::default_search_provider;
-use crate::models::{AgentSession, MockupKind, UserKind};
+use crate::models::{AgentSession, MockupKind, Plan, UserKind};
+
+// Far above what the model reads, so that a large reply to a write still tells whether it saved.
+const MAX_REPLY_BYTES: usize = 4 * 1024 * 1024;
+pub(crate) const PLAN_START: &str = "plan_start";
 
 fn is_plan_tool(name: &str) -> bool {
     matches!(
@@ -19,9 +23,8 @@ fn is_plan_tool(name: &str) -> bool {
     )
 }
 
-/// The plan tools only in the chat of a plan, where a person makes the issues and epics with Create.
 fn allowed(session: &AgentSession, name: &str) -> bool {
-    if matches!(name, "issue_create" | "epic_create" | "question_ask") {
+    if matches!(name, "issue_create" | "epic_create") {
         return session.plan_id.is_none();
     }
     if is_plan_tool(name) {
@@ -31,7 +34,8 @@ fn allowed(session: &AgentSession, name: &str) -> bool {
     // Not here: webhooks, delivery and deployment reports, and uploads, which need bytes the chat cannot send.
     matches!(
         name,
-        "project_list"
+        "question_ask"
+            | "project_list"
             | "project_get"
             | "project_update"
             | "issue_list"
@@ -102,16 +106,26 @@ pub(crate) fn writes(name: &str) -> laravel::Result<bool> {
 
 pub(crate) async fn tools(session: &AgentSession) -> laravel::Result<Vec<Value>> {
     let can_search = default_search_provider(session.workspace_id).await?.is_some();
-    Ok(Denrei::new()?.tool_router.list_all().into_iter()
+    let mut tools: Vec<Value> = Denrei::new()?.tool_router.list_all().into_iter()
         .filter(|tool| allowed(session, &tool.name))
         .filter(|tool| can_search || tool.name != web_search::TOOL_NAME)
         .map(|tool| json!({"type":"function","function":{"name":tool.name,"description":tool.description,"parameters":tool.input_schema.as_ref()}}))
-        .collect())
+        .collect();
+    if session.plan_id.is_none() {
+        tools.push(json!({"type":"function","function":{
+            "name": PLAN_START,
+            "description": "Attach a draft plan to this chat when the person asks for a draft, plan or sketch.",
+            "parameters": {"type":"object","properties":{},"additionalProperties": false}
+        }}));
+    }
+
+    Ok(tools)
 }
 
 /// The plan tools reach the chat's own plan and nothing else, also while it has no project.
-async fn plan_scope(session: &AgentSession, plan_id: Uuid, arguments: &Value) -> laravel::Result<ProjectScope> {
-    let plan = find_plan(session.workspace_id, plan_id, &ProjectScope::All, false).await?;
+async fn plan_scope(session: &AgentSession, plan: &Plan, arguments: &Value) -> laravel::Result<ProjectScope> {
+    let scope = ProjectScope::only_home(plan.project_id);
+    find_plan(session.workspace_id, plan.id, &scope, false).await?;
     let is_own_plan = match &arguments["plan"] {
         Value::Null => !arguments["mockup"].is_null() || arguments["project"].is_null(),
         id => id.as_str() == Some(plan.id.to_string().as_str()),
@@ -129,17 +143,16 @@ async fn plan_scope(session: &AgentSession, plan_id: Uuid, arguments: &Value) ->
         return Err(laravel::abort(404));
     }
 
-    Ok(plan
-        .project_id
-        .map_or(ProjectScope::All, |id| ProjectScope::Only(vec![id])))
+    Ok(scope)
 }
 
 pub(crate) async fn call(
     session: &AgentSession,
     prompt_entry_id: Uuid,
+    plan: Option<&Plan>,
     name: &str,
     arguments: Value,
-) -> laravel::Result<(Value, bool)> {
+) -> laravel::Result<Option<(Value, bool)>> {
     if !allowed(session, name) {
         return Err(laravel::abort(403));
     }
@@ -148,13 +161,20 @@ pub(crate) async fn call(
     if matches!(name, "issue_create" | "issue_update") && !delegate.is_null() && delegate != "none" {
         let refusal =
             "Only a person can delegate an issue to an agent. Nothing was changed. Ask them to set the delegate.";
-        return Ok((json!(refusal), true));
+        return Ok(Some((json!(refusal), true)));
     }
-    let projects = match session.plan_id.filter(|_| is_plan_tool(name)) {
-        Some(plan_id) => plan_scope(session, plan_id, &arguments).await?,
-        None => session
+    let projects = if is_plan_tool(name) {
+        let Some(plan) = plan.filter(|plan| Some(plan.id) == session.plan_id) else {
+            return Ok(Some((
+                json!("The plan is unavailable or its project changed. Ask the person to check it."),
+                true,
+            )));
+        };
+        plan_scope(session, plan, &arguments).await?
+    } else {
+        session
             .project_id
-            .map_or(ProjectScope::All, |id| ProjectScope::Only(vec![id])),
+            .map_or(ProjectScope::All, |id| ProjectScope::Only(vec![id]))
     };
     let caller = Caller {
         workspace_id: session.workspace_id,
@@ -164,6 +184,7 @@ pub(crate) async fn call(
         origin: Origin::Prompt {
             plan_id: session.plan_id,
             prompt_entry_id,
+            plan_project_id: plan.and_then(|plan| plan.project_id),
         },
     };
     let body = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":arguments}});
@@ -174,10 +195,12 @@ pub(crate) async fn call(
         .header("mcp-protocol-version", "2025-11-25")
         .body(Body::from(body.to_string()))?;
     let response = service().handle(request).await;
-    // No limit here: a failure after the tool wrote would read as not done. The job limits what the model reads.
-    let bytes = to_bytes(Body::new(response.into_body()), usize::MAX).await?;
+    // No error for a larger reply: after a write it would read as not done.
+    let Ok(bytes) = to_bytes(Body::new(response.into_body()), MAX_REPLY_BYTES).await else {
+        return Ok(None);
+    };
     let result: Value = serde_json::from_slice(&bytes)?;
     let result = result.get("result").ok_or_else(|| laravel::abort(502))?;
     let content = result.get("structuredContent").unwrap_or(&result["content"]).clone();
-    Ok((content, result["isError"] == true))
+    Ok(Some((content, result["isError"] == true)))
 }

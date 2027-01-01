@@ -2,6 +2,7 @@ use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
 use laravel::db;
+use laravel::model::update;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::Serialize;
@@ -15,6 +16,7 @@ use crate::actions::agents::find_active_agent;
 use crate::actions::files::attach_files_to_entry;
 use crate::actions::members::lock_workspace;
 use crate::actions::runners::active_agents;
+use crate::jobs::assistant::RunAssistant;
 use crate::models::{AgentSession, File, Issue, SessionEntry, SessionEntryKind, SessionStatus};
 use crate::sync::{Action, record_change};
 
@@ -123,6 +125,27 @@ pub async fn run_again(workspace_id: Uuid, session_id: Uuid, user_id: Uuid) -> l
             return Err(laravel::abort_with(409, "There is nothing to run again."));
         }
         let prompts = unanswered_prompts(&session, facts.answered_at).await?;
+        reopen(&mut session).await?;
+        let mut changes = vec![session_change(session.id, Action::Update)];
+        if session.provider_id.is_some() {
+            for (queue_position, mut prompt) in (0..).zip(prompts) {
+                let mut body = prompt.body.take();
+                if let Value::Object(fields) = &mut body {
+                    fields.remove("usage_recorded");
+                }
+                update!(prompt {
+                    body,
+                    queue_position,
+                    sent_at: None::<Timestamp>,
+                    dispatched_at: None::<Timestamp>,
+                })
+                .await?;
+                changes.push(entry_change(prompt.id, Action::Update));
+            }
+            RunAssistant::enqueue(&session).await?;
+            return record_change(tx, workspace_id, &changes).await.map(|_| ());
+        }
+
         let file_ids: Vec<Uuid> = prompts
             .iter()
             .flat_map(|prompt| attached_file_ids(&prompt.body))
@@ -132,8 +155,6 @@ pub async fn run_again(workspace_id: Uuid, session_id: Uuid, user_id: Uuid) -> l
             .get()
             .await?;
 
-        reopen(&mut session).await?;
-        let mut changes = vec![session_change(session.id, Action::Update)];
         for (queue_position, prompt) in (0..).zip(prompts) {
             let file_ids = attached_file_ids(&prompt.body);
             let attached: Vec<File> = files.extract_if(.., |file| file_ids.contains(&file.id)).collect();

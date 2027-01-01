@@ -27,6 +27,7 @@ use crate::sync::{Action, Change, record_change};
 
 pub const CHANGE_RETENTION_DAYS: i64 = 30;
 const MAX_CHANGES_BYTES: usize = 8 * 1024 * 1024;
+pub(crate) const MAX_SNAPSHOT_BYTES: i64 = 4 * 1024 * 1024;
 const MAX_LISTED_REPLIES: i64 = 200;
 const MAX_KEPT_NAMES: usize = 3;
 const MAX_NAME_CHARS: usize = 60;
@@ -72,6 +73,7 @@ pub enum Origin {
     Prompt {
         plan_id: Option<Uuid>,
         prompt_entry_id: Uuid,
+        plan_project_id: Option<Uuid>,
     },
     /// All sessions of an agent on a runner share one token, so its running chat of the plan stands for the call.
     Runner,
@@ -96,6 +98,7 @@ pub(super) async fn running_prompt(author: &Author, plan_id: Uuid) -> laravel::R
         Origin::Prompt {
             plan_id: own_plan_id,
             prompt_entry_id,
+            ..
         } => return Ok((own_plan_id == Some(plan_id)).then_some(prompt_entry_id)),
         Origin::Outside => return Ok(None),
         Origin::Runner => {}
@@ -114,6 +117,11 @@ pub(super) async fn running_prompt(author: &Author, plan_id: Uuid) -> laravel::R
 /// Everything of a plan that an agent can write, with only the screens and project components asked for.
 async fn snapshot(plan_id: Uuid, mockup_ids: &[Uuid]) -> laravel::Result<Rows> {
     let mockup_ids = mockup_ids.iter().map(Uuid::to_string).collect::<Vec<_>>().join(",");
+    let bytes = db::query!("SELECT (COALESCE((SELECT SUM(octet_length(body::text)) FROM plan_items WHERE plan_id = {plan_id}), 0) + COALESCE((SELECT SUM(COALESCE(octet_length(parts::text), 0)) FROM mockups WHERE id = ANY(string_to_array({mockup_ids}, ',')::uuid[])), 0))::bigint")
+        .scalar::<i64>().await?.unwrap_or_default();
+    if bytes > MAX_SNAPSHOT_BYTES {
+        return Err(laravel::abort_with(409, "The plan is too large to record this change."));
+    }
     let text = db::query!(
         "SELECT jsonb_strip_nulls(jsonb_build_object( \
              'plan', (SELECT jsonb_build_object('title', title) FROM plans WHERE id = {plan_id}), \
@@ -249,6 +257,10 @@ pub async fn recorded<T>(
     let write = Box::pin(write);
     db::transaction(async |tx| {
         lock_workspace(author.workspace_id).await?;
+        if let Origin::Prompt { plan_project_id, .. } = author.origin {
+            let scope = ProjectScope::only_home(plan_project_id);
+            find_plan(author.workspace_id, plan_id, &scope, false).await?;
+        }
         let mut mockup_ids: Vec<Uuid> = mockup_id.into_iter().collect();
         let before = snapshot(plan_id, &mockup_ids).await?;
         let reply = write.await?;
@@ -266,18 +278,18 @@ pub async fn chat_plan(author: &Author, project_id: Option<Uuid>) -> laravel::Re
     let Author {
         workspace_id, agent_id, ..
     } = *author;
-    let prompt_entry_id = match author.origin {
+    match author.origin {
         Origin::Outside => return Ok(None),
-        Origin::Runner => None,
-        Origin::Prompt { prompt_entry_id, .. } => Some(prompt_entry_id),
-    };
+        Origin::Prompt { plan_id, .. } => return Ok(plan_id),
+        Origin::Runner => {}
+    }
 
     db::query!(
         "SELECT p.id FROM agent_sessions s JOIN plans p ON p.id = s.plan_id AND p.deleted_at IS NULL \
          JOIN session_entries e ON e.workspace_id = s.workspace_id AND e.session_id = s.id \
          WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.closed_at IS NULL \
          AND s.status IN ('running', 'asking') AND p.project_id IS NOT DISTINCT FROM {project_id} \
-         AND e.kind = 'prompt' AND e.sent_at IS NOT NULL AND e.id = COALESCE({prompt_entry_id}, e.id) \
+         AND e.kind = 'prompt' AND e.sent_at IS NOT NULL \
          ORDER BY e.sent_at DESC, e.id DESC LIMIT 1"
     )
     .scalar::<Uuid>()
