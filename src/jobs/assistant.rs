@@ -15,6 +15,7 @@ use crate::actions::session_questions::resting_status;
 use crate::actions::{assistant_code, inference};
 use crate::http::agent_skill::PLANNING_GUIDE;
 use crate::http::mcp::assistant;
+use crate::jobs::email_agent_stopped::EmailAgentStopped;
 use crate::models::{
     AgentSession, AiProvider, Plan, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus,
 };
@@ -431,6 +432,7 @@ impl RunAssistant {
                 }
             }
             record_change(tx, workspace_id, &changes).await?;
+            EmailAgentStopped::dispatch_for(&session).await?;
             if !waiting_prompts(workspace_id, session_id).await?.is_empty() {
                 Self::enqueue(&session).await?;
             }

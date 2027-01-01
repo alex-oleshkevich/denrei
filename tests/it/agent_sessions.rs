@@ -8,6 +8,7 @@ use app::actions::agent_sessions::close_idle_sessions;
 use app::actions::files::{MAX_ATTACHMENTS_PER_MESSAGE, SESSION_IMAGE_LIMIT_BYTES, TEXT_LIMIT_BYTES, sweep_files};
 use app::actions::runners::delete_runner;
 use app::jobs::assistant::{RunAssistant, recover_interrupted_turns};
+use app::jobs::email_agent_stopped::EmailAgentStopped;
 use app::models::{
     AgentMemory, AgentSession, File, Reference, ReferenceKind, SessionEntry, SessionEntryKind, SessionStatus,
     SteerState, User, UserKind, Workspace,
@@ -265,6 +266,52 @@ async fn an_assistant_uses_workspace_tools_and_replies_without_a_runner(app: App
     assert_eq!(detail["is_assistant"], true);
     assert_eq!(detail["entries"][1]["kind"], "reply");
     assert_eq!(detail["entries"][1]["text"], "Fix the login");
+}
+
+// GIVEN an Assistant that Ada mentioned on PAY-1
+// WHEN its turn calls question_ask and ends
+// THEN the session is asking, and the email about a stopped agent is queued
+#[laravel::test(app = app_allowing_private_urls)]
+async fn an_assistant_asks_and_the_starter_gets_an_email(app: Application) {
+    let queue = queue::fake();
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let project = a_project(&app, "acme", &ada, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &ada, "Fix the login").await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
+    let base = format!("http://{}/v1", listener.local_addr().expect("an address"));
+    let handler = |Json(request): Json<Value>| async move {
+        let messages = request["messages"].as_array().expect("messages");
+        if messages.last().expect("a message")["role"] == "tool" {
+            return "data: {\"choices\":[{\"delta\":{\"content\":\"I wait.\"}}]}\n\ndata: [DONE]\n\n".to_owned();
+        }
+        let arguments = json!({ "question": "Which currency?" }).to_string();
+        let call =
+            json!({"index":0,"id":"call_1","type":"function","function":{"name":"question_ask","arguments":arguments}});
+        let event = json!({"choices":[{"delta":{"tool_calls":[call]}}]});
+        format!("data: {event}\n\ndata: [DONE]\n\n")
+    };
+    let server = Router::new().route("/v1/chat/completions", post(handler));
+    tokio::spawn(async move { axum::serve(listener, server).await });
+    let agent = an_assistant(&app, &ada, &base).await;
+    let body = format!(
+        "[[user:{}]] Review the issue",
+        agent["user_id"].as_str().expect("an id")
+    );
+    http::a_comment(&app, "acme", &project, &issue, &ada, json!({ "body": body })).await;
+    let session_id = AgentSession::query().get().await.expect("sessions")[0].id;
+
+    RunAssistant {
+        workspace_id: acme.id,
+        session_id,
+    }
+    .handle()
+    .await
+    .expect("the assistant turn");
+
+    let session = AgentSession::find_or_fail(session_id).await.expect("a session");
+    assert_eq!(session.status, SessionStatus::Asking);
+    queue.assert_pushed_where::<EmailAgentStopped>(|job| job.session_id == session_id);
 }
 
 // GIVEN an agent with a runner that is offline

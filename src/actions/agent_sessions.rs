@@ -1279,7 +1279,7 @@ const PLAN_ITEM_IDS: &str = "plan_item_ids";
 /// The agent's question that a message answers.
 const QUESTION: &str = "question";
 
-fn answered_question_id(prompt: &Value) -> Option<Uuid> {
+pub(crate) fn answered_question_id(prompt: &Value) -> Option<Uuid> {
     prompt[QUESTION]["entry_id"].as_str()?.parse().ok()
 }
 

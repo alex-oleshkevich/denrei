@@ -705,13 +705,8 @@ async fn set_status(
         last_activity_at: laravel::now(),
     })
     .await?;
-    if is_changed && status != SessionStatus::Running && session.issue_id.is_some() {
-        EmailAgentStopped {
-            workspace_id: session.workspace_id,
-            session_id: session.id,
-        }
-        .dispatch()
-        .await?;
+    if is_changed && status != SessionStatus::Running {
+        EmailAgentStopped::dispatch_for(session).await?;
     }
 
     Ok(())

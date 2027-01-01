@@ -10,7 +10,7 @@ use crate::config::auth::{Auth, AuthMode};
 use crate::http::handlers::live::presence_key;
 use crate::http::principal::is_active_member;
 use crate::mail::{AgentStoppedEmail, last_sentences, plain_text};
-use crate::models::{SessionEntry, SessionEntryKind, SessionStatus, User, UserKind, Workspace};
+use crate::models::{AgentSession, SessionEntry, SessionEntryKind, SessionStatus, User, UserKind, Workspace};
 
 const DEBOUNCE_SECONDS: i64 = 60;
 const TITLE_LIMIT: usize = 150;
@@ -44,6 +44,19 @@ impl EmailAgentStopped {
 }
 
 impl EmailAgentStopped {
+    pub async fn dispatch_for(session: &AgentSession) -> laravel::Result<()> {
+        if session.issue_id.is_some() {
+            Self {
+                workspace_id: session.workspace_id,
+                session_id: session.id,
+            }
+            .dispatch()
+            .await?;
+        }
+
+        Ok(())
+    }
+
     async fn email(&self) -> laravel::Result<Option<(User, AgentStoppedEmail)>> {
         let Self {
             workspace_id,
