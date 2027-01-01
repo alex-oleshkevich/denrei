@@ -377,17 +377,39 @@ pub async fn update_provider(
     Valid(input): Valid<AiProviderChange>,
 ) -> laravel::Result<NoContent> {
     let (workspace, _) = manager(&user, &slug).await?;
-    db::transaction(async |_| {
+    db::transaction(async |tx| {
         lock_workspace(workspace.id).await?;
         let mut provider = find_provider(workspace.id, provider_id).await?;
         check_base_url(&provider.kind, input.base_url.as_deref())?;
         // The saved key must not go to another host.
-        if input.base_url != provider.base_url && input.api_key.is_none() {
+        let moved = input.base_url != provider.base_url;
+        if moved && input.api_key.is_none() {
             invalid!(api_key => "Enter the API key to change the base URL.");
         }
         let others =
             AiProvider::query().filter(AiProvider::workspace_id.eq(workspace.id) & AiProvider::id.ne(provider_id));
         check_name_free(others, &input.name).await?;
+        if moved {
+            // Consent to send code was given for the old address.
+            let workspace_id = workspace.id;
+            let changes: Vec<Change> = db::query!(
+                "UPDATE agent_settings SET can_read_code = FALSE
+                 WHERE workspace_id = {workspace_id} AND provider_id = {provider_id} AND can_read_code
+                 RETURNING agent_id"
+            )
+            .select_as::<(Uuid,)>()
+            .await?
+            .into_iter()
+            .map(|(agent_id,)| Change {
+                model: "agent_settings",
+                id: agent_id,
+                action: Action::Update,
+            })
+            .collect();
+            if !changes.is_empty() {
+                record_change(tx, workspace.id, &changes).await?;
+            }
+        }
         update!(provider {
             name: input.name,
             base_url: input.base_url
