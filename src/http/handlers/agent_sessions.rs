@@ -13,7 +13,7 @@ use crate::actions::issue_agents;
 use crate::actions::projects::find_project_by_key;
 use crate::http::handlers::workspaces::{SlugParam, active_membership, human_workspace};
 use crate::http::principal::Principal;
-use crate::models::User;
+use crate::models::{User, UserKind};
 
 #[derive(Deserialize)]
 pub struct SessionParams {
@@ -123,6 +123,7 @@ pub async fn store(
         workspace.id,
         user.id,
         NewSession {
+            is_direct_human: user.kind == UserKind::Human,
             project_id: input.project_id,
             agent_id: input.agent_id,
             text: input.text,
@@ -177,6 +178,7 @@ pub async fn message(
         session_id,
         user.id,
         NewPrompt {
+            is_direct_human: user.kind == UserKind::Human,
             text: &input.text,
             file_ids: &input.file_ids,
             context: PromptContext {

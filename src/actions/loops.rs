@@ -509,6 +509,7 @@ async fn start_run(loop_: Loop) -> laravel::Result<Uuid> {
         loop_.workspace_id,
         loop_.owner_id,
         NewSession {
+            is_direct_human: false,
             project_id: loop_.project_id,
             agent_id,
             text: loop_.instructions,
@@ -582,7 +583,7 @@ fn ensure_can_run(agent_id: Option<Uuid>, instructions: &str) -> laravel::Result
     Ok(agent_id)
 }
 
-fn today_in_timezone(timezone: &str) -> laravel::Result<Date> {
+pub(crate) fn today_in_timezone(timezone: &str) -> laravel::Result<Date> {
     Ok(laravel::now()
         .timestamp()
         .to_zoned_datetime(TimeZone::get(timezone)?)

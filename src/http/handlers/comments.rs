@@ -60,7 +60,7 @@ pub async fn index(
         }
     }
 
-    Ok(Json(subject_comments(workspace.id, subject).await?))
+    Ok(Json(subject_comments(workspace.id, subject, u64::MAX).await?))
 }
 
 pub async fn store(

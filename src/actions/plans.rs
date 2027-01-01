@@ -17,12 +17,13 @@ use laravel::db::{self, Transaction};
 use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
+use laravel::validation::{Sometimes, invalid};
 use serde::Serialize;
 
 use crate::actions::agent_sessions::{MemberRef, NewSession, start_session};
 use crate::actions::members::lock_workspace;
 use crate::actions::mockups::move_plan_mockups;
-use crate::actions::projects::{ProjectScope, ProjectView, ensure_project, projects_by_id};
+use crate::actions::projects::{ProjectScope, ProjectView, ensure_project, find_project, projects_by_id};
 use crate::models::{
     AgentSession, Epic, Hue, Issue, IssueRelation, Plan, PlanItem, PlanItemKind, Project, RelationKind, Status,
     StatusCategory, User,
@@ -362,11 +363,37 @@ async fn save(tx: &mut Transaction<'_>, plan: &mut Plan, action: Action) -> lara
     Ok(())
 }
 
+/// For a project that a person chose: it has to be one they reach, and what exists already stays in its project.
+async fn ensure_can_move(
+    plan: &Plan,
+    rows: &[PlanItem],
+    project_id: Uuid,
+    scope: &ProjectScope,
+) -> laravel::Result<()> {
+    if !scope.allows(project_id) || find_project(plan.workspace_id, project_id).await?.is_none() {
+        invalid!(project_id => "The project does not exist in this workspace.");
+    }
+    let has_project = rows
+        .iter()
+        .any(|row| row.issue_id.is_some() || (row.epic_id.is_some() && row.deleted_at.is_none()));
+    if has_project && plan.project_id != Some(project_id) {
+        invalid!(project_id => "This plan's epics and issues are in another project.");
+    }
+
+    Ok(())
+}
+
 /// Screens and the chat of a plan work in its project, so they move with it.
 async fn move_plan(tx: &mut Transaction<'_>, plan: &mut Plan, project_id: Uuid) -> laravel::Result<()> {
     if plan.project_id == Some(project_id) {
         return Ok(());
     }
+    // A removed row keeps its link for Undo, but not to an epic of a project the plan leaves.
+    PlanItem::query()
+        .filter(PlanItem::plan_id.eq(plan.id) & PlanItem::deleted_at.is_not_null())
+        .update()
+        .epic_id(None::<Uuid>)
+        .await?;
     let mut changes = move_plan_mockups(tx, plan, project_id).await?;
     let session_ids: Vec<Uuid> = AgentSession::query()
         .filter(AgentSession::workspace_id.eq(plan.workspace_id) & AgentSession::plan_id.eq(plan.id))
@@ -487,9 +514,10 @@ pub async fn start_plan_session(
 
 #[laravel::input]
 #[validate(authenticated)]
-pub struct PlanRename {
+pub struct PlanUpdate {
     #[validate(required, max_length(255), NoHiddenCharacters)]
-    pub title: String,
+    pub title: Sometimes<String>,
+    pub project_id: Option<Uuid>,
 }
 
 /// An issue added to a plan without a name put it in an epic without a name.
@@ -505,19 +533,25 @@ async fn name_unnamed_epics(plan: &Plan, title: &str) -> laravel::Result<()> {
     Ok(())
 }
 
-pub async fn rename_plan(
+pub async fn update_plan(
     workspace_id: Uuid,
     plan_id: Uuid,
-    title: String,
+    input: PlanUpdate,
     scope: &ProjectScope,
 ) -> laravel::Result<PlanView> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut plan = find_plan(workspace_id, plan_id, scope, false).await?;
-        if plan.title == UNTITLED {
-            name_unnamed_epics(&plan, &title).await?;
+        if let Some(project_id) = input.project_id {
+            ensure_can_move(&plan, &plan_rows(&plan).await?, project_id, scope).await?;
+            move_plan(tx, &mut plan, project_id).await?;
         }
-        update!(plan { title }).await?;
+        if let Sometimes::Present(title) = input.title {
+            if plan.title == UNTITLED {
+                name_unnamed_epics(&plan, &title).await?;
+            }
+            update!(plan { title }).await?;
+        }
         save(tx, &mut plan, Action::Update).await?;
 
         plan_view(plan).await
