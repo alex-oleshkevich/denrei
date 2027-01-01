@@ -24,7 +24,7 @@ export const IssueRelationsSection = memo(function IssueRelationsSection({
 }: SectionProps) {
     const { open, openChange } = usePickerOpen(pickers)
     const isMobile = useIsMobile()
-    const change = useAgentChange(issue_id)
+    const change = useAgentChange("issue_relations", issue_id)
     const { relations, isLoading, hasError, retry, add, remove } = useIssueRelations(workspace, project_id, issue_id)
     const onRemove = useCallback(
         (kind: AddableRelationKind, other: RelatedIssue) =>
