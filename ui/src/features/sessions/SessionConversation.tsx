@@ -22,7 +22,7 @@ export type SessionConversationProps = {
     session: SessionDetail
     actions: Pick<
         ReturnType<typeof useSession>,
-        "onSend" | "onSteer" | "onChangeMessage" | "onRemoveMessage" | "onAnswer" | "onRelease"
+        "onSend" | "onSteer" | "onChangeMessage" | "onRemoveMessage" | "onAnswer" | "onRelease" | "onOptions"
     >
     newSession: { label: string; render: ReactElement }
     /** Sits between the waiting messages and the message box. */
@@ -128,6 +128,7 @@ export function SessionConversation({
                                 actions.onChangeMessage(entry_id, input).catch(rethrowWithToast)
                             }
                             onEditEnd={() => setEditing(undefined)}
+                            onOptions={(options) => actions.onOptions(options).catch(rethrowWithToast)}
                         />
                     </div>
                 </div>

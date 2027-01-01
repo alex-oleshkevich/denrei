@@ -1,4 +1,5 @@
 import { Composer, type ComposerDraft, type ComposerHandle } from "@denrei/kit/components/app/composer"
+import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
@@ -19,7 +20,17 @@ import type { SendMode } from "@/commands/registry"
 import { ApiError } from "@/lib/api"
 import { sessionDraft } from "@/lib/carried-text"
 import { PromptAttachments } from "./PromptAttachments"
-import { agentNameOf, isRunnerOnline, type PromptEntry, type SendInput, type SessionDetail } from "./sessions-data"
+import { AgentChip, ChoiceChip } from "./SessionChips"
+import {
+    ASSISTANT_EFFORTS,
+    agentNameOf,
+    isRunnerOnline,
+    type PromptEntry,
+    type SendInput,
+    type SessionDetail,
+    useAgentChoices,
+    useProviderModels,
+} from "./sessions-data"
 import { ATTACHMENT_ACCEPT, useAttachments } from "./use-attachments"
 
 const SEND_MODE_KEY = "session-send-mode"
@@ -67,7 +78,71 @@ export type SessionDockProps = {
     /** What the message is about, above the text. */
     context?: ReactNode
     draft?: ComposerDraft
+    onOptions?: (options: { agent_id?: string; model: string | null; effort: string | null }) => Promise<void>
     ref?: Ref<SessionDockHandle>
+}
+
+type AssistantOptionsProps = {
+    workspace: string
+    session: SessionDetail
+    disabled: boolean
+    onOptions: NonNullable<SessionDockProps["onOptions"]>
+}
+
+function AssistantOptions({ workspace, session, disabled, onOptions }: AssistantOptionsProps) {
+    const { agents, agentsState } = useAgentChoices(workspace)
+    const models = useProviderModels(workspace, session.provider_id)
+    const [pending, setPending] = useState(false)
+    const busy = useRef(false)
+    const change = async (options: Parameters<AssistantOptionsProps["onOptions"]>[0]) => {
+        if (busy.current) return
+        busy.current = true
+        setPending(true)
+        try {
+            await onOptions(options)
+        } catch {
+            // The caller reports the failure.
+        } finally {
+            busy.current = false
+            setPending(false)
+        }
+    }
+    if (!session.agent) return null
+    const isDisabled = disabled || pending
+    return (
+        <>
+            <AgentChip
+                agents={agents.filter((agent) => agent.is_assistant)}
+                value={session.agent.user_id}
+                disabled={isDisabled || agentsState !== "ready"}
+                onChange={(agent_id) => {
+                    if (agent_id === session.agent?.user_id) return
+                    void change({ agent_id, model: null, effort: null })
+                }}
+            />
+            <OptionSelect
+                label="Model"
+                value={session.model ?? ""}
+                options={(models.data ?? []).map((choice) => ({ value: choice.id, label: choice.name }))}
+                onChange={(model) => {
+                    void change({ model, effort: session.effort })
+                }}
+                disabled={isDisabled}
+                allowCustom
+                placeholder="Choose model"
+            />
+            <ChoiceChip
+                title="Effort"
+                defaultLabel="Default effort"
+                choices={ASSISTANT_EFFORTS}
+                value={session.effort}
+                onChange={(effort) => {
+                    void change({ model: session.model, effort })
+                }}
+                disabled={isDisabled}
+            />
+        </>
+    )
 }
 
 export function SessionDock({
@@ -80,6 +155,7 @@ export function SessionDock({
     onEditEnd,
     context,
     draft,
+    onOptions,
     ref,
 }: SessionDockProps) {
     const isMobile = useIsMobile()
@@ -220,6 +296,17 @@ export function SessionDock({
             onAddFiles={session.is_assistant ? undefined : files.add}
             accept={ATTACHMENT_ACCEPT}
             commands={session.commands}
+            chips={
+                session.is_assistant &&
+                onOptions && (
+                    <AssistantOptions
+                        workspace={workspace}
+                        session={session}
+                        disabled={session.status === "running" || Boolean(editing)}
+                        onOptions={onOptions}
+                    />
+                )
+            }
         />
     )
 }

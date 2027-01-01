@@ -68,9 +68,9 @@ async fn anthropic_continues_after_parallel_tools(_app: Application) {
 // WHEN the owner asks for its models
 // THEN the two usable models arrive sorted by name, the unnamed one named by its id
 // AND when the provider answers 401 the reply is 502, not 401
-// AND a member, or an owner through another workspace, reads nothing.
+// AND a member can list models only after an assistant uses the provider; another workspace cannot.
 #[laravel::test(app = app_allowing_private_urls)]
-async fn only_a_manager_lists_the_models_of_a_provider(app: Application) {
+async fn members_list_models_only_for_a_configured_assistant(app: Application) {
     let owner = a_user("ada@example.com").await;
     let member = a_user("member@example.com").await;
     let workspace = a_workspace(&owner, "acme").await;
@@ -91,6 +91,7 @@ async fn only_a_manager_lists_the_models_of_a_provider(app: Application) {
         .route("/refused/models", get(|| async { StatusCode::UNAUTHORIZED }));
     tokio::spawn(async move { axum::serve(listener, server).await });
     let mut urls = Vec::new();
+    let mut provider_ids = Vec::new();
     for path in ["v1", "refused"] {
         let provider = create!(AiProvider {
             workspace_id: workspace.id,
@@ -101,6 +102,7 @@ async fn only_a_manager_lists_the_models_of_a_provider(app: Application) {
         })
         .await
         .expect("a provider");
+        provider_ids.push(provider.id);
         urls.push(format!("/api/workspaces/acme/ai-providers/{}/models", provider.id));
     }
 
@@ -113,7 +115,13 @@ async fn only_a_manager_lists_the_models_of_a_provider(app: Application) {
         .assert_json_path("1.name", "zeta")
         .assert_json_missing_path("2");
     app.get(&urls[1]).acting_as(&owner).await.assert_status(502);
-    app.get(&urls[0]).acting_as(&member).await.assert_forbidden();
+    app.get(&urls[0]).acting_as(&member).await.assert_not_found();
+    app.post("/api/workspaces/acme/agents")
+        .acting_as(&owner)
+        .json(json!({"name":"Analyst", "provider_id":provider_ids[0], "model":"alpha-1"}))
+        .await
+        .assert_created();
+    app.get(&urls[0]).acting_as(&member).await.assert_ok();
     app.get(urls[0].replace("/acme/", "/beta/"))
         .acting_as(&owner)
         .await
