@@ -4,6 +4,7 @@ use laravel::str::Uuid;
 use serde_json::{Value, json};
 
 use super::{Caller, Denrei, is_read_only, service, web_search};
+use crate::actions::agent_sessions::context::ContextUnavailable;
 use crate::actions::mockups::mockup_by_ref;
 use crate::actions::oauth::app_url;
 use crate::actions::plans::find_plan;
@@ -178,6 +179,7 @@ pub(crate) async fn call(
         projects,
         origin: Origin::Prompt {
             plan_id: plan.map(|plan| plan.id),
+            session_plan_id: session.plan_id,
             prompt_entry_id,
             plan_project_id: plan.and_then(|plan| plan.project_id),
         },
@@ -196,6 +198,11 @@ pub(crate) async fn call(
     };
     let result: Value = serde_json::from_slice(&bytes)?;
     let result = result.get("result").ok_or_else(|| laravel::abort(502))?;
+    if result["isError"] == true
+        && let Some(message) = result["structuredContent"]["context_error"].as_str()
+    {
+        return Err(laravel::Error::new(409, ContextUnavailable(message.to_owned())));
+    }
     let content = result.get("structuredContent").unwrap_or(&result["content"]).clone();
     Ok(Some((content, result["isError"] == true)))
 }

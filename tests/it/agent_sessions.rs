@@ -6,7 +6,9 @@ use crate::common::agents;
 
 use app::actions::agent_sessions::close_idle_sessions;
 use app::actions::files::{MAX_ATTACHMENTS_PER_MESSAGE, SESSION_IMAGE_LIMIT_BYTES, TEXT_LIMIT_BYTES, sweep_files};
+use app::actions::plans::replies::{Author, Origin};
 use app::actions::runners::delete_runner;
+use app::actions::session_questions::ask_question;
 use app::jobs::assistant::{RunAssistant, recover_interrupted_turns};
 use app::jobs::email_agent_stopped::EmailAgentStopped;
 use app::models::{
@@ -421,6 +423,86 @@ async fn an_assistant_asks_and_the_starter_gets_an_email(app: Application) {
     let session = AgentSession::find_or_fail(session_id).await.expect("a session");
     assert_eq!(session.status, SessionStatus::Asking);
     queue.assert_pushed_where::<EmailAgentStopped>(|job| job.session_id == session_id);
+}
+
+#[laravel::test]
+async fn assistant_answers_inherit_the_question_context(app: Application) {
+    let _queue = queue::fake();
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let agent = an_assistant(&app, &ada, "https://example.com/v1").await;
+    let page = app
+        .post("/api/workspaces/acme/pages")
+        .acting_as(&ada)
+        .json(json!({"title":"Release checklist"}))
+        .await
+        .assert_created()
+        .json();
+    let workspace_id = acme.id;
+    let agent_id: Uuid = serde_json::from_value(agent["user_id"].clone()).expect("an agent id");
+    for is_legacy in [false, true] {
+        let session = app
+            .post(sessions_url("acme"))
+            .acting_as(&ada)
+            .json(json!({
+                "text":"Review this", "file_ids":[], "agent_id":agent_id,
+                "page_id":page["page_id"], "plan_id":null, "selected_text":"Release date",
+            }))
+            .await
+            .assert_created()
+            .json();
+        mark_sent(&session).await;
+        let session_id = session_row(&session).await.id;
+        let prompt_entry_id = serde_json::from_value(session["prompt_entry_id"].clone()).expect("a prompt id");
+        let origin = Origin::Prompt {
+            plan_id: None,
+            session_plan_id: None,
+            prompt_entry_id,
+            plan_project_id: None,
+        };
+        ask_question(
+            &Author {
+                workspace_id,
+                agent_id,
+                origin,
+            },
+            None,
+            "Which date?",
+            vec![],
+            None,
+        )
+        .await
+        .expect("an open question");
+        let mut question = SessionEntry::first_where(
+            SessionEntry::session_id.eq(session_id) & SessionEntry::kind.eq(SessionEntryKind::Question),
+        )
+        .await
+        .expect("a lookup")
+        .expect("a question");
+        assert_eq!(question.body["prompt_entry_id"], json!(prompt_entry_id));
+        if is_legacy {
+            let mut body = question.body.take();
+            body.as_object_mut().expect("a question body").remove("prompt_entry_id");
+            update!(question { body }).await.expect("a legacy question");
+        }
+
+        let mut answer = json!({"text":"Friday","file_ids":[],"plan_id":uuid()});
+        if !is_legacy {
+            answer["question_id"] = json!(question.id);
+        }
+        let entry = app
+            .post(format!("{}/messages", session_target(&session)))
+            .acting_as(&ada)
+            .json(answer)
+            .await
+            .assert_status(202)
+            .json();
+        let entry_id = serde_json::from_value::<Uuid>(entry["entry_id"].clone()).expect("an entry id");
+        let stored = SessionEntry::find_or_fail(entry_id).await.expect("an answer");
+        assert_eq!(stored.body["page_id"], page["page_id"]);
+        assert_eq!(stored.body["selected_text"], "Release date");
+        assert_eq!(stored.body["context_plan_id"], Value::Null);
+    }
 }
 
 // The model learns which page a message is about, and only from the workspace of that page.

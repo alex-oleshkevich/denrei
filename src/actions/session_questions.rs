@@ -28,7 +28,10 @@ pub async fn ask_question(
     } else {
         Some(ensure_valid(&options, recommended)?)
     };
-    let body = json!({ "question": question, "options": options, "recommended": recommended, "answer": null });
+    let mut body = json!({ "question": question, "options": options, "recommended": recommended, "answer": null });
+    if let Origin::Prompt { prompt_entry_id, .. } = author.origin {
+        body["prompt_entry_id"] = json!(prompt_entry_id);
+    }
     let workspace_id = author.workspace_id;
 
     db::transaction(async |tx| {

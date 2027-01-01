@@ -72,6 +72,7 @@ pub enum Origin {
     /// An assistant of this server, which knows the prompt that it answers.
     Prompt {
         plan_id: Option<Uuid>,
+        session_plan_id: Option<Uuid>,
         prompt_entry_id: Uuid,
         plan_project_id: Option<Uuid>,
     },

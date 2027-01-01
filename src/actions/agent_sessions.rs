@@ -10,6 +10,9 @@ use laravel::validation::{Sometimes, invalid};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+pub(crate) mod context;
+
+use self::context::{SNAPSHOT_FIELDS, inherit_answer_context};
 use crate::actions::activity::record_activity;
 use crate::actions::agents::{agent_setting, find_active_agent};
 use crate::actions::files::{attach_files_to_entry, attachable_files, detach_files_from_entry};
@@ -614,19 +617,10 @@ pub async fn change_prompt(
                 json!(is_direct_text && User::find_or_fail(editor_id).await?.kind == UserKind::Human);
             detach_files_from_entry(entry.id, &file_ids).await?;
             attach_files_to_entry(entry.id, &files).await?;
-            for field in [
-                CONTEXT_PLAN_ID,
-                "context_author_id",
-                PLAN_ITEM_IDS,
-                PAGE_ID,
-                "page_project_id",
-                "page_parent_id",
-                SELECTED_TEXT,
-                QUESTION,
-                "is_delegation",
-                "plan_project_id",
-                "attached_plan_id",
-            ] {
+            for field in SNAPSHOT_FIELDS
+                .into_iter()
+                .chain([QUESTION, "is_delegation", "attached_plan_id"])
+            {
                 if let Some(value) = entry.body.get(field) {
                     body[field] = value.clone();
                 }
@@ -1242,11 +1236,12 @@ async fn append_prompt(
     } else {
         Vec::new()
     };
-    let question = if is_person {
-        open_question(workspace_id, session.id).await?
-    } else {
-        None
-    };
+    let question =
+        if is_person && (session.provider_id.is_none() || prompt.is_direct_human || prompt.question_id.is_some()) {
+            open_question(workspace_id, session.id).await?
+        } else {
+            None
+        };
     let (queue_position, steer) = if is_steer {
         (steer_position(&waiting), Some(SteerState::Requested))
     } else if question.is_some() {
@@ -1254,13 +1249,12 @@ async fn append_prompt(
     } else {
         (waiting.last().map_or(0, |last| last.queue_position + 1), None)
     };
-    let mut body = with_context(
-        &session,
-        user_id,
-        prompt_body(&session, prompt.text, files)?,
-        &prompt.context,
-    )
-    .await?;
+    let mut body = prompt_body(&session, prompt.text, files)?;
+    if let Some(question) = question.as_ref().filter(|_| session.provider_id.is_some()) {
+        inherit_answer_context(&session, question, &mut body).await?;
+    } else {
+        body = with_context(&session, user_id, body, &prompt.context).await?;
+    }
     body["direct_human"] = json!(prompt.is_direct_human);
     if let Some(question) = &question {
         body[QUESTION] = json!({ "entry_id": question.id, "text": question.body["question"] });
@@ -1918,16 +1912,12 @@ async fn entry_views(entries: Vec<SessionEntry>) -> laravel::Result<Vec<Value>> 
                 SessionEntryKind::Prompt => {
                     view.remove("usage_recorded");
                     view.remove("tool_write_started");
-                    view.remove(CONTEXT_PLAN_ID);
-                    view.remove("context_author_id");
-                    view.remove("plan_project_id");
-                    view.remove("page_project_id");
-                    view.remove("page_parent_id");
+                    for field in SNAPSHOT_FIELDS.into_iter().filter(|field| *field != PLAN_ITEM_IDS) {
+                        view.remove(field);
+                    }
                     view.remove("pull_request");
                     view.remove("is_delegation");
                     view.remove(QUESTION);
-                    view.remove(PAGE_ID);
-                    view.remove(SELECTED_TEXT);
                     view.insert("author".into(), author);
                     view.insert("is_queued".into(), json!(entry.sent_at.is_none()));
                     view.insert("queue_position".into(), json!(entry.queue_position));
@@ -1937,6 +1927,7 @@ async fn entry_views(entries: Vec<SessionEntry>) -> laravel::Result<Vec<Value>> 
                     view.insert("by".into(), author);
                 }
                 SessionEntryKind::Question => {
+                    view.remove("prompt_entry_id");
                     if let Some(answer) = view.get_mut("answer").filter(|answer| answer.is_object()) {
                         let by = answerer_id(answer).and_then(|user_id| people.get(&user_id));
                         *answer = json!({ "text": answer["text"], "by": by });

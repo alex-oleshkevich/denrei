@@ -98,7 +98,13 @@ async fn checked_source(plan: &Plan, source: &FactSource) -> laravel::Result<Fac
         (Some(entry_id), None) => {
             let found = db::query!(
                 "SELECT 1 FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id AND s.workspace_id = e.workspace_id \
-                 WHERE e.workspace_id = {plan.workspace_id} AND e.id = {entry_id} AND s.plan_id = {plan.id} AND e.kind IN ('prompt', 'reply')"
+                 WHERE e.workspace_id = {plan.workspace_id} AND e.id = {entry_id} AND e.kind IN ('prompt', 'reply') AND
+                 CASE
+                    WHEN e.body ->> 'attached_plan_id' IS NOT NULL THEN e.body ->> 'attached_plan_id'
+                    WHEN e.body ? 'context_plan_id' THEN e.body ->> 'context_plan_id'
+                    WHEN e.body ->> 'page_id' IS NOT NULL THEN NULL
+                    ELSE s.plan_id::text
+                 END = {plan.id}::uuid::text"
             )
             .scalar::<i32>()
             .await?;

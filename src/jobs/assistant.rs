@@ -6,13 +6,13 @@ use laravel::queue::{Queueable, job};
 use laravel::str::{Uuid, uuid7};
 use serde_json::{Value, json};
 
+use crate::actions::agent_sessions::context::{ContextUnavailable, turn_context};
 use crate::actions::agent_sessions::{
     CONTEXT_PLAN_ID, entry_change, find_session, page_note, session_change, waiting_prompts,
 };
 use crate::actions::agents::{agent_setting, find_active_agent};
 use crate::actions::loops::today_in_timezone;
 use crate::actions::members::lock_workspace;
-use crate::actions::pages::find_page;
 use crate::actions::plans::note::{message_note, plan_note, references_note, selection_note};
 use crate::actions::plans::{find_plan, insert_draft, pin_waiting_prompts, plan_change};
 use crate::actions::projects::{ProjectScope, find_project};
@@ -21,11 +21,10 @@ use crate::actions::session_questions::resting_status;
 use crate::actions::{assistant_code, inference, web_fetch};
 use crate::http::agent_skill::PLANNING_GUIDE;
 use crate::http::mcp::assistant;
-use crate::http::principal::is_active_member;
 use crate::jobs::email_agent_stopped::EmailAgentStopped;
 use crate::models::{
-    AgentSession, AiProvider, Mockup, Plan, PlanItem, PlanItemKind, SessionEntry, SessionEntryKind, SessionErrorReason,
-    SessionStatus, User, UserKind, Workspace,
+    AgentSession, AiProvider, Plan, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, User, UserKind,
+    Workspace,
 };
 use crate::sync::{Action, record_change};
 
@@ -48,129 +47,6 @@ fn on_one_line(name: &str) -> String {
 pub struct RunAssistant {
     pub workspace_id: Uuid,
     pub session_id: Uuid,
-}
-
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-struct ContextUnavailable(&'static str);
-
-fn unavailable(message: &'static str) -> laravel::Error {
-    laravel::Error::new(409, ContextUnavailable(message))
-}
-
-async fn check_board_selection(plan: &Plan, body: &Value) -> laravel::Result<()> {
-    let Some(items) = body["plan_item_ids"].as_array() else {
-        return Ok(());
-    };
-    let missing = || unavailable("A selected board item was moved, deleted, or is no longer accessible.");
-    let (mut item_ids, mut parts) = (Vec::new(), Vec::new());
-    for item in items {
-        let item = item.as_str().ok_or_else(missing)?;
-        if let Some((id, part)) = item.split_once('/') {
-            parts.push((id.parse::<Uuid>().map_err(|_| missing())?, part));
-        } else {
-            item_ids.push(item.parse::<Uuid>().map_err(|_| missing())?);
-        }
-    }
-
-    let part_mockup_ids: Vec<Uuid> = parts.iter().map(|(id, _)| *id).collect();
-    let rows = PlanItem::query()
-        .filter(
-            PlanItem::workspace_id.eq(plan.workspace_id)
-                & PlanItem::plan_id.eq(plan.id)
-                & PlanItem::deleted_at.is_null()
-                & PlanItem::kind.is_not_in([PlanItemKind::Epic, PlanItemKind::Fact])
-                & (PlanItem::id.is_in(item_ids.clone()) | PlanItem::mockup_id.is_in(part_mockup_ids)),
-        )
-        .get()
-        .await?;
-    let mockup_ids: Vec<Uuid> = rows.iter().filter_map(|row| row.mockup_id).collect();
-    let mockups = Mockup::query()
-        .filter(
-            Mockup::workspace_id.eq(plan.workspace_id)
-                & Mockup::plan_id.eq(plan.id)
-                & Mockup::deleted_at.is_null()
-                & Mockup::id.is_in(mockup_ids),
-        )
-        .get()
-        .await?;
-    let items_exist = item_ids.into_iter().all(|id| {
-        rows.iter().any(|row| {
-            row.id == id
-                && match row.kind {
-                    PlanItemKind::Draft => row.x.is_some(),
-                    PlanItemKind::Screen => mockups.iter().any(|mockup| row.mockup_id == Some(mockup.id)),
-                    _ => true,
-                }
-        })
-    });
-    let parts_exist = parts.into_iter().all(|(id, part)| {
-        mockups
-            .iter()
-            .any(|mockup| mockup.id == id && mockup.parts.as_ref().is_some_and(|parts| parts.0.contains_key(part)))
-    });
-    if !items_exist || !parts_exist {
-        return Err(missing());
-    }
-
-    Ok(())
-}
-
-async fn turn_context(session: &AgentSession, prompt: &SessionEntry) -> laravel::Result<Option<Plan>> {
-    let body = &prompt.body;
-    let board_id = body.get(CONTEXT_PLAN_ID);
-    let plan_id = match (body["attached_plan_id"].as_str(), board_id) {
-        (Some(id), _) => id.parse::<Uuid>().ok(),
-        (None, Some(board)) => board.as_str().and_then(|id| id.parse::<Uuid>().ok()),
-        (None, None) if body["page_id"].is_string() => None,
-        (None, None) => session.plan_id,
-    };
-    let page_id = body["page_id"].as_str().and_then(|id| id.parse().ok());
-    if page_id.is_some() || plan_id.is_some() {
-        let author_id = body["context_author_id"]
-            .as_str()
-            .and_then(|id| id.parse::<Uuid>().ok())
-            .or(prompt.author_id)
-            .ok_or_else(|| unavailable("The sender no longer has access to this context."))?;
-        if !is_active_member(session.workspace_id, author_id).await? {
-            return Err(unavailable("The sender no longer has access to this context."));
-        }
-    }
-
-    if let Some(page_id) = page_id {
-        let page = find_page(session.workspace_id, page_id).await?;
-        if page.is_none_or(|page| {
-            page.deleted_at.is_some()
-                || session.project_id.is_some_and(|id| page.project_id != Some(id))
-                || body
-                    .get("page_project_id")
-                    .is_some_and(|id| *id != json!(page.project_id))
-                || body
-                    .get("page_parent_id")
-                    .is_some_and(|id| *id != json!(page.parent_id))
-        }) {
-            return Err(unavailable(
-                "The selected page was moved, deleted, or is no longer accessible.",
-            ));
-        }
-    }
-    let Some(plan_id) = plan_id else {
-        return Ok(None);
-    };
-    let plan = Plan::first_where(
-        Plan::workspace_id.eq(session.workspace_id) & Plan::id.eq(plan_id) & Plan::deleted_at.is_null(),
-    )
-    .await?
-    .filter(|plan| {
-        body.get("plan_project_id")
-            .is_none_or(|id| *id == json!(plan.project_id))
-    })
-    .ok_or_else(|| unavailable("The selected plan was moved, deleted, or is no longer accessible."))?;
-    if board_id.is_some() {
-        check_board_selection(&plan, body).await?;
-    }
-
-    Ok(Some(plan))
 }
 
 impl RunAssistant {
@@ -342,6 +218,7 @@ impl RunAssistant {
             )
             .await?
             .ok_or_else(|| laravel::abort(404))?;
+            turn_context(&session, &prompt).await?;
             let mut body = prompt.body.take();
             let author_id = prompt.author_id.ok_or_else(|| laravel::abort(403))?;
             let text = body["text"].as_str().unwrap_or_default();
@@ -551,6 +428,7 @@ impl RunAssistant {
         };
         let (content, is_refused) = match result {
             Ok((value, is_refused)) => (value.to_string(), is_refused),
+            Err(error) if error.downcast_ref::<ContextUnavailable>().is_some() => return Err(error),
             Err(_) => ("Tool unavailable or access denied.".to_owned(), true),
         };
         if content.len() > MAX_TOOL_BYTES {

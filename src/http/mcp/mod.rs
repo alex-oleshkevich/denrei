@@ -45,6 +45,7 @@ use rmcp::{ErrorData, RoleServer, ServerHandler};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use crate::actions::agent_sessions::context::{ASSISTANT_WRITE_PROMPT, ContextUnavailable};
 use crate::actions::issues::{PRIORITY_NAMES, find_issue_by_key, project_statuses};
 use crate::actions::labels::{ensure_label_cap, usable_labels};
 use crate::actions::links::resolve_page_titles;
@@ -88,10 +89,16 @@ pub async fn serve(request: Request) -> Response {
     Response::from_http(service().handle(request.into_http()).await.map(Body::new))
 }
 
-struct ToolError(String);
+enum ToolError {
+    Message(String),
+    ContextUnavailable(String),
+}
 
 impl From<laravel::Error> for ToolError {
     fn from(error: laravel::Error) -> Self {
+        if let Some(context) = error.downcast_ref::<ContextUnavailable>() {
+            return Self::ContextUnavailable(context.0.clone());
+        }
         if let Some(invalid) = error.downcast_ref::<InvalidInput>() {
             let messages: Vec<String> = invalid
                 .errors()
@@ -99,18 +106,18 @@ impl From<laravel::Error> for ToolError {
                 .map(|(field, messages)| format!("{field}: {}", messages.join(" ")))
                 .collect();
 
-            return Self(messages.join("; "));
+            return Self::Message(messages.join("; "));
         }
 
         match error.status() {
-            StatusCode::NOT_FOUND => Self("Not found.".to_owned()),
-            StatusCode::FORBIDDEN => Self("Forbidden.".to_owned()),
-            StatusCode::CONFLICT => Self(error.to_string()),
-            StatusCode::TOO_MANY_REQUESTS => Self("Too many requests. Try again later.".to_owned()),
+            StatusCode::NOT_FOUND => Self::Message("Not found.".to_owned()),
+            StatusCode::FORBIDDEN => Self::Message("Forbidden.".to_owned()),
+            StatusCode::CONFLICT => Self::Message(error.to_string()),
+            StatusCode::TOO_MANY_REQUESTS => Self::Message("Too many requests. Try again later.".to_owned()),
             _ => {
                 tracing::error!(%error, "mcp tool failed");
 
-                Self("Something went wrong.".to_owned())
+                Self::Message("Something went wrong.".to_owned())
             }
         }
     }
@@ -124,7 +131,11 @@ impl From<laravel::validation::ValidationError> for ToolError {
 
 impl IntoCallToolResult for ToolError {
     fn into_call_tool_result(self) -> Result<CallToolResponse, ErrorData> {
-        Ok(CallToolResult::error(vec![ContentBlock::text(self.0)]).into())
+        let result = match self {
+            Self::Message(message) => CallToolResult::error(vec![ContentBlock::text(message)]),
+            Self::ContextUnavailable(message) => CallToolResult::structured_error(json!({"context_error": message})),
+        };
+        Ok(result.into())
     }
 }
 
@@ -203,7 +214,7 @@ fn invalid_cursor() -> ToolError {
 }
 
 fn invalid(message: impl Into<String>) -> ToolError {
-    ToolError(message.into())
+    ToolError::Message(message.into())
 }
 
 fn not_found() -> ToolError {
@@ -521,7 +532,7 @@ impl ServerHandler for Denrei {
                 return Ok(CallToolResult::error(vec![ContentBlock::text(READ_ONLY_MESSAGE)]).into());
             }
             if let Some(message) = unknown_arguments(tool, request.arguments.as_ref()) {
-                return ToolError(message).into_call_tool_result();
+                return ToolError::Message(message).into_call_tool_result();
             }
         }
 
@@ -530,15 +541,24 @@ impl ServerHandler for Denrei {
             Some(caller) => caller.user_id,
             None => principal(&context)?.user.id,
         };
-        let is_assistant = assistant(&context).is_some();
+        let assistant = assistant(&context);
         let is_write = self
             .tool_router
             .get(&request.name)
             .is_some_and(|tool| !is_read_only(tool));
+        let prompt = assistant.and_then(|caller| match caller.origin {
+            Origin::Prompt { prompt_entry_id, .. } if is_write => Some((caller.workspace_id, prompt_entry_id)),
+            _ => None,
+        });
+        let is_assistant = assistant.is_some();
         let call = self.tool_router.call(ToolCallContext::new(self, request, context));
         let call = self.context.clone().scope(written_by(writer_id, call));
         if is_assistant {
-            ASSISTANT_WRITE.scope(is_write, call).await
+            let call = ASSISTANT_WRITE.scope(is_write, call);
+            match prompt {
+                Some(prompt) => ASSISTANT_WRITE_PROMPT.scope(prompt, call).await,
+                None => call.await,
+            }
         } else {
             call.await
         }
