@@ -2,6 +2,7 @@ import type { ComposerHandle } from "@denrei/kit/components/app/composer"
 import { RemovableChips } from "@denrei/kit/components/app/removable-chips"
 import { Button } from "@denrei/kit/components/ui/button"
 import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
+import { toast } from "@denrei/kit/components/ui/toast"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { type Ref, type RefObject, useCallback, useImperativeHandle, useMemo, useRef, useState } from "react"
 import { commandActions, type PlanTab, usePageCommandContext } from "@/commands"
@@ -104,20 +105,24 @@ export type PlanChatProps = {
     onShow?: (reply: PlanReply) => void
 }
 
-function usePlanUndo(workspace: string, planId: string | undefined) {
+function usePlanUndo(workspace: string, planId: string | undefined, isDirty?: (id: string) => boolean) {
     const replies = usePlanReplies(workspace, planId) ?? NO_REPLIES
-    const { undoReply } = usePlanActions(workspace)
+    const { shown, undoReply } = usePlanActions(workspace)
     const undoing = useRef(new Set<string>())
     const undo = useCallback(
         (change_id: string) => {
             if (!planId || undoing.current.has(change_id)) return
+            if (!shown(planId) || isDirty?.(planId)) {
+                toast.add({ title: "Wait for the plan to finish loading or saving before you undo.", type: "error" })
+                return
+            }
             undoing.current.add(change_id)
             undoReply(planId, change_id).then(reportUndoneReply, (failure) => {
                 undoing.current.delete(change_id)
                 reportFailure(failure)
             })
         },
-        [undoReply, planId],
+        [undoReply, planId, shown, isDirty],
     )
 
     return { replies, undo }
@@ -208,17 +213,17 @@ export function usePlanDiscussion(
     conversation: RefObject<SessionConversationHandle | null>,
     {
         onShow,
-        visible = true,
-        withRound = true,
+        roundPlanId,
+        isDirty,
     }: {
         onShow?: PlanChatProps["onShow"]
-        visible?: boolean
-        withRound?: boolean
-    } = {},
+        roundPlanId: string | undefined
+        isDirty?: (id: string) => boolean
+    },
 ) {
     const isMobile = useIsMobile()
-    const { replies, undo: onUndo } = usePlanUndo(workspace, planId)
-    const { questions, answer, end } = usePlanRound(workspace, withRound ? planId : undefined)
+    const { replies, undo: onUndo } = usePlanUndo(workspace, planId, isDirty)
+    const { questions, answer, end } = usePlanRound(workspace, roundPlanId)
     const { inChat, outside } = useMemo(
         () => (session ? splitReplies(replies, session) : { inChat: NO_REPLIES, outside: NO_REPLIES }),
         [replies, session],
@@ -244,7 +249,7 @@ export function usePlanDiscussion(
         [inChat, actionsOf],
     )
     const newest = inChat[0]
-    usePageCommandContext({ planReply: visible && newest ? actionsOf(newest) : undefined })
+    usePageCommandContext({ planReply: newest ? actionsOf(newest) : undefined })
 
     const endRound = async (how: RoundEnd, shown: readonly RoundQuestion[]) => {
         await end(how, shown)
@@ -278,7 +283,10 @@ function RunningChat({
     const sessionState = useSession(workspace, sessionId)
     const { session, notFound, onStop, onRelease } = sessionState
     const hasEnded = notFound || session?.status === "closed"
-    const { turnEnds, outsideChanges, round } = usePlanDiscussion(workspace, planId, session, conversation, { onShow })
+    const { turnEnds, outsideChanges, round } = usePlanDiscussion(workspace, planId, session, conversation, {
+        roundPlanId: planId,
+        onShow,
+    })
     usePageCommandContext({
         planChat: hasEnded
             ? { startNew: onNewChat }
@@ -300,7 +308,10 @@ function RunningChat({
                     session={session}
                     turnEnds={turnEnds}
                     actions={sessionState}
-                    about={{ plan_item_ids: selection.map(({ item_id }) => item_id) }}
+                    about={{
+                        plan_id: session.is_assistant ? planId : undefined,
+                        plan_item_ids: selection.map(({ item_id }) => item_id),
+                    }}
                     context={selection.length > 0 && <SelectionChips selection={selection} onSelect={onSelect} />}
                     newSession={{ label: "New chat", render: <button type="button" onClick={onNewChat} /> }}
                     beforeDock={

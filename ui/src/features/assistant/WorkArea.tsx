@@ -78,6 +78,7 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
     const [keptPlan, setKeptPlan] = useState<string>()
     const [confirming, setConfirming] = useState(false)
     const [pending] = useState<UnsavedTabs>(() => new Map())
+    const isDirty = useCallback((id: string) => [...pending.values()].includes(id), [pending])
     const bar = useRef<HTMLDivElement>(null)
     const { plans, isLoading, error, retry } = usePlans(workspace, picking || tabs.length > 0)
     const titleOf = (id: string) => plans.find((plan) => plan.plan_id === id)?.title ?? "Plan"
@@ -96,11 +97,13 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
 
     const chatKey = chatKeyOf(workspace, session.project?.project_id)
     const docked = useAssistantChat(chatKey) === session.session_id
-    const planId = useAttachedPlan(session, open)
-    const { turnEnds, outsideChanges, round } = usePlanDiscussion(workspace, planId, session, ref, {
-        visible: !chatHidden || active === planId,
+    const attachedPlan = useAttachedPlan(session, open)
+    const activePlan = view === "hidden" ? undefined : active
+    const { turnEnds, outsideChanges, round } = usePlanDiscussion(workspace, activePlan, session, ref, {
+        roundPlanId: attachedPlan,
+        isDirty,
     })
-    const mounted = keptPlan && keptPlan === planId && !tabs.includes(keptPlan) ? [...tabs, keptPlan] : tabs
+    const mounted = keptPlan && keptPlan === attachedPlan && !tabs.includes(keptPlan) ? [...tabs, keptPlan] : tabs
     const select = useCallback((id: string, items: readonly PlanSelection[] | null) => {
         setContexts((current) => {
             if (current[id] === null && !items?.length) return current
@@ -108,7 +111,6 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
         })
     }, [])
 
-    const activePlan = view === "hidden" ? undefined : active
     const subject = activePlan && contexts[activePlan] !== null ? activePlan : null
     const selected = subject ? (contexts[subject] ?? []) : []
     const context = subject && (
@@ -150,7 +152,7 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
                 return next
             })
         }
-        if (active && active === planId) setKeptPlan(active)
+        if (active && active === attachedPlan) setKeptPlan(active)
         const remaining = tabs.filter((id) => id !== active)
         const next = remaining[tabs.indexOf(active ?? "")] ?? remaining.at(-1)
         setTabs(remaining)
@@ -160,7 +162,7 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
     }
 
     const requestClose = () => {
-        if (active && active !== planId && [...pending.values()].includes(active)) setConfirming(true)
+        if (active && active !== attachedPlan && isDirty(active)) setConfirming(true)
         else close()
     }
 
@@ -185,7 +187,7 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
         shouldBlockFn: ({ current, next }) => pending.size > 0 && current.pathname !== next.pathname,
     })
 
-    const target = active ?? planId
+    const target = active ?? attachedPlan
     usePageCommandContext({
         workArea: {
             pick: () => setPicking(true),
@@ -235,7 +237,7 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
                             }}
                             turnEnds={turnEnds}
                             beforeDock={
-                                <Activity mode={activePlan === planId && !chatHidden ? "visible" : "hidden"}>
+                                <Activity mode={activePlan === attachedPlan && !chatHidden ? "visible" : "hidden"}>
                                     {round}
                                 </Activity>
                             }

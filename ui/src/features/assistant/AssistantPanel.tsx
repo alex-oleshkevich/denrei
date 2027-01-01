@@ -7,7 +7,6 @@ import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { Maximize2, Sparkles, SquarePen } from "lucide-react"
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef } from "react"
 import { CommandButton, useIsCommandAvailable, useRunCommand } from "@/commands"
-import { usePlanDiscussion } from "@/features/plans/PlanChat"
 import {
     ChatUnavailable,
     canReleaseQueue,
@@ -192,38 +191,31 @@ function RunningChat({
     const { session, onStop, onRelease } = sessionState
     const conversation = useRef<SessionConversationHandle>(null)
     useFocusOnRequest(conversation, focusRequest, session !== undefined)
-    const planId = useAttachedPlan(session, sessionState.isSending ? undefined : openFull, "dock")
-    const { turnEnds, outsideChanges } = usePlanDiscussion(workspace, planId, session, conversation, {
-        withRound: false,
-    })
+    useAttachedPlan(session, sessionState.isSending ? undefined : openFull, "dock")
 
     if (!session) return <ChatUnavailable {...sessionState} onNewChat={onNewChat} />
 
     return (
-        <>
-            {outsideChanges}
-            <SessionConversation
-                ref={conversation}
-                turnEnds={turnEnds}
-                workspace={workspace}
-                session={session}
-                context={context}
-                draft={draft}
-                actions={sessionState}
-                about={about}
-                onSent={onSent}
-                newSession={{ label: "New chat", render: <button type="button" onClick={onNewChat} /> }}
-                beforeDock={
-                    <div className="flex empty:hidden">
-                        <SessionStop
-                            session={session}
-                            onStop={onStop}
-                            canRelease={canReleaseQueue(session)}
-                            onRelease={onRelease}
-                        />
-                    </div>
-                }
-            />
-        </>
+        <SessionConversation
+            ref={conversation}
+            workspace={workspace}
+            session={session}
+            context={context}
+            draft={draft}
+            actions={sessionState}
+            about={about}
+            onSent={onSent}
+            newSession={{ label: "New chat", render: <button type="button" onClick={onNewChat} /> }}
+            beforeDock={
+                <div className="flex empty:hidden">
+                    <SessionStop
+                        session={session}
+                        onStop={onStop}
+                        canRelease={canReleaseQueue(session)}
+                        onRelease={onRelease}
+                    />
+                </div>
+            }
+        />
     )
 }
