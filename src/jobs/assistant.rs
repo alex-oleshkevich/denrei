@@ -345,7 +345,6 @@ impl RunAssistant {
         if Self::can_read_code(session).await? {
             tools.extend(assistant_code::tools());
         }
-        let mut can_search = true;
         let mut input = 0;
         let mut output = 0;
         for _ in 0..MAX_ROUNDS {
@@ -361,7 +360,6 @@ impl RunAssistant {
                 session.effort.as_deref(),
                 &messages,
                 &tools,
-                &mut can_search,
                 |delta| {
                     text.push_str(&delta);
                     let update = (last.elapsed() >= UPDATE_INTERVAL).then(|| {
@@ -389,11 +387,7 @@ impl RunAssistant {
                 self.reply(prompt, id, text).await?;
             }
             let Some(calls) = turn.message["tool_calls"].as_array() else {
-                if !turn.is_paused {
-                    return Ok((input, output));
-                }
-                messages.push(turn.message);
-                continue;
+                return Ok((input, output));
             };
             messages.push(turn.message.clone());
             for call in calls {

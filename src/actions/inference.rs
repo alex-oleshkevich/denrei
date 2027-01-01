@@ -5,7 +5,7 @@ use denrei_client::guarded::{check_url, guarded_client};
 use denrei_client::login::{LoginError, read_capped};
 use denrei_client::{HttpError, Method, RequestBuilder, Response};
 use serde::Serialize;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use crate::actions::mcp_oauth::allow_private_urls;
 use crate::models::AiProvider;
@@ -21,14 +21,11 @@ const MAX_MODELS: usize = 1000;
 // The longest model that agent settings accept.
 const MAX_MODEL_ID_CHARS: usize = 100;
 const MAX_MODEL_NAME_CHARS: usize = 200;
-const MAX_SEARCHES: usize = 5;
 
 pub struct Turn {
     pub message: Value,
     pub input_tokens: i64,
     pub output_tokens: i64,
-    /// The provider stopped a long search half way: send the history back to let it go on.
-    pub is_paused: bool,
 }
 
 #[derive(Serialize)]
@@ -125,7 +122,6 @@ pub async fn infer<F>(
     effort: Option<&str>,
     messages: &[Value],
     tools: &[Value],
-    can_search: &mut bool,
     on_text: impl FnMut(String) -> F + Send,
 ) -> laravel::Result<Turn>
 where
@@ -156,14 +152,7 @@ where
             }
         }
     }
-    let search = match kind {
-        "openai" => Some(json!({"type":"web_search"})),
-        // The basic version: the newer ones run the search inside code execution.
-        "anthropic" => Some(json!({"type":"web_search_20250305","name":"web_search","max_uses":MAX_SEARCHES})),
-        "openrouter" => Some(json!({"type":"openrouter:web_search","parameters":{"max_uses":MAX_SEARCHES}})),
-        _ => None,
-    };
-    let response = send_with_search(request, body, search, can_search).await?;
+    let response = request.json(&body).send().await.map_err(transport_error)?;
     match response.status().as_u16() {
         200..=299 => {}
         status @ (400 | 401 | 403 | 404 | 422 | 429) => return Err(laravel::abort(status)),
@@ -173,38 +162,7 @@ where
     read_stream(response, on_text).await
 }
 
-/// A provider or key without web search refuses the whole request, so it goes once more without the tool.
-pub async fn send_with_search(
-    request: RequestBuilder,
-    body: Value,
-    search: Option<Value>,
-    can_search: &mut bool,
-) -> laravel::Result<Response> {
-    if let Some(search) = search.filter(|_| *can_search) {
-        let mut searching = body.clone();
-        // OpenAI caps searches on the request, not on the tool. Our function tools do not count.
-        if search["type"] == "web_search" {
-            searching["max_tool_calls"] = json!(MAX_SEARCHES);
-        }
-        match searching["tools"].as_array_mut() {
-            Some(tools) => tools.push(search),
-            None => searching["tools"] = json!([search]),
-        }
-        let first = request.try_clone().ok_or_else(failed)?;
-        let response = first.json(&searching).send().await.map_err(transport_error)?;
-        if response.status().as_u16() != 400 {
-            return Ok(response);
-        }
-        *can_search = false;
-    }
-
-    request.json(&body).send().await.map_err(transport_error)
-}
-
-pub async fn read_stream<F>(
-    mut response: Response,
-    mut on_text: impl FnMut(String) -> F + Send,
-) -> laravel::Result<Turn>
+async fn read_stream<F>(mut response: Response, mut on_text: impl FnMut(String) -> F + Send) -> laravel::Result<Turn>
 where
     F: Future<Output = laravel::Result<()>> + Send,
 {
@@ -274,7 +232,7 @@ fn responses_body(body: &mut Value, messages: &[Value], tools: &[Value], effort:
     body["store"] = json!(false);
     body["include"] = json!(["reasoning.encrypted_content"]);
     body["input"] = Value::Array(input);
-    let tools: Vec<Value> = tools
+    body["tools"] = tools
         .iter()
         .map(|tool| {
             let mut function = tool["function"].clone();
@@ -283,7 +241,6 @@ fn responses_body(body: &mut Value, messages: &[Value], tools: &[Value], effort:
             function
         })
         .collect();
-    body["tools"] = Value::Array(tools);
     if let Some(effort) = effort {
         body["reasoning"] = json!({"effort":effort});
     }
@@ -307,9 +264,6 @@ fn anthropic_body(body: &mut Value, messages: &[Value], tools: &[Value], effort:
                 } else {
                     history.push(json!({"role":"user","content":[block]}));
                 }
-            }
-            Some("assistant") if message["content_blocks"].is_array() => {
-                history.push(json!({"role":"assistant","content":message["content_blocks"]}));
             }
             Some("assistant") if message["tool_calls"].is_array() => {
                 let mut blocks = Vec::new();
@@ -335,15 +289,11 @@ fn anthropic_body(body: &mut Value, messages: &[Value], tools: &[Value], effort:
     if let Some(effort) = effort {
         body["output_config"] = json!({"effort":effort});
     }
-    let tools: Vec<Value> = tools
-        .iter()
-        .map(|tool| {
+    if !tools.is_empty() {
+        body["tools"] = tools.iter().map(|tool| {
             let function = &tool["function"];
             json!({"name":function["name"],"description":function["description"],"input_schema":function["parameters"]})
-        })
-        .collect();
-    if !tools.is_empty() {
-        body["tools"] = Value::Array(tools);
+        }).collect();
     }
     Ok(())
 }
@@ -355,10 +305,6 @@ struct Stream {
     input: i64,
     output: i64,
     finished: bool,
-    is_paused: bool,
-    follows_search: bool,
-    // Anthropic's content blocks by index. A turn that searched sends them back as they came.
-    blocks: BTreeMap<u64, Map<String, Value>>,
 }
 
 #[derive(Default)]
@@ -403,10 +349,6 @@ impl Stream {
         match event["type"].as_str() {
             Some("response.failed" | "response.incomplete" | "error") => return Err(failed()),
             Some("response.output_text.delta" | "response.refusal.delta") => return delta.as_str().ok_or_else(failed),
-            // OpenAI writes before and after a search in separate messages.
-            Some("response.output_item.added") if event["item"]["type"] == "message" && !self.text.is_empty() => {
-                return Ok("\n\n");
-            }
             Some("message_start") => {
                 self.input = event["message"]["usage"]["input_tokens"].as_i64().unwrap_or_default()
             }
@@ -414,27 +356,17 @@ impl Stream {
                 if delta["stop_reason"] == "max_tokens" {
                     return Err(failed());
                 }
-                self.is_paused = delta["stop_reason"] == "pause_turn";
-                // A search adds its results to the input after the message starts.
-                self.input = usage["input_tokens"].as_i64().unwrap_or(self.input);
                 self.output = usage["output_tokens"].as_i64().unwrap_or_default();
             }
-            Some("content_block_start") => {
-                let index = event["index"].as_u64().ok_or_else(failed)?;
-                let block = event["content_block"].as_object().ok_or_else(failed)?;
-                self.blocks.insert(index, block.clone());
-                // Text before and after a search comes in separate blocks, with nothing between them.
-                match event["content_block"]["type"].as_str() {
-                    Some("web_search_tool_result") => self.follows_search = true,
-                    Some("text") if std::mem::take(&mut self.follows_search) && !self.text.is_empty() => {
-                        return Ok("\n\n");
-                    }
-                    _ => {}
-                }
+            Some("content_block_start") if event["content_block"]["type"] == "tool_use" => {
+                let block = &event["content_block"];
+                let call = self.call(event)?;
+                call.id = block["id"].as_str().ok_or_else(failed)?.to_owned();
+                call.name = block["name"].as_str().ok_or_else(failed)?.to_owned();
             }
             Some("content_block_delta") => {
-                if let Some(block) = event["index"].as_u64().and_then(|index| self.blocks.get_mut(&index)) {
-                    extend_block(block, delta);
+                if let Some(args) = delta["partial_json"].as_str() {
+                    self.call(event)?.arguments.push_str(args);
                 }
                 return Ok(delta["text"].as_str().unwrap_or_default());
             }
@@ -482,46 +414,10 @@ impl Stream {
         Ok(self.calls.entry(index).or_default())
     }
 
-    /// Reads our function calls out of the content blocks. Returns the blocks only when the turn searched.
-    fn take_blocks(&mut self) -> laravel::Result<Option<Vec<Value>>> {
-        let mut blocks = Vec::new();
-        let mut has_searched = false;
-        for (index, mut block) in std::mem::take(&mut self.blocks) {
-            let arguments = match block.remove("partial_json") {
-                Some(Value::String(arguments)) => arguments,
-                _ => String::new(),
-            };
-            if !arguments.is_empty() {
-                let input = serde_json::from_str(&arguments).unwrap_or_else(|_| json!({}));
-                block.insert("input".to_owned(), input);
-            }
-            let field = |name| block.get(name).and_then(Value::as_str);
-            match field("type") {
-                Some("tool_use") => {
-                    let call = Call {
-                        id: field("id").ok_or_else(failed)?.to_owned(),
-                        name: field("name").ok_or_else(failed)?.to_owned(),
-                        arguments,
-                    };
-                    self.calls.insert(index, call);
-                }
-                Some("server_tool_use" | "web_search_tool_result") => has_searched = true,
-                // The API refuses an empty text block in the history.
-                Some("text") if field("text") == Some("") => continue,
-                _ => {}
-            }
-            blocks.push(Value::Object(block));
-        }
-
-        Ok(has_searched.then_some(blocks))
-    }
-
-    fn finish(mut self) -> laravel::Result<Turn> {
-        let blocks = self.take_blocks()?;
+    fn finish(self) -> laravel::Result<Turn> {
         if !(0..=MAX_TOKENS).contains(&self.input)
             || !(0..=MAX_TOKENS).contains(&self.output)
-            || self.calls.len() > MAX_CALLS
-            || (self.calls.is_empty() && self.text.is_empty() && !self.is_paused)
+            || (self.calls.is_empty() && self.text.is_empty())
         {
             return Err(failed());
         }
@@ -541,36 +437,10 @@ impl Stream {
         if !calls.is_empty() {
             message["tool_calls"] = Value::Array(calls);
         }
-        if let Some(blocks) = blocks {
-            message["content_blocks"] = Value::Array(blocks);
-        }
         Ok(Turn {
             message,
             input_tokens: self.input,
             output_tokens: self.output,
-            is_paused: self.is_paused,
         })
-    }
-}
-
-fn extend_block(block: &mut Map<String, Value>, delta: &Value) {
-    if let Some(citation) = delta.get("citation") {
-        match block.get_mut("citations").and_then(Value::as_array_mut) {
-            Some(citations) => citations.push(citation.clone()),
-            None => {
-                block.insert("citations".to_owned(), json!([citation]));
-            }
-        }
-    }
-    for field in ["text", "thinking", "signature", "partial_json"] {
-        let Some(more) = delta[field].as_str() else {
-            continue;
-        };
-        match block.get_mut(field) {
-            Some(Value::String(value)) => value.push_str(more),
-            _ => {
-                block.insert(field.to_owned(), json!(more));
-            }
-        }
     }
 }
