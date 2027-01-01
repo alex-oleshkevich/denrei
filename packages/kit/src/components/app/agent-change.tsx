@@ -76,6 +76,8 @@ export function ValueSwap({ value, change, truncates, children }: ValueSwapProps
         previous.current = { value, children }
         if (last.value !== value && justMade(change)) setOld(last)
     })
+    // No `animationend` comes under `display: none`, and a value kept there would slide out much later.
+    if (old && !change) setOld(undefined)
     // Rows that no agent is changing stay as they are, with no wrapper.
     if (!change && !old) return children
     const cell = cn("col-start-1 row-start-1 min-w-0", truncates && "truncate")
@@ -118,11 +120,8 @@ export function useLeaving<T>(items: readonly T[], keyOf: (item: T) => string, c
         removed: readonly { item: T; index: number }[]
         addedKeys: ReadonlySet<string>
     }
-    const [last, setLast] = useState<Seen>(() => ({
-        items,
-        removed: [],
-        addedKeys: justMade(change) ? new Set(items.map(keyOf)) : NO_KEYS,
-    }))
+    // What is there at the mount was not put in: a row that a change remounts must not animate all its parts.
+    const [last, setLast] = useState<Seen>({ items, removed: [], addedKeys: NO_KEYS })
     // Adjusted during the render, so that a removed item never unmounts before its fade out.
     if (last.items !== items) {
         const keys = new Set(items.map(keyOf))

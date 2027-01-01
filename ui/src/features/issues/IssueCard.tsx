@@ -112,7 +112,8 @@ export const IssueCard = memo(function IssueCard({
                         <PriorityIcon priority={priority} />
                     </ValueSwap>
                 </span>
-                {labels && (labels.length > 0 || change) && !hide?.includes("labels") && (
+                {/* Mounted without labels too, so that the first one an agent adds is seen as new. */}
+                {labels && !hide?.includes("labels") && (
                     <LabelPills labels={labels} max={CARD_LABELS} change={change} />
                 )}
                 {release && !hide?.includes("release") && (

@@ -245,7 +245,8 @@ export const IssueRow = memo(function IssueRow({
                 </span>
             </span>
             <span className="ml-auto flex shrink-0 items-center gap-3 max-md:hidden">
-                {labels && (labels.length > 0 || change) && !hide?.includes("labels") && (
+                {/* Mounted without labels too, so that the first one an agent adds is seen as new. */}
+                {labels && !hide?.includes("labels") && (
                     <RowColumn priority={4}>
                         <LabelPills labels={labels} max={ROW_LABELS} change={change} />
                     </RowColumn>
