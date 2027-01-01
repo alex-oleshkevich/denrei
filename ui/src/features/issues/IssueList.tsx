@@ -56,7 +56,7 @@ const NO_SEARCH: IssueViewSearch = {}
 
 const phoneListPositions = new Map<
     string,
-    { anchor: VirtualItem; offsetFromAnchor: number; collapsed: ReadonlySet<string> }
+    { anchorStart: number; scrollTop: number; measurements: VirtualItem[]; collapsed: ReadonlySet<string> }
 >()
 
 export type IssueListProps = {
@@ -164,15 +164,26 @@ export function IssueList({
         getScrollElement: () => scrollRef.current,
         initialOffset: () => {
             if (!savedPosition) return 0
-            const anchorIndex = items.findIndex((item) => listItemKey(item) === savedPosition.anchor.key)
-            if (anchorIndex < 0) return 0
+            const measured = new Map(savedPosition.measurements.map((item) => [item.key, item]))
+            let start = 0
+            let offset = savedPosition.scrollTop
+            let closestDistance = Infinity
 
-            let offset = savedPosition.offsetFromAnchor
-            for (let index = 0; index < anchorIndex; index++) offset += estimateSize(index)
-            return offset
+            for (const [index, item] of items.entries()) {
+                const previous = measured.get(listItemKey(item))
+                if (previous) {
+                    const distance = Math.abs(previous.start - savedPosition.anchorStart)
+                    if (distance < closestDistance) {
+                        offset = start + savedPosition.scrollTop - previous.start
+                        closestDistance = distance
+                        if (distance === 0) break
+                    }
+                }
+                start += previous?.size ?? estimateSize(index)
+            }
+            return Math.max(0, offset)
         },
-        // Seed the anchor's size so remeasuring it preserves the point inside the row.
-        initialMeasurementsCache: savedPosition ? [savedPosition.anchor] : undefined,
+        initialMeasurementsCache: savedPosition?.measurements,
         estimateSize,
         measureElement: (element) => {
             const height = element.getBoundingClientRect().height
@@ -193,15 +204,19 @@ export function IssueList({
         return router.subscribe("onBeforeLoad", ({ fromLocation, toLocation }) => {
             if (fromLocation?.state.__TSR_key !== historyKey || !toLocation.pathname.startsWith(`/${workspace}/issue/`))
                 return
-            const offset = scrollRef.current?.scrollTop
-            if (offset === undefined) return
-            const anchor = virtualizer.getVirtualItemForOffset(offset + (groupBy === "none" ? 0 : MOBILE_BAND_PX))
+            const scrollTop = scrollRef.current?.scrollTop
+            if (scrollTop === undefined) return
+            const anchor = virtualizer.getVirtualItemForOffset(scrollTop + (groupBy === "none" ? 0 : MOBILE_BAND_PX))
             if (!anchor) return
+            const measurements = virtualizer
+                .getVirtualItems()
+                .filter((item) => item.key !== anchor.key && virtualizer.itemSizeCache.has(item.key))
 
             phoneListPositions.delete(historyKey)
             phoneListPositions.set(historyKey, {
-                anchor,
-                offsetFromAnchor: offset - anchor.start,
+                anchorStart: anchor.start,
+                scrollTop,
+                measurements: [anchor, ...measurements],
                 collapsed,
             })
             if (phoneListPositions.size > SAVED_LIST_POSITIONS) {
