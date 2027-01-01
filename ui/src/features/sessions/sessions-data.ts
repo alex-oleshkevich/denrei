@@ -1,6 +1,6 @@
 import type { ComposerCommand } from "@denrei/kit/components/app/composer"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { useCallback } from "react"
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useCallback, useEffect, useEffectEvent } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import type { SendMode } from "@/commands/registry"
 import type { ProjectData } from "@/features/projects"
@@ -127,6 +127,7 @@ type EntryBody =
     | {
           kind: "prompt"
           entry_id: string
+          attached_plan_id?: string
           author: MemberRef
           text: string
           attachments: AttachmentRef[]
@@ -267,6 +268,30 @@ export function useSessions(slug: string, filter?: SessionsFilter) {
     }
 }
 
+const localPrompts = (sessionId: string) => ["local-prompts", sessionId]
+
+const attachingPrompt = (entries: SessionEntry[]) =>
+    entries.find((entry): entry is PromptEntry => entry.kind === "prompt" && !!entry.attached_plan_id)
+
+export function useAttachedPlan(session: SessionDetail, open: (planId: string) => void) {
+    const client = useQueryClient()
+    const { session_id, entries } = session
+    const { data: sent } = useQuery<string[]>({ queryKey: localPrompts(session_id), queryFn: skipToken })
+    const attachment = attachingPrompt(entries)
+    const planId = session.plan_id ?? attachment?.attached_plan_id
+    const show = useEffectEvent(open)
+
+    // Either the POST or the live entry can arrive first. Only the sending tab has both.
+    useEffect(() => {
+        if (!planId || attachment?.attached_plan_id !== planId || !sent?.includes(attachment.entry_id)) return
+        if (client.getQueryData(localPrompts(session_id)) !== sent) return
+        client.setQueryData(localPrompts(session_id), [])
+        show(planId)
+    }, [client, session_id, sent, attachment, planId])
+
+    return planId
+}
+
 export function useSession(slug: string, sessionId: string) {
     const { getToken } = useAuthAdapter()
     const queryClient = useQueryClient()
@@ -292,14 +317,32 @@ export function useSession(slug: string, sessionId: string) {
                         return own?.data ? { ...detail, ...own.data } : detail
                     }
                     const own = changes.filter(({ action, data }) => action === "D" || data?.session_id === sessionId)
-                    return { ...detail, entries: patchRows(detail.entries, own, ({ entry_id }) => entry_id) }
+                    const entries = patchRows(detail.entries, own, ({ entry_id }) => entry_id)
+                    return { ...detail, entries, plan_id: detail.plan_id ?? attachingPrompt(entries)?.attached_plan_id }
                 })
             },
         },
     )
     const send = useMutation({
-        mutationFn: ({ method, path, body }: { method: "POST" | "PATCH" | "DELETE"; path: string; body?: unknown }) =>
-            api<void>(method, `${base}${path}`, body ?? {}, getToken),
+        mutationFn: async ({
+            method,
+            path,
+            body,
+        }: {
+            method: "POST" | "PATCH" | "DELETE"
+            path: string
+            body?: unknown
+        }) => {
+            const entry = await api<SessionEntry | undefined>(method, `${base}${path}`, body ?? {}, getToken)
+            if (
+                method === "POST" &&
+                path === "/messages" &&
+                entry?.entry_id &&
+                query.data?.is_assistant &&
+                !query.data.plan_id
+            )
+                queryClient.setQueryData<string[]>(localPrompts(sessionId), (ids = []) => [...ids, entry.entry_id])
+        },
         onSuccess: () => queryClient.invalidateQueries({ queryKey }),
     })
 
@@ -332,7 +375,14 @@ export function useStartSession(slug: string) {
     const queryClient = useQueryClient()
 
     return async (input: NewSessionInput) => {
-        const created = await api<{ session_id: string }>("POST", `${workspacePath(slug)}/sessions`, input, getToken)
+        const created = await api<{ session_id: string; prompt_entry_id?: string | null }>(
+            "POST",
+            `${workspacePath(slug)}/sessions`,
+            input,
+            getToken,
+        )
+        if (created.prompt_entry_id)
+            queryClient.setQueryData(localPrompts(created.session_id), [created.prompt_entry_id])
         await queryClient.invalidateQueries({ queryKey: workspaceQueryKey(slug, "agent_sessions") })
         return created
     }

@@ -2,12 +2,24 @@ import { SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { Link } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
-import { type ComponentType, type ReactElement, type ReactNode, useEffect, useRef, useState } from "react"
+import {
+    type ComponentType,
+    type ReactElement,
+    type ReactNode,
+    type RefObject,
+    useEffect,
+    useRef,
+    useState,
+} from "react"
 import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { useDocumentTitle } from "@/lib/document-title"
 import { SessionAside, SessionAsideSummary } from "./SessionAside"
-import { SessionConversation, type SessionConversationHandle } from "./SessionConversation"
+import {
+    SessionConversation,
+    type SessionConversationHandle,
+    type SessionConversationProps,
+} from "./SessionConversation"
 import { SessionHeader, sessionsCrumb } from "./SessionHeader"
 import { canReleaseQueue, useSession } from "./sessions-data"
 
@@ -18,8 +30,10 @@ export type SessionArea = {
     backLabel: string
     newSession: PageLink
     actions?: ReactNode
-    WorkArea?: ComponentType<{ workspace: string; planId?: string | null; focusChat: () => void; children: ReactNode }>
+    WorkArea?: ComponentType<SessionWorkAreaProps>
 }
+
+export type SessionWorkAreaProps = SessionConversationProps & { ref: RefObject<SessionConversationHandle | null> }
 
 export type SessionPageProps = {
     workspace: string
@@ -50,15 +64,7 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
     }, [entryId, isLoaded])
 
     if (session) {
-        const chat = (
-            <SessionConversation
-                ref={conversation}
-                workspace={workspace}
-                session={session}
-                actions={sessionState}
-                newSession={area.newSession}
-            />
-        )
+        const chat = { ref: conversation, workspace, session, actions: sessionState, newSession: area.newSession }
 
         return (
             <div className="flex min-h-0 flex-1 flex-col">
@@ -78,17 +84,10 @@ export function SessionPage({ workspace, sessionId, area = sessionsArea(workspac
                         asideFirstWhenStacked
                         asideSummary={<SessionAsideSummary session={session} />}
                         aside={<SessionAside session={session} workspace={workspace} now={now} />}
-                        main={chat}
+                        main={<SessionConversation {...chat} />}
                     />
                 ) : (
-                    <area.WorkArea
-                        key={sessionId}
-                        workspace={workspace}
-                        planId={session.plan_id}
-                        focusChat={() => conversation.current?.focus()}
-                    >
-                        {chat}
-                    </area.WorkArea>
+                    <area.WorkArea key={sessionId} {...chat} />
                 )}
             </div>
         )

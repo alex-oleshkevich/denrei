@@ -172,10 +172,10 @@ export function usePlan(slug: string, planId: string) {
 }
 
 /** The newest first. */
-export function usePlanReplies(slug: string, planId: string) {
+export function usePlanReplies(slug: string, planId: string | undefined) {
     const { getToken } = useAuthAdapter()
     const query = useLiveFetch(slug, "plan_changes", planId, () =>
-        api<PlanReply[]>("GET", `${planPath(slug, planId)}/replies`, undefined, getToken),
+        api<PlanReply[]>("GET", `${planPath(slug, planId ?? "")}/replies`, undefined, getToken),
     )
 
     return query.data

@@ -49,6 +49,10 @@ export type PlanPageProps = {
     /** The plan was started with a message, so its chat opens once. */
     opensChat?: boolean
     onChatOpened?: () => void
+    discussion?: Pick<PlanPaneProps, "onSelect" | "onAsk"> & {
+        sessionId: string
+        showEntry: (entryId: string) => void
+    }
 }
 
 export function PlanPage({ workspace, planId, isZen, ...view }: PlanPageProps) {
@@ -121,6 +125,7 @@ function PlanScreen({
     onZenChange,
     opensChat,
     onChatOpened,
+    discussion,
 }: PlanScreenProps) {
     const { plan_id, title, project, session_id } = plan
     const embedded = isZen === undefined
@@ -171,7 +176,7 @@ function PlanScreen({
 
     const showMessage = (entry_id: string, sourceSessionId: string) => {
         // The pane holds the newest chat of the plan only, so an earlier one opens on its session page.
-        if (sourceSessionId !== session_id) {
+        if (sourceSessionId !== (discussion?.sessionId ?? session_id)) {
             void navigate({
                 to: "/$workspace/sessions/$session_id",
                 params: { workspace, session_id: sourceSessionId },
@@ -179,12 +184,14 @@ function PlanScreen({
             })
             return
         }
+        if (discussion) return discussion.showEntry(entry_id)
         chat.current?.open()
         conversation.current?.showEntry(entry_id)
     }
 
     const changeTab = (next: PlanTab) => {
-        setSelection([])
+        if (discussion) discussion.onSelect([])
+        else setSelection([])
         onTabChange(next)
     }
 
@@ -308,16 +315,16 @@ function PlanScreen({
                                 onPageChange={onPageChange}
                                 reveal={reveal}
                                 onRevealed={clearReveal}
-                                onSelect={setSelection}
+                                onSelect={discussion?.onSelect ?? setSelection}
                                 onAsk={
                                     session_id && !embedded
                                         ? (text) => {
                                               chat.current?.open()
                                               conversation.current?.fill(text)
                                           }
-                                        : undefined
+                                        : discussion?.onAsk
                                 }
-                                onShowMessage={embedded ? undefined : showMessage}
+                                onShowMessage={embedded && !discussion ? undefined : showMessage}
                             />
                         </Suspense>
                     )}

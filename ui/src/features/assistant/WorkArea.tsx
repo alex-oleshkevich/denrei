@@ -7,28 +7,27 @@ import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { cn } from "@denrei/kit/lib/utils"
 import { useBlocker } from "@tanstack/react-router"
 import { ArrowLeft, Maximize2, Minimize2, PanelRightOpen, Plus, X } from "lucide-react"
-import { lazy, type ReactNode, Suspense, useRef, useState } from "react"
+import { lazy, Suspense, useRef, useState } from "react"
 import { CommandButton, CommandsEnabled, type PlanTab, useIsCommandAvailable, usePageCommandContext } from "@/commands"
+import { SelectionChips, usePlanDiscussion } from "@/features/plans/PlanChat"
+import type { PlanPageProps } from "@/features/plans/PlanPage"
+import type { PlanSelection } from "@/features/plans/plan-pane"
 import { usePlans } from "@/features/plans/plans-data"
+import { SessionConversation } from "@/features/sessions"
+import type { SessionWorkAreaProps } from "@/features/sessions/SessionPage"
+import { useAttachedPlan } from "@/features/sessions/sessions-data"
 import { UnsavedChanges } from "@/lib/use-unsaved-guard"
 
 const PlanPage = lazy(() => import("@/features/plans/PlanPage").then(({ PlanPage }) => ({ default: PlanPage })))
 
-type PlanTabProps = { workspace: string; planId: string }
+type PlanTabViewProps = Pick<PlanPageProps, "workspace" | "planId" | "discussion">
 
-function PlanTabView({ workspace, planId }: PlanTabProps) {
+function PlanTabView(props: PlanTabViewProps) {
     const [tab, setTab] = useState<PlanTab>("board")
     const [page, setPage] = useState<string>()
     return (
         <Suspense fallback={<Skeleton role="status" aria-label="Loading plan" className="m-4 h-10" />}>
-            <PlanPage
-                workspace={workspace}
-                planId={planId}
-                tab={tab}
-                onTabChange={setTab}
-                page={page}
-                onPageChange={setPage}
-            />
+            <PlanPage {...props} tab={tab} onTabChange={setTab} page={page} onPageChange={setPage} />
         </Suspense>
     )
 }
@@ -49,20 +48,15 @@ export function WorkAreaActions() {
     )
 }
 
-type WorkAreaProps = {
-    workspace: string
-    planId?: string | null
-    focusChat: () => void
-    children: ReactNode
-}
-
-export function WorkArea({ workspace, planId, focusChat, children }: WorkAreaProps) {
+export function WorkArea({ workspace, session, ref, actions, newSession }: SessionWorkAreaProps) {
     const mobile = useIsMobile()
     const [picking, setPicking] = useState(false)
     const [expanded, setExpanded] = useState(false)
     const [visible, setVisible] = useState(false)
     const [tabs, setTabs] = useState<string[]>([])
     const [active, setActive] = useState<string>()
+    const [selection, setSelection] = useState<readonly PlanSelection[]>([])
+    const [keptPlan, setKeptPlan] = useState<string>()
     const [confirming, setConfirming] = useState(false)
     const [pending] = useState(() => new Set<(event: BeforeUnloadEvent) => void>())
     const bar = useRef<HTMLDivElement>(null)
@@ -79,13 +73,32 @@ export function WorkArea({ workspace, planId, focusChat, children }: WorkAreaPro
         focusTab()
     }
 
+    const planId = useAttachedPlan(session, open)
+    const { turnEnds, outsideChanges, round } = usePlanDiscussion(workspace, planId, session, ref)
+    const selected = planId && active === planId ? selection : []
+    const mounted = keptPlan && keptPlan === planId && !tabs.includes(keptPlan) ? [...tabs, keptPlan] : tabs
+
     const back = () => {
         setVisible(false)
         setExpanded(false)
-        requestAnimationFrame(focusChat)
+        requestAnimationFrame(() => ref.current?.focus())
+    }
+
+    const discussion = {
+        sessionId: session.session_id,
+        onSelect: setSelection,
+        onAsk: (text: string) => {
+            if (chatHidden) back()
+            requestAnimationFrame(() => ref.current?.fill(text))
+        },
+        showEntry: (entryId: string) => {
+            if (chatHidden) back()
+            requestAnimationFrame(() => ref.current?.showEntry(entryId))
+        },
     }
 
     const close = () => {
+        if (active && active === planId) setKeptPlan(active)
         const remaining = tabs.filter((id) => id !== active)
         const next = remaining[tabs.indexOf(active ?? "")] ?? remaining.at(-1)
         setTabs(remaining)
@@ -111,7 +124,7 @@ export function WorkArea({ workspace, planId, focusChat, children }: WorkAreaPro
             open: !visible && target ? () => open(target) : undefined,
             back: visible ? back : undefined,
             expand: visible && !mobile ? () => setExpanded(!expanded) : undefined,
-            close: visible ? () => (pending.size ? setConfirming(true) : close()) : undefined,
+            close: visible ? () => (pending.size && active !== planId ? setConfirming(true) : close()) : undefined,
         },
     })
 
@@ -138,7 +151,33 @@ export function WorkArea({ workspace, planId, focusChat, children }: WorkAreaPro
             </PickerPopover>
             <div className="flex min-h-0 flex-1">
                 <CommandsEnabled value={!chatHidden}>
-                    <div className={cn("flex min-w-0 flex-1 flex-col", chatHidden && "hidden")}>{children}</div>
+                    <div data-keys-pass className={cn("flex min-w-0 flex-1 flex-col", chatHidden && "hidden")}>
+                        {outsideChanges}
+                        <SessionConversation
+                            ref={ref}
+                            workspace={workspace}
+                            session={session}
+                            newSession={newSession}
+                            actions={{
+                                ...actions,
+                                onSend: (input) =>
+                                    actions.onSend(
+                                        selected.length
+                                            ? { ...input, plan_item_ids: selected.map(({ item_id }) => item_id) }
+                                            : input,
+                                    ),
+                            }}
+                            turnEnds={turnEnds}
+                            beforeDock={
+                                <>
+                                    {round}
+                                    {selected.length > 0 && (
+                                        <SelectionChips selection={selected} onSelect={setSelection} />
+                                    )}
+                                </>
+                            }
+                        />
+                    </div>
                 </CommandsEnabled>
                 <section
                     aria-label="Work area"
@@ -176,7 +215,7 @@ export function WorkArea({ workspace, planId, focusChat, children }: WorkAreaPro
                             <X />
                         </CommandButton>
                     </div>
-                    {tabs.map((id) => {
+                    {mounted.map((id) => {
                         const shown = visible && id === active
                         return (
                             <CommandsEnabled key={id} value={shown}>
@@ -187,7 +226,11 @@ export function WorkArea({ workspace, planId, focusChat, children }: WorkAreaPro
                                             !shown && "hidden",
                                         )}
                                     >
-                                        <PlanTabView workspace={workspace} planId={id} />
+                                        <PlanTabView
+                                            workspace={workspace}
+                                            planId={id}
+                                            discussion={id === planId ? discussion : undefined}
+                                        />
                                     </div>
                                 </UnsavedChanges>
                             </CommandsEnabled>
