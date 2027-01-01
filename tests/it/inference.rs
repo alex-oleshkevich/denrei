@@ -1,4 +1,4 @@
-use app::actions::inference::{infer, read_stream};
+use app::actions::inference::{infer, read_stream, send_with_search};
 use app::models::AiProvider;
 use axum::http::StatusCode;
 use axum::routing::{get, post};
@@ -8,6 +8,8 @@ use laravel::model::create;
 use laravel::str::uuid;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::net::TcpListener;
 
 use crate::common::http::app_allowing_private_urls;
@@ -57,9 +59,11 @@ async fn anthropic_continues_after_parallel_tools(_app: Application) {
         json!({"role":"tool","tool_call_id":"a","content":"[]"}),
         json!({"role":"tool","tool_call_id":"b","content":"[]"}),
     ];
-    let turn = infer(&provider, "analyst", None, &messages, &[], |_| async { Ok(()) })
-        .await
-        .expect("a reply");
+    let turn = infer(&provider, "analyst", None, &messages, &[], &mut true, |_| async {
+        Ok(())
+    })
+    .await
+    .expect("a reply");
     assert_eq!(turn.message["content"], "OK");
     assert_eq!((turn.input_tokens, turn.output_tokens), (5, 1));
 }
@@ -196,9 +200,11 @@ async fn anthropic_replays_a_search_beside_our_tool_call(_app: Application) {
     tokio::spawn(async move { axum::serve(listener, server).await });
 
     let mut messages = vec![json!({"role":"user","content":"What is new?"})];
-    let turn = infer(&provider, "analyst", None, &messages, &[], |_| async { Ok(()) })
-        .await
-        .expect("a search and a call");
+    let turn = infer(&provider, "analyst", None, &messages, &[], &mut true, |_| async {
+        Ok(())
+    })
+    .await
+    .expect("a search and a call");
     let calls = turn.message["tool_calls"].as_array().expect("calls");
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0]["function"]["name"], "issue_list");
@@ -206,9 +212,11 @@ async fn anthropic_replays_a_search_beside_our_tool_call(_app: Application) {
     messages.push(turn.message);
     messages.push(json!({"role":"tool","tool_call_id":"toolu_1","content":"[]"}));
 
-    let paused = infer(&provider, "analyst", None, &messages, &[], |_| async { Ok(()) })
-        .await
-        .expect("a paused turn");
+    let paused = infer(&provider, "analyst", None, &messages, &[], &mut true, |_| async {
+        Ok(())
+    })
+    .await
+    .expect("a paused turn");
     assert!(paused.is_paused);
 }
 
@@ -255,4 +263,40 @@ async fn a_search_in_an_openai_or_openrouter_stream_is_not_a_tool_call(_app: App
         assert_eq!(message["content"], "Found.");
         assert!(message["tool_calls"].is_null());
     }
+}
+
+// A provider that refuses web search still answers the turn.
+// GIVEN a provider that replies 400 to a request with a web search tool
+// WHEN two requests of a turn are sent
+// THEN both are answered, with our own tool kept
+// AND the search is tried only once
+#[laravel::test(app = app_allowing_private_urls)]
+async fn a_refused_web_search_is_dropped_for_the_rest_of_the_turn(_app: Application) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
+    let url = format!("http://{}/turn", listener.local_addr().expect("an address"));
+    let searches = Arc::new(AtomicUsize::new(0));
+    let seen = searches.clone();
+    let handler = move |Json(request): Json<Value>| async move {
+        assert_eq!(request["tools"][0]["type"], "function");
+        if request["tools"][1]["type"] == "web_search" {
+            seen.fetch_add(1, Ordering::SeqCst);
+            return StatusCode::BAD_REQUEST;
+        }
+        StatusCode::OK
+    };
+    let server = Router::new().route("/turn", post(handler));
+    tokio::spawn(async move { axum::serve(listener, server).await });
+
+    let client = guarded_client(true).expect("a client");
+    let body = json!({"tools":[{"type":"function"}]});
+    let mut can_search = true;
+    for _ in 0..2 {
+        let search = Some(json!({"type":"web_search"}));
+        let response = send_with_search(client.post(&url), body.clone(), search, &mut can_search)
+            .await
+            .expect("a response");
+        assert_eq!(response.status().as_u16(), 200);
+    }
+
+    assert_eq!(searches.load(Ordering::SeqCst), 1);
 }
