@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use crate::actions::agent_sessions::{clear_stop_flag, entry_change, find_prompt, session_change};
 use crate::actions::members::lock_workspace;
 use crate::actions::oauth::app_url;
-use crate::actions::plans::note::{plan_note, references_note, selection_note};
+use crate::actions::plans::note::{message_note, plan_note, references_note, selection_note};
 use crate::actions::references::plan_references;
 use crate::actions::runners::{refresh_state, running_count};
 use crate::jobs::email_agent_stopped::EmailAgentStopped;
@@ -771,7 +771,8 @@ fn with_plan_note(
         app_url()
     );
     let notes = [
-        Some(plan_note(plan_id, &title, entry_id, &guide)),
+        Some(plan_note(plan_id, &title, &guide)),
+        Some(message_note(entry_id)),
         selection_note(selected),
         references_note(references)?,
     ];
