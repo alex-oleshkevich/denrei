@@ -356,8 +356,8 @@ impl LinkedIssue {
     }
 }
 
-// DEN-1 with pull requests the sync job stored as open. A later sync finds 1 still open and 2 closed without a merge.
-async fn an_issue_with_open_pulls(app: &Application, numbers: &[i32]) -> LinkedIssue {
+// A later sync finds pull 1 still open and pull 2 closed without a merge.
+async fn an_issue_with_open_pulls(app: &Application, numbers: &[i32], second_is_draft: bool) -> LinkedIssue {
     let owner = a_user("owner@example.test").await;
     let workspace = a_workspace(&owner, "acme").await;
     let host = code_host(workspace.id).await;
@@ -372,9 +372,11 @@ async fn an_issue_with_open_pulls(app: &Application, numbers: &[i32]) -> LinkedI
         .unwrap();
 
     let expires_at = laravel::now().plus(1.hour()).timestamp();
-    let second = github_pull(2, "DEN-1 Retry webhooks");
+    let mut second = github_pull(2, "DEN-1 Retry webhooks");
+    second["draft"] = json!(second_is_draft);
     let mut closed = second.clone();
     closed["state"] = json!("closed");
+    closed["draft"] = json!(false);
     let github = client::fake()
         .prevent_stray_requests()
         .with(
@@ -414,12 +416,13 @@ async fn an_issue_with_open_pulls(app: &Application, numbers: &[i32]) -> LinkedI
     }
 }
 
-async fn close_pull(app: &Application, number: i32, merged: bool) {
+async fn deliver_pull(app: &Application, number: i32, action: &str, merged: bool) {
     let delivery = json!({
-        "action": "closed", "number": number,
+        "action": action, "number": number, "sender": {"login": "octocat"},
         "installation": {"id": 101}, "repository": {"id": 201, "full_name": "acme/api"},
         "pull_request": {"number": number, "title": "DEN-1 Retry webhooks", "merged": merged,
-            "merged_by": {"login": "octocat"}, "merged_at": "2026-12-19T12:00:00Z"},
+            "merged_by": {"login": "octocat"}, "merged_at": "2026-12-19T12:00:00Z",
+            "closed_at": "2026-12-19T12:00:00Z"},
     });
     signed_delivery(app, "pull_request", delivery.to_string())
         .await
@@ -427,7 +430,7 @@ async fn close_pull(app: &Application, number: i32, merged: bool) {
 }
 
 async fn merge_pull(app: &Application, number: i32) {
-    close_pull(app, number, true).await;
+    deliver_pull(app, number, "closed", true).await;
     work_queue(app).await;
     app.travel(30.seconds());
     work_queue(app).await;
@@ -439,7 +442,7 @@ async fn merge_pull(app: &Application, number: i32) {
 // AND a redelivery leaves DEN-1 reopened after a person moves it back.
 #[laravel::test(app = configured_app)]
 async fn a_merge_closes_the_issue_once(app: Application) {
-    let linked = an_issue_with_open_pulls(&app, &[1]).await;
+    let linked = an_issue_with_open_pulls(&app, &[1], false).await;
 
     merge_pull(&app, 1).await;
     assert_eq!(linked.status(&app).await, linked.done);
@@ -466,19 +469,96 @@ async fn a_merge_closes_the_issue_once(app: Application) {
     assert_eq!(linked.status(&app).await, linked.backlog);
 }
 
-// GIVEN DEN-1 with an open criterion and one linked pull request
-// WHEN the pull request merges
-// THEN DEN-1 is Done.
+// GIVEN one pull request linked to four issues with open, failed, passed or unenforced criteria
+// WHEN GitHub delivers the same merge twice
+// THEN only the issues with passed or unenforced criteria move to Done
+// AND each issue records one merge with the reason attached only when closure is blocked
+// AND a person can still move a blocked issue to Done.
 #[laravel::test(app = configured_app)]
-async fn a_merge_closes_an_issue_with_open_criteria(app: Application) {
-    let linked = an_issue_with_open_pulls(&app, &[1]).await;
-    app.post(format!("{}/criteria", linked.url))
-        .json(json!({ "text": "Retries stop after 3 attempts" }))
+async fn a_merge_checks_required_criteria_for_each_linked_issue(app: Application) {
+    let linked = an_issue_with_open_pulls(&app, &[1], false).await;
+    let other = a_project(&app, "acme", &linked.owner, "OPT").await;
+    let other_id = other["project_id"].as_str().unwrap();
+    app.patch(format!("/api/workspaces/acme/projects/{other_id}"))
+        .json(json!({ "require_passed_criteria": false }))
         .acting_as(&linked.owner)
         .await
-        .assert_created();
+        .assert_ok();
 
-    merge_pull(&app, 1).await;
+    let failed = an_issue(&app, "acme", &linked.project, &linked.owner, "Failed check").await;
+    let passed = an_issue(&app, "acme", &linked.project, &linked.owner, "Passed check").await;
+    let unenforced = an_issue(&app, "acme", &other, &linked.owner, "Optional check").await;
+    let cases = [
+        ("DEN-1", linked.url.clone(), "open", true),
+        ("DEN-2", issue_url("acme", &linked.project, &failed), "failed", true),
+        ("DEN-3", issue_url("acme", &linked.project, &passed), "passed", false),
+        ("OPT-1", issue_url("acme", &other, &unenforced), "open", false),
+    ];
+    for (_, url, status, _) in &cases {
+        app.post(format!("{url}/criteria"))
+            .json(json!({ "text": "Retries stop after 3 attempts", "status": status }))
+            .acting_as(&linked.owner)
+            .await
+            .assert_created();
+    }
+
+    let delivery = json!({
+        "action": "closed", "number": 1,
+        "installation": {"id": 101}, "repository": {"id": 201, "full_name": "acme/api"},
+        "pull_request": {"number": 1, "title": "DEN-1 DEN-2 DEN-3 OPT-1 Retry webhooks", "merged": true,
+            "merged_by": {"login": "octocat"}, "merged_at": "2026-12-19T12:00:00Z"},
+    });
+    for _ in 0..2 {
+        signed_delivery(&app, "pull_request", delivery.to_string())
+            .await
+            .assert_status(202);
+    }
+    work_queue(&app).await;
+    app.travel(30.seconds());
+    work_queue(&app).await;
+
+    let other_id = other_id.parse::<Uuid>().unwrap();
+    let other_done =
+        Status::first_where(Status::project_id.eq(other_id) & Status::category.eq(StatusCategory::Completed))
+            .await
+            .unwrap()
+            .unwrap();
+    let expected_statuses = [
+        linked.backlog.clone(),
+        linked.backlog.clone(),
+        linked.done.clone(),
+        json!(other_done.id),
+    ];
+    for ((key, url, _, blocked), expected_status) in cases.into_iter().zip(expected_statuses) {
+        let activity = app
+            .get(format!("{url}/activity"))
+            .acting_as(&linked.owner)
+            .await
+            .assert_ok()
+            .json();
+        let mut merges = activity
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|entry| entry["kind"] == "pull_request.merged");
+        let merge = merges.next().unwrap();
+        assert!(merges.next().is_none());
+        assert_eq!(merge["actor_name"], "GitHub");
+        assert_eq!(merge["data"]["blocked_by_criteria"].as_bool().unwrap_or(false), blocked);
+        let issue = app
+            .get(format!("/api/workspaces/acme/issues/{key}"))
+            .acting_as(&linked.owner)
+            .await
+            .assert_ok()
+            .json();
+        assert_eq!(issue["status_id"], expected_status, "{key}");
+    }
+
+    app.patch(&linked.url)
+        .json(json!({ "status_id": linked.done }))
+        .acting_as(&linked.owner)
+        .await
+        .assert_ok();
     assert_eq!(linked.status(&app).await, linked.done);
 }
 
@@ -488,7 +568,7 @@ async fn a_merge_closes_an_issue_with_open_criteria(app: Application) {
 // AND it is Done after the second merges, though the first is still stored as open.
 #[laravel::test(app = configured_app)]
 async fn the_last_merge_closes_the_issue(app: Application) {
-    let linked = an_issue_with_open_pulls(&app, &[1, 2]).await;
+    let linked = an_issue_with_open_pulls(&app, &[1, 2], false).await;
 
     merge_pull(&app, 1).await;
     assert_eq!(linked.status(&app).await, linked.backlog);
@@ -497,12 +577,60 @@ async fn the_last_merge_closes_the_issue(app: Application) {
     assert_eq!(linked.status(&app).await, linked.done);
 }
 
+// GIVEN DEN-1 with one open and one draft pull request
+// WHEN the first pull request merges
+// THEN DEN-1 keeps its status while the draft is outstanding
+// AND it still keeps its status when the draft closes without a merge.
+#[laravel::test(app = configured_app)]
+async fn a_draft_blocks_auto_close_and_a_close_without_merge_keeps_the_issue_open(app: Application) {
+    let linked = an_issue_with_open_pulls(&app, &[1, 2], true).await;
+
+    merge_pull(&app, 1).await;
+    assert_eq!(linked.status(&app).await, linked.backlog);
+
+    // Let sync observe the closed state before GitHub delivers the close event.
+    deliver_pull(&app, 2, "synchronize", false).await;
+    app.travel(30.seconds());
+    work_queue(&app).await;
+    let pulls = app
+        .get("/api/workspaces/acme/issues/DEN-1/pull-requests")
+        .acting_as(&linked.owner)
+        .await
+        .assert_ok()
+        .json();
+    assert!(
+        pulls["pull_requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|pull| { pull["number"] == 2 && pull["state"] == "closed" })
+    );
+
+    deliver_pull(&app, 2, "closed", false).await;
+    work_queue(&app).await;
+    assert_eq!(linked.status(&app).await, linked.backlog);
+
+    let activity = app
+        .get(format!("{}/activity", linked.url))
+        .acting_as(&linked.owner)
+        .await
+        .assert_ok()
+        .json();
+    assert!(
+        activity
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| { entry["kind"] == "pull_request.closed" && entry["data"]["number"] == 2 })
+    );
+}
+
 // GIVEN project DEN with "Close on PR merge" off
 // WHEN the only linked pull request of DEN-1 merges
 // THEN DEN-1 keeps its status.
 #[laravel::test(app = configured_app)]
 async fn a_project_can_keep_issues_open_on_merge(app: Application) {
-    let linked = an_issue_with_open_pulls(&app, &[1]).await;
+    let linked = an_issue_with_open_pulls(&app, &[1], false).await;
     let project_id = linked.project["project_id"].as_str().unwrap();
     app.patch(format!("/api/workspaces/acme/projects/{project_id}"))
         .json(json!({ "close_on_merge": false }))
