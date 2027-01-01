@@ -1,6 +1,7 @@
 use laravel::http::{Created, NoContent, StatusCode};
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::validation::Sometimes;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -42,10 +43,10 @@ pub struct NewSessionInput {
     #[validate(min_length(1), max_length(100))]
     model: Option<String>,
     #[validate(min_length(1), max_length(100))]
-    effort: Option<String>,
+    effort: Sometimes<Option<String>>,
     project_id: Option<Uuid>,
-    #[validate(required)]
-    agent_id: Uuid,
+    agent_id: Option<Uuid>,
+    provider_id: Option<Uuid>,
     /// The page the person reads, for an Assistant.
     page_id: Option<Uuid>,
     #[validate(max_length(20_000))]
@@ -71,10 +72,11 @@ pub struct SendInput {
 #[laravel::input]
 #[validate(authenticated)]
 pub struct SessionOptionsInput {
+    provider_id: Option<Uuid>,
     #[validate(min_length(1), max_length(100))]
-    model: Option<String>,
+    model: Sometimes<Option<String>>,
     #[validate(min_length(1), max_length(100))]
-    effort: Option<String>,
+    effort: Sometimes<Option<String>>,
 }
 
 #[laravel::query]
@@ -126,6 +128,7 @@ pub async fn store(
             is_direct_human: user.kind == UserKind::Human,
             project_id: input.project_id,
             agent_id: input.agent_id,
+            provider_id: input.provider_id,
             text: input.text,
             file_ids: input.file_ids,
             context: PromptContext {
@@ -299,7 +302,15 @@ pub async fn update(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    set_options(workspace.id, session_id, user.id, input.model, input.effort).await?;
+    set_options(
+        workspace.id,
+        session_id,
+        user.id,
+        input.provider_id,
+        input.model,
+        input.effort,
+    )
+    .await?;
 
     Ok(Json(json!({})))
 }

@@ -710,17 +710,10 @@ async fn an_assistant_plans_in_its_own_plan(app: Application) {
         .await
         .assert_created()
         .json();
-    let agent = app
-        .post("/api/workspaces/acme/agents")
-        .acting_as(&owner)
-        .json(json!({ "name": "Analyst", "provider_id": provider["provider_id"], "model": "analyst" }))
-        .await
-        .assert_created()
-        .json();
 
     let started = app
         .post(format!("{PLANS}/{}/session", plan_ids[0]))
-        .json(json!({ "text": "Draft it", "agent_id": agent["user_id"], "plan_item_ids": ["item-1"] }))
+        .json(json!({ "text": "Draft it", "provider_id": provider["provider_id"], "model": "analyst", "plan_item_ids": ["item-1"] }))
         .acting_as(&owner)
         .await
         .assert_ok()
