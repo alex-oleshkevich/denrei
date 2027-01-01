@@ -22,6 +22,7 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
 const PROVIDERS: &str = "/api/workspaces/acme/search-providers";
+const LIMIT: &str = "/api/workspaces/acme/search-limit";
 const EXA: &str = "api.exa.ai/search";
 const BRAVE: &str = "api.search.brave.com/res/v1/web/search*";
 
@@ -58,6 +59,28 @@ async fn providers(app: &Application, owner: &User) -> Value {
 
 async fn search(app: &Application, token: &str) -> Value {
     tool(app, token, "web_search", json!({ "query": "rust ownership" })).await
+}
+
+async fn assert_limit_is_closed(app: &Application, member: &User, owner_token: &str, outsider: &User) {
+    let no_limit = json!({ "limit_micro_usd": null });
+    app.get(LIMIT).acting_as(member).await.assert_forbidden();
+    app.put(LIMIT)
+        .acting_as(member)
+        .json(no_limit.clone())
+        .await
+        .assert_forbidden();
+    app.get(LIMIT).token(owner_token).await.assert_forbidden();
+    app.put(LIMIT)
+        .token(owner_token)
+        .json(no_limit.clone())
+        .await
+        .assert_forbidden();
+    app.get(LIMIT).acting_as(outsider).await.assert_not_found();
+    app.put(LIMIT)
+        .acting_as(outsider)
+        .json(no_limit)
+        .await
+        .assert_not_found();
 }
 
 async fn agent_key(app: &Application) -> (User, String) {
@@ -270,9 +293,53 @@ async fn a_key_refused_during_a_search_marks_the_provider(app: Application) {
     assert_eq!(providers(&app, &owner).await[0]["status"], "connected");
 }
 
-// Only owners and admins in their own session manage providers, and no reply holds a key.
+// A reached limit stops searches until it is raised or cleared, and counts this month only.
+// GIVEN Exa at 7000 micro-dollars a search, a limit of 7000 and an older search of last month
+// WHEN the agent searches twice, then after the limit is 14000, and after it is cleared
+// THEN only the second search is refused, without a call to Exa
+// AND the refusal names the limit but no amount
+#[laravel::test]
+async fn a_reached_monthly_limit_refuses_searches(app: Application) {
+    let (owner, token) = agent_key(&app).await;
+    let providers_fake = client::fake().prevent_stray_requests().with(EXA, exa_reply());
+    let set_limit = async |limit: Option<i64>| {
+        app.put(LIMIT)
+            .acting_as(&owner)
+            .json(json!({ "limit_micro_usd": limit }))
+            .await
+            .assert_ok();
+    };
+    set_limit(Some(7000)).await;
+    search(&app, &token).await;
+    db::query!("UPDATE web_searches SET created_at = date_trunc('month', created_at, 'UTC') - interval '1 second'")
+        .statement()
+        .await
+        .expect("a search of last month");
+
+    let allowed = search(&app, &token).await;
+    let refused = search(&app, &token).await;
+
+    assert_eq!(allowed["structuredContent"]["provider"], "exa");
+    assert_eq!(
+        failure_text(&refused),
+        "This workspace reached its monthly web search limit. An owner can raise it in Settings."
+    );
+    providers_fake.assert_sent_count(2);
+
+    set_limit(Some(14_000)).await;
+    let raised = search(&app, &token).await;
+    set_limit(None).await;
+    let cleared = search(&app, &token).await;
+
+    assert_eq!(raised["structuredContent"]["provider"], "exa");
+    assert_eq!(cleared["structuredContent"]["provider"], "exa");
+    providers_fake.assert_sent_count(4);
+    app.assert_database_count("web_searches", 4).await;
+}
+
+// Only owners and admins in their own session manage providers and the limit, and no reply holds a key.
 // GIVEN Exa in "acme", a member, an agent with the admin role and its write key, the owner's write key, and an outsider
-// WHEN each of them reads or changes the providers
+// WHEN each of them reads or changes the providers or the monthly limit
 // THEN the member and both keys get 403 and the outsider gets 404
 // AND the owner's list holds no key
 #[laravel::test]
@@ -339,6 +406,7 @@ async fn only_people_who_manage_the_workspace_manage_search_providers(app: Appli
             "is_default": true,
         }])
     );
+    assert_limit_is_closed(&app, &member, &owner_token, &outsider).await;
     app.assert_database_count("search_providers", 1).await;
 }
 

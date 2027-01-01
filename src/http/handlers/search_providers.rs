@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::actions::members::lock_workspace;
 use crate::actions::web_search::{SearchFailure, ask_provider};
 use crate::http::handlers::workspaces::{SlugParam, managed_workspace};
-use crate::models::{SearchProvider, SearchProviderKind, SearchProviderStatus, User};
+use crate::models::{SearchProvider, SearchProviderKind, SearchProviderStatus, User, Workspace};
 use crate::sync::{Action, Change, record_change};
 
 const DEFAULT_BRAVE_PRICE_MICRO_USD: i64 = 5_000;
@@ -58,6 +58,19 @@ pub struct SearchProviderChange {
 pub struct SearchProviderKey {
     #[validate(required, max_length(4096))]
     api_key: String,
+}
+
+#[derive(Serialize)]
+pub struct SearchLimitView {
+    limit_micro_usd: Option<i64>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct SearchLimitChange {
+    // `present`, so that an empty body never removes the limit.
+    #[validate(present, min_value(1), max_value(1_000_000_000_000))]
+    limit_micro_usd: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -233,6 +246,47 @@ pub async fn destroy(
     .await?;
 
     Ok(NoContent)
+}
+
+pub async fn limit(
+    Authenticated(user): Authenticated<User>,
+    Params(slug): Params<SlugParam>,
+    request: Request,
+) -> laravel::Result<Json<SearchLimitView>> {
+    let workspace_id = managed_workspace(&user, &slug, &request).await?;
+    let limit_micro_usd = Workspace::first_where(Workspace::id.eq(workspace_id))
+        .await?
+        .ok_or_else(|| laravel::abort(404))?
+        .search_limit_micro_usd;
+
+    Ok(Json(SearchLimitView { limit_micro_usd }))
+}
+
+pub async fn set_limit(
+    Authenticated(user): Authenticated<User>,
+    Params(slug): Params<SlugParam>,
+    request: ValidRequest<SearchLimitChange>,
+) -> laravel::Result<Json<SearchLimitView>> {
+    let (input, request) = request.into_parts();
+    let workspace_id = managed_workspace(&user, &slug, &request).await?;
+    db::transaction(async |tx| {
+        let mut workspace = lock_workspace(workspace_id).await?;
+        update!(workspace {
+            search_limit_micro_usd: input.limit_micro_usd
+        })
+        .await?;
+        let change = Change {
+            model: "workspaces",
+            id: workspace_id,
+            action: Action::Update,
+        };
+        record_change(tx, workspace_id, &[change]).await
+    })
+    .await?;
+
+    Ok(Json(SearchLimitView {
+        limit_micro_usd: input.limit_micro_usd,
+    }))
 }
 
 async fn ensure_new_kind(workspace_id: Uuid, kind: SearchProviderKind) -> laravel::Result<()> {
