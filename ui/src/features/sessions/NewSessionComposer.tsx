@@ -127,6 +127,7 @@ export function NewSessionComposer({
                         />
                         <OptionSelect
                             label="Model"
+                            allowCustom={agent.is_assistant}
                             value={model ?? ""}
                             options={[
                                 { value: "", label: "Default model" },

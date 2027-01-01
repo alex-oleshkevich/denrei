@@ -1023,6 +1023,9 @@ pub async fn set_options(
             None
         };
         let model = model.or_else(|| settings.as_ref().and_then(|(_, setting)| setting.model.clone()));
+        if session.provider_id.is_some() && model.is_none() {
+            invalid!(model => "Choose a model.");
+        }
         let effort = effort.or_else(|| settings.as_ref().and_then(|(_, setting)| setting.effort.clone()));
         let next_agent_id = agent_id.unwrap_or(session.agent_id);
         let provider_id = settings.as_ref().and_then(|(_, setting)| setting.provider_id).or(session.provider_id);

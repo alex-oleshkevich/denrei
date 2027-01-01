@@ -112,19 +112,39 @@ async fn an_assistant(app: &Application, owner: &User, base: &str) -> Value {
         .json()
 }
 
-#[laravel::test]
+#[laravel::test(app = app_allowing_private_urls)]
 async fn switching_assistants_keeps_the_conversation(app: Application) {
     let _queue = queue::fake();
     let ada = a_user("ada@example.com").await;
-    a_workspace(&ada, "acme").await;
-    let first = an_assistant(&app, &ada, "https://example.com/v1").await;
-    let provider = app.post("/api/workspaces/acme/ai-providers").acting_as(&ada)
-        .json(json!({"name":"Second","kind":"openai_compatible","base_url":"https://example.org/v1","api_key":uuid().to_string()}))
-        .await.assert_created().json();
+    let acme = a_workspace(&ada, "acme").await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
+    let base = format!("http://{}/v1", listener.local_addr().expect("an address"));
+    let handler = |Json(request): Json<Value>| async move {
+        if request["model"] == "second" {
+            let messages = request["messages"].as_array().expect("messages");
+            let history = messages.last_chunk::<3>().expect("two prompts and a reply");
+            assert_eq!(history[0]["content"], "Keep this message");
+            assert_eq!(history[1]["content"], "First reply");
+            assert_eq!(history[2]["content"], "Continue");
+            "data: {\"choices\":[{\"delta\":{\"content\":\"Second reply\"}}]}\n\ndata: [DONE]\n\n"
+        } else {
+            "data: {\"choices\":[{\"delta\":{\"content\":\"First reply\"}}]}\n\ndata: [DONE]\n\n"
+        }
+    };
+    let server = Router::new().route("/v1/chat/completions", post(handler));
+    tokio::spawn(async move { axum::serve(listener, server).await });
+    let first = an_assistant(&app, &ada, &base).await;
+    let provider = app
+        .post("/api/workspaces/acme/ai-providers")
+        .acting_as(&ada)
+        .json(json!({"name":"Second","kind":"openai_compatible","base_url":base,"api_key":uuid().to_string()}))
+        .await
+        .assert_created()
+        .json();
     let second = app
         .post("/api/workspaces/acme/agents")
         .acting_as(&ada)
-        .json(json!({"name":"Second","provider_id":provider["provider_id"],"model":"analyst"}))
+        .json(json!({"name":"Second","provider_id":provider["provider_id"],"model":"second"}))
         .await
         .assert_created()
         .json();
@@ -136,15 +156,22 @@ async fn switching_assistants_keeps_the_conversation(app: Application) {
         .assert_created()
         .json();
     let session_id = session_row(&session).await.id;
-    db::query!("UPDATE agent_sessions SET status = 'idle' WHERE id = {session_id}")
-        .statement()
-        .await
-        .expect("an idle session");
+    let turn = || RunAssistant {
+        workspace_id: acme.id,
+        session_id,
+    };
+    turn().handle().await.expect("the first turn");
     app.patch(session_target(&session))
         .acting_as(&ada)
         .json(json!({"agent_id":second["user_id"],"model":null,"effort":null}))
         .await
         .assert_ok();
+    app.post(format!("{}/messages", session_target(&session)))
+        .acting_as(&ada)
+        .json(json!({"text":"Continue","file_ids":[]}))
+        .await
+        .assert_status(202);
+    turn().handle().await.expect("the second turn");
     let detail = app
         .get(session_target(&session))
         .acting_as(&ada)
@@ -152,7 +179,9 @@ async fn switching_assistants_keeps_the_conversation(app: Application) {
         .assert_ok()
         .json();
     assert_eq!(detail["agent"]["user_id"], second["user_id"]);
+    assert_eq!(detail["provider_id"], provider["provider_id"]);
     assert_eq!(detail["entries"][0]["text"], "Keep this message");
+    assert_eq!(detail["entries"][4]["text"], "Second reply");
 }
 
 #[laravel::test]

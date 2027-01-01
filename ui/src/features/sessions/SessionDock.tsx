@@ -116,6 +116,7 @@ function AssistantOptions({ workspace, session, disabled, onOptions }: Assistant
                 value={session.agent.user_id}
                 disabled={isDisabled || agentsState !== "ready"}
                 onChange={(agent_id) => {
+                    if (agent_id === session.agent?.user_id) return
                     void change({ agent_id, model: null, effort: null })
                 }}
             />
