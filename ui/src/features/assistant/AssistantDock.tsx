@@ -7,6 +7,7 @@ import { type ReactNode, Suspense, useRef, useState } from "react"
 import { CommandButton, commands, usePageCommandContext } from "@/commands"
 import { HotkeyHint } from "@/commands/HotkeyHint"
 import { assistantDraft, assistantStore, chatKeyOf, useAssistantChat, useIsAssistantOpen } from "@/lib/assistant-store"
+import { unsent } from "@/lib/carried-text"
 import { lazyPart } from "@/lib/lazy-part"
 
 const MAX_SELECTED_TEXT_CHARS = 20_000
@@ -136,8 +137,9 @@ export function AssistantDock({ workspace, projectId, subject, selectionWithin, 
                             setSessionId(session_id)
                             setAttached(undefined)
                         }}
-                        onSent={() => {
-                            assistantDraft(chatKey).onChange("")
+                        onSent={(sent) => {
+                            const draft = assistantDraft(chatKey)
+                            draft.onChange(unsent(draft.text, sent))
                             setAttached(undefined)
                         }}
                         onNewChat={startNew}

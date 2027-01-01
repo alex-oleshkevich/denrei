@@ -6,6 +6,7 @@ import { usePageCommandContext } from "@/commands"
 import { useWorkspaceProjects } from "@/features/projects"
 import { NewSessionComposer, type NewSessionInput, ProjectChip, StartView, useAgentChoices } from "@/features/sessions"
 import { ShellHeader } from "@/layouts/PanelLayout"
+import type { CarryTo } from "@/lib/carried-text"
 import { type NewPlanInput, usePlanActions } from "./plans-data"
 import { reportFailure } from "./use-plan-commands"
 
@@ -29,8 +30,9 @@ export function NewPlanPage({ workspace }: NewPlanPageProps) {
     const [isCreating, setCreating] = useState(false)
     const isGrilled = firstStep === "grill"
 
-    const start = async (input: NewPlanInput) => {
-        const { plan_id } = await create(input)
+    const start = async (input: NewPlanInput, carryTo?: CarryTo) => {
+        const { plan_id, session_id } = await create(input)
+        if (session_id) carryTo?.(session_id)
         await navigate({
             to: "/$workspace/plans/$plan_id",
             params: { workspace, plan_id },
@@ -45,8 +47,8 @@ export function NewPlanPage({ workspace }: NewPlanPageProps) {
             .finally(() => setCreating(false))
     }
     // The title of the plan comes from the first line, so the request to grill goes last.
-    const startWithAgent = (input: NewSessionInput) =>
-        start(isGrilled ? { ...input, text: `${input.text}\n\n${GRILL_PROMPT}` } : input)
+    const startWithAgent = (input: NewSessionInput, carryTo: CarryTo) =>
+        start(isGrilled ? { ...input, text: `${input.text}\n\n${GRILL_PROMPT}` } : input, carryTo)
     const toggleGrill = () => setFirstStep(isGrilled ? "draft" : "grill")
     usePageCommandContext({ newPlan: isCreating ? undefined : { startEmpty, isGrilled, toggleGrill } })
 

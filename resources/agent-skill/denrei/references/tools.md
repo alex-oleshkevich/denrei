@@ -306,7 +306,7 @@ A label reply has `label_id`, `project_id`, `name`, `hue`, `group_name`, `descri
 A page reply is `{page, body, full_width, children}`. `page` has `page_id`, `parent_id`, `home`, `title`, `icon` and `version`. `home` is a project key or `wiki`. `children` lists the subpages in order.
 
 - **`page_search {query, home?, trashed?, limit?, cursor?}`** returns `{pages, next_cursor}`. Each hit has `page_id`, `parent_id`, `title`, `home`, `version` and `deleted_at`, with no body. An empty `query` lists the newest edited pages. `home` is a project key or `wiki`. `trashed`: `include` adds trashed pages and `only` lists them, newest deleted first when `query` is empty. A non-empty query ranks only the 200 most recently updated matches. Before you conclude a page does not exist, narrow a broad query with `home` or more words.
-- **`page_get {page}`** returns the page reply.
+- **`page_get {page, offset?, limit?}`** returns the page reply. With `offset` or `limit`, `body` is that part of the body in characters (at most 20,000), and the reply adds `body_length` and `next_offset`, which is `null` at the end. After you read only a part, change the body with `edits`, never with `body`.
 - **`page_create {home?, parent?, title, body?, icon?}`**
   - Give `home` (a project key or `wiki`) or `parent` (a page id). With `parent`, the page goes last under it and stays in the parent's home.
   - `icon` is one emoji.
