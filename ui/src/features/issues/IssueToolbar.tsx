@@ -53,11 +53,11 @@ export const IssueToolbar = memo(function IssueToolbar({
                     />
                     {search.tab !== "trashed" && (
                         <>
-                            <div className="mx-1 flex items-center rounded-lg border border-line-primary p-px">
+                            <div className="mx-1 flex items-center rounded-lg border border-line-primary p-px max-md:gap-3">
                                 <Button
                                     variant="ghost"
                                     size="icon-sm"
-                                    className="aria-pressed:bg-muted aria-pressed:text-foreground"
+                                    className="aria-pressed:bg-muted aria-pressed:text-foreground max-md:size-8"
                                     aria-label="List"
                                     aria-pressed={!board}
                                     onClick={() => onSearchChange({ ...search, layout: undefined })}
@@ -67,7 +67,7 @@ export const IssueToolbar = memo(function IssueToolbar({
                                 <Button
                                     variant="ghost"
                                     size="icon-sm"
-                                    className="aria-pressed:bg-muted aria-pressed:text-foreground"
+                                    className="aria-pressed:bg-muted aria-pressed:text-foreground max-md:size-8"
                                     aria-label="Board"
                                     aria-pressed={board}
                                     onClick={() => onSearchChange({ ...search, layout: "board" })}

@@ -19,7 +19,7 @@ export function OutsideChanges({ changes, onUndo }: OutsideChangesProps) {
                     {changes.map(({ change_id, agent, created_at }) => {
                         const name = agent?.name ?? "An agent"
                         return (
-                            <li key={change_id} className="flex min-h-control items-center gap-2 text-ui">
+                            <li key={change_id} className="flex min-h-item items-center gap-2 text-ui">
                                 <span className="min-w-0 flex-1 truncate">{name}</span>
                                 <time dateTime={created_at} className="shrink-0 text-fg-tertiary text-meta">
                                     {ago(created_at)}
@@ -28,7 +28,6 @@ export function OutsideChanges({ changes, onUndo }: OutsideChangesProps) {
                                     variant="ghost"
                                     size="sm"
                                     aria-label={`Undo the change of ${name}, ${ago(created_at)}`}
-                                    className="max-md:h-touch"
                                     onClick={() => onUndo(change_id)}
                                 >
                                     Undo

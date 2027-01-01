@@ -544,7 +544,7 @@ export function IssueBoard({
                     items={groups.map(({ group_id }) => ({ value: group_id, ...columnDisplay(group_id) }))}
                     value={activeGroup?.group_id ?? ""}
                     onChange={setActiveGroupId}
-                    className="shrink-0 overflow-x-auto px-4 pb-2"
+                    className="shrink-0 overflow-x-auto px-4 pb-2 max-md:pt-1"
                 />
             )}
             <div className="flex min-h-0 flex-1 gap-2 overflow-x-auto px-3 pb-3 max-md:px-4">

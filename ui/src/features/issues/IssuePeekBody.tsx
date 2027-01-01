@@ -104,7 +104,7 @@ export const IssuePeekBody = memo(function IssuePeekBody({
             <header data-keys-pass className="flex h-header shrink-0 items-center gap-2 px-4">
                 <StatusIcon status={status} />
                 <span className="tabular text-fg-tertiary text-ui">{issueKey}</span>
-                <span className="ml-auto flex items-center gap-0.5">
+                <span className="ml-auto flex items-center gap-controls-0.5">
                     <Button
                         variant="ghost"
                         size="icon-sm"
@@ -136,7 +136,7 @@ export const IssuePeekBody = memo(function IssuePeekBody({
                     />
                 </div>
 
-                <div className="mt-5 flex flex-wrap items-center gap-1.5">
+                <div className="mt-5 flex flex-wrap items-center gap-controls-1.5">
                     <IssuePropertyPickers
                         values={issue}
                         statuses={statuses}

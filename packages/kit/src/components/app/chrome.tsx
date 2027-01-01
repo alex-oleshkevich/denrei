@@ -199,7 +199,7 @@ export type TitleHeaderProps = {
 export const TitleHeader = memo(function TitleHeader({ title, back, backLabel, menu, actions }: TitleHeaderProps) {
     const Title = typeof title === "string" ? "h1" : "div"
     return (
-        <header className="flex h-header shrink-0 items-center gap-1 px-2">
+        <header className="flex h-header shrink-0 items-center gap-controls-1 px-2 max-md:px-3">
             {back && (
                 <Button
                     variant="ghost"
@@ -212,11 +212,16 @@ export const TitleHeader = memo(function TitleHeader({ title, back, backLabel, m
                     <ChevronLeft aria-hidden />
                 </Button>
             )}
-            <Title className={cn("min-w-0 truncate font-medium text-fg-primary text-heading", !back && "pl-2")}>
+            <Title
+                className={cn(
+                    "min-w-0 truncate font-medium text-fg-primary text-heading max-md:font-semibold",
+                    !back && "pl-2 max-md:pl-1",
+                )}
+            >
                 {title}
             </Title>
             {(menu || actions) && (
-                <div className="ml-auto flex shrink-0 items-center">
+                <div className="ml-auto flex shrink-0 items-center gap-controls-0">
                     {menu}
                     {actions}
                 </div>
@@ -237,7 +242,9 @@ export const Toolbar = memo(function Toolbar({ left, search, right }: ToolbarPro
         <div className="flex h-toolbar shrink-0 items-center gap-2 px-4 max-md:h-auto max-md:min-h-toolbar max-md:flex-wrap max-md:py-1">
             {left}
             {search && <div className="ml-auto max-md:order-last max-md:basis-full md:-mr-1.5">{search}</div>}
-            {right && <div className={cn("ml-auto flex items-center gap-0.5", search && "md:ml-0")}>{right}</div>}
+            {right && (
+                <div className={cn("ml-auto flex items-center gap-controls-0.5", search && "md:ml-0")}>{right}</div>
+            )}
         </div>
     )
 })

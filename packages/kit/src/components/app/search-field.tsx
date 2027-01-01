@@ -18,7 +18,7 @@ export const SearchField = memo(function SearchField({
     return (
         <label
             className={cn(
-                "flex h-control w-full min-w-0 items-center gap-1.5 rounded-lg bg-settings-control px-2 text-fg-tertiary text-ui focus-within:ring-2 focus-within:ring-focus",
+                "flex h-control w-full min-w-0 max-md:h-touch items-center gap-1.5 rounded-lg bg-settings-control px-2 text-fg-tertiary text-ui focus-within:ring-2 focus-within:ring-focus",
                 className,
             )}
         >

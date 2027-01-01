@@ -77,7 +77,7 @@ export const DisplayOptions = memo(function DisplayOptions({ search, onChange }:
             </label>
             <div className="flex flex-col gap-2 border-line-primary border-t pt-3">
                 <span className="text-fg-tertiary text-meta">Display properties</span>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-controls-1.5">
                     {DISPLAY_PROPERTIES.map((property) => {
                         const shown = !hide.includes(property)
                         return (

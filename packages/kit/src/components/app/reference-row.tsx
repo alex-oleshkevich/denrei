@@ -59,7 +59,7 @@ function RowField({ label, value, maxLength, onSave, onClose }: RowFieldProps) {
                 onClose()
             }}
             onKeyDown={onKeyDown}
-            className="h-control w-full rounded-md border border-line-secondary bg-panel px-2 text-fg-primary text-ui outline-none focus:border-brand"
+            className="h-control w-full max-md:h-touch rounded-md border border-line-secondary bg-panel px-2 text-fg-primary text-ui outline-none focus:border-brand"
         />
     )
 }
@@ -92,7 +92,7 @@ function Summary({ name, summary, onChange }: SummaryProps) {
 }
 
 const TILE_CLASS =
-    "grid h-10 w-14 max-md:h-touch shrink-0 place-items-center overflow-hidden rounded-md border border-line-secondary bg-band text-fg-tertiary"
+    "grid h-10 w-14 max-md:h-control shrink-0 place-items-center overflow-hidden rounded-md border border-line-secondary bg-band text-fg-tertiary"
 
 export const ReferenceRow = memo(function ReferenceRow({
     name,

@@ -162,7 +162,7 @@ function LoadedMedia({ file, fileId, onRemove }: { file: ResolvedFile; fileId: s
         )
     if (file.mime.startsWith("audio/"))
         return (
-            <div data-slot="media-frame" className="flex items-center gap-1">
+            <div data-slot="media-frame" className="flex items-center gap-controls-1">
                 {/* biome-ignore lint/a11y/useMediaCaption: user uploads carry no caption track */}
                 <audio src={file.url} controls preload="metadata" aria-label={file.name} className="min-w-0 flex-1" />
                 <MediaToolbar file={file} onDelete={onRemove} isOverlay={false} />

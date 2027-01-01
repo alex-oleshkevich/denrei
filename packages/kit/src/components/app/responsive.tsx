@@ -234,7 +234,7 @@ export function TabPills<T extends string>({
             role="tablist"
             aria-label={ariaLabel}
             onKeyDown={onKeyDown}
-            className={cn("flex items-center gap-1", className)}
+            className={cn("flex items-center gap-controls-1", className)}
         >
             {items.map((item, index) => {
                 const selected = item.value === value
@@ -326,10 +326,10 @@ export function HeaderActions({ primary, secondary = [], menu = [] }: HeaderActi
     ]
 
     return (
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-controls-1">
             {folded.length > 0 && (
                 <>
-                    <div className="@xl/panel:flex hidden items-center gap-1">
+                    <div className="@xl/panel:flex hidden items-center gap-controls-1">
                         {secondary.map((action) => (
                             <Button
                                 key={action.id}

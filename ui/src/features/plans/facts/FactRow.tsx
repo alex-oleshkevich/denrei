@@ -91,7 +91,7 @@ function AnswerField({ maxLength, onAnswer, onCancel }: AnswerFieldProps) {
                 event.stopPropagation()
                 cancel(event.currentTarget)
             }}
-            className="my-1 flex flex-wrap items-center gap-1.5"
+            className="my-1 flex flex-wrap items-center gap-controls-1.5"
         >
             <Input
                 autoFocus
@@ -171,7 +171,7 @@ export const FactRow = memo(function FactRow({
                     />
                 )}
             </div>
-            <span className="flex h-7 shrink-0 items-center gap-1 max-md:h-touch">
+            <span className="flex h-7 shrink-0 items-center gap-controls-1 max-md:h-touch">
                 {is_pinned && <Pin aria-label="Pinned" className="size-3.5 text-fg-tertiary" />}
                 {source && <Source source={source} onShowMessage={onShowMessage} />}
                 {!isMobile && answerButton}

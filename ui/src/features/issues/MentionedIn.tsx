@@ -3,6 +3,9 @@ import { Link } from "@tanstack/react-router"
 import { pageLink } from "@/lib/page-path"
 import { useLinkedFrom } from "./links-data"
 
+const linkClass =
+    "press-shrink min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus max-md:inline-flex max-md:min-h-touch max-md:min-w-touch max-md:max-w-full max-md:items-center max-md:justify-center max-md:*:min-w-0"
+
 export type MentionedInProps = { workspace: string; projectId: string; issueId: string }
 
 export function MentionedIn({ workspace, projectId, issueId }: MentionedInProps) {
@@ -21,17 +24,13 @@ export function MentionedIn({ workspace, projectId, issueId }: MentionedInProps)
                     key={issue.issue_id}
                     to="/$workspace/issue/$key"
                     params={{ workspace, key: issue.key }}
-                    className="press-shrink min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                    className={linkClass}
                 >
                     <ReferenceChip label={`${issue.key} ${issue.title}`} />
                 </Link>
             ))}
             {mentions.pages.map((page) => (
-                <Link
-                    key={page.page_id}
-                    {...pageLink(workspace, page)}
-                    className="press-shrink min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                >
+                <Link key={page.page_id} {...pageLink(workspace, page)} className={linkClass}>
                     <ReferenceChip label={page.title} />
                 </Link>
             ))}
@@ -40,7 +39,7 @@ export function MentionedIn({ workspace, projectId, issueId }: MentionedInProps)
                     key={epic.epic_id}
                     to="/$workspace/projects/$key/epics/$epic_id"
                     params={{ workspace, key: epic.home, epic_id: epic.epic_id }}
-                    className="press-shrink min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                    className={linkClass}
                 >
                     <ReferenceChip label={epic.title} />
                 </Link>

@@ -29,7 +29,7 @@ export function FindBar() {
         <search
             onKeyDownCapture={onKey}
             className={cn(
-                "absolute top-3 left-1/2 z-7 flex w-80 max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center gap-0.5 rounded-xl border border-line-secondary bg-popover p-1 shadow-medium",
+                "absolute top-3 left-1/2 z-7 flex w-80 max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center gap-controls-0.5 rounded-xl border border-line-secondary bg-popover p-1 shadow-medium",
                 isPanelOpen && "@xl/board:left-[calc(50%-8.5rem)]",
             )}
         >

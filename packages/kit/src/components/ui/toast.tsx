@@ -120,7 +120,7 @@ function ToastClose({
       aria-hidden={false}
       render={render}
       className={cn(
-        "relative shrink-0 text-muted-foreground after:absolute after:-inset-2 after:content-[''] hover:text-foreground",
+        "relative shrink-0 text-muted-foreground md:after:absolute md:after:-inset-2 md:after:content-[''] hover:text-foreground",
         className
       )}
       {...props}

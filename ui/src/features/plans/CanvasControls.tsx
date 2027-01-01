@@ -62,7 +62,7 @@ export function ZoomBar({ onZoomOut, onZoomIn, onReset, onFit }: ZoomBarProps) {
         <div
             role="toolbar"
             aria-label="Zoom"
-            className="flex items-center rounded-xl border border-line-secondary bg-popover p-0.5 shadow-medium"
+            className="flex items-center rounded-xl border border-line-secondary bg-popover p-0.5 shadow-medium gap-controls-0"
         >
             <Button
                 variant="ghost"

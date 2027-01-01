@@ -103,7 +103,7 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
         >
             <legend className="sr-only">Comment</legend>
             {picked.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-controls-1.5">
                     {picked.map((file) => (
                         <AttachmentChip
                             key={file.key}

@@ -22,7 +22,7 @@ export function WebhookSecretDialog({ secret, onClose }: WebhookSecretDialogProp
             primary={{ label: "Done", onClick: onClose }}
         >
             <p className="text-fg-secondary text-ui">It can't be shown again. Store it in a secret manager.</p>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-controls-1.5">
                 <input readOnly aria-label="Signing secret" value={secret} className={`${inputClass} font-mono`} />
                 <CopyButton text={secret} what="secret" />
             </div>

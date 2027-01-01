@@ -103,21 +103,21 @@
      */
     --text-*: initial;
     /* base - 2 (12px): IDs, timestamps, counts, column headers, pills, kbd, helper text, code blocks */
-    --text-meta: calc(var(--font-base) - 2px);
+    --text-meta: calc(var(--font-base) - 2px + var(--phone-step));
     --text-meta--line-height: 1.45;
     --text-meta--letter-spacing: 0;
     /* base - 1 (13px): navigation, menus, buttons, inputs and properties */
     --text-ui: calc(var(--font-base) - 1px);
     --text-ui--line-height: 1.5;
     --text-ui--letter-spacing: -0.006em;
-    --text-row: var(--font-base);
+    --text-row: calc(var(--font-base) + var(--phone-step));
     --text-row--letter-spacing: -0.013em;
     /* base + 1 (15px): long-form reading; also initials in 40px avatars */
     --text-body: calc(var(--font-base) + 1px);
     --text-body--line-height: 1.6;
     --text-body--letter-spacing: -0.006em;
     /* base + 2 (16px): section headings inside a view, dialog and sheet titles */
-    --text-heading: calc(var(--font-base) + 2px);
+    --text-heading: calc(var(--font-base) + 2px + var(--phone-step));
     --text-heading--line-height: 1.4;
     --text-heading--letter-spacing: -0.011em;
     /* base + 4 (18px)/600: the auth card's brand mark and title */
@@ -164,16 +164,16 @@
     --text-xs--line-height: var(--text-meta--line-height);
     --text-sm: var(--text-ui);
     --text-sm--line-height: var(--text-ui--line-height);
-    --text-base: var(--text-heading);
+    --text-base: calc(var(--font-base) + 2px);
     --text-base--line-height: var(--text-heading--line-height);
 
     /*
      * Density: component heights by ROLE, derived from --font-base so text always has air. Utilities: h-item,
      * size-control, ... Never hardcode h-7 / h-[34px] for these roles.
      */
-    --spacing-control: var(--control-height); /* 30, on phones 44: icon buttons, inputs, search field */
+    --spacing-control: var(--control-height); /* 30, on phones 36 drawn: buttons, chips, selects, tabs */
     --spacing-pill: calc(var(--font-base) + 8px); /* 22: pills, chips, kbd, inline status tags */
-    --spacing-item: var(--control-height); /* 30, on phones 44: menu items */
+    --spacing-item: var(--item-height); /* 30, on phones 44: menu items and other rows */
     --spacing-nav: calc(var(--font-base) * 2 + 4px); /* 32: sidebar items */
     --spacing-sidebar: clamp(248px, 19.5vw, 276px);
     --spacing-prop: calc(var(--font-base) * 2 + 4px); /* 32: property rows */
@@ -203,8 +203,13 @@
     /* The one font-size knob: every text token and component height derives from it. */
     --font-base: 14px;
     --control-height: calc(var(--font-base) * 2 + 2px);
+    --item-height: var(--control-height);
+    /* added to the meta, row and heading text on phones */
+    --phone-step: 0px;
     @media (max-width: 767px) {
-        --control-height: var(--spacing-touch);
+        --control-height: 2.25rem;
+        --item-height: var(--spacing-touch);
+        --phone-step: 1px;
     }
     --sheet-enter-duration: 380ms;
     --sheet-exit-duration: 250ms;
@@ -334,6 +339,31 @@
         [contenteditable]:not([contenteditable="false"])
     ):not([class*="text-doc"], [class*="text-subtitle"], [class*="text-title"]) {
         font-size: 16px;
+    }
+}
+
+/*
+ * A phone control draws slim and answers a finger in 44 px. In a layer, so a position utility still wins.
+ * The pressed `press-shrink` rule below reuses this ::before.
+ */
+@layer components {
+    @media (max-width: 767px) {
+        .press-shrink {
+            position: relative;
+        }
+        .press-shrink::before {
+            content: "";
+            position: absolute;
+            inset: min(0px, calc((100% - var(--spacing-touch)) / 2));
+        }
+    }
+}
+
+/* A group of controls: the given gap on desktop, 8px on phones so their 44px touch areas stay apart. */
+@utility gap-controls-* {
+    gap: --spacing(--value(number));
+    @media (max-width: 767px) {
+        gap: --spacing(2);
     }
 }
 
@@ -536,7 +566,9 @@
         &::before {
             content: "";
             position: absolute;
-            inset: -1px;
+            @media (min-width: 768px) {
+                inset: -1px;
+            }
             scale: calc(1 / var(--press-scale, 0.96));
             transform-origin: inherit;
         }

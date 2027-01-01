@@ -15,11 +15,11 @@ export type RemovableChipsProps = {
 export function RemovableChips({ chips, onRemove, className, "aria-label": ariaLabel }: RemovableChipsProps) {
     if (chips.length === 0) return null
     return (
-        <ul aria-label={ariaLabel} className={cn("flex min-w-0 flex-wrap gap-1.5", className)}>
+        <ul aria-label={ariaLabel} className={cn("flex min-w-0 flex-wrap gap-controls-1.5", className)}>
             {chips.map(({ id, label, icon }) => (
                 <li
                     key={id}
-                    className="flex h-6 max-w-full items-center gap-1 rounded-md bg-band pr-1 pl-2 text-fg-secondary text-meta max-md:h-touch max-md:pr-0"
+                    className="flex h-6 max-w-full items-center gap-1 rounded-md bg-band pr-1 pl-2 text-fg-secondary text-meta max-md:h-control max-md:pr-0"
                 >
                     {icon && (
                         <span aria-hidden className="grid shrink-0 place-items-center [&_svg]:size-3">
@@ -31,7 +31,7 @@ export function RemovableChips({ chips, onRemove, className, "aria-label": ariaL
                         type="button"
                         aria-label={`Leave out ${label}`}
                         onClick={() => onRemove(id)}
-                        className="press-shrink grid place-items-center rounded-sm text-fg-tertiary hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus max-md:size-touch"
+                        className="press-shrink grid shrink-0 place-items-center rounded-sm text-fg-tertiary hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus max-md:size-control"
                     >
                         <X className="size-3" />
                     </button>

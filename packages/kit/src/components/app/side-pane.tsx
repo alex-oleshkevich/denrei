@@ -219,7 +219,7 @@ export function SidePane({
                                     <SheetClose className="sr-only">Close</SheetClose>
                                 </div>
                             )}
-                            <SheetTitle className="flex h-header shrink-0 items-center px-4 text-ui max-md:h-9">
+                            <SheetTitle className="flex h-header shrink-0 items-center px-4 text-ui max-md:h-9 max-md:font-semibold max-md:text-heading">
                                 {label}
                             </SheetTitle>
                             <div className="@container/panel flex min-h-0 flex-1 flex-col">{pane}</div>

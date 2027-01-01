@@ -75,7 +75,7 @@ export function ReactionBar({ reactions, onToggle }: ReactionBarProps) {
     if (reactions.length === 0) return null
 
     return (
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
+        <div className="mt-2.5 flex flex-wrap gap-controls-1.5 max-md:mb-1">
             {reactions.map((reaction) => (
                 <button
                     key={reaction.emoji}
@@ -87,7 +87,12 @@ export function ReactionBar({ reactions, onToggle }: ReactionBarProps) {
                     onClick={() => onToggle?.(reaction.emoji)}
                     className="press-shrink rounded-full outline-none focus-visible:ring-2 focus-visible:ring-focus aria-pressed:[&>span]:border-brand aria-pressed:[&>span]:bg-brand/10"
                 >
-                    <Pill tone={reaction.mine ? "brand" : "neutral"}>{reaction.emoji}</Pill>
+                    <Pill
+                        tone={reaction.mine ? "brand" : "neutral"}
+                        className="max-md:h-control max-md:min-w-control max-md:justify-center"
+                    >
+                        {reaction.emoji}
+                    </Pill>
                 </button>
             ))}
         </div>
@@ -167,7 +172,7 @@ export function CommentCard({
 }: CommentCardProps) {
     const motion = useAgentMotion(changeValue, change, "top-4")
     const actions = (
-        <div className="-my-1 flex items-center gap-0.5 opacity-0 group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
+        <div className="-my-1 flex items-center gap-controls-0.5 opacity-0 group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
             {onReact && (
                 <DropdownMenu orientation="horizontal">
                     <DropdownMenuTrigger
@@ -189,7 +194,7 @@ export function CommentCard({
                                 <DropdownMenuItem
                                     key={emoji}
                                     aria-label={`React ${emoji}`}
-                                    className="size-control justify-center px-0 text-body"
+                                    className="size-item justify-center px-0 text-body"
                                     onClick={() => onReact(emoji)}
                                 >
                                     {emoji}

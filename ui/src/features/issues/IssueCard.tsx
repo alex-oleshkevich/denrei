@@ -101,7 +101,7 @@ export const IssueCard = memo(function IssueCard({
                 <RowTitleLink
                     link={link}
                     title={partialSpendHint(shownSpend)}
-                    className="line-clamp-2 text-fg-primary text-ui"
+                    className="line-clamp-2 text-fg-primary text-ui max-md:text-row"
                 >
                     {title}
                 </RowTitleLink>

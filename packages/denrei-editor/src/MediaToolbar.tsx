@@ -42,7 +42,7 @@ export function ToolbarFrame({ isOverlay = true, children }: ToolbarFrameProps) 
             data-slot="media-toolbar"
             contentEditable={false}
             className={cn(
-                "flex shrink-0 items-center gap-1",
+                "flex shrink-0 items-center gap-controls-1",
                 isOverlay && "absolute top-2 right-2 rounded-lg bg-popover/90",
             )}
         >

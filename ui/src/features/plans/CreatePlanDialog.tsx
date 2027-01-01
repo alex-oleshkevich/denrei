@@ -168,7 +168,7 @@ function CreatePlanForm({
                 ref: createButton,
             }}
         >
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-controls-1.5">
                 <form.AppField name="project_id">
                     {(field) => (
                         <ProjectPicker

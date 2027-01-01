@@ -140,7 +140,7 @@ export function MergeDialog({ source, candidates, onMerge, onClose }: MergeDialo
         <Radio.Root
             key={candidate.label_id}
             value={candidate.label_id}
-            className="press-row flex h-item shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-fg-secondary text-ui outline-none hover:bg-band focus-visible:ring-2 focus-visible:ring-focus data-checked:bg-band data-checked:text-fg-primary"
+            className="press-row flex h-item shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-fg-secondary text-ui max-md:text-row outline-none hover:bg-band focus-visible:ring-2 focus-visible:ring-focus data-checked:bg-band data-checked:text-fg-primary"
         >
             <HueDot hue={candidate.hue} />
             <span className="flex-1 truncate">{candidate.name}</span>

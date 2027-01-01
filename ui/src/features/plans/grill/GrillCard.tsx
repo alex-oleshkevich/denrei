@@ -179,23 +179,17 @@ function QuestionForm({ question, hasAnswers, onAnswer, onBack, onNext, onEnd }:
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
                 {goBack && (
-                    <Button variant="outline" size="sm" className="max-md:h-touch" onClick={goBack}>
+                    <Button variant="outline" size="sm" onClick={goBack}>
                         Back
                     </Button>
                 )}
-                <Button
-                    type="submit"
-                    size="sm"
-                    className="max-md:h-touch"
-                    disabled={!canGoOn || isSaving}
-                    focusableWhenDisabled={isSaving}
-                >
+                <Button type="submit" size="sm" disabled={!canGoOn || isSaving} focusableWhenDisabled={isSaving}>
                     {onNext ? "Next" : "Send answers"}
                 </Button>
-                <Button variant="ghost" size="sm" className="max-md:h-touch" onClick={acceptAll}>
+                <Button variant="ghost" size="sm" onClick={acceptAll}>
                     Accept all recommended
                 </Button>
-                <Button variant="ghost" size="sm" className="max-md:h-touch" onClick={draft}>
+                <Button variant="ghost" size="sm" onClick={draft}>
                     Enough, draft it
                 </Button>
             </div>

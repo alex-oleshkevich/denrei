@@ -37,13 +37,7 @@ function RecoveredDraft(planScratchpad: RecoveredDraftProps) {
             {commandActions(DRAFT_COMMAND_IDS, { planScratchpad }).map(
                 (action) =>
                     "onSelect" in action && (
-                        <Button
-                            key={action.id}
-                            variant="outline"
-                            size="sm"
-                            className="max-md:h-touch"
-                            onClick={action.onSelect}
-                        >
+                        <Button key={action.id} variant="outline" size="sm" onClick={action.onSelect}>
                             {action.label}
                         </Button>
                     ),

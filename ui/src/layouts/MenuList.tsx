@@ -25,7 +25,7 @@ function MenuListRowView({ row }: MenuListRowViewProps) {
         props: {
             "aria-expanded": chevron === "expand" ? isExpanded : undefined,
             className: cn(
-                "press-row flex min-h-12 w-full items-center gap-3 px-4 text-left font-medium text-fg-primary text-heading outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:bg-band focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset",
+                "press-row flex min-h-12 w-full items-center gap-3 px-4 text-left font-medium text-fg-primary text-heading max-md:text-row outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:bg-band focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset",
                 row.isIndented && "pl-12",
             ),
             children: (

@@ -286,7 +286,7 @@ function CreateIssueForm({
                         className="min-h-28 border-0 bg-transparent px-0 text-ui focus-visible:ring-0 max-md:resize-none dark:bg-transparent"
                     />
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-controls-1.5">
                     <ProjectPicker
                         projects={projects}
                         value={projectId}

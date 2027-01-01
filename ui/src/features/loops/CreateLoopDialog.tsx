@@ -157,7 +157,7 @@ export function CreateLoopDialog({
                         </Field>
                     )}
                 </form.AppField>
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-controls-1.5">
                     <form.AppField name="agent_id">
                         {(field) => (
                             <RunsAsPicker

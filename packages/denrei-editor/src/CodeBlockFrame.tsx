@@ -25,7 +25,7 @@ const CodeToolbar = memo(function CodeToolbar({
         <div
             data-slot="code-toolbar"
             contentEditable={false}
-            className="absolute top-3 right-2 flex items-center gap-1"
+            className="absolute top-3 right-2 flex items-center gap-controls-1"
         >
             {onLanguageChange && (
                 <DropdownMenu>
@@ -35,6 +35,7 @@ const CodeToolbar = memo(function CodeToolbar({
                                 variant="ghost"
                                 size="sm"
                                 aria-label={`Code language: ${language || "Plain text"}`}
+                                className="max-md:min-w-touch"
                             />
                         }
                     >

@@ -68,7 +68,7 @@ export function PlanToolbar({
             {!isPhoneZen && (
                 <ResponsiveTabs items={PLAN_TABS} value={tab} onChange={onTabChange} aria-label="Plan view" />
             )}
-            <div ref={controlsRef} className="ml-auto flex items-center gap-1" />
+            <div ref={controlsRef} className="ml-auto flex items-center gap-controls-1" />
             {!isPhoneZen && references}
             {(isZen || !isMobile) && (
                 <Button

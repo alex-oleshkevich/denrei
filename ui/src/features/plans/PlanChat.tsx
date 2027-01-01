@@ -57,7 +57,7 @@ type PromptChipsProps = { tab: PlanTab; onPick: (prompt: string) => void }
 
 function PromptChips({ tab, onPick }: PromptChipsProps) {
     return (
-        <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+        <div className="flex min-w-0 flex-1 flex-wrap gap-controls-1.5">
             {PROMPTS[tab].map((prompt) => (
                 <Button key={prompt} variant="outline" size="sm" onClick={() => onPick(prompt)}>
                     {prompt}

@@ -42,7 +42,7 @@ export function TextField({ label, hint, error, prefix, ...props }: TextFieldPro
             {prefix ? (
                 <div
                     className={cn(
-                        "flex h-control items-center rounded-lg border border-line-secondary bg-panel text-ui transition-colors duration-150 focus-within:border-brand focus-within:ring-2 focus-within:ring-focus hover:border-fg-quaternary hover:duration-0",
+                        "flex h-control items-center max-md:h-touch rounded-lg border border-line-secondary bg-panel text-ui transition-colors duration-150 focus-within:border-brand focus-within:ring-2 focus-within:ring-focus hover:border-fg-quaternary hover:duration-0",
                         error && "border-error",
                     )}
                 >

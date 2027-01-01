@@ -300,7 +300,7 @@ export const Composer = memo(function Composer({
                                 aria-selected={command === active}
                                 onClick={() => insert(command)}
                                 onPointerMove={() => setHighlighted(command.name)}
-                                className="press-row flex h-item cursor-default items-center gap-3 rounded-md px-3 text-fg-secondary text-ui aria-selected:bg-band aria-selected:text-fg-primary"
+                                className="press-row flex h-item cursor-default items-center gap-3 rounded-md px-3 text-fg-secondary text-ui max-md:text-row aria-selected:bg-band aria-selected:text-fg-primary"
                             >
                                 <span className="shrink-0 font-medium text-fg-primary">/{command.name}</span>
                                 <span className="min-w-0 truncate text-fg-tertiary">{command.description}</span>
@@ -308,7 +308,7 @@ export const Composer = memo(function Composer({
                         ))}
                     </div>
                 ))}
-            <InputGroup className="rounded-card border-line-secondary bg-panel shadow-card has-disabled:bg-panel has-disabled:opacity-100 max-md:grid max-md:grid-cols-[auto_1fr_auto] max-md:items-end max-md:gap-x-1 max-md:gap-y-2 max-md:p-2 dark:bg-panel dark:has-disabled:bg-panel">
+            <InputGroup className="rounded-card border-line-secondary bg-panel shadow-card has-disabled:bg-panel has-disabled:opacity-100 max-md:grid max-md:grid-cols-[auto_1fr_auto] max-md:items-end max-md:gap-2 max-md:p-2 dark:bg-panel dark:has-disabled:bg-panel">
                 {attachments && (
                     <InputGroupAddon
                         align="block-start"
@@ -317,7 +317,7 @@ export const Composer = memo(function Composer({
                         {attachments}
                     </InputGroupAddon>
                 )}
-                <div className="relative w-full max-md:col-start-2 max-md:row-start-2">
+                <div className="relative w-full min-w-0 max-md:col-start-2 max-md:row-start-2">
                     <InputGroupTextarea
                         ref={textarea}
                         value={text}
@@ -340,7 +340,7 @@ export const Composer = memo(function Composer({
                             disabled={disabled}
                             onClick={dictation.isListening ? dictation.stop : dictation.start}
                             className={cn(
-                                "absolute top-3 right-3 max-md:top-0 max-md:right-0",
+                                "absolute top-3 right-3 max-md:top-auto max-md:right-1 max-md:bottom-0",
                                 dictation.isListening && "text-error",
                             )}
                         >

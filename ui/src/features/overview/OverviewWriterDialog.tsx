@@ -61,7 +61,7 @@ export function OverviewWriterDialog({
             primary={{ label: isSubmitting ? "Saving…" : saveLabel, disabled: isSubmitting }}
         >
             <form.AppForm>
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-controls-1.5">
                     <form.AppField name="agent_id">
                         {(field) => (
                             <RunsAsPicker agents={agents} value={field.state.value} onChange={field.handleChange}>

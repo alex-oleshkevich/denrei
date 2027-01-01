@@ -1,6 +1,7 @@
 import { EmojiPicker as Frimousse } from "frimousse"
 import { SmilePlus } from "lucide-react"
 import { type ComponentProps, memo, useState } from "react"
+import { useIsMobile } from "../../hooks/use-is-mobile"
 import { useAfterPaint } from "../../lib/use-after-paint"
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
@@ -11,6 +12,7 @@ import { resolveEmojiData } from "./emoji-data"
 const preloadEmojiData = () => void resolveEmojiData()
 
 const COLUMNS = 8
+const PHONE_COLUMNS = 6
 const SKELETON_ROWS = 7
 const SKELETON_CELL_IDS = Array.from({ length: COLUMNS * SKELETON_ROWS }, (_, cell) => `cell-${cell}`)
 
@@ -27,7 +29,7 @@ const listComponents: ComponentProps<typeof Frimousse.List>["components"] = {
         <button
             {...props}
             {...{ "aria-colindex": columnIndex + 1 }}
-            className="press-shrink grid h-control w-[12.5%] shrink-0 place-items-center rounded-md text-glyph-md data-active:bg-band"
+            className="press-shrink grid h-item w-[12.5%] shrink-0 place-items-center rounded-md text-glyph-md data-active:bg-band max-md:w-1/6"
         >
             {emoji.emoji}
         </button>
@@ -41,19 +43,24 @@ type EmojiGridProps = {
     loadingLabel: string
 }
 
-const EmojiSkeleton = ({ label }: { label: string }) => (
-    <div role="status" aria-label={label} className="grid animate-pulse grid-cols-8 gap-0.5">
-        {SKELETON_CELL_IDS.map((id) => (
-            <Skeleton key={id} className="size-control animate-none" />
+const EmojiSkeleton = ({ label, columns }: { label: string; columns: number }) => (
+    <div
+        role="status"
+        aria-label={label}
+        className="grid animate-pulse grid-cols-8 gap-0.5 max-md:grid-cols-6 max-md:gap-0"
+    >
+        {SKELETON_CELL_IDS.slice(0, columns * SKELETON_ROWS).map((id) => (
+            <Skeleton key={id} className="size-item animate-none max-md:w-full" />
         ))}
     </div>
 )
 
 function EmojiGrid({ onEmojiSelect, searchLabel, emptyLabel, loadingLabel }: EmojiGridProps) {
+    const columns = useIsMobile() ? PHONE_COLUMNS : COLUMNS
     const listReady = useAfterPaint()
     return (
         <Frimousse.Root
-            columns={COLUMNS}
+            columns={columns}
             resolveEmojiData={resolveEmojiData}
             onEmojiSelect={({ emoji }) => onEmojiSelect(emoji)}
             className="flex flex-col gap-1"
@@ -61,13 +68,13 @@ function EmojiGrid({ onEmojiSelect, searchLabel, emptyLabel, loadingLabel }: Emo
             <Frimousse.Search
                 aria-label={searchLabel}
                 placeholder={searchLabel}
-                className="h-control w-full rounded-md bg-band px-2 text-ui text-fg-primary outline-none placeholder:text-fg-tertiary focus-visible:ring-2 focus-visible:ring-focus"
+                className="h-control w-full max-md:h-touch rounded-md bg-band px-2 text-ui text-fg-primary outline-none placeholder:text-fg-tertiary focus-visible:ring-2 focus-visible:ring-focus"
             />
             <Frimousse.Viewport tabIndex={0} className="h-64 outline-none">
                 {listReady ? (
                     <>
                         <Frimousse.Loading className="block">
-                            <EmojiSkeleton label={loadingLabel} />
+                            <EmojiSkeleton label={loadingLabel} columns={columns} />
                         </Frimousse.Loading>
                         <Frimousse.Empty className="grid h-full place-items-center text-ui text-fg-tertiary">
                             {emptyLabel}
@@ -75,7 +82,7 @@ function EmojiGrid({ onEmojiSelect, searchLabel, emptyLabel, loadingLabel }: Emo
                         <Frimousse.List components={listComponents} />
                     </>
                 ) : (
-                    <EmojiSkeleton label={loadingLabel} />
+                    <EmojiSkeleton label={loadingLabel} columns={columns} />
                 )}
             </Frimousse.Viewport>
         </Frimousse.Root>

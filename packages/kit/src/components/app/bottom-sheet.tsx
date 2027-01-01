@@ -31,7 +31,7 @@ export function BottomSheet({ open, onOpenChange, onOpenChangeComplete, title, c
                     >
                         <div className="flex shrink-0 flex-col gap-1.5 px-4 pt-2 pb-2">
                             <SheetHandle />
-                            <DialogPrimitive.Title className="truncate pt-1 font-medium text-fg-primary text-ui">
+                            <DialogPrimitive.Title className="truncate pt-1 font-medium text-fg-primary text-ui max-md:font-semibold max-md:text-heading">
                                 {title}
                             </DialogPrimitive.Title>
                         </div>

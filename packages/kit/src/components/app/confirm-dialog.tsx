@@ -53,7 +53,9 @@ export function ConfirmDialog({
                 finalFocus={finalFocus}
             >
                 <AlertDialogHeader className="wrap-anywhere">
-                    <AlertDialogTitle className="text-fg-primary text-heading">{shown.title}</AlertDialogTitle>
+                    <AlertDialogTitle className="text-fg-primary text-heading max-md:font-semibold">
+                        {shown.title}
+                    </AlertDialogTitle>
                     <AlertDialogDescription className="text-fg-tertiary text-ui">
                         {shown.description}
                     </AlertDialogDescription>

@@ -110,7 +110,10 @@ export const DialogShell = memo(function DialogShell({
                     </>
                 )}
                 <DialogTitle
-                    className={cn("min-w-0 truncate font-normal text-fg-primary text-ui", crumb != null && "shrink-0")}
+                    className={cn(
+                        "min-w-0 truncate font-normal text-fg-primary text-ui max-md:font-semibold max-md:text-heading",
+                        crumb != null && "shrink-0",
+                    )}
                 >
                     {title}
                 </DialogTitle>

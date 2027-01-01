@@ -145,7 +145,7 @@ const CriterionRow = memo(function CriterionRow({
             indicatorLabel={markLabel}
             onIndicatorClick={() => onMark(criterion_id, nextStatus)}
             muted={status === "passed"}
-            className="max-md:items-center max-md:[&>button]:-mx-3.5 max-md:[&>button]:size-touch"
+            className="max-md:items-center max-md:[&>button]:-ml-3.5 max-md:[&>button]:-mr-2.5 max-md:[&>button]:size-touch"
             onFocus={(event) => {
                 if (event.target === event.currentTarget) onFocusChange(criterion_id)
             }}
@@ -318,7 +318,7 @@ export const IssueCriteria = memo(function IssueCriteria({
 
     if (!shown.items.length && !isAdding && !isLoadingError)
         return (
-            <div className="mt-2 flex items-center gap-1 self-start max-md:-ml-3">
+            <div className="mt-2 flex items-center gap-controls-1 self-start max-md:-ml-3">
                 <Button ref={addButton} variant="ghost" size="sm" onClick={() => onAddingChange(true)}>
                     <Plus /> Add acceptance criteria
                 </Button>

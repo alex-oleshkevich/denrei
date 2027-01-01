@@ -181,7 +181,7 @@ export function PickerInput({ value, onValueChange, placeholder, hotkey, maxLeng
     // On phones focus would raise the on-screen keyboard over the list, so the field waits for a tap.
     const hasPhoneKeyboard = useHasPhoneKeyboard()
     return (
-        <div className="flex h-control shrink-0 items-center gap-2 border-line-primary border-b px-3 max-md:px-4">
+        <div className="flex h-control shrink-0 items-center gap-2 border-line-primary border-b px-3 max-md:h-touch max-md:px-4">
             <CommandPrimitive.Input
                 autoFocus={!hasPhoneKeyboard}
                 value={value}
@@ -207,7 +207,7 @@ function groupOptions(options: readonly PickerOption[]) {
 }
 
 export const pickerItem =
-    "press-row relative flex cursor-default select-none items-center outline-hidden h-item gap-2.5 rounded-md px-2.5 py-0 max-md:px-3 text-fg-secondary text-ui data-selected:bg-band data-selected:text-fg-primary [&_svg:not([class*='size-'])]:size-3.5"
+    "press-row relative flex cursor-default select-none items-center outline-hidden h-item gap-2.5 rounded-md px-2.5 py-0 max-md:px-3 text-fg-secondary text-ui max-md:text-row data-selected:bg-band data-selected:text-fg-primary [&_svg:not([class*='size-'])]:size-3.5"
 
 export type PickerListProps = {
     options: readonly PickerOption[]

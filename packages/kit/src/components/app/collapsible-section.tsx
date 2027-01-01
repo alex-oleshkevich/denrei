@@ -79,8 +79,8 @@ export function CollapsibleSection({
                         className={cn(
                             "flex items-center",
                             empty
-                                ? "gap-1"
-                                : "gap-0.5 opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100",
+                                ? "gap-controls-1"
+                                : "gap-controls-0.5 opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100",
                         )}
                     >
                         {actions}

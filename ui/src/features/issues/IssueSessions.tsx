@@ -64,7 +64,7 @@ function IssueSessionRow({ workspace, session, isNamed, onRunAgain }: IssueSessi
     return (
         <div
             ref={row}
-            className="press-row relative flex min-w-0 gap-2.5 rounded-lg px-2 py-1.5 text-ui transition-colors duration-150 hover:bg-band hover:duration-0 max-md:min-h-touch"
+            className="press-row relative flex min-w-0 gap-2.5 rounded-lg px-2 py-1.5 text-ui max-md:text-row transition-colors duration-150 hover:bg-band hover:duration-0 max-md:min-h-touch"
         >
             <span aria-hidden className="grid h-lh w-4 shrink-0 place-items-center">
                 <SessionStatusIcon status={status} isRunnerOffline={isRunnerOffline(session)} />

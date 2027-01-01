@@ -73,7 +73,7 @@ export const PlanIssueRow = memo(function PlanIssueRow({
             aria-expanded={isOpen}
             aria-label={`Details of ${title}`}
             onClick={() => onToggle(plan_item_id)}
-            className="press-shrink grid size-7 max-md:size-touch place-items-center rounded-md text-fg-tertiary hover:bg-band hover:text-fg-primary"
+            className="press-shrink grid size-7 max-md:size-control place-items-center rounded-md text-fg-tertiary hover:bg-band hover:text-fg-primary"
         >
             <ChevronRight className={cn("size-3.5 transition-transform duration-150", isOpen && "rotate-90")} />
         </button>
@@ -159,7 +159,7 @@ export const PlanIssueRow = memo(function PlanIssueRow({
                         />
                         {after && <After titles={after} />}
                     </span>
-                    <span className="flex h-8 shrink-0 items-center gap-0.5 max-md:h-touch">
+                    <span className="flex h-8 shrink-0 items-center gap-controls-0.5 max-md:h-touch">
                         <PlanItemMenu plan_item_id={plan_item_id} itemTitle={title} getCommands={getCommands} />
                         {detailsButton}
                     </span>
