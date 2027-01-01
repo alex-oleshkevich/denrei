@@ -4,7 +4,7 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::json;
 
-use crate::actions::agent_sessions::{entry_change, find_session, session_change};
+use crate::actions::agent_sessions::{entry_change, find_session, is_answer, session_change, waiting_prompts};
 use crate::actions::members::lock_workspace;
 use crate::actions::plans::grill::{MAX_QUESTION_CHARS, ensure_valid, is_line};
 use crate::actions::plans::replies::{Author, Origin};
@@ -44,6 +44,14 @@ pub async fn ask_question(
             return Err(laravel::abort_with(
                 409,
                 "You already asked a question. End your turn and wait for the answer.",
+            ));
+        }
+        // A person can still remove a waiting answer, and that opens its question again.
+        let waiting = waiting_prompts(workspace_id, session.id).await?;
+        if waiting.iter().any(is_answer) {
+            return Err(laravel::abort_with(
+                409,
+                "Your last question has an answer. End your turn now: it arrives as your next message.",
             ));
         }
         let entry = create!(SessionEntry {

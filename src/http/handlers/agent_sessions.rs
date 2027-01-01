@@ -262,7 +262,7 @@ pub async fn destroy_message(
     let (workspace, _) = active_membership(&params.slug.0, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    remove_prompt(workspace.id, params.session_id, params.entry_id).await?;
+    remove_prompt(workspace.id, params.session_id, user.id, params.entry_id).await?;
 
     Ok(NoContent)
 }

@@ -145,6 +145,43 @@ async fn a_refused_question_or_answer_stores_nothing(app: Application) {
     assert_eq!(stored[0].body["answer"], Value::Null);
 }
 
+// An answer is a person's decision that the agent waits for, not one more waiting message.
+// GIVEN a session with an open question, a message from an agent that waits for the runner, and then a member's "EUR"
+// WHEN the agent edits, removes or moves a waiting message
+// THEN each is refused with 403, and "EUR" still goes first
+#[laravel::test(app = app_with_slow_pings)]
+async fn an_answer_goes_first_and_no_agent_changes_it(app: Application) {
+    let world = world(app.clone()).await;
+    let owner = User::find_or_fail(world.owner_id).await.expect("the owner");
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let session = running_session(&world, agent.id).await;
+    ask(&app, &token, session.id).await;
+    let mut entry_ids = Vec::new();
+    for (sender, text) in [(&agent, "CI failed"), (&owner, "EUR")] {
+        let sent = send_prompt(world.workspace.id, session.id, sender.id, NewPrompt::queued(text)).await;
+        entry_ids.push(sent.expect("a message"));
+    }
+    let url = |entry_id: Uuid| format!("/api/workspaces/acme/sessions/{}/messages/{entry_id}", session.id);
+
+    for (entry_id, change) in [
+        (entry_ids[1], json!({ "text": "USD" })),
+        (entry_ids[0], json!({ "position": 0 })),
+    ] {
+        app.patch(url(entry_id))
+            .json(change)
+            .acting_as(&agent)
+            .await
+            .assert_status(403);
+    }
+    app.delete(url(entry_ids[1])).acting_as(&agent).await.assert_status(403);
+
+    let mut waiting = entries(session.id).await;
+    waiting.retain(|entry| entry.kind == SessionEntryKind::Prompt);
+    waiting.sort_by_key(|entry| entry.queue_position);
+    let texts: Vec<&Value> = waiting.iter().map(|entry| &entry.body["text"]).collect();
+    assert_eq!(texts, ["EUR", "CI failed"]);
+}
+
 // A message that no person sent leaves the question open.
 // GIVEN a session asking "Which currency?"
 // WHEN an agent sends it the message "CI failed", and the runner takes it and ends the turn

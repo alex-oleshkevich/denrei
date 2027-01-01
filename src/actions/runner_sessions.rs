@@ -163,7 +163,7 @@ async fn waiting_rows(key: &RunnerKey, max_running: u8) -> laravel::Result<(Vec<
 
     let limit = free as i64;
     let prompts = db::query!(
-        "SELECT * FROM (SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, s.model, s.effort, s.project_id, s.plan_id, p.title AS plan_title FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id LEFT JOIN plans p ON p.id = s.plan_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.provider_id IS NULL AND s.status IN ('idle', 'asking', 'error') AND e.kind = 'prompt' AND e.sent_at IS NULL AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND ((h.body ->> 'holds_queue' = 'true' AND (h.body ->> 'earlier_only' IS DISTINCT FROM 'true' OR e.id < h.id)) OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id) q ORDER BY q.id LIMIT {limit}"
+        "SELECT * FROM (SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, s.model, s.effort, s.project_id, s.plan_id, p.title AS plan_title FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id LEFT JOIN plans p ON p.id = s.plan_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.provider_id IS NULL AND s.status IN ('idle', 'asking', 'error') AND e.kind = 'prompt' AND e.sent_at IS NULL AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND ((h.body ->> 'holds_queue' = 'true' AND (h.body ->> 'earlier_only' IS DISTINCT FROM 'true' OR (e.id < h.id AND e.body -> 'question' IS NULL))) OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id) q ORDER BY q.id LIMIT {limit}"
     )
     .select_as::<QueuedPrompt>()
     .await?;
@@ -705,13 +705,8 @@ async fn set_status(
         last_activity_at: laravel::now(),
     })
     .await?;
-    if is_changed && status != SessionStatus::Running && session.issue_id.is_some() {
-        EmailAgentStopped {
-            workspace_id: session.workspace_id,
-            session_id: session.id,
-        }
-        .dispatch()
-        .await?;
+    if is_changed && status != SessionStatus::Running {
+        EmailAgentStopped::dispatch_for(session).await?;
     }
 
     Ok(())

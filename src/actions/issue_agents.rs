@@ -8,7 +8,8 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::actions::agent_sessions::{
-    SessionSummary, attached_file_ids, entry_change, find_session, insert_prompt, reopen, session_change, summaries,
+    SessionSummary, answered_question_id, attached_file_ids, entry_change, find_session, insert_prompt, reopen,
+    session_change, summaries,
 };
 use crate::actions::agents::find_active_agent;
 use crate::actions::files::attach_files_to_entry;
@@ -223,9 +224,17 @@ async fn unanswered_prompts(
         .limit(MAX_RERUN_PROMPTS)
         .get()
         .await?;
+    // A question has one answer, the last one that a person gave.
+    let last_answers: HashMap<Uuid, Uuid> = prompts
+        .iter()
+        .filter_map(|prompt| Some((answered_question_id(&prompt.body)?, prompt.id)))
+        .collect();
     // An earlier run's copies repeat their originals.
     let mut seen = HashSet::new();
     prompts.retain(|prompt| {
+        if let Some(question_id) = answered_question_id(&prompt.body) {
+            return last_answers.get(&question_id) == Some(&prompt.id);
+        }
         let text = prompt.body["text"].as_str().map(str::to_owned);
 
         seen.insert((text, attached_file_ids(&prompt.body)))

@@ -1,8 +1,8 @@
 use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
-use laravel::{cache, db, mail, url};
+use laravel::{cache, mail, url};
 
-use crate::actions::agent_sessions::find_session;
+use crate::actions::agent_sessions::{awaits_runner, find_session, is_stopped_by_person};
 use crate::actions::issues::find_issue;
 use crate::actions::projects::find_project;
 use crate::actions::session_questions::open_question;
@@ -10,7 +10,7 @@ use crate::config::auth::{Auth, AuthMode};
 use crate::http::handlers::live::presence_key;
 use crate::http::principal::is_active_member;
 use crate::mail::{AgentStoppedEmail, last_sentences, plain_text};
-use crate::models::{SessionEntry, SessionEntryKind, SessionStatus, User, UserKind, Workspace};
+use crate::models::{AgentSession, SessionEntry, SessionEntryKind, SessionStatus, User, UserKind, Workspace};
 
 const DEBOUNCE_SECONDS: i64 = 60;
 const TITLE_LIMIT: usize = 150;
@@ -44,6 +44,19 @@ impl EmailAgentStopped {
 }
 
 impl EmailAgentStopped {
+    pub async fn dispatch_for(session: &AgentSession) -> laravel::Result<()> {
+        if session.issue_id.is_some() {
+            Self {
+                workspace_id: session.workspace_id,
+                session_id: session.id,
+            }
+            .dispatch()
+            .await?;
+        }
+
+        Ok(())
+    }
+
     async fn email(&self) -> laravel::Result<Option<(User, AgentStoppedEmail)>> {
         let Self {
             workspace_id,
@@ -60,21 +73,18 @@ impl EmailAgentStopped {
             return Ok(None);
         };
 
-        // A waiting prompt starts the agent again, and a held queue means a person pressed Stop.
-        let is_waiting_or_held = db::query!(
-            "SELECT EXISTS (SELECT 1 FROM session_entries WHERE workspace_id = {workspace_id} AND session_id = {session_id}
-             AND ((kind = 'prompt' AND sent_at IS NULL) OR (kind = 'stop' AND body ->> 'holds_queue' = 'true')))"
-        )
-        .scalar::<bool>()
-        .await?
-        .unwrap_or_default();
+        // A waiting prompt starts the agent again, and a person who pressed Stop knows that it stopped.
+        let is_expected = AgentSession::query()
+            .filter(AgentSession::id.eq(session_id) & (awaits_runner() | is_stopped_by_person()))
+            .exists()
+            .await?;
         let issue = find_issue(workspace_id, issue_id)
             .await?
             .filter(|issue| issue.deleted_at.is_none());
         let starter = User::find(session.started_by_id)
             .await?
             .filter(|user| user.kind == UserKind::Human && user.email_on_agent_stop);
-        let (false, Some(issue), Some(starter)) = (is_waiting_or_held, issue, starter) else {
+        let (false, Some(issue), Some(starter)) = (is_expected, issue, starter) else {
             return Ok(None);
         };
         if !is_active_member(workspace_id, starter.id).await? || cache::has(&presence_key(starter.id)).await? {
@@ -85,11 +95,11 @@ impl EmailAgentStopped {
             return Ok(None);
         };
         let workspace = Workspace::find_or_fail(workspace_id).await?;
-        let is_asking = session.status == SessionStatus::Asking;
-        let excerpt = if is_asking {
-            open_question(workspace_id, session_id)
-                .await?
-                .and_then(|question| question.body["question"].as_str().map(plain_text))
+        // A turn can ask and then fail, and its question stays open.
+        let question = open_question(workspace_id, session_id).await?;
+        let is_asking = question.is_some();
+        let excerpt = if let Some(question) = question {
+            question.body["question"].as_str().map(plain_text)
         } else {
             SessionEntry::query()
                 .filter(
