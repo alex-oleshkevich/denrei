@@ -16,6 +16,9 @@ export type AgentSettings = {
     model: string | null
     effort: string | null
     can_read_code: boolean
+    /** The provider and address that new code access is given for. */
+    code_provider_id?: string | null
+    code_base_url?: string | null
 }
 
 export type ProviderModels = (providerId: string) => UseQueryOptions<RunnerChoice["models"]>
@@ -71,11 +74,14 @@ export function useAgents(slug: string, canManage: boolean) {
             await api("POST", `${path}/ai-providers`, input, getToken)
             await providers.refetch()
         },
-        onReplaceKey: async (id: string, api_key: string) => {
-            await api("PUT", `${path}/ai-providers/${id}/key`, { api_key }, getToken)
-            // The old key's list, or its failure, must not stay.
+        onEditProvider: async (id: string, { name, base_url, api_key }: ProviderInput) => {
+            const input = { name, base_url, api_key: api_key || undefined }
+            await api("PATCH", `${path}/ai-providers/${id}`, input, getToken)
+            // The old key's or URL's list, or its failure, must not stay.
             queryClient.removeQueries({ queryKey: providerModels(id).queryKey })
+            await providers.refetch()
         },
+        onCheckProvider: (id: string) => queryClient.fetchQuery({ ...providerModels(id), staleTime: 0 }),
         onDeleteProvider: async (providerId: string) => {
             await api("DELETE", `${path}/ai-providers/${providerId}`, undefined, getToken)
             await providers.refetch()

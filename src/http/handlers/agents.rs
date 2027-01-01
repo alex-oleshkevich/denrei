@@ -1,5 +1,5 @@
 use denrei_client::guarded::check_url;
-use laravel::db;
+use laravel::db::{self, Builder};
 use laravel::http::client::reqwest::Url;
 use laravel::http::{Created, NoContent};
 use laravel::model::{create, update};
@@ -46,6 +46,9 @@ pub struct NewAgent {
     #[validate(min_length(1), max_length(100))]
     effort: Option<String>,
     can_read_code: Option<bool>,
+    code_provider_id: Option<Uuid>,
+    #[validate(max_length(2048))]
+    code_base_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -87,6 +90,7 @@ pub async fn store(
                 input.model,
                 input.effort,
                 input.can_read_code.unwrap_or_default(),
+                (input.code_provider_id, input.code_base_url),
             )
             .await?;
         }
@@ -160,6 +164,7 @@ pub struct AgentSettingsView {
     model: Option<String>,
     effort: Option<String>,
     can_read_code: bool,
+    code_base_url: Option<String>,
 }
 
 pub async fn settings(
@@ -168,7 +173,7 @@ pub async fn settings(
 ) -> laravel::Result<Json<Vec<AgentSettingsView>>> {
     let (workspace, _) = manager(&user, &slug).await?;
     let workspace_id = workspace.id;
-    let rows = db::query!("SELECT s.agent_id, s.provider_id, s.model, s.effort, s.can_read_code FROM agent_settings s JOIN workspace_members m ON m.workspace_id = s.workspace_id AND m.user_id = s.agent_id WHERE s.workspace_id = {workspace_id} AND m.removed_at IS NULL")
+    let rows = db::query!("SELECT s.agent_id, s.provider_id, s.model, s.effort, s.can_read_code, p.base_url AS code_base_url FROM agent_settings s JOIN workspace_members m ON m.workspace_id = s.workspace_id AND m.user_id = s.agent_id LEFT JOIN ai_providers p ON p.workspace_id = s.workspace_id AND p.id = s.provider_id WHERE s.workspace_id = {workspace_id} AND m.removed_at IS NULL")
         .select_as::<AgentSettingsView>().await?;
     Ok(Json(rows))
 }
@@ -182,6 +187,9 @@ pub struct AgentSettingsInput {
     #[validate(min_length(1), max_length(100))]
     effort: Option<String>,
     can_read_code: Option<bool>,
+    code_provider_id: Option<Uuid>,
+    #[validate(max_length(2048))]
+    code_base_url: Option<String>,
 }
 
 pub async fn set_settings(
@@ -209,6 +217,7 @@ pub async fn set_settings(
             input.model,
             input.effort,
             input.can_read_code.unwrap_or_default(),
+            (input.code_provider_id, input.code_base_url),
         )
         .await?;
         record_change(
@@ -233,17 +242,23 @@ async fn save_settings(
     model: Option<String>,
     effort: Option<String>,
     can_read_code: bool,
+    (code_provider_id, code_base_url): (Option<Uuid>, Option<String>),
 ) -> laravel::Result<()> {
     if let Some(id) = provider_id {
         if model.is_none() {
             invalid!(model => "Choose a model.");
         }
-        if !AiProvider::query()
-            .filter(AiProvider::workspace_id.eq(workspace_id) & AiProvider::id.eq(id))
-            .exists()
-            .await?
-        {
+        let Some(provider) =
+            AiProvider::first_where(AiProvider::workspace_id.eq(workspace_id) & AiProvider::id.eq(id)).await?
+        else {
             invalid!(provider_id => "Choose a provider in this workspace.");
+        };
+        // Consent names its recipient. A saved grant stands while its provider does, since a new base URL ends it.
+        let is_granted = agent_setting(workspace_id, agent_id)
+            .await?
+            .is_some_and(|saved| saved.can_read_code && saved.provider_id == Some(id));
+        if can_read_code && !is_granted && (code_provider_id != Some(id) || provider.base_url != code_base_url) {
+            invalid!(can_read_code => "Code access changed. Check the provider and allow it again.");
         }
     } else if can_read_code {
         invalid!(can_read_code => "Only assistants can use this setting.");
@@ -300,33 +315,14 @@ pub async fn add_provider(
     Valid(input): Valid<NewAiProvider>,
 ) -> laravel::Result<Created<AiProviderView>> {
     let (workspace, _) = manager(&user, &slug).await?;
-    if input.kind.ends_with("_compatible") != input.base_url.is_some() {
-        invalid!(base_url => "Set a base URL only for a compatible provider.");
-    }
-    if let Some(url) = &input.base_url
-        && (check_url(url, allow_private_urls()).is_err()
-            || !Url::parse(url).is_ok_and(|url| {
-                url.username().is_empty()
-                    && url.password().is_none()
-                    && url.query().is_none()
-                    && url.fragment().is_none()
-            }))
-    {
-        invalid!(base_url => "Use a public HTTPS URL without credentials, a query or a fragment.");
-    }
+    check_base_url(&input.kind, input.base_url.as_deref())?;
     let provider = db::transaction(async |_| {
         lock_workspace(workspace.id).await?;
         let providers = AiProvider::query().filter(AiProvider::workspace_id.eq(workspace.id));
         if providers.count().await? >= MAX_PROVIDERS_PER_WORKSPACE {
             invalid!(name => "This workspace has reached its provider limit.");
         }
-        if providers
-            .filter(AiProvider::name.eq(input.name.as_str()))
-            .exists()
-            .await?
-        {
-            invalid!(name => "A provider with this name already exists.");
-        }
+        check_name_free(providers, &input.name).await?;
         create!(AiProvider {
             workspace_id: workspace.id,
             name: input.name,
@@ -351,25 +347,97 @@ pub struct AiProviderParams {
     provider_id: Uuid,
 }
 
-#[laravel::input]
-#[validate(authenticated)]
-pub struct ProviderKey {
-    #[validate(required, max_length(4096))]
-    api_key: String,
+fn check_base_url(kind: &str, base_url: Option<&str>) -> laravel::Result<()> {
+    if kind.ends_with("_compatible") != base_url.is_some() {
+        invalid!(base_url => "Set a base URL only for a compatible provider.");
+    }
+    if let Some(url) = base_url
+        && (check_url(url, allow_private_urls()).is_err()
+            || !Url::parse(url).is_ok_and(|url| {
+                url.username().is_empty()
+                    && url.password().is_none()
+                    && url.query().is_none()
+                    && url.fragment().is_none()
+            }))
+    {
+        invalid!(base_url => "Use a public HTTPS URL without credentials, a query or a fragment.");
+    }
+    Ok(())
 }
 
-pub async fn replace_provider_key(
+async fn check_name_free(providers: Builder<AiProvider>, name: &str) -> laravel::Result<()> {
+    if providers.filter(AiProvider::name.eq(name)).exists().await? {
+        invalid!(name => "A provider with this name already exists.");
+    }
+    Ok(())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct AiProviderChange {
+    #[validate(required, max_length(64))]
+    name: String,
+    #[validate(max_length(2048))]
+    base_url: Option<String>,
+    #[validate(min_length(1), max_length(4096))]
+    api_key: Option<String>,
+}
+
+pub async fn update_provider(
     Authenticated(user): Authenticated<User>,
     Params(AiProviderParams {
         slug: SlugParam(slug),
         provider_id,
     }): Params<AiProviderParams>,
-    Valid(input): Valid<ProviderKey>,
+    Valid(input): Valid<AiProviderChange>,
 ) -> laravel::Result<NoContent> {
     let (workspace, _) = manager(&user, &slug).await?;
-    let mut provider = find_provider(workspace.id, provider_id).await?;
-    update!(provider {
-        encrypted_api_key: input.api_key
+    db::transaction(async |tx| {
+        lock_workspace(workspace.id).await?;
+        let mut provider = find_provider(workspace.id, provider_id).await?;
+        check_base_url(&provider.kind, input.base_url.as_deref())?;
+        // The saved key must not go to another host.
+        let moved = input.base_url != provider.base_url;
+        if moved && input.api_key.is_none() {
+            invalid!(api_key => "Enter the API key to change the base URL.");
+        }
+        let others =
+            AiProvider::query().filter(AiProvider::workspace_id.eq(workspace.id) & AiProvider::id.ne(provider_id));
+        check_name_free(others, &input.name).await?;
+        let mut changes = vec![Change {
+            model: "ai_providers",
+            id: provider_id,
+            action: Action::Update,
+        }];
+        if moved {
+            // Consent to send code was given for the old address.
+            let workspace_id = workspace.id;
+            let revoked = db::query!(
+                "UPDATE agent_settings SET can_read_code = FALSE
+                 WHERE workspace_id = {workspace_id} AND provider_id = {provider_id} AND can_read_code
+                 RETURNING agent_id"
+            )
+            .select_as::<(Uuid,)>()
+            .await?;
+            changes.extend(revoked.into_iter().map(|(agent_id,)| Change {
+                model: "agent_settings",
+                id: agent_id,
+                action: Action::Update,
+            }));
+        }
+        update!(provider {
+            name: input.name,
+            base_url: input.base_url
+        })
+        .await?;
+        if let Some(api_key) = input.api_key {
+            update!(provider {
+                encrypted_api_key: api_key
+            })
+            .await?;
+        }
+        record_change(tx, workspace.id, &changes).await?;
+        Ok(())
     })
     .await?;
     Ok(NoContent)

@@ -66,7 +66,7 @@ async fn only_workspace_managers_can_configure_an_assistant_with_a_local_provide
         .assert_unprocessable()
         .assert_invalid(&["provider_id"]);
     app.put(&settings)
-        .json(json!({"provider_id":id,"model":"new-model","can_read_code":true}))
+        .json(json!({"provider_id":id,"model":"new-model","can_read_code":true,"code_provider_id":id}))
         .acting_as(&owner)
         .await
         .assert_no_content();
@@ -81,19 +81,19 @@ async fn only_workspace_managers_can_configure_an_assistant_with_a_local_provide
         .await
         .assert_status(409);
 
-    let key_url = format!("{providers}/{id}/key");
-    let replacement = json!({"api_key":"replacement"});
-    app.put(&key_url)
+    let provider_url = format!("{providers}/{id}");
+    let replacement = json!({"name":"OpenAI", "api_key":"replacement"});
+    app.patch(&provider_url)
         .json(replacement.clone())
         .acting_as(&member)
         .await
         .assert_forbidden();
-    app.put(format!("/api/workspaces/beta/ai-providers/{id}/key"))
+    app.patch(format!("/api/workspaces/beta/ai-providers/{id}"))
         .json(replacement.clone())
         .acting_as(&owner)
         .await
         .assert_not_found();
-    app.put(&key_url)
+    app.patch(&provider_url)
         .json(replacement)
         .acting_as(&owner)
         .await
@@ -111,6 +111,128 @@ async fn only_workspace_managers_can_configure_an_assistant_with_a_local_provide
         .acting_as(&owner)
         .await
         .assert_no_content();
+}
+
+// GIVEN an assistant that may read code
+// WHEN the owner changes its effort, then its provider, both without naming a recipient
+// THEN the effort is saved with the access
+// AND the access does not move to the other provider
+#[laravel::test]
+async fn code_access_stays_with_its_provider(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let providers = "/api/workspaces/acme/ai-providers";
+    let mut ids = Vec::new();
+    for (name, kind) in [("OpenAI", "openai"), ("Claude", "anthropic")] {
+        let provider = app
+            .post(providers)
+            .json(json!({"name":name, "kind":kind, "api_key":"test-key"}))
+            .acting_as(&owner)
+            .await
+            .assert_created()
+            .json();
+        ids.push(provider["provider_id"].clone());
+    }
+    let agent = app
+        .post(agents_url("acme"))
+        .json(json!({"name":"Planner", "provider_id":ids[0], "model":"test-model", "can_read_code":true, "code_provider_id":ids[0]}))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    let agent_id = agent["user_id"].as_str().expect("agent id");
+    let settings = format!("/api/workspaces/acme/agents/{agent_id}/settings");
+
+    app.put(&settings)
+        .json(json!({"provider_id":ids[0], "model":"test-model", "effort":"low", "can_read_code":true}))
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
+    app.get("/api/workspaces/acme/agent-settings")
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_json_path("0.effort", "low")
+        .assert_json_path("0.can_read_code", true);
+    app.put(&settings)
+        .json(json!({"provider_id":ids[1], "model":"test-model", "can_read_code":true}))
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["can_read_code"]);
+}
+
+// A saved API key and code consent never follow a new base URL.
+// GIVEN a compatible provider with a saved key and an assistant that may read code
+// WHEN the owner changes its base URL without a key
+// THEN the reply names the api_key field and the URL stays
+// AND a new name with a new key keeps the consent
+// AND a new base URL with a key is saved and ends the consent
+// AND consent given for the old address cannot be saved again
+#[laravel::test]
+async fn a_new_base_url_needs_a_new_key(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let providers = "/api/workspaces/acme/ai-providers";
+    let provider = app
+        .post(providers)
+        .json(json!({"name":"Local", "kind":"openai_compatible", "base_url":"https://llm.example.com/v1", "api_key":"test-key"}))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    let id = provider["provider_id"].as_str().expect("provider id");
+    let provider_url = format!("{providers}/{id}");
+    let agent = app
+        .post("/api/workspaces/acme/agents")
+        .json(json!({"name":"Planner", "provider_id":id, "model":"test-model", "can_read_code":true, "code_provider_id":id, "code_base_url":"https://llm.example.com/v1"}))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    let stale = json!({"provider_id":id, "model":"test-model", "can_read_code":true, "code_provider_id":id, "code_base_url":"https://llm.example.com/v1"});
+    let settings = "/api/workspaces/acme/agent-settings";
+
+    app.patch(&provider_url)
+        .json(json!({"name":"Renamed", "base_url":"https://llm.example.com/v1", "api_key":"rotated-key"}))
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
+    app.get(settings)
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_json_path("0.can_read_code", true);
+
+    app.patch(&provider_url)
+        .json(json!({"name":"Local", "base_url":"https://other.example.com/v1"}))
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["api_key"]);
+    app.get(providers)
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_json_path("0.base_url", "https://llm.example.com/v1");
+    app.patch(&provider_url)
+        .json(json!({"name":"Local", "base_url":"https://other.example.com/v1", "api_key":"other-key"}))
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
+    app.get(settings)
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_json_path("0.can_read_code", false);
+
+    let agent_id = agent["user_id"].as_str().expect("agent id");
+    app.put(format!("/api/workspaces/acme/agents/{agent_id}/settings"))
+        .json(stale)
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["can_read_code"]);
 }
 
 // GIVEN an agent in "acme"

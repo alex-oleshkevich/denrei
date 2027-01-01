@@ -7,7 +7,7 @@ use laravel::str::{Uuid, uuid7};
 use serde_json::{Value, json};
 
 use crate::actions::agent_sessions::{entry_change, find_session, page_note, session_change, waiting_prompts};
-use crate::actions::agents::{agent_setting, find_active_agent};
+use crate::actions::agents::find_active_agent;
 use crate::actions::loops::today_in_timezone;
 use crate::actions::members::lock_workspace;
 use crate::actions::plans::note::{message_note, plan_note, references_note, selection_note};
@@ -124,6 +124,13 @@ impl RunAssistant {
              AND e.kind = 'prompt' AND e.sent_at IS NOT NULL ORDER BY e.sent_at DESC, e.id DESC LIMIT 1"
         ).scalar::<Uuid>().await?;
         Ok(current == Some(prompt_id))
+    }
+
+    async fn ensure_active(&self, agent_id: Uuid, prompt_id: Uuid) -> laravel::Result<()> {
+        if !self.active(prompt_id).await? || find_active_agent(self.workspace_id, agent_id).await?.is_none() {
+            return Err(laravel::abort(409));
+        }
+        Ok(())
     }
 
     async fn stopped(&self, prompt_id: Uuid) -> laravel::Result<()> {
@@ -286,14 +293,32 @@ impl RunAssistant {
         Ok(messages)
     }
 
-    async fn can_read_code(session: &AgentSession) -> laravel::Result<bool> {
-        Ok(agent_setting(session.workspace_id, session.agent_id)
-            .await?
-            .is_some_and(|s| s.can_read_code && s.provider_id == session.provider_id))
+    async fn can_read_code(session: &AgentSession, provider: &AiProvider) -> laravel::Result<bool> {
+        if session.provider_id != Some(provider.id) {
+            return Ok(false);
+        }
+        let workspace_id = session.workspace_id;
+        let agent_id = session.agent_id;
+        let provider_id = provider.id;
+        let base_url = &provider.base_url;
+        Ok(db::query!(
+            "SELECT s.can_read_code FROM agent_settings s
+             JOIN ai_providers p ON p.workspace_id = s.workspace_id AND p.id = s.provider_id
+             WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND p.id = {provider_id}
+               AND p.base_url IS NOT DISTINCT FROM {base_url}"
+        )
+        .scalar::<bool>()
+        .await?
+        .unwrap_or(false))
     }
 
     /// What the model reads back for one of its tool calls.
-    async fn tool_result(&self, prompt: &SessionEntry, call: &Value) -> laravel::Result<String> {
+    async fn tool_result(
+        &self,
+        prompt: &SessionEntry,
+        call: &Value,
+        code_provider: Option<&AiProvider>,
+    ) -> laravel::Result<String> {
         let prompt_id = prompt.id;
         let name = call["function"]["name"].as_str().ok_or_else(|| laravel::abort(502))?;
         let Ok(arguments) = serde_json::from_str(call["function"]["arguments"].as_str().unwrap_or_default()) else {
@@ -305,7 +330,8 @@ impl RunAssistant {
             .ok_or_else(|| laravel::abort(404))?;
         let is_write = assistant::writes(name)?;
         let result = if name.starts_with("repository_") {
-            if !Self::can_read_code(&session).await? {
+            let provider = code_provider.ok_or_else(|| laravel::abort(403))?;
+            if !Self::can_read_code(&session, provider).await? {
                 return Err(laravel::abort(403));
             }
             assistant_code::call(&session, prompt_id, name, arguments)
@@ -368,14 +394,16 @@ impl RunAssistant {
         let mut messages = self.messages(session, prompt).await?;
         let mut tools = assistant::tools(session).await?;
         tools.push(web_fetch::tool());
-        if Self::can_read_code(session).await? {
+        let code_provider = Self::can_read_code(session, &provider).await?.then_some(&provider);
+        if code_provider.is_some() {
             tools.extend(assistant_code::tools());
         }
         let mut input = 0;
         let mut output = 0;
-        for _ in 0..MAX_ROUNDS {
-            if find_active_agent(workspace_id, session.agent_id).await?.is_none() || !self.active(prompt.id).await? {
-                return Err(laravel::abort(409));
+        for step in 0..MAX_ROUNDS {
+            self.ensure_active(session.agent_id, prompt.id).await?;
+            if step > 0 && code_provider.is_some() && !Self::can_read_code(session, &provider).await? {
+                return Err(laravel::abort(403));
             }
             let id = uuid7();
             let mut last = Instant::now();
@@ -417,11 +445,8 @@ impl RunAssistant {
             };
             messages.push(turn.message.clone());
             for call in calls {
-                if !self.active(prompt.id).await? || find_active_agent(workspace_id, session.agent_id).await?.is_none()
-                {
-                    return Err(laravel::abort(409));
-                }
-                let content = self.tool_result(prompt, call).await?;
+                self.ensure_active(session.agent_id, prompt.id).await?;
+                let content = self.tool_result(prompt, call, code_provider).await?;
                 messages.push(json!({"role":"tool","tool_call_id":call["id"],"content":content}));
             }
         }

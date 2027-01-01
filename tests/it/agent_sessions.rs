@@ -30,6 +30,7 @@ use roster::{a_user, a_workspace, join, last_sync_id};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use tokio::net::TcpListener;
+use tokio::sync::{mpsc, oneshot};
 
 fn sessions_url(slug: &str) -> String {
     format!("/api/workspaces/{slug}/sessions")
@@ -313,6 +314,79 @@ async fn an_assistant_asks_and_the_starter_gets_an_email(app: Application) {
     let session = AgentSession::find_or_fail(session_id).await.expect("a session");
     assert_eq!(session.status, SessionStatus::Asking);
     queue.assert_pushed_where::<EmailAgentStopped>(|job| job.session_id == session_id);
+}
+
+#[laravel::test(app = app_allowing_private_urls)]
+async fn a_running_assistant_cannot_use_code_access_for_a_new_address(app: Application) {
+    let _queue = queue::fake();
+    let ada = a_user("ada@example.com").await;
+    let workspace_id = a_workspace(&ada, "acme").await.id;
+    let project = a_project(&app, "acme", &ada, "PAY").await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
+    let base = format!("http://{}/v1", listener.local_addr().expect("an address"));
+    let agent = an_assistant(&app, &ada, &base).await;
+    let agent_id: Uuid = agent["user_id"].as_str().expect("an agent").parse().expect("an id");
+    let provider_id = db::query!(
+        "UPDATE agent_settings SET can_read_code = true
+         WHERE workspace_id = {workspace_id} AND agent_id = {agent_id} RETURNING provider_id"
+    )
+    .scalar::<Uuid>()
+    .await
+    .expect("code access")
+    .expect("an agent provider");
+
+    let (send, mut requests) = mpsc::unbounded_channel();
+    let handler = move |Json(request): Json<Value>| async move {
+        let (reply, response) = oneshot::channel::<String>();
+        send.send((request, reply)).expect("a request");
+        response.await.expect("a response")
+    };
+    let server = Router::new().route("/v1/chat/completions", post(handler));
+    tokio::spawn(async move { axum::serve(listener, server).await });
+
+    let session = app
+        .post(sessions_url("acme"))
+        .acting_as(&ada)
+        .json(json!({"text":"List repositories","file_ids":[],"agent_id":agent_id,"project_id":project["project_id"]}))
+        .await
+        .assert_created()
+        .json();
+    let turn = RunAssistant {
+        workspace_id,
+        session_id: session_row(&session).await.id,
+    }
+    .handle();
+    tokio::pin!(turn);
+    let (request, reply) = tokio::select! {
+        result = &mut turn => panic!("turn ended before inference: {result:?}"),
+        request = requests.recv() => request.expect("a request"),
+    };
+    let tools = request["tools"].as_array().expect("tools");
+    assert!(tools.iter().any(|tool| tool["function"]["name"] == "repository_list"));
+
+    // Keep consent enabled to simulate a new grant before the old request returns.
+    db::query!(
+        "UPDATE ai_providers SET base_url = 'https://new.example/v1'
+         WHERE workspace_id = {workspace_id} AND id = {provider_id}"
+    )
+    .statement()
+    .await
+    .expect("the provider address changes");
+    let call =
+        json!({"index":0,"id":"call_1","type":"function","function":{"name":"repository_list","arguments":"{}"}});
+    let event = json!({"choices":[{"delta":{"tool_calls":[call]}}]});
+    reply
+        .send(format!("data: {event}\n\ndata: [DONE]\n\n"))
+        .expect("a tool call");
+    tokio::select! {
+        result = turn => result.expect("the assistant turn finishes"),
+        _ = requests.recv() => panic!("the old address received another request"),
+    }
+    app.get(session_target(&session))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .assert_json_path("entries.1.provider_error", "access");
 }
 
 // The model learns which page a message is about, and only from the workspace of that page.

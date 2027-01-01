@@ -12,6 +12,10 @@ import type { AgentSettings, Provider, ProviderModels } from "./agents-data"
 const DIALOG_WIDTH_PX = 480
 const MAX_NAME_LENGTH = 64
 const MAX_OPTION_LENGTH = 100
+const ASSISTANT_EFFORTS = [
+    { value: "", label: "Model default" },
+    ...["low", "medium", "high"].map((id) => ({ value: id, label: id, keywords: [id] })),
+]
 
 export type NewAgentDialogProps = {
     open: boolean
@@ -76,13 +80,18 @@ export function NewAgentDialog({
             model: settings?.model ?? "",
             effort: settings?.effort ?? "",
             can_read_code: String(settings?.can_read_code ?? false),
+            // Only the switch names a recipient, so a save from a stale dialog cannot restore withdrawn access.
+            code_provider_id: "",
+            code_base_url: settings?.code_base_url ?? "",
         },
-        submit: async ({ name, provider_id, model, effort, can_read_code }) => {
+        submit: async ({ name, provider_id, model, effort, can_read_code, code_provider_id, code_base_url }) => {
             await onCreate(name.trim(), {
                 provider_id: provider_id || null,
                 model: model.trim() || null,
                 effort: effort.trim() || null,
                 can_read_code: Boolean(provider_id) && can_read_code === "true",
+                code_provider_id: code_provider_id || null,
+                code_base_url: code_base_url || null,
             })
             close()
         },
@@ -156,6 +165,22 @@ export function NewAgentDialog({
                     <form.AppField name="effort">
                         {(field) => {
                             const value = field.state.value
+                            if (providerId)
+                                return (
+                                    <Field group label="Effort">
+                                        <OptionSelect
+                                            label="Effort"
+                                            value={value}
+                                            options={ASSISTANT_EFFORTS}
+                                            onChange={field.handleChange}
+                                            allowCustom
+                                            placeholder="Model default"
+                                            maxLength={MAX_OPTION_LENGTH}
+                                            className="w-full"
+                                        />
+                                        <FieldServerError form={form} name="effort" />
+                                    </Field>
+                                )
                             const choices = agent?.runner?.efforts
                             if (choices?.length && (!value || choices.some((option) => option.id === value)))
                                 return (
@@ -177,28 +202,38 @@ export function NewAgentDialog({
                                     label="Effort"
                                     required={false}
                                     maxLength={MAX_OPTION_LENGTH}
-                                    placeholder={providerId ? "Model default" : "Runner default"}
-                                    description={
-                                        providerId
-                                            ? "For example, low, medium or high if supported by the model."
-                                            : undefined
-                                    }
+                                    placeholder="Runner default"
                                 />
                             )
                         }}
                     </form.AppField>
                     {providerId && (
                         <form.Field name="can_read_code">
-                            {(field) => (
-                                <label htmlFor={codeId} className="press-row flex items-center gap-2 text-ui">
-                                    <Switch
-                                        id={codeId}
-                                        checked={field.state.value === "true"}
-                                        onCheckedChange={(value) => field.handleChange(String(value))}
-                                    />
-                                    Allow sending project code to this provider
-                                </label>
-                            )}
+                            {(field) => {
+                                const provider = providers.find((item) => item.provider_id === providerId)
+                                const isAllowed = field.state.value === "true"
+                                // Turned on, the switch keeps naming the address it was given for.
+                                const address = isAllowed ? form.getFieldValue("code_base_url") : provider?.base_url
+                                return (
+                                    <label htmlFor={codeId} className="press-row flex items-center gap-2 text-ui">
+                                        <Switch
+                                            id={codeId}
+                                            checked={isAllowed}
+                                            onCheckedChange={(value) => {
+                                                form.setFieldValue("code_provider_id", providerId)
+                                                form.setFieldValue("code_base_url", provider?.base_url ?? "")
+                                                field.handleChange(String(value))
+                                            }}
+                                        />
+                                        <span className="min-w-0">
+                                            Allow sending project code to this provider
+                                            {address && (
+                                                <span className="block break-all text-fg-secondary">{address}</span>
+                                            )}
+                                        </span>
+                                    </label>
+                                )
+                            }}
                         </form.Field>
                     )}
                     <FieldServerError form={form} name="can_read_code" />

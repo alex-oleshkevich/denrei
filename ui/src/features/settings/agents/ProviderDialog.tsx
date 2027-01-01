@@ -17,15 +17,20 @@ const KINDS = [
 
 type ProviderDialogProps = {
     onClose: () => void
-    onAdd: (input: ProviderInput) => Promise<unknown>
+    onSave: (input: ProviderInput) => Promise<unknown>
     provider?: Provider
 }
 
-export function ProviderDialog({ onClose, onAdd, provider }: ProviderDialogProps) {
+export function ProviderDialog({ onClose, onSave, provider }: ProviderDialogProps) {
     const form = useApiForm({
-        defaultValues: { name: "", kind: "openai", base_url: "", api_key: "" },
+        defaultValues: {
+            name: provider?.name ?? "",
+            kind: provider?.kind ?? "openai",
+            base_url: provider?.base_url ?? "",
+            api_key: "",
+        },
         submit: async ({ name, kind, base_url, api_key }) => {
-            await onAdd({
+            await onSave({
                 name: name.trim(),
                 kind,
                 base_url: kind.endsWith("_compatible") ? base_url.trim() : undefined,
@@ -40,17 +45,15 @@ export function ProviderDialog({ onClose, onAdd, provider }: ProviderDialogProps
         <DialogShell
             open
             onOpenChange={(open) => !open && onClose()}
-            title={provider ? `Replace API key for ${provider.name}` : "Add provider"}
+            title={provider ? `Edit ${provider.name}` : "Add provider"}
             onSubmit={() => submitApiForm(form)}
-            primary={{ label: provider ? "Replace key" : "Add provider", disabled: isSubmitting }}
+            primary={{ label: provider ? "Save" : "Add provider", disabled: isSubmitting }}
         >
-            {provider ? (
-                <p className="break-all text-ui text-fg-secondary">{provider.base_url ?? provider.kind}</p>
-            ) : (
+            <form.AppField name="name">
+                {(field) => <field.TextField label="Name" maxLength={MAX_NAME} />}
+            </form.AppField>
+            {!provider && (
                 <>
-                    <form.AppField name="name">
-                        {(field) => <field.TextField label="Name" maxLength={MAX_NAME} />}
-                    </form.AppField>
                     <form.Field name="kind">
                         {(field) => (
                             <OptionSelect
@@ -66,16 +69,32 @@ export function ProviderDialog({ onClose, onAdd, provider }: ProviderDialogProps
                         )}
                     </form.Field>
                     <FieldServerError form={form} name="kind" />
-                    {isCompatible && (
-                        <form.AppField name="base_url">
-                            {(field) => <field.TextField label="Base URL" type="url" maxLength={MAX_URL} />}
-                        </form.AppField>
-                    )}
                 </>
+            )}
+            {isCompatible && (
+                <form.AppField name="base_url">
+                    {(field) => (
+                        <field.TextField
+                            label="Base URL"
+                            type="url"
+                            maxLength={MAX_URL}
+                            description={
+                                provider ? "A new address turns off code access for its Assistants." : undefined
+                            }
+                        />
+                    )}
+                </form.AppField>
             )}
             <form.AppField name="api_key">
                 {(field) => (
-                    <field.TextField label="API key" type="password" autoComplete="new-password" maxLength={MAX_KEY} />
+                    <field.TextField
+                        label="API key"
+                        type="password"
+                        autoComplete="new-password"
+                        maxLength={MAX_KEY}
+                        required={!provider}
+                        description={provider ? "Leave empty to keep the saved key." : undefined}
+                    />
                 )}
             </form.AppField>
             <form.AppForm>
