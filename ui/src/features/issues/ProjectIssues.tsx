@@ -110,6 +110,7 @@ export function ProjectIssues({
     )
 
     const { remove } = useIssueRemoval({ deleteIssue, restoreIssue })
+    const createIssue = (statusId?: string) => openOverlay("createIssue", { projectId: project.project_id, statusId })
     const openIssue = (issue: IssueData) => {
         const key = issueKey(project, issue)
         if (tracker) return tracker.openIssue(key, issue.issue_id)
@@ -167,7 +168,7 @@ export function ProjectIssues({
                         onPeek={peekIssue}
                         onDelete={deleteFromView}
                         empty={shownEmpty}
-                        onCreate={epicId || releaseId ? undefined : () => openOverlay("createIssue", {})}
+                        onCreate={epicId || releaseId ? undefined : () => createIssue()}
                     />
                 </Suspense>
             ) : (
@@ -196,7 +197,7 @@ export function ProjectIssues({
                     onCursorMove={followCursor}
                     onDelete={deleteFromView}
                     empty={shownEmpty}
-                    onCreate={epicId || releaseId ? undefined : (statusId) => openOverlay("createIssue", { statusId })}
+                    onCreate={epicId || releaseId ? undefined : createIssue}
                 />
             )}
             <IssuePeek

@@ -221,6 +221,7 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
     const target = active ?? attachedPlan
     usePageCommandContext({
         workArea: {
+            projectId: visible && activeTracker?.kind !== "unavailable" ? activeTracker?.project_id : undefined,
             pick: () => setPicking(true),
             open: !visible && target ? () => open(target) : undefined,
             back: visible ? back : undefined,

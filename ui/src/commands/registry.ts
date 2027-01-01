@@ -331,7 +331,7 @@ export type CommandContext = {
         remove?(): void
     }
     assistant?: { ask(): void; startNew?(): void; openFull?(): void }
-    workArea?: { pick(): void; open?(): void; back?(): void; expand?(): void; close?(): void }
+    workArea?: { projectId?: string; pick(): void; open?(): void; back?(): void; expand?(): void; close?(): void }
     page?: {
         title: string
         isTrashed: boolean
@@ -873,8 +873,9 @@ export const commands: readonly Command[] = [
             !sessionList && !loopsPage && !plansPage && !mockupsPage,
         scope: "global",
         when: (ctx) => !ctx.release?.isSubject || isOpenRelease(ctx),
-        run: ({ epic, release }) =>
+        run: ({ epic, release, workArea }) =>
             openOverlay("createIssue", {
+                projectId: workArea?.projectId,
                 epic: epic?.isTrashed ? undefined : epic?.issuePreset,
                 release: release?.issuePreset,
             }),

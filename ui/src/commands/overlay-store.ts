@@ -21,6 +21,7 @@ export type CreateIssueParent = { issue_id: string; key: string; project_id: str
 export type CreateIssueEpic = { epic_id: string; project_id: string; title: string; hue: Hue }
 export type CreateIssueRelease = { release_id: string; project_id: string }
 export type CreateIssueDefaults = {
+    projectId?: string
     statusId?: string
     parent?: CreateIssueParent
     epic?: CreateIssueEpic
