@@ -70,25 +70,6 @@ async fn only_workspace_managers_can_configure_an_assistant_with_a_local_provide
         .acting_as(&owner)
         .await
         .assert_no_content();
-    // The saved grant stays for the same provider and does not move to another one.
-    app.put(&settings)
-        .json(json!({"provider_id":id,"model":"new-model","effort":"low","can_read_code":true}))
-        .acting_as(&owner)
-        .await
-        .assert_no_content();
-    let other = app
-        .post(providers)
-        .json(json!({"name":"Claude", "kind":"anthropic", "api_key":"test-key"}))
-        .acting_as(&owner)
-        .await
-        .assert_created()
-        .json();
-    app.put(&settings)
-        .json(json!({"provider_id":other["provider_id"],"model":"new-model","can_read_code":true}))
-        .acting_as(&owner)
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["can_read_code"]);
     app.get("/api/workspaces/acme/agent-settings")
         .acting_as(&owner)
         .await
@@ -130,6 +111,49 @@ async fn only_workspace_managers_can_configure_an_assistant_with_a_local_provide
         .acting_as(&owner)
         .await
         .assert_no_content();
+}
+
+// GIVEN an assistant that may read code
+// WHEN the owner changes its effort, then its provider, both without naming a recipient
+// THEN the effort is saved with the access
+// AND the access does not move to the other provider
+#[laravel::test]
+async fn code_access_stays_with_its_provider(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let providers = "/api/workspaces/acme/ai-providers";
+    let mut ids = Vec::new();
+    for (name, kind) in [("OpenAI", "openai"), ("Claude", "anthropic")] {
+        let provider = app
+            .post(providers)
+            .json(json!({"name":name, "kind":kind, "api_key":"test-key"}))
+            .acting_as(&owner)
+            .await
+            .assert_created()
+            .json();
+        ids.push(provider["provider_id"].clone());
+    }
+    let agent = app
+        .post(agents_url("acme"))
+        .json(json!({"name":"Planner", "provider_id":ids[0], "model":"test-model", "can_read_code":true, "code_provider_id":ids[0]}))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    let agent_id = agent["user_id"].as_str().expect("agent id");
+    let settings = format!("/api/workspaces/acme/agents/{agent_id}/settings");
+
+    app.put(&settings)
+        .json(json!({"provider_id":ids[0], "model":"test-model", "effort":"low", "can_read_code":true}))
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
+    app.put(&settings)
+        .json(json!({"provider_id":ids[1], "model":"test-model", "can_read_code":true}))
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["can_read_code"]);
 }
 
 // A saved API key and code consent never follow a new base URL.
