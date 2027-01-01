@@ -1,7 +1,7 @@
 import type { RouterHistory } from "@tanstack/react-router"
 import { HttpResponse, http } from "msw"
 import { Route } from "@/routes/$workspace/projects.$key.$section"
-import { sampleProjects, sampleUser } from "@/test/sample-data"
+import { sampleProjects, sampleUser, tenProjects } from "@/test/sample-data"
 import { AppAt, screen } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 
@@ -42,6 +42,26 @@ export const Default = meta.story({
 export const Mobile = meta.story({
     render: sectionAt("MOB", "issues"),
     globals: { viewport: { value: "mobile1", isRotated: false } },
+})
+
+const longName = "An extremely long project name that cannot fit a phone header or the sidebar"
+
+export const TenProjects = meta.story({
+    render: sectionAt("MOB", "issues"),
+    beforeEach: ({ msw }) => msw.use(http.get("/api/workspaces/acme/projects", () => HttpResponse.json(tenProjects))),
+})
+
+export const LongProjectName = meta.story({
+    render: sectionAt("MOB", "issues"),
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    beforeEach: ({ msw }) =>
+        msw.use(
+            http.get("/api/workspaces/acme/projects", () =>
+                HttpResponse.json(
+                    sampleProjects.map((project) => ({ ...project, name: `${project.key} ${longName}` })),
+                ),
+            ),
+        ),
 })
 
 export const UnknownKey = meta.story({

@@ -1,13 +1,16 @@
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { createFileRoute, Outlet, useMatch, useRouter } from "@tanstack/react-router"
-import { Suspense, useEffect, useState } from "react"
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import { homeRedirect, requireUser } from "@/auth/guards"
 import { useSignOut } from "@/auth/mutations"
 import { closeOverlay, openOverlay, useOverlayRequest, usePageCommandContext } from "@/commands"
 import { FavoritePages, useFavoritePages, useNewPage } from "@/features/pages"
 import {
     ProjectNavLink,
+    ProjectTabs,
     SidebarProjects,
     useLeaveDeletedProject,
+    useProjectSectionId,
     useRouteProjectKey,
     useWorkspaceProjects,
 } from "@/features/projects"
@@ -16,17 +19,25 @@ import { PanelLayout } from "@/layouts/PanelLayout"
 import { SettingsNav } from "@/layouts/SettingsLayout"
 import { WorkspaceNav } from "@/layouts/Sidebar"
 import { lazyPart } from "@/lib/lazy-part"
+import { nextPaint } from "@/lib/next-paint"
 import { MANAGER_ROLES } from "@/lib/roles"
 import type { CreateDialogsProps } from "@/overlays/CreateDialogs"
 import { WorkspaceApp } from "@/pwa/WorkspaceApp"
 
 const CreateDialogs = lazyPart(() => import("@/overlays/CreateDialogs"), "CreateDialogs")
 
+let openedPathname: string | undefined
+
 export const Route = createFileRoute("/$workspace")({
-    beforeLoad: async ({ context, params, location }) => {
+    beforeLoad: async ({ context, params, location, preload }) => {
         const user = await requireUser(context, location.href)
         const workspace = user.workspaces.find((member) => member.slug === params.workspace)
         if (!workspace) throw homeRedirect(user)
+        // The clicked link answers in the next frame; drawing the page first would hold it back.
+        if (!preload && location.pathname !== openedPathname) {
+            openedPathname = location.pathname
+            await nextPaint()
+        }
         return { user, workspace }
     },
     component: WorkspaceShell,
@@ -35,12 +46,11 @@ export const Route = createFileRoute("/$workspace")({
 function WorkspaceShell() {
     const { config, user, workspace } = Route.useRouteContext()
     const router = useRouter()
-    const signOut = useSignOut()
+    const { mutate: signOut } = useSignOut()
     const { projects, isLoading: isLoadingProjects, createProject } = useWorkspaceProjects(workspace.slug)
     useLeaveDeletedProject(workspace.slug, projects)
     const favoritePages = useFavoritePages(workspace.slug)
     const [isCreatingProject, setIsCreatingProject] = useState(false)
-    const [revealedProjectId, setRevealedProjectId] = useState<string>()
     const isSettings = useMatch({ from: "/$workspace/settings", shouldThrow: false }) !== undefined
     const isZen = useMatch({
         from: "/$workspace/plans/$plan_id",
@@ -54,6 +64,9 @@ function WorkspaceShell() {
         select: (match) => (match.params.section === "issues" ? (match.search.tab ?? "active") : undefined),
     })
     const routeProject = projects.find((project) => project.key === routeProjectKey)
+    const sectionId = useProjectSectionId()
+    const isMobile = useIsMobile()
+    const hasProjectTabs = !isMobile && (routeProject !== undefined || isLoadingProjects)
     const newPage = useNewPage(workspace.slug, routeProject?.project_id ?? null)
     const goToSettings = (section: "agents" | "labels" | "members" | "mcp-servers") =>
         router.navigate({ to: `/$workspace/settings/${section}`, params: { workspace: workspace.slug } })
@@ -117,10 +130,37 @@ function WorkspaceShell() {
         "shell",
     )
 
-    const create = async (input: Parameters<typeof createProject>[0]) => {
-        const project = await createProject(input)
-        setRevealedProjectId(project.project_id)
-    }
+    // The sidebar is memoized, so its props keep their identity while the page changes.
+    const signOutToHome = useCallback(
+        () => signOut(undefined, { onSuccess: () => router.navigate({ to: "/" }) }),
+        [signOut, router],
+    )
+    const sidebarNav = useMemo(
+        () =>
+            isSettings ? (
+                <SettingsNav
+                    workspace={workspace.slug}
+                    canManage={canManage}
+                    projectLinks={(query) =>
+                        projects
+                            .filter((project) => project.name.toLowerCase().includes(query))
+                            .map((project) => (
+                                <ProjectNavLink key={project.project_id} workspace={workspace.slug} project={project} />
+                            ))
+                    }
+                />
+            ) : (
+                <WorkspaceNav workspace={workspace.slug}>
+                    <FavoritePages workspace={workspace.slug} pages={favoritePages} />
+                    <SidebarProjects
+                        workspace={workspace.slug}
+                        projects={projects}
+                        onNewProject={() => setIsCreatingProject(true)}
+                    />
+                </WorkspaceNav>
+            ),
+        [isSettings, workspace.slug, canManage, projects, favoritePages],
+    )
 
     return (
         <AppShell
@@ -138,45 +178,26 @@ function WorkspaceShell() {
             }
             isZen={isZen}
             panelClassName={isSettings ? "bg-settings-panel" : undefined}
-            sidebarNav={
-                isSettings ? (
-                    <SettingsNav
-                        workspace={workspace.slug}
-                        canManage={canManage}
-                        projectLinks={(query) =>
-                            projects
-                                .filter((project) => project.name.toLowerCase().includes(query))
-                                .map((project) => (
-                                    <ProjectNavLink
-                                        key={project.project_id}
-                                        workspace={workspace.slug}
-                                        project={project}
-                                    />
-                                ))
-                        }
-                    />
-                ) : (
-                    <WorkspaceNav workspace={workspace.slug}>
-                        <FavoritePages workspace={workspace.slug} pages={favoritePages} />
-                        <SidebarProjects
-                            workspace={workspace.slug}
-                            projects={projects}
-                            revealedProjectId={revealedProjectId}
-                            onNewProject={() => setIsCreatingProject(true)}
-                        />
-                    </WorkspaceNav>
-                )
-            }
-            onSignOut={
-                config.auth_mode === "none"
-                    ? undefined
-                    : () => signOut.mutate(undefined, { onSuccess: () => router.navigate({ to: "/" }) })
-            }
+            sidebarNav={sidebarNav}
+            onSignOut={config.auth_mode === "none" ? undefined : signOutToHome}
         >
             {isSettings ? (
                 <Outlet />
             ) : (
-                <PanelLayout isZen={isZen}>
+                <PanelLayout
+                    isZen={isZen}
+                    tabs={
+                        hasProjectTabs &&
+                        sectionId &&
+                        routeProjectKey && (
+                            <ProjectTabs
+                                workspace={workspace.slug}
+                                projectKey={routeProjectKey}
+                                sectionId={sectionId}
+                            />
+                        )
+                    }
+                >
                     <Outlet />
                 </PanelLayout>
             )}
@@ -188,7 +209,7 @@ function WorkspaceShell() {
                 issueTab={issueTab}
                 viewerId={user.user_id}
                 canManage={canManage}
-                projectDialog={{ open: isCreatingProject, onOpenChange: setIsCreatingProject, onCreate: create }}
+                projectDialog={{ open: isCreatingProject, onOpenChange: setIsCreatingProject, onCreate: createProject }}
             />
         </AppShell>
     )

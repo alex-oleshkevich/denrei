@@ -111,6 +111,8 @@ export function useMovePage(workspace: string, project_id: string | null) {
     }
 }
 
+const NO_PAGES: PageSummaryData[] = []
+
 export function useFavoritePages(workspace: string): PageSummaryData[] {
     const { getToken } = useAuthAdapter()
     const query = useLiveFetch(workspace, [PAGES_MODEL, "page_favorites"], "favorites", () =>
@@ -121,7 +123,7 @@ export function useFavoritePages(workspace: string): PageSummaryData[] {
             getToken,
         ),
     )
-    return query.data ?? []
+    return query.data ?? NO_PAGES
 }
 
 export function usePageActions(workspace: string) {
