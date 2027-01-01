@@ -425,6 +425,51 @@ async fn an_assistant_asks_and_the_starter_gets_an_email(app: Application) {
     queue.assert_pushed_where::<EmailAgentStopped>(|job| job.session_id == session_id);
 }
 
+async fn assert_answer_context(
+    app: &Application,
+    owner: &User,
+    url: &str,
+    question_id: Uuid,
+    page_id: &Value,
+    is_legacy: bool,
+) {
+    let independent = app
+        .post(url)
+        .acting_as(owner)
+        .json(json!({"text":"Separate request","file_ids":[],"plan_id":null}))
+        .await
+        .assert_status(202)
+        .json();
+    let independent_id = serde_json::from_value::<Uuid>(independent["entry_id"].clone()).expect("an entry id");
+    let stored = SessionEntry::find_or_fail(independent_id)
+        .await
+        .expect("an independent request");
+    assert!(stored.body["question"].is_null());
+    assert!(stored.body["page_id"].is_null());
+    let pending = SessionEntry::find_or_fail(question_id)
+        .await
+        .expect("a pending question");
+    assert!(pending.body["answer"].is_null());
+
+    let mut answer = json!({"text":"Friday","file_ids":[]});
+    if !is_legacy {
+        answer["question_id"] = json!(question_id);
+        answer["plan_id"] = json!(uuid());
+    }
+    let entry = app
+        .post(url)
+        .acting_as(owner)
+        .json(answer)
+        .await
+        .assert_status(202)
+        .json();
+    let entry_id = serde_json::from_value::<Uuid>(entry["entry_id"].clone()).expect("an entry id");
+    let stored = SessionEntry::find_or_fail(entry_id).await.expect("an answer");
+    assert_eq!(stored.body["page_id"], *page_id);
+    assert_eq!(stored.body["selected_text"], "Release date");
+    assert_eq!(stored.body["context_plan_id"], Value::Null);
+}
+
 #[laravel::test]
 async fn assistant_answers_inherit_the_question_context(app: Application) {
     let _queue = queue::fake();
@@ -487,41 +532,7 @@ async fn assistant_answers_inherit_the_question_context(app: Application) {
         }
 
         let url = format!("{}/messages", session_target(&session));
-        let independent = app
-            .post(&url)
-            .acting_as(&ada)
-            .json(json!({"text":"Separate request","file_ids":[],"plan_id":null}))
-            .await
-            .assert_status(202)
-            .json();
-        let independent_id = serde_json::from_value::<Uuid>(independent["entry_id"].clone()).expect("an entry id");
-        let stored = SessionEntry::find_or_fail(independent_id)
-            .await
-            .expect("an independent request");
-        assert!(stored.body["question"].is_null());
-        assert!(stored.body["page_id"].is_null());
-        let pending = SessionEntry::find_or_fail(question.id)
-            .await
-            .expect("a pending question");
-        assert!(pending.body["answer"].is_null());
-
-        let mut answer = json!({"text":"Friday","file_ids":[]});
-        if !is_legacy {
-            answer["question_id"] = json!(question.id);
-            answer["plan_id"] = json!(uuid());
-        }
-        let entry = app
-            .post(&url)
-            .acting_as(&ada)
-            .json(answer)
-            .await
-            .assert_status(202)
-            .json();
-        let entry_id = serde_json::from_value::<Uuid>(entry["entry_id"].clone()).expect("an entry id");
-        let stored = SessionEntry::find_or_fail(entry_id).await.expect("an answer");
-        assert_eq!(stored.body["page_id"], page["page_id"]);
-        assert_eq!(stored.body["selected_text"], "Release date");
-        assert_eq!(stored.body["context_plan_id"], Value::Null);
+        assert_answer_context(&app, &ada, &url, question.id, &page["page_id"], is_legacy).await;
     }
 }
 
