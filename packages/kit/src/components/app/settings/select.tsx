@@ -49,21 +49,29 @@ export function OptionSelect<T extends string>({
 }: OptionSelectProps<T>) {
     const [open, setOpen] = useState(false)
     const [search, setSearch] = useState("")
-    const current = options.find((option) => option.value === value)
-    const isLong = options.length > MAX_SHOWN_OPTIONS
+    // A typed value stays in the list, or Enter on the reopened list would replace it. An empty list keeps its message.
+    const listed = useMemo(
+        () =>
+            allowCustom && value && options.length > 0 && !options.some((option) => option.value === value)
+                ? [...options, { value, label: value }]
+                : options,
+        [allowCustom, options, value],
+    )
+    const current = listed.find((option) => option.value === value)
+    const isLong = listed.length > MAX_SHOWN_OPTIONS
     // A long list shows the options from just before the current one, or the first matches of the search, so it opens in a frame.
     const shown = useMemo(() => {
-        if (!isLong) return options
+        if (!isLong) return listed
         const needle = search.trim().toLowerCase()
         if (needle)
-            return options
+            return listed
                 .filter((option) =>
                     [option.label, ...(option.keywords ?? [])].some((text) => text.toLowerCase().includes(needle)),
                 )
                 .slice(0, MAX_SHOWN_OPTIONS)
-        const start = Math.max(0, options.findIndex((option) => option.value === value) - OPTIONS_BEFORE_CURRENT)
-        return options.slice(start, start + MAX_SHOWN_OPTIONS)
-    }, [isLong, options, search, value])
+        const start = Math.max(0, listed.findIndex((option) => option.value === value) - OPTIONS_BEFORE_CURRENT)
+        return listed.slice(start, start + MAX_SHOWN_OPTIONS)
+    }, [isLong, listed, search, value])
     const changeOpen = (next: boolean) => {
         setOpen(next)
         if (!next) setSearch("")
@@ -109,7 +117,7 @@ export function OptionSelect<T extends string>({
                 }}
             >
                 <PickerList
-                    searchable={allowCustom || options.length > SEARCH_THRESHOLD}
+                    searchable={allowCustom || listed.length > SEARCH_THRESHOLD}
                     options={shown.map((option) => (option.value ? option : { ...option, value: EMPTY_VALUE }))}
                     isSelected={(optionValue) => optionValue === (value || EMPTY_VALUE)}
                     onSelect={onSelect}
