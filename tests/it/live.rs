@@ -6,7 +6,7 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use app::actions::connections::{TokenKind, format_token, hash_secret};
-use app::sync::{Action, Change, record_change};
+use app::sync::{Action, Change, record_change, written_by};
 use common::ws::{APP_URL, FIN_TEXT_FRAME, Socket, closed_with, next_frame, send_frame, serving, upgrade};
 use common::{CommittedRow, a_committed_workspace, committing, slug_for};
 use hmac::{Hmac, KeyInit, Mac};
@@ -750,6 +750,65 @@ async fn activity_deltas_carry_the_full_row(app: Application) {
     assert_eq!(row["on_behalf_of"], on_behalf_of.to_string());
     assert_eq!(row["kind"], "issue.changed");
     assert_eq!(row["data"], json!({ "field": "priority", "from": 0, "to": 3 }));
+}
+
+// A live delta names the agent that wrote it, and no agent for what a person did.
+// GIVEN an open socket on a workspace with an issue and an agent
+// WHEN the agent's request sends the activity row of a person, such as what that person typed
+// THEN the delta names no agent
+// AND a delta of the agent's request with no activity row names the agent
+// AND so does the delta of the agent's activity row written outside a request
+#[laravel::test(app = app_in_none_mode)]
+async fn a_delta_names_the_agent_that_wrote_it(app: Application) {
+    let (connection, url) = committing().await;
+    let workspace = a_committed_workspace(&connection, &url).await;
+    let owner = owner_in_workspaces(&connection, &url, &[&workspace]).await;
+    let typist = a_committed_user(&connection, &url, "typist@example.com", None).await;
+    let project = a_project(&connection, &url, &workspace, "PAY").await;
+    let issue = an_issue(&connection, &url, &workspace, &project, owner.id).await;
+    let address = serving(app).await;
+    let mut socket = connect(address, &slug_for(workspace.id)).await;
+    hello(&mut socket).await;
+    let (activity_id, workspace_id, issue_id, agent_id, typist_id) =
+        (uuid(), workspace.id, issue.id, owner.id, typist.id);
+    let _activity = CommittedRow::new(activity_id, "activity", &url);
+    db::query!(
+        &connection,
+        "WITH agent AS (UPDATE users SET kind = 'agent' WHERE id = {agent_id})
+         INSERT INTO activity (id, workspace_id, issue_id, actor_id, kind, data, created_at)
+         VALUES ({activity_id}, {workspace_id}, {issue_id}, {typist_id}, 'issue.changed', jsonb_build_object('field', 'priority', 'from', 0, 'to', 3), now())"
+    )
+    .statement()
+    .await
+    .expect("an agent and a person's activity");
+    let activity_change = |action| vec![a_change("activity", activity_id, action)];
+
+    written_by(
+        agent_id,
+        record(&connection, workspace_id, activity_change(Action::Insert)),
+    )
+    .await;
+    assert!(next_json(&mut socket).await["agent"].is_null());
+
+    let agent = json!({ "user_id": agent_id.to_string(), "name": "Member" });
+    let issue_change = a_change("issues", issue_id, Action::Update);
+    written_by(agent_id, record(&connection, workspace_id, vec![issue_change])).await;
+    assert_eq!(next_json(&mut socket).await["agent"], agent);
+
+    db::query!(
+        &connection,
+        "WITH outsider AS (UPDATE users SET kind = 'agent' WHERE id = {typist_id})
+         UPDATE activity SET actor_id = {agent_id} WHERE id = {activity_id}"
+    )
+    .statement()
+    .await
+    .expect("the agent's activity and an agent of no workspace");
+    record(&connection, workspace_id, activity_change(Action::Update)).await;
+    assert_eq!(next_json(&mut socket).await["agent"], agent);
+
+    let issue_change = a_change("issues", issue_id, Action::Update);
+    written_by(typist_id, record(&connection, workspace_id, vec![issue_change])).await;
+    assert!(next_json(&mut socket).await["agent"].is_null());
 }
 
 // GIVEN an open socket on a workspace with an issue and a committed comment holding a thumbs up

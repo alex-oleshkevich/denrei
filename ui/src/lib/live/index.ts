@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from "react"
 import type { Change } from "./frames"
 import { liveSync, workspaceQueryKey } from "./sync"
 
+export { useAgentChange, WithAgentChange } from "./agent-changes"
 export { createWorkspaceCollection, deleteSynced, isSynced } from "./collection"
 export { liveSync }
 

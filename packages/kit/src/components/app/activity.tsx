@@ -3,6 +3,7 @@ import type { ReactNode } from "react"
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu"
+import { type AgentChange, useAgentMotion } from "./agent-change"
 import { Person, type PersonData } from "./people"
 import { Pill } from "./pills"
 import { RowMenu } from "./row-menu"
@@ -15,11 +16,20 @@ export type FeedEventProps = {
     time?: string
     /** Keeps the line on one row: children with the `truncate` class shrink, the rest and the time stay whole. */
     singleLine?: boolean
+    /** Set while an agent's new event shows. */
+    change?: AgentChange
 }
 
-export function FeedEvent({ icon, children, time, singleLine }: FeedEventProps) {
+export function FeedEvent({ icon, children, time, singleLine, change }: FeedEventProps) {
+    const motion = useAgentMotion(undefined, change)
     return (
-        <div className="flex min-h-prop items-center pl-2.5 text-fg-tertiary text-ui">
+        <div
+            className={cn(
+                "relative flex min-h-prop items-center rounded-md pl-2.5 text-fg-tertiary text-ui",
+                motion.className,
+            )}
+        >
+            {motion.badge}
             <div className="flex min-w-0 items-start gap-2.5">
                 <span className="grid h-lh w-4 shrink-0 place-items-center [&_svg]:size-3.5">{icon}</span>
                 <span className={cn("min-w-0", singleLine ? "flex gap-1 whitespace-nowrap" : "wrap-anywhere")}>
@@ -85,6 +95,10 @@ export function ReactionBar({ reactions, onToggle }: ReactionBarProps) {
 }
 
 export type CommentReplyProps = Omit<CommentHeaderProps, "actions"> & {
+    /** Set while an agent's new or edited comment shows. */
+    change?: AgentChange
+    /** The text of the comment: a new one under `change` is an edit. */
+    changeValue?: string
     id?: string
     isMarked?: boolean
     body: ReactNode
@@ -92,7 +106,8 @@ export type CommentReplyProps = Omit<CommentHeaderProps, "actions"> & {
     onDelete?: () => void
 }
 
-export function CommentReply({ id, isMarked, body, onDelete, ...header }: CommentReplyProps) {
+export function CommentReply({ id, isMarked, body, onDelete, change, changeValue, ...header }: CommentReplyProps) {
+    const motion = useAgentMotion(changeValue, change, "top-6")
     const actions = onDelete && (
         <div className="-my-1 opacity-0 group-focus-within/reply:opacity-100 group-hover/reply:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
             <RowMenu
@@ -106,8 +121,12 @@ export function CommentReply({ id, isMarked, body, onDelete, ...header }: Commen
         <div id={id} tabIndex={-1} className="group/reply mt-6 scroll-mt-4 border-line-secondary border-t pt-4">
             <div
                 data-marked={isMarked || undefined}
-                className="-m-2 rounded-card p-2 data-marked:outline-2 data-marked:outline-brand"
+                className={cn(
+                    "relative -m-2 rounded-card p-2 data-marked:outline-2 data-marked:outline-brand",
+                    motion.className,
+                )}
             >
+                {motion.badge}
                 <CommentHeader {...header} actions={actions} />
                 <div className="mt-2 text-fg-primary wrap-anywhere">{body}</div>
             </div>
@@ -116,6 +135,10 @@ export function CommentReply({ id, isMarked, body, onDelete, ...header }: Commen
 }
 
 export type CommentCardProps = Omit<CommentHeaderProps, "actions"> & {
+    /** Set while an agent's new or edited comment shows. */
+    change?: AgentChange
+    /** The text of the comment: a new one under `change` is an edit. */
+    changeValue?: string
     id?: string
     isMarked?: boolean
     body: ReactNode
@@ -138,8 +161,11 @@ export function CommentCard({
     onDelete,
     choices,
     children,
+    change,
+    changeValue,
     ...header
 }: CommentCardProps) {
+    const motion = useAgentMotion(changeValue, change, "top-4")
     const actions = (
         <div className="-my-1 flex items-center gap-0.5 opacity-0 group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
             {onReact && (
@@ -189,8 +215,12 @@ export function CommentCard({
             id={id}
             tabIndex={-1}
             data-marked={isMarked || undefined}
-            className="group/comment my-3 flex scroll-mt-4 flex-col rounded-card border border-line-secondary bg-card p-card shadow-card data-marked:outline-2 data-marked:outline-brand data-marked:outline-offset-2"
+            className={cn(
+                "group/comment relative my-3 flex scroll-mt-4 flex-col rounded-card border border-line-secondary bg-card p-card shadow-card data-marked:outline-2 data-marked:outline-brand data-marked:outline-offset-2",
+                motion.className,
+            )}
         >
+            {motion.badge}
             <CommentHeader {...header} actions={actions} />
             <div className="mt-2 text-fg-primary wrap-anywhere">{body}</div>
             <ReactionBar reactions={reactions} onToggle={onReact} />

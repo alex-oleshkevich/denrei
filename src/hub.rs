@@ -17,6 +17,7 @@ use tokio_postgres::{AsyncMessage, Client, Config, Connection, NoTls, Socket};
 use crate::actions::activity::activity_view;
 use crate::actions::agent_memories::memory_view;
 use crate::actions::agent_sessions::{session_entry_view, session_summary};
+use crate::actions::agents::find_active_agent;
 use crate::actions::apps::app_view;
 use crate::actions::comments::comment_view;
 use crate::actions::criteria::criteria_view;
@@ -62,12 +63,24 @@ pub struct Change {
 #[derive(Deserialize)]
 struct Notification {
     workspace_id: Uuid,
+    writer_id: Option<Uuid>,
     sync_id: i64,
     changes: Vec<Change>,
 }
 
+/// The agent that made a delta, for open screens to show it.
+#[derive(Serialize)]
+pub struct AgentWriter {
+    user_id: Uuid,
+    name: String,
+}
+
 pub enum Event {
-    Delta { sync_id: i64, changes: Vec<Change> },
+    Delta {
+        sync_id: i64,
+        agent: Option<AgentWriter>,
+        changes: Vec<Change>,
+    },
     Resync(&'static str),
 }
 
@@ -254,6 +267,7 @@ impl Hub {
     async fn publish(&self, payload: &str) -> laravel::Result<()> {
         let Notification {
             workspace_id,
+            writer_id,
             sync_id,
             mut changes,
         } = serde_json::from_str(payload)?;
@@ -267,7 +281,12 @@ impl Hub {
                 _ => load(&change.model, change.id, workspace_id).await?,
             };
         }
-        let _ = channel.send(Arc::new(Event::Delta { sync_id, changes }));
+        let agent = writing_agent(workspace_id, writer_id, &changes).await?;
+        let _ = channel.send(Arc::new(Event::Delta {
+            sync_id,
+            agent,
+            changes,
+        }));
 
         Ok(())
     }
@@ -332,6 +351,27 @@ async fn connect() -> laravel::Result<Listener> {
         _client: client,
         connection,
     })
+}
+
+// An activity actor comes first: a request also saves what other people typed. Its own user names the rest.
+async fn writing_agent(
+    workspace_id: Uuid,
+    writer_id: Option<Uuid>,
+    changes: &[Change],
+) -> laravel::Result<Option<AgentWriter>> {
+    let activity_actor = changes
+        .iter()
+        .filter(|change| change.model == "activity")
+        .find_map(|change| change.data.as_ref()?["actor_id"].as_str()?.parse::<Uuid>().ok());
+    let Some(actor_id) = activity_actor.or(writer_id) else {
+        return Ok(None);
+    };
+    let agent = find_active_agent(workspace_id, actor_id).await?;
+
+    Ok(agent.map(|user| AgentWriter {
+        user_id: user.id,
+        name: user.name,
+    }))
 }
 
 async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Option<Value>> {

@@ -10,6 +10,7 @@ import { memo, useCallback, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { commandActions, type IssuePickerKind } from "@/commands"
 import { compactAgo } from "@/lib/dates"
+import { useAgentChange } from "@/lib/live"
 import { IssueRow, type WrapProperty } from "./IssueRow"
 import { issueCommandContext } from "./issue-command-context"
 import { issueKey } from "./issue-format"
@@ -55,6 +56,7 @@ const SubIssueRow = memo(function SubIssueRow({
     const key = issueKey({ key: projectKey }, issue)
     const link = useMemo(() => <Link to="/$workspace/issue/$key" params={{ workspace, key }} />, [workspace, key])
     const { issue_id, status_id, priority, assignee_id } = issue
+    const change = useAgentChange("issues", issue_id)
     const isMobile = useIsMobile()
     const [picker, setPicker] = useState<IssuePickerKind | null>(null)
     const wrapProperty = useCallback<WrapProperty>(
@@ -105,6 +107,8 @@ const SubIssueRow = memo(function SubIssueRow({
 
     return (
         <IssueRow
+            change={change}
+            changeValue={issue.updated_at}
             variant="inset"
             issueKey={key}
             title={issue.title}

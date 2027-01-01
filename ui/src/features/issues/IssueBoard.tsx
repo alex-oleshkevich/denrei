@@ -47,6 +47,7 @@ import { isOpenRelease, releaseLabel } from "@/features/releases/release-parts"
 import type { ReleaseView } from "@/features/releases/releases-data"
 import { withContextMenu } from "@/hoc/withContextMenu"
 import { compactAgo } from "@/lib/dates"
+import { useAgentChange } from "@/lib/live"
 import { appNames } from "./AppPicker"
 import type { EpicData } from "./epics-data"
 import { FOCUSED_ISSUE_PICKERS, FocusedIssueCommands, KeyboardPicker } from "./FocusedIssue"
@@ -142,10 +143,13 @@ const BoardCard = memo(function BoardCard({ issue, board, ...props }: BoardCardP
         [board.workspace, key],
     )
     const labels = useMemo(() => labelsOf(issue.label_ids, board.labelById), [issue.label_ids, board.labelById])
+    const change = useAgentChange("issues", issue.issue_id)
     const release = issue.release_id ? board.releaseById.get(issue.release_id) : undefined
     return (
         <IssueCard
             {...props}
+            change={change}
+            changeValue={issue.updated_at}
             issueKey={key}
             title={issue.title}
             type={issue.type}
