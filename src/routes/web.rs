@@ -11,8 +11,8 @@ use crate::http::handlers::{
     epic_comments, epic_pages, epics, favorites, files, github, invitations, issue_labels, issue_mentions,
     issue_relations, issue_restores, issues, label_merges, labels, link_targets, live, loops, mcp_servers, me, members,
     memories, mockups, oauth, overviews, page_socket, pages, password_resets, plan_board, plan_content, plan_round,
-    plans, projects, references, registrations, repositories, runners, search, sessions, spa, uploads, webhooks,
-    workspaces,
+    plans, projects, references, registrations, repositories, runners, search, search_providers, sessions, spa,
+    uploads, webhooks, workspaces,
 };
 use crate::http::middleware::reject_nul_bytes;
 use crate::http::principal::authenticate_token;
@@ -379,6 +379,20 @@ fn workspace_routes(route: &mut Router) {
         agents::provider_models,
     );
     route.delete("/workspaces/{slug}/ai-providers/{provider_id}", agents::delete_provider);
+    route.get("/workspaces/{slug}/search-providers", search_providers::index);
+    route.post("/workspaces/{slug}/search-providers", search_providers::store);
+    route.patch(
+        "/workspaces/{slug}/search-providers/{search_provider_id}",
+        search_providers::update,
+    );
+    route.put(
+        "/workspaces/{slug}/search-providers/{search_provider_id}/key",
+        search_providers::replace_key,
+    );
+    route.delete(
+        "/workspaces/{slug}/search-providers/{search_provider_id}",
+        search_providers::destroy,
+    );
     route.delete("/workspaces/{slug}/agents/{agent_id}", agents::destroy);
     route.get("/workspaces/{slug}/runners", runners::index);
     route.delete("/workspaces/{slug}/runners/{runner_id}", runners::destroy);

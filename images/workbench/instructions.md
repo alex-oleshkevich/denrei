@@ -56,8 +56,8 @@ To test a page:
 4. `screenshot {}` shows the layout, `console_messages {}` and `network_log {}` show the errors.
 5. `instance_stop` with the instance id from step 2 when you finish
 
-To read or search the web without a profile, use `web_fetch {"url": "https://example.com"}` and
-`web_search {"query": "..."}`.
+To search the web, use Denrei's `web_search {"query": "..."}` when it is available, and brr's
+`web_search` otherwise. To read a page without a profile, use `web_fetch {"url": "https://example.com"}`.
 
 To update brr, run the line below. It closes the open browsers.
 
