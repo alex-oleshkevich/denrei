@@ -456,18 +456,7 @@ pub async fn send_prompt(
             }
         }
         let files = attachable_files(workspace_id, user_id, file_ids, None).await?;
-        let body = with_context(&session, prompt_body(&session, text, &files)?, &context).await?;
-        let changes = append_prompt(workspace_id, session, user_id, text, &files, mode).await?;
-        if [PLAN_ITEM_IDS, PAGE_ID, SELECTED_TEXT]
-            .iter()
-            .any(|key| body.get(key).is_some())
-        {
-            SessionEntry::query()
-                .filter(SessionEntry::id.eq(changes[1].id))
-                .update()
-                .body(body)
-                .await?;
-        }
+        let changes = append_prompt(workspace_id, session, user_id, text, &files, &context, mode).await?;
 
         record_change(tx, workspace_id, &changes).await?;
 
@@ -715,7 +704,16 @@ pub async fn start_delegated_session(
                 return Ok(Vec::new());
             }
             let (_, prompt) = issue_prompt(workspace_id, issue).await?;
-            append_prompt(workspace_id, session, user_id, &prompt, &[], SendMode::Queue).await?
+            append_prompt(
+                workspace_id,
+                session,
+                user_id,
+                &prompt,
+                &[],
+                &PromptContext::default(),
+                SendMode::Queue,
+            )
+            .await?
         }
         None => {
             let settings = agent_setting(workspace_id, agent_id).await?;
@@ -795,8 +793,18 @@ pub async fn continue_mentioned_sessions(
     };
     for agent in agents {
         match open_sessions.remove(&agent.id) {
-            Some(session) => changes
-                .extend(append_prompt(workspace_id, session, author_id, &comment_prompt, &[], SendMode::Queue).await?),
+            Some(session) => changes.extend(
+                append_prompt(
+                    workspace_id,
+                    session,
+                    author_id,
+                    &comment_prompt,
+                    &[],
+                    &PromptContext::default(),
+                    SendMode::Queue,
+                )
+                .await?,
+            ),
             None => changes.extend(
                 open_issue_session(
                     workspace_id,
@@ -949,7 +957,16 @@ pub(crate) async fn wake_agent(
         workspace_id,
         user_id: session.agent_id,
     };
-    let mut changes = append_prompt(workspace_id, session, github_id, &prompt, &[], SendMode::Queue).await?;
+    let mut changes = append_prompt(
+        workspace_id,
+        session,
+        github_id,
+        &prompt,
+        &[],
+        &PromptContext::default(),
+        SendMode::Queue,
+    )
+    .await?;
     let queued = changes.iter().find(|change| matches!(change.action, Action::Insert));
     if let Some(branch) = pushable_branch(pull)
         && let Some(entry_id) = queued.map(|change| change.id)
@@ -1207,6 +1224,7 @@ async fn append_prompt(
     user_id: Uuid,
     text: &str,
     files: &[File],
+    context: &PromptContext,
     mode: SendMode,
 ) -> laravel::Result<Vec<Change>> {
     let waiting = waiting_prompts(workspace_id, session.id).await?;
@@ -1233,7 +1251,7 @@ async fn append_prompt(
     } else {
         (waiting.last().map_or(0, |last| last.queue_position + 1), None)
     };
-    let mut body = prompt_body(&session, text, files)?;
+    let mut body = with_context(&session, prompt_body(&session, text, files)?, context).await?;
     if let Some(question) = &question {
         body[QUESTION] = json!({ "entry_id": question.id, "text": question.body["question"] });
     }
