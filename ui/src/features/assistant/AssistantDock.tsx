@@ -66,12 +66,10 @@ export function AssistantDock({ workspace, projectId, subject, selectionWithin, 
     const requestFocus = () => setFocusRequest((count) => count + 1)
     // The box is read when the send ends, so text typed since then stays, also in a box opened since then.
     // `attached` is the value of the render that sent, so a selection added since then stays too.
-    const clearSent = (sent?: string) => {
-        if (sent !== undefined) {
-            const draft = assistantDraft(chatKey)
-            draft.onChange(unsent(draft.text, sent))
-        }
-        setAttached((current) => (current === attached ? undefined : current))
+    const clearSent = (sent: string, isAnswer = false) => {
+        const draft = assistantDraft(chatKey)
+        draft.onChange(unsent(draft.text, sent))
+        if (!isAnswer) setAttached((current) => (current === attached ? undefined : current))
     }
     const close = () => {
         setAttached(undefined)

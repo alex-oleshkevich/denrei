@@ -31,7 +31,7 @@ export type SessionConversationProps = {
     /** What the next message is about, in the message box. */
     context?: ReactNode
     about?: PromptContext
-    onSent?: (sent?: string) => void
+    onSent?: (sent: string, isAnswer: boolean) => void
     draft?: ComposerDraft
     ref?: Ref<SessionConversationHandle>
 }
@@ -65,6 +65,7 @@ export function SessionConversation({
     const isClosed = session.status === "closed"
     const questions = session.entries.filter((entry) => entry.kind === "question")
     const openQuestion = isClosed ? undefined : questions.find((question) => !question.answer)
+    const target = openQuestion ? { question_id: openQuestion.entry_id } : about
     usePageCommandContext({
         sessionQuestion: openQuestion && {
             answer: () =>
@@ -74,7 +75,6 @@ export function SessionConversation({
         },
     })
     const focusComposerAfterAnswer = () => {
-        if (!editing) onSent?.()
         const active = document.activeElement
         const isFocusLost = active === document.body || active?.closest("[data-answer-card]")
         if (!isMobile && isFocusLost) dock.current?.focus()
@@ -96,9 +96,7 @@ export function SessionConversation({
                     isClosed
                         ? undefined
                         : (entryId, text) =>
-                              actions
-                                  .onAnswer(entryId, text, editing && about ? { plan_id: null } : about)
-                                  .then(focusComposerAfterAnswer, reportFailure)
+                              actions.onAnswer(entryId, text).then(focusComposerAfterAnswer, reportFailure)
                 }
             />
             <KeyboardInset>
@@ -125,12 +123,12 @@ export function SessionConversation({
                             session={session}
                             workspace={workspace}
                             newSession={newSession}
-                            context={context}
+                            context={openQuestion ? undefined : context}
                             draft={draft}
                             editing={editing}
                             onSend={(input) =>
-                                actions.onSend({ ...input, ...about }).then(() => {
-                                    onSent?.(input.text)
+                                actions.onSend({ ...input, ...target }).then(() => {
+                                    onSent?.(input.text, !!openQuestion)
                                     chat.current?.scrollToEnd()
                                 }, rethrowWithToast)
                             }

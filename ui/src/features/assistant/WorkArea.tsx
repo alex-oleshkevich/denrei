@@ -8,7 +8,7 @@ import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { cn } from "@denrei/kit/lib/utils"
 import { useBlocker } from "@tanstack/react-router"
 import { ArrowLeft, Maximize2, Minimize2, PanelRightOpen, Plus, Workflow, X } from "lucide-react"
-import { lazy, type RefObject, Suspense, useCallback, useRef, useState } from "react"
+import { Activity, lazy, type RefObject, Suspense, useCallback, useRef, useState } from "react"
 import { CommandButton, CommandsEnabled, type PlanTab, useIsCommandAvailable, usePageCommandContext } from "@/commands"
 import { usePlanDiscussion } from "@/features/plans/PlanChat"
 import type { PlanPageProps } from "@/features/plans/PlanPage"
@@ -108,7 +108,8 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
         })
     }, [])
 
-    const subject = active && view !== "hidden" && contexts[active] !== null ? active : null
+    const activePlan = view === "hidden" ? undefined : active
+    const subject = activePlan && contexts[activePlan] !== null ? activePlan : null
     const selected = subject ? (contexts[subject] ?? []) : []
     const context = subject && (
         <RemovableChips
@@ -233,7 +234,11 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
                                 plan_item_ids: selected.length ? selected.map(({ item_id }) => item_id) : undefined,
                             }}
                             turnEnds={turnEnds}
-                            beforeDock={round}
+                            beforeDock={
+                                <Activity mode={activePlan === planId && !chatHidden ? "visible" : "hidden"}>
+                                    {round}
+                                </Activity>
+                            }
                         />
                     </div>
                 </CommandsEnabled>

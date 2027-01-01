@@ -370,11 +370,11 @@ export function useSession(slug: string, sessionId: string) {
         error: query.isError ? "Could not load the session. Try again." : undefined,
         retry: () => void query.refetch(),
         onSend: (input: SendInput) => send.mutateAsync({ method: "POST", path: "/messages", body: input }),
-        onAnswer: (entryId: string, text: string, about?: PromptContext) =>
+        onAnswer: (entryId: string, text: string) =>
             send.mutateAsync({
                 method: "POST",
                 path: "/messages",
-                body: { text, file_ids: [], question_id: entryId, ...about } satisfies SendInput,
+                body: { text, file_ids: [], question_id: entryId } satisfies SendInput,
             }),
         onSteer: (entry_id: string) =>
             send.mutateAsync({ method: "POST", path: `/messages/${encodeURIComponent(entry_id)}/steer` }),

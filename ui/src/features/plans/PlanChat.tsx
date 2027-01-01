@@ -206,11 +206,19 @@ export function usePlanDiscussion(
     planId: string | undefined,
     session: SessionDetail | undefined,
     conversation: RefObject<SessionConversationHandle | null>,
-    { onShow, visible = true }: { onShow?: PlanChatProps["onShow"]; visible?: boolean } = {},
+    {
+        onShow,
+        visible = true,
+        withRound = true,
+    }: {
+        onShow?: PlanChatProps["onShow"]
+        visible?: boolean
+        withRound?: boolean
+    } = {},
 ) {
     const isMobile = useIsMobile()
     const { replies, undo: onUndo } = usePlanUndo(workspace, planId)
-    const { questions, answer, end } = usePlanRound(workspace, planId)
+    const { questions, answer, end } = usePlanRound(workspace, withRound ? planId : undefined)
     const { inChat, outside } = useMemo(
         () => (session ? splitReplies(replies, session) : { inChat: NO_REPLIES, outside: NO_REPLIES }),
         [replies, session],
@@ -291,16 +299,13 @@ function RunningChat({
                     workspace={workspace}
                     session={session}
                     turnEnds={turnEnds}
-                    actions={{
-                        ...sessionState,
-                        onSend: (input) =>
-                            sessionState.onSend({ ...input, plan_item_ids: selection.map(({ item_id }) => item_id) }),
-                    }}
+                    actions={sessionState}
+                    about={{ plan_item_ids: selection.map(({ item_id }) => item_id) }}
+                    context={selection.length > 0 && <SelectionChips selection={selection} onSelect={onSelect} />}
                     newSession={{ label: "New chat", render: <button type="button" onClick={onNewChat} /> }}
                     beforeDock={
                         <>
                             {round}
-                            <SelectionChips selection={selection} onSelect={onSelect} />
                             <div className="flex pb-2 empty:hidden">
                                 {session.status === "idle" && !round && (
                                     <PromptChips tab={tab} onPick={(prompt) => conversation.current?.fill(prompt)} />

@@ -35,7 +35,7 @@ export type AssistantPanelProps = {
     /** Keeps the message being typed while the panel is closed. */
     draft: ComposerDraft
     onStarted: (sessionId: string, sent: string) => void
-    onSent: (sent?: string) => void
+    onSent: (sent: string, isAnswer: boolean) => void
     onNewChat: () => void
     onClose: () => void
 }
@@ -193,7 +193,9 @@ function RunningChat({
     const conversation = useRef<SessionConversationHandle>(null)
     useFocusOnRequest(conversation, focusRequest, session !== undefined)
     const planId = useAttachedPlan(session, sessionState.isSending ? undefined : openFull, "dock")
-    const { turnEnds, outsideChanges, round } = usePlanDiscussion(workspace, planId, session, conversation)
+    const { turnEnds, outsideChanges } = usePlanDiscussion(workspace, planId, session, conversation, {
+        withRound: false,
+    })
 
     if (!session) return <ChatUnavailable {...sessionState} onNewChat={onNewChat} />
 
@@ -212,17 +214,14 @@ function RunningChat({
                 onSent={onSent}
                 newSession={{ label: "New chat", render: <button type="button" onClick={onNewChat} /> }}
                 beforeDock={
-                    <>
-                        {round}
-                        <div className="flex empty:hidden">
-                            <SessionStop
-                                session={session}
-                                onStop={onStop}
-                                canRelease={canReleaseQueue(session)}
-                                onRelease={onRelease}
-                            />
-                        </div>
-                    </>
+                    <div className="flex empty:hidden">
+                        <SessionStop
+                            session={session}
+                            onStop={onStop}
+                            canRelease={canReleaseQueue(session)}
+                            onRelease={onRelease}
+                        />
+                    </div>
                 }
             />
         </>
