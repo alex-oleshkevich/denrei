@@ -33,6 +33,10 @@ const meta = preview.meta({
         ],
         canManage: true,
         providers: [{ provider_id: "p", name: "Team", kind: "openai", base_url: null }],
+        providerModels: (providerId) => ({
+            queryKey: ["provider-models", providerId],
+            queryFn: async () => [{ id: "review", name: "Review" }],
+        }),
         onAddProvider: fn(),
         onReplaceKey: fn(),
         onDeleteProvider: fn(),

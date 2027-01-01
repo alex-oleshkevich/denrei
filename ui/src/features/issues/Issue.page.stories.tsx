@@ -262,6 +262,13 @@ const withSessions = (slug: string, sessions: ReturnType<typeof agentSession>[])
     beforeEach({ msw }: Pick<PlayContext, "msw">) {
         msw.use(
             http.get("/api/workspaces/:slug/issues/:key/agents", () => HttpResponse.json(sessions)),
+            http.get("/api/workspaces/:slug/issues/:key/spend", () =>
+                HttpResponse.json({
+                    tokens: { input: 698_000, output: 62_000, cached_input: 2_100_000 },
+                    cost_usd: 4.96,
+                    is_cost_partial: false,
+                }),
+            ),
             http.get("/api/workspaces/:slug/issues/:key/pull-requests", () =>
                 HttpResponse.json({ issue_id: issue.issue_id, pull_requests: [pullRequest(88, "open", "passing")] }),
             ),

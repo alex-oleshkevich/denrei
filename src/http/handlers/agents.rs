@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::actions::agents::{MAX_AGENTS_PER_WORKSPACE, agent_setting, create_agent, find_active_agent};
 use crate::actions::connections::{close_runners, revoke};
+use crate::actions::inference::{ModelChoice, list_models};
 use crate::actions::mcp_oauth::allow_private_urls;
 use crate::actions::members::{lock_workspace, manager};
 use crate::actions::oauth::RUNNER_CLIENT_ID;
@@ -366,15 +367,30 @@ pub async fn replace_provider_key(
     Valid(input): Valid<ProviderKey>,
 ) -> laravel::Result<NoContent> {
     let (workspace, _) = manager(&user, &slug).await?;
-    let mut provider =
-        AiProvider::first_where(AiProvider::workspace_id.eq(workspace.id) & AiProvider::id.eq(provider_id))
-            .await?
-            .ok_or_else(|| laravel::abort(404))?;
+    let mut provider = find_provider(workspace.id, provider_id).await?;
     update!(provider {
         encrypted_api_key: input.api_key
     })
     .await?;
     Ok(NoContent)
+}
+
+pub async fn provider_models(
+    Authenticated(user): Authenticated<User>,
+    Params(AiProviderParams {
+        slug: SlugParam(slug),
+        provider_id,
+    }): Params<AiProviderParams>,
+) -> laravel::Result<Json<Vec<ModelChoice>>> {
+    let (workspace, _) = manager(&user, &slug).await?;
+    let provider = find_provider(workspace.id, provider_id).await?;
+    Ok(Json(list_models(&provider).await?))
+}
+
+async fn find_provider(workspace_id: Uuid, provider_id: Uuid) -> laravel::Result<AiProvider> {
+    AiProvider::first_where(AiProvider::workspace_id.eq(workspace_id) & AiProvider::id.eq(provider_id))
+        .await?
+        .ok_or_else(|| laravel::abort(404))
 }
 
 pub async fn delete_provider(

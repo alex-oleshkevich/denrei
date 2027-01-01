@@ -35,7 +35,7 @@ use crate::actions::release_statuses::release_status_view;
 use crate::actions::releases::release_view;
 use crate::actions::runners::runner_view;
 use crate::models::{Comment, EpicComment, Project, Workspace, WorkspaceInvitation};
-use crate::page_rooms::Rooms;
+use crate::page_rooms::{AgentEdit, Rooms};
 use crate::runner::{RunnerKey, RunnerRegistry};
 
 const WORKSPACE_BUFFER: usize = 256;
@@ -47,6 +47,7 @@ pub const SOCKETS_PER_USER: usize = 20;
 struct PageDocumentNotification {
     page_id: Uuid,
     revision: Option<i64>,
+    agent_edit: Option<AgentEdit>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -175,9 +176,18 @@ async fn wake_runner(payload: &str) -> laravel::Result<()> {
 
 async fn refresh_room(payload: String) {
     let refreshed: laravel::Result<()> = async {
-        let PageDocumentNotification { page_id, revision } = serde_json::from_str(&payload)?;
+        let PageDocumentNotification {
+            page_id,
+            revision,
+            agent_edit,
+        } = serde_json::from_str(&payload)?;
+        let rooms = laravel::resolve::<Rooms>().await?;
+        rooms.changed(page_id, revision).await?;
+        if let Some(agent_edit) = agent_edit {
+            rooms.show_agent_edit(page_id, agent_edit);
+        }
 
-        laravel::resolve::<Rooms>().await?.changed(page_id, revision).await
+        Ok(())
     }
     .await;
     if let Err(error) = refreshed {

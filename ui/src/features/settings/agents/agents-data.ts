@@ -1,10 +1,13 @@
+import { type UseQueryOptions, useQueryClient } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
-import { useAgentChoices } from "@/features/sessions"
+import { type RunnerChoice, useAgentChoices } from "@/features/sessions"
 import { api } from "@/lib/api"
 import { liveSync, useLiveFetch } from "@/lib/live"
 import type { WorkspaceMemberData } from "../members/MembersSection"
 import { useAgentPresence } from "../runners/runners-data"
+
+const MODELS_STALE_MS = 5 * 60 * 1000
 
 export type ProviderInput = { name: string; kind: string; api_key: string; base_url?: string }
 export type Provider = Omit<ProviderInput, "api_key" | "base_url"> & { provider_id: string; base_url: string | null }
@@ -15,6 +18,8 @@ export type AgentSettings = {
     can_read_code: boolean
 }
 
+export type ProviderModels = (providerId: string) => UseQueryOptions<RunnerChoice["models"]>
+
 export function workspaceAgents(members: readonly WorkspaceMemberData[]) {
     return members
         .filter((member) => member.kind === "agent" && member.status === "active")
@@ -23,6 +28,7 @@ export function workspaceAgents(members: readonly WorkspaceMemberData[]) {
 
 export function useAgents(slug: string, canManage: boolean) {
     const { getToken } = useAuthAdapter()
+    const queryClient = useQueryClient()
     const { agents, agentsState } = useAgentChoices(slug)
     const presence = useAgentPresence(slug)
     const path = `/api/workspaces/${encodeURIComponent(slug)}`
@@ -34,7 +40,16 @@ export function useAgents(slug: string, canManage: boolean) {
         api<(AgentSettings & { agent_id: string })[]>("GET", `${path}/agent-settings`, undefined, getToken),
     )
 
+    const providerModels: ProviderModels = (providerId) => ({
+        queryKey: ["provider-models", slug, providerId],
+        queryFn: () =>
+            api<RunnerChoice["models"]>("GET", `${path}/ai-providers/${providerId}/models`, undefined, getToken),
+        retry: false,
+        staleTime: MODELS_STALE_MS,
+    })
+
     return {
+        providerModels,
         agents: useMemo(
             () =>
                 agents.map(({ user_id, ...agent }) => ({
@@ -56,8 +71,11 @@ export function useAgents(slug: string, canManage: boolean) {
             await api("POST", `${path}/ai-providers`, input, getToken)
             await providers.refetch()
         },
-        onReplaceKey: (id: string, api_key: string) =>
-            api("PUT", `${path}/ai-providers/${id}/key`, { api_key }, getToken),
+        onReplaceKey: async (id: string, api_key: string) => {
+            await api("PUT", `${path}/ai-providers/${id}/key`, { api_key }, getToken)
+            // The old key's list, or its failure, must not stay.
+            queryClient.removeQueries({ queryKey: providerModels(id).queryKey })
+        },
         onDeleteProvider: async (providerId: string) => {
             await api("DELETE", `${path}/ai-providers/${providerId}`, undefined, getToken)
             await providers.refetch()

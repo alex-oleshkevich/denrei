@@ -7,6 +7,8 @@ import { PickerList, type PickerOption, PickerPopover } from "../pickers/PickerL
 const SEARCH_THRESHOLD = 7
 const MAX_SHOWN_OPTIONS = 50
 const OPTIONS_BEFORE_CURRENT = 3
+// cmdk never matches or highlights an item whose value is empty.
+const EMPTY_VALUE = "__empty__"
 
 export const selectTriggerClass =
     "flex h-control min-w-0 max-w-full items-center gap-1.5 rounded-md bg-settings-control px-2 text-fg-secondary text-ui outline-none transition-colors duration-150 hover:bg-settings-control-hover hover:text-fg-primary hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-settings-control-hover disabled:pointer-events-none disabled:text-fg-tertiary"
@@ -23,6 +25,12 @@ export type OptionSelectProps<T extends string> = {
     align?: "start" | "center" | "end"
     disabled?: boolean
     className?: string
+    /** Typed text that matches no option can be chosen as the value. */
+    allowCustom?: boolean
+    /** The trigger text of an `allowCustom` select with no value. */
+    placeholder?: string
+    emptyText?: string
+    maxLength?: number
 }
 
 export function OptionSelect<T extends string>({
@@ -34,6 +42,10 @@ export function OptionSelect<T extends string>({
     align,
     disabled,
     className,
+    allowCustom,
+    placeholder,
+    emptyText,
+    maxLength,
 }: OptionSelectProps<T>) {
     const [open, setOpen] = useState(false)
     const [search, setSearch] = useState("")
@@ -44,7 +56,11 @@ export function OptionSelect<T extends string>({
         if (!isLong) return options
         const needle = search.trim().toLowerCase()
         if (needle)
-            return options.filter((option) => option.label.toLowerCase().includes(needle)).slice(0, MAX_SHOWN_OPTIONS)
+            return options
+                .filter((option) =>
+                    [option.label, ...(option.keywords ?? [])].some((text) => text.toLowerCase().includes(needle)),
+                )
+                .slice(0, MAX_SHOWN_OPTIONS)
         const start = Math.max(0, options.findIndex((option) => option.value === value) - OPTIONS_BEFORE_CURRENT)
         return options.slice(start, start + MAX_SHOWN_OPTIONS)
     }, [isLong, options, search, value])
@@ -52,7 +68,8 @@ export function OptionSelect<T extends string>({
         setOpen(next)
         if (!next) setSearch("")
     }
-    const onSelect = (next: string) => {
+    const onSelect = (picked: string) => {
+        const next = picked === EMPTY_VALUE ? "" : picked
         changeOpen(false)
         if (next !== value) onChange(next as T)
     }
@@ -78,7 +95,7 @@ export function OptionSelect<T extends string>({
                     <button type="button" disabled={disabled} className={cn(selectTriggerClass, className)}>
                         <span className="truncate">
                             <span className="sr-only">{label}: </span>
-                            {current?.label}
+                            {current?.label ?? (allowCustom && (value || placeholder))}
                         </span>
                         <ChevronDown aria-hidden className="ml-auto size-3 shrink-0 text-fg-tertiary" />
                     </button>
@@ -92,12 +109,16 @@ export function OptionSelect<T extends string>({
                 }}
             >
                 <PickerList
-                    searchable={options.length > SEARCH_THRESHOLD}
-                    options={shown}
-                    isSelected={(optionValue) => optionValue === value}
+                    searchable={allowCustom || options.length > SEARCH_THRESHOLD}
+                    options={shown.map((option) => (option.value ? option : { ...option, value: EMPTY_VALUE }))}
+                    isSelected={(optionValue) => optionValue === (value || EMPTY_VALUE)}
                     onSelect={onSelect}
                     placeholder={`${label}…`}
                     shouldFilter={isLong ? false : undefined}
+                    onCreate={allowCustom ? onSelect : undefined}
+                    createVerb="Use"
+                    emptyText={emptyText}
+                    maxLength={maxLength}
                 />
             </div>
         </PickerPopover>

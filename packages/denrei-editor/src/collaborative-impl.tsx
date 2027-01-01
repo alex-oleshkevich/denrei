@@ -7,10 +7,12 @@ import { type Doc, type Transaction, XmlElement, XmlFragment, XmlText } from "yj
 import { type TrackBlock, trackByDom } from "./block-handle"
 import EditorImpl, { type SharedEditing } from "./editor-impl"
 import { NEW_UNDO_STEP } from "./embed-node"
-import { remoteCaret, remoteSelection } from "./remote-caret"
+import { remoteCaret, remoteChange, remoteSelection, resumeFades } from "./remote-caret"
 import type { Collaboration, CollaborativeEditorProps } from "./types"
 
 type AwarenessChange = { added: number[]; updated: number[]; removed: number[] }
+// Set by the server on the entries that show what an agent changed.
+type AgentChange = { has_caret: boolean }
 
 const SHARED_FIELD = "default"
 const LABEL_REFRESH_MS = 1000
@@ -22,12 +24,20 @@ const CARET_GAP_PX = 5
 function remoteCursors(collaboration: RefObject<Collaboration>) {
     const { awareness } = collaboration.current
     const personOf = (clientId: number) => collaboration.current.personOf(clientId)
+    const changeOf = (clientId: number): AgentChange | undefined => awareness.getStates().get(clientId)?.change
     const carets = new Map<number, HTMLElement>()
     const shownAt = new Map<number, number>()
+    const changedAt = new Map<number, number>()
+    const firstSeen = (clientId: number) => {
+        const at = changedAt.get(clientId) ?? performance.now()
+        changedAt.set(clientId, at)
+        return at
+    }
     const showLabels = ({ added, updated, removed }: AwarenessChange) => {
         for (const clientId of removed) {
             carets.delete(clientId)
             shownAt.delete(clientId)
+            changedAt.delete(clientId)
         }
         const now = performance.now()
         for (const clientId of [...added, ...updated]) {
@@ -45,12 +55,18 @@ function remoteCursors(collaboration: RefObject<Collaboration>) {
         addProseMirrorPlugins: () => [
             yCursorPlugin(awareness, {
                 cursorBuilder: (_, clientId) => {
+                    // An agent's edit of several places shows its name at one of them.
+                    if (changeOf(clientId)?.has_caret === false) return document.createElement("span")
                     const caret = remoteCaret(personOf(clientId))
                     carets.set(clientId, caret)
                     return caret
                 },
-                selectionBuilder: (_, clientId) => remoteSelection(personOf(clientId)),
+                selectionBuilder: (_, clientId) =>
+                    changeOf(clientId)
+                        ? remoteChange(personOf(clientId), firstSeen(clientId))
+                        : remoteSelection(personOf(clientId)),
             }),
+            new Plugin({ view: () => ({ update: (view) => resumeFades(view.dom) }) }),
         ],
     })
 }
