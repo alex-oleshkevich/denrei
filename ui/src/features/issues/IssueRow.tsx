@@ -176,6 +176,14 @@ export const IssueRow = memo(function IssueRow({
         ) : (
             !isMobile && <span className="size-5 shrink-0 max-md:size-control" />
         ))
+    const bugMark = type === "bug" && <TypeIcon type="bug" />
+    const peopleNames = `${delegate?.name}/${assignee?.name}`
+    const peopleMarks = (
+        <>
+            {delegate && <Person person={delegate} />}
+            {(assignee || !isMobile) && <Person person={assignee} />}
+        </>
+    )
 
     if (isMobile) {
         return (
@@ -192,7 +200,12 @@ export const IssueRow = memo(function IssueRow({
                         <StatusIcon status={status} className="mt-1 size-4" />
                     </ValueSwap>
                 }
-                title={<span className="wrap-anywhere text-fg-primary">{title}</span>}
+                title={
+                    <span className="wrap-anywhere text-fg-primary">
+                        {bugMark && <span className="mr-1 inline-flex align-middle">{bugMark}</span>}
+                        {title}
+                    </span>
+                }
                 meta={
                     <>
                         <span className="flex min-w-0 flex-wrap items-center gap-x-2">
@@ -217,10 +230,10 @@ export const IssueRow = memo(function IssueRow({
                                         {updated}
                                     </span>
                                 )}
-                                {assignee && (
+                                {(delegate || assignee) && (
                                     <span className="ml-auto shrink-0">
-                                        <ValueSwap value={assignee.name} change={change}>
-                                            <Person person={assignee} />
+                                        <ValueSwap value={peopleNames} change={change}>
+                                            <span className="flex items-center -space-x-1">{peopleMarks}</span>
                                         </ValueSwap>
                                     </span>
                                 )}
@@ -242,12 +255,6 @@ export const IssueRow = memo(function IssueRow({
     }
 
     const priorityLabel = PRIORITY_LABELS[priority] ?? PRIORITY_LABELS[0]
-    const assigneeMark = (
-        <>
-            {delegate && <Person person={delegate} />}
-            <Person person={assignee} />
-        </>
-    )
     const wrapDelegate = canDelegate ? wrapProperty : undefined
     return (
         <ListRow {...props} className={cn(RESPONSIVE_ROW, motion.className, className)}>
@@ -280,7 +287,7 @@ export const IssueRow = memo(function IssueRow({
                     >
                         {title}
                     </RowTitleLink>
-                    {type === "bug" && <TypeIcon type="bug" />}
+                    {bugMark}
                 </span>
                 <span className="@max-md/panel:flex hidden min-w-0 items-center gap-2 text-fg-tertiary text-meta max-md:flex">
                     <span className="flex shrink-0 items-center gap-2 md:hidden">
@@ -296,14 +303,14 @@ export const IssueRow = memo(function IssueRow({
                     <span className="ml-auto flex shrink-0 items-center gap-1.5">
                         {shownSpend && <SpendText spend={shownSpend} className="text-fg-secondary" />}
                         {pullRequestSlot}
-                        <ValueSwap value={`${delegate?.name}/${assignee?.name}`} change={change}>
+                        <ValueSwap value={peopleNames} change={change}>
                             <span
                                 className={cn(
                                     "flex items-center justify-end -space-x-1",
                                     hasPullRequestSlot && "min-w-8",
                                 )}
                             >
-                                {assigneeMark}
+                                {peopleMarks}
                             </span>
                         </ValueSwap>
                     </span>
