@@ -10,9 +10,11 @@ import {
 import { useProjectApps } from "@/features/apps"
 import type { ProjectData } from "@/features/projects"
 import { useProjectReleases } from "@/features/releases/releases-data"
+import { useFileTransfer } from "@/lib/uploads"
 import { CreateIssueDialog } from "./CreateIssueDialog"
 import { useWorkspacePeople } from "./issue-people"
-import { type StatusCategory, useCreateIssue, useProjectStatuses } from "./issues-data"
+import { useReferenceChips, useReferenceSources } from "./issue-references"
+import { type StatusCategory, useCreateIssue, useProjectIssues, useProjectStatuses } from "./issues-data"
 import { useWorkspaceLabels } from "./labels-data"
 import { ISSUE_TAB_CATEGORIES, type IssueTab } from "./view-search"
 
@@ -77,11 +79,16 @@ function CreateIssueSession({
 }: CreateIssueSessionProps) {
     const [projectId, setProjectId] = useState(defaultProjectId)
     const { statuses, isLoading, error, retry } = useProjectStatuses(workspace, projectId)
+    const { issues } = useProjectIssues(workspace, projectId)
     const createIssue = useCreateIssue(workspace, projectId)
     const { people, assignable, agents } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
     const { releases, reloadRelease } = useProjectReleases(workspace, projectId)
     const { apps } = useProjectApps(workspace, projectId)
+    const project = projects.find((candidate) => candidate.project_id === projectId)
+    const references = useReferenceSources(workspace, project, undefined, issues, statuses, assignable)
+    const { renderReference } = useReferenceChips(workspace, project, issues, statuses, people)
+    const { upload, resolveFile } = useFileTransfer(workspace)
     const navigate = useNavigate()
 
     return (
@@ -108,6 +115,7 @@ function CreateIssueSession({
             parent={parent}
             epic={epic}
             release={release}
+            descriptionEditor={{ references, renderReference, upload, resolveFile }}
             onCreate={createIssue}
             onOpenIssue={(key) => {
                 closeOverlay()

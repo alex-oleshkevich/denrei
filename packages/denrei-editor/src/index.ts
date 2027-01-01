@@ -1,5 +1,5 @@
 export { CommentEditor } from "./CommentEditor"
-export { CollaborativeEditor, DocumentEditor, editorMarkdown } from "./DocumentEditor"
+export { CollaborativeEditor, DocumentEditor, editorHasUnfinishedUploads, editorMarkdown } from "./DocumentEditor"
 export { ReferenceChip, type ReferenceChipProps } from "./ReferenceChip"
 export { RichTextView, type RichTextViewProps } from "./RichTextView"
 export type {
