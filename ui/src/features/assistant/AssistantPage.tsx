@@ -18,6 +18,7 @@ export function AssistantPage({ workspace }: AssistantPageProps) {
                     workspace={workspace}
                     autoFocus
                     {...newSession}
+                    onStart={(input, carryTo) => newSession.onStart({ ...input, plan_id: null }, carryTo)}
                     projectId={projectId || undefined}
                     projectChip={<ProjectChip projects={projects} value={projectId} onChange={setProjectId} />}
                 />

@@ -160,6 +160,7 @@ function stopReasonText(stopReason: StopReason, agentName: string): string {
 }
 
 function errorText({ entry, agentName }: ErrorRowProps): string {
+    if (entry.context_error) return entry.context_error
     if (entry.provider_error === "access") return "The provider denied access. Check the API key and model permissions."
     if (entry.provider_error === "configuration")
         return "The provider rejected the request. Check the model, effort and provider URL."

@@ -66,9 +66,11 @@ export function AssistantDock({ workspace, projectId, subject, selectionWithin, 
     const requestFocus = () => setFocusRequest((count) => count + 1)
     // The box is read when the send ends, so text typed since then stays, also in a box opened since then.
     // `attached` is the value of the render that sent, so a selection added since then stays too.
-    const clearSent = (sent: string) => {
-        const draft = assistantDraft(chatKey)
-        draft.onChange(unsent(draft.text, sent))
+    const clearSent = (sent?: string) => {
+        if (sent !== undefined) {
+            const draft = assistantDraft(chatKey)
+            draft.onChange(unsent(draft.text, sent))
+        }
         setAttached((current) => (current === attached ? undefined : current))
     }
     const close = () => {
@@ -79,7 +81,7 @@ export function AssistantDock({ workspace, projectId, subject, selectionWithin, 
     const ask = () => {
         const text = Array.from(selected.current).slice(0, MAX_SELECTED_TEXT_CHARS).join("")
         if (isOpen && (!text || text === attached)) return close()
-        if (!isOpen) setHasSubject(true)
+        setHasSubject(true)
         setAttached(text || undefined)
         requestFocus()
         assistantStore.set({ isOpen: true })
@@ -136,8 +138,11 @@ export function AssistantDock({ workspace, projectId, subject, selectionWithin, 
                         projectId={projectId}
                         sessionId={sessionId}
                         chips={chips}
-                        onRemoveChip={(id) => (id === "subject" ? setHasSubject(false) : setAttached(undefined))}
-                        about={{ ...(hasSubject ? subject.input : {}), selected_text: attached }}
+                        onRemoveChip={(id) => {
+                            if (id === "subject") setHasSubject(false)
+                            setAttached(undefined)
+                        }}
+                        about={{ plan_id: null, ...(hasSubject ? subject.input : {}), selected_text: attached }}
                         focusRequest={focusRequest}
                         canManageAgents={canManageAgents}
                         draft={assistantDraft(chatKey)}

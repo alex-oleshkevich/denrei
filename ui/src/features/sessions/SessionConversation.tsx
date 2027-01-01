@@ -7,7 +7,7 @@ import { usePageCommandContext } from "@/commands"
 import { apiErrorMessage } from "@/lib/api"
 import { CHAT_SCROLLBAR_VAR, SessionChat, type SessionChatHandle, type SessionChatProps } from "./SessionChat"
 import { SessionDock, type SessionDockHandle } from "./SessionDock"
-import type { PromptEntry, SessionDetail, useSession } from "./sessions-data"
+import type { PromptContext, PromptEntry, SessionDetail, useSession } from "./sessions-data"
 import { reportFailure, WaitingMessagesConnected } from "./WaitingMessagesConnected"
 
 function rethrowWithToast(error: unknown): never {
@@ -30,6 +30,8 @@ export type SessionConversationProps = {
     turnEnds?: SessionChatProps["turnEnds"]
     /** What the next message is about, in the message box. */
     context?: ReactNode
+    about?: PromptContext
+    onSent?: (sent?: string) => void
     draft?: ComposerDraft
     ref?: Ref<SessionConversationHandle>
 }
@@ -43,6 +45,8 @@ export function SessionConversation({
     beforeDock,
     turnEnds,
     context,
+    about,
+    onSent,
     draft,
     ref,
 }: SessionConversationProps) {
@@ -70,6 +74,7 @@ export function SessionConversation({
         },
     })
     const focusComposerAfterAnswer = () => {
+        if (!editing) onSent?.()
         const active = document.activeElement
         const isFocusLost = active === document.body || active?.closest("[data-answer-card]")
         if (!isMobile && isFocusLost) dock.current?.focus()
@@ -91,7 +96,9 @@ export function SessionConversation({
                     isClosed
                         ? undefined
                         : (entryId, text) =>
-                              actions.onAnswer(entryId, text).then(focusComposerAfterAnswer, reportFailure)
+                              actions
+                                  .onAnswer(entryId, text, editing && about ? { plan_id: null } : about)
+                                  .then(focusComposerAfterAnswer, reportFailure)
                 }
             />
             <KeyboardInset>
@@ -122,7 +129,10 @@ export function SessionConversation({
                             draft={draft}
                             editing={editing}
                             onSend={(input) =>
-                                actions.onSend(input).then(() => chat.current?.scrollToEnd(), rethrowWithToast)
+                                actions.onSend({ ...input, ...about }).then(() => {
+                                    onSent?.(input.text)
+                                    chat.current?.scrollToEnd()
+                                }, rethrowWithToast)
                             }
                             onUpdate={(entry_id, input) =>
                                 actions.onChangeMessage(entry_id, input).catch(rethrowWithToast)
