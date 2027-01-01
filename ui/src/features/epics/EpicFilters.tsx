@@ -1,7 +1,6 @@
 import { OptionRow, OptionsPopover } from "@denrei/kit/components/app/options-popover"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { OptionSelect } from "@denrei/kit/components/app/settings/select"
-import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { ListFilter } from "lucide-react"
 import { memo } from "react"
 import { EPIC_TAB_ITEMS, type EpicOrder, type EpicsSearch, NO_LEAD } from "./epics-search"
@@ -19,8 +18,7 @@ export type EpicFiltersProps = {
 }
 
 export const EpicFilters = memo(function EpicFilters({ search, people, onSearchChange }: EpicFiltersProps) {
-    // Phones have no column header to sort from. The trash always shows the last deleted first.
-    const canOrder = useIsMobile() && search.state !== "trashed"
+    const canOrder = search.state !== "trashed"
     return (
         <OptionsPopover
             label="Filters"
