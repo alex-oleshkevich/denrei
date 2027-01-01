@@ -87,6 +87,7 @@ fn allowed(session: &AgentSession, name: &str) -> bool {
             | "memory_list"
             | "memory_record"
             | "memory_forget"
+            | "web_search"
     )
 }
 
