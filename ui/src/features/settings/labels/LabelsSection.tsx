@@ -9,9 +9,10 @@ import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { cn } from "@denrei/kit/lib/utils"
 import { ArrowUpDown, ChevronRight, FolderPlus, ListFilter, Plus, Tag } from "lucide-react"
 import { type ComponentProps, useDeferredValue, useMemo, useState } from "react"
-import { commandActions } from "@/commands"
+import { commandActions, type FocusedIdSetter, useRowFocus } from "@/commands"
 import type { WorkspaceLabel } from "@/features/issues"
 import { withContextMenu } from "@/hoc/withContextMenu"
+import { FocusedLabel } from "./FocusedLabel"
 
 type Sort = "asc" | "desc"
 
@@ -50,6 +51,7 @@ export function LabelsSection({
     const [query, setQuery] = useState("")
     const [sort, setSort] = useState<Sort>("asc")
     const [isArchivedOpen, setArchivedOpen] = useState(false)
+    const [focusedId, setFocusedId] = useState<string>()
     const deferredQuery = useDeferredValue(query.trim().toLowerCase())
 
     const actions = useMemo<LabelActions>(
@@ -84,10 +86,13 @@ export function LabelsSection({
         },
     }
     const hasActiveLabels = labels.some((label) => !label.archived_at)
+    const focused = labels.find((label) => label.label_id === focusedId)
     const showArchived = isArchivedOpen || deferredQuery !== ""
 
     const rows = (shown: readonly WorkspaceLabel[]) =>
-        shown.map((label) => <LabelRow key={label.label_id} label={label} actions={actions} />)
+        shown.map((label) => (
+            <LabelRow key={label.label_id} label={label} actions={actions} setFocusedId={setFocusedId} />
+        ))
 
     return (
         <div className="flex flex-col [&>section:first-of-type]:mt-0">
@@ -175,14 +180,17 @@ export function LabelsSection({
                     {showArchived && <SettingsBox>{rows(archived)}</SettingsBox>}
                 </SettingsGroup>
             )}
+            {focused && <FocusedLabel context={liveContext(focused, actions)} />}
         </div>
     )
 }
 
+const liveContext = (label: WorkspaceLabel, { onDelete }: LabelActions) => ({
+    label: { isTrashed: false, remove: () => onDelete(label), restore: () => undefined },
+})
+
 function labelActions(label: WorkspaceLabel, actions: LabelActions): RowMenuAction[] {
-    const remove = commandActions(["label-delete"], {
-        label: { isTrashed: false, remove: () => actions.onDelete(label), restore: () => undefined },
-    })
+    const remove = commandActions(["label-delete"], liveContext(label, actions))
     if (label.archived_at) {
         return [{ id: "unarchive", label: "Unarchive", onSelect: () => actions.onUnarchive(label.label_id) }, ...remove]
     }
@@ -198,9 +206,11 @@ function labelActions(label: WorkspaceLabel, actions: LabelActions): RowMenuActi
 type LabelRowProps = Omit<ComponentProps<"div">, "title"> & {
     label: WorkspaceLabel
     actions: LabelActions
+    setFocusedId: FocusedIdSetter
 }
 
-function LabelRowView({ label, actions, ...props }: LabelRowProps) {
+function LabelRowView({ label, actions, setFocusedId, ...props }: LabelRowProps) {
+    const rowFocus = useRowFocus(label.label_id, setFocusedId)
     const handle = {
         edit() {
             actions.onEdit(label)
@@ -210,6 +220,7 @@ function LabelRowView({ label, actions, ...props }: LabelRowProps) {
     return (
         <SettingsRow
             {...props}
+            {...rowFocus}
             data-label-row
             icon={
                 <span className={cn("inline-flex", label.archived_at && "grayscale")}>

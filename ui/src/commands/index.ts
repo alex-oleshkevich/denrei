@@ -42,3 +42,4 @@ export {
     useIsCommandAvailable,
     usePageCommandContext,
 } from "./use-commands"
+export { type FocusedIdSetter, useRowFocus } from "./use-row-focus"

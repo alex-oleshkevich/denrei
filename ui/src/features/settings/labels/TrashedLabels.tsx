@@ -7,11 +7,12 @@ import { SettingsBox, SettingsRow, SettingsToolbar } from "@denrei/kit/component
 import { Button } from "@denrei/kit/components/ui/button"
 import { ListFilter } from "lucide-react"
 import { type ComponentProps, useDeferredValue, useMemo, useState } from "react"
-import { commandActions, usePageCommandContext } from "@/commands"
+import { commandActions, type FocusedIdSetter, useRowFocus } from "@/commands"
 import type { WorkspaceLabel } from "@/features/issues"
-import { type FocusedIdSetter, TrashEmpty, useRowFocus } from "@/features/trash"
+import { TrashEmpty } from "@/features/trash"
 import { withContextMenu } from "@/hoc/withContextMenu"
 import { formatDate } from "@/lib/dates"
+import { FocusedLabel } from "./FocusedLabel"
 
 export type TrashedLabelsProps = {
     labels: readonly WorkspaceLabel[]
@@ -70,7 +71,7 @@ export function TrashedLabels({ labels, isLoading, error, onRetry, onRestore }: 
                     }
                 />
             )}
-            {focused && <FocusedLabel label={focused} onRestore={onRestore} />}
+            {focused && <FocusedLabel context={trashedContext({ label: focused, onRestore })} />}
         </BlockState>
     )
 }
@@ -83,11 +84,6 @@ const trashedContext = ({ label, onRestore }: RestoreProps) => ({
 
 const restoreActions = (props: RestoreProps): RowMenuAction[] =>
     commandActions(["label-restore"], trashedContext(props))
-
-function FocusedLabel(props: RestoreProps) {
-    usePageCommandContext(trashedContext(props))
-    return null
-}
 
 type TrashedLabelRowProps = Omit<ComponentProps<"div">, "title"> & RestoreProps & { setFocusedId: FocusedIdSetter }
 
