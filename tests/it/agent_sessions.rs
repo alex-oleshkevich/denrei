@@ -326,7 +326,10 @@ async fn an_assistant_attaches_and_draws_on_one_plan_in_the_same_turn(app: Appli
     let session = app
         .post(sessions_url("acme"))
         .acting_as(&ada)
-        .json(json!({"text":"Sketch sign-in","file_ids":[],"project_id":project["project_id"],"agent_id":agent["user_id"]}))
+        .json(json!({
+            "text":"Sketch sign-in","file_ids":[],"project_id":project["project_id"],
+            "agent_id":agent["user_id"],"plan_id":null,
+        }))
         .await
         .assert_created()
         .json();

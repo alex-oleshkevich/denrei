@@ -25,8 +25,8 @@ use crate::actions::session_questions::{has_open_question, open_question, restin
 use crate::http::github::GithubPullRequest;
 use crate::jobs::assistant::RunAssistant;
 use crate::models::{
-    AgentSession, AgentSetting, File, Issue, Runner, SessionEntry, SessionEntryKind, SessionStatus, SteerState, User,
-    UserKind, Workspace,
+    AgentSession, AgentSetting, File, Issue, Plan, Runner, SessionEntry, SessionEntryKind, SessionStatus, SteerState,
+    User, UserKind, Workspace,
 };
 use crate::runner::{AgentChoice as Choice, AgentOptions, RunnerKey, RunnerRegistry, notify_runner};
 use crate::sync::{Action, Change, record_change};
@@ -206,6 +206,7 @@ pub struct NewSession {
 /// What a message is about, beside its text.
 #[derive(Default)]
 pub struct PromptContext {
+    pub plan_id: Sometimes<Option<Uuid>>,
     /// What the person selected on the board of the plan.
     pub plan_item_ids: Vec<String>,
     /// The page a person reads when they ask an Assistant.
@@ -428,7 +429,7 @@ pub(crate) async fn start_session_with_prompt(
         })
         .await?;
         let body = prompt_body(&session, &input.text, &files)?;
-        let mut body = with_context(&session, body, &input.context).await?;
+        let mut body = with_context(&session, user_id, body, &input.context).await?;
         body["direct_human"] = json!(input.is_direct_human);
         let entry = insert_prompt(workspace_id, &session, user_id, body, 0, None).await?;
         attach_files_to_entry(entry.id, &files).await?;
@@ -614,8 +615,12 @@ pub async fn change_prompt(
             detach_files_from_entry(entry.id, &file_ids).await?;
             attach_files_to_entry(entry.id, &files).await?;
             for field in [
+                CONTEXT_PLAN_ID,
+                "context_author_id",
                 PLAN_ITEM_IDS,
                 PAGE_ID,
+                "page_project_id",
+                "page_parent_id",
                 SELECTED_TEXT,
                 QUESTION,
                 "is_delegation",
@@ -1249,7 +1254,13 @@ async fn append_prompt(
     } else {
         (waiting.last().map_or(0, |last| last.queue_position + 1), None)
     };
-    let mut body = with_context(&session, prompt_body(&session, prompt.text, files)?, &prompt.context).await?;
+    let mut body = with_context(
+        &session,
+        user_id,
+        prompt_body(&session, prompt.text, files)?,
+        &prompt.context,
+    )
+    .await?;
     body["direct_human"] = json!(prompt.is_direct_human);
     if let Some(question) = &question {
         body[QUESTION] = json!({ "entry_id": question.id, "text": question.body["question"] });
@@ -1328,6 +1339,7 @@ pub(crate) fn answered_question_id(prompt: &Value) -> Option<Uuid> {
 }
 const PAGE_ID: &str = "page_id";
 const SELECTED_TEXT: &str = "selected_text";
+pub(crate) const CONTEXT_PLAN_ID: &str = "context_plan_id";
 
 async fn wake_session_executor(session: &AgentSession) -> laravel::Result<()> {
     if session.provider_id.is_some() {
@@ -1353,31 +1365,78 @@ fn prompt_body(session: &AgentSession, text: &str, files: &[File]) -> laravel::R
     Ok(json!({ "text": text, "attachments": attachments }))
 }
 
-fn with_selection(session: &AgentSession, mut body: Value, plan_item_ids: &[String]) -> Value {
-    let selected: Vec<&String> = plan_item_ids
-        .iter()
-        .filter(|id| session.plan_id.is_some() && id.len() <= MAX_SELECTED_ID_BYTES)
-        .take(MAX_SELECTED_ITEMS)
-        .collect();
-    if !selected.is_empty() {
-        body[PLAN_ITEM_IDS] = json!(selected);
+async fn with_context(
+    session: &AgentSession,
+    user_id: Uuid,
+    mut body: Value,
+    context: &PromptContext,
+) -> laravel::Result<Value> {
+    let plan_id = match context.plan_id {
+        Sometimes::Present(plan_id) => plan_id,
+        Sometimes::Missing if context.page_id.is_some() && session.provider_id.is_some() => None,
+        Sometimes::Missing => session.plan_id,
+    };
+    if session.provider_id.is_some()
+        && (!context.plan_id.is_missing() || plan_id.is_some() || context.page_id.is_some())
+    {
+        if plan_id.is_some() && (context.page_id.is_some() || context.selected_text.is_some()) {
+            invalid!(plan_id => "Choose a page or a plan for this message.");
+        }
+        if !context.plan_item_ids.is_empty()
+            && (plan_id.is_none()
+                || context.plan_item_ids.len() > MAX_SELECTED_ITEMS
+                || context.plan_item_ids.iter().any(|id| id.len() > MAX_SELECTED_ID_BYTES))
+        {
+            invalid!(plan_item_ids => "Select valid items from the plan board.");
+        }
+        body[CONTEXT_PLAN_ID] = json!(plan_id);
     }
 
-    body
-}
+    let selected_plan_id = if session.provider_id.is_none() {
+        session.plan_id
+    } else {
+        plan_id
+    };
+    if selected_plan_id.is_some() {
+        let selected: Vec<&String> = context
+            .plan_item_ids
+            .iter()
+            .filter(|id| id.len() <= MAX_SELECTED_ID_BYTES)
+            .take(MAX_SELECTED_ITEMS)
+            .collect();
+        if !selected.is_empty() {
+            body[PLAN_ITEM_IDS] = json!(selected);
+        }
+    }
 
-async fn with_context(session: &AgentSession, body: Value, context: &PromptContext) -> laravel::Result<Value> {
-    let mut body = with_selection(session, body, &context.plan_item_ids);
-    // Only an Assistant reads the page: an agent on a runner gets the message alone.
     if session.provider_id.is_none() {
         return Ok(body);
     }
-    if let Some(page_id) = context.page_id {
-        let found = find_page(session.workspace_id, page_id).await?;
-        if found.is_none_or(|found| found.deleted_at.is_some()) {
-            invalid!(page_id => "The page does not exist in this workspace.");
+    if let Some(plan_id) = plan_id {
+        let plan = Plan::first_where(
+            Plan::workspace_id.eq(session.workspace_id) & Plan::id.eq(plan_id) & Plan::deleted_at.is_null(),
+        )
+        .await?;
+        if let Some(plan) = plan.filter(|plan| {
+            context.plan_id.is_missing() || session.project_id.is_none() || session.project_id == plan.project_id
+        }) {
+            body["plan_project_id"] = json!(plan.project_id);
+            body["context_author_id"] = json!(user_id);
+        } else {
+            invalid!(plan_id => "The plan is unavailable in this chat.");
         }
+    }
+    if let Some(page_id) = context.page_id {
+        let page = find_page(session.workspace_id, page_id).await?.filter(|page| {
+            page.deleted_at.is_none() && (session.project_id.is_none() || session.project_id == page.project_id)
+        });
+        let Some(page) = page else {
+            invalid!(page_id => "The page is unavailable in this chat.");
+        };
         body[PAGE_ID] = json!(page_id);
+        body["context_author_id"] = json!(user_id);
+        body["page_project_id"] = json!(page.project_id);
+        body["page_parent_id"] = json!(page.parent_id);
     }
     if let Some(selected_text) = &context.selected_text {
         body[SELECTED_TEXT] = json!(selected_text);
@@ -1859,7 +1918,11 @@ async fn entry_views(entries: Vec<SessionEntry>) -> laravel::Result<Vec<Value>> 
                 SessionEntryKind::Prompt => {
                     view.remove("usage_recorded");
                     view.remove("tool_write_started");
+                    view.remove(CONTEXT_PLAN_ID);
+                    view.remove("context_author_id");
                     view.remove("plan_project_id");
+                    view.remove("page_project_id");
+                    view.remove("page_parent_id");
                     view.remove("pull_request");
                     view.remove("is_delegation");
                     view.remove(QUESTION);

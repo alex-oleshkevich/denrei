@@ -672,6 +672,15 @@ async fn an_assistant_plans_in_its_own_plan(app: Application) {
             .json();
         plan_ids.push(text(&plan["plan_id"]));
     }
+    let selected = uuid();
+    app.patch(format!("{PLANS}/{}/board", plan_ids[0]))
+        .json(json!({
+            "upsert": [{"plan_item_id": selected, "kind": "shape", "body": {}, "x": 0.0, "y": 0.0, "w": 100.0, "h": 80.0, "z": 1.0}],
+            "remove": [],
+        }))
+        .acting_as(&owner)
+        .await
+        .assert_successful();
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
     let base = format!("http://{}/v1", listener.local_addr().expect("an address"));
     let targets = plan_ids.clone();
@@ -684,7 +693,7 @@ async fn an_assistant_plans_in_its_own_plan(app: Application) {
             }
             assert!(text(&messages[0]["content"]).contains("# Planning a feature with a person"));
             assert!(text(&messages[1]["content"]).starts_with("[This message's id is "));
-            assert!(text(&messages[1]["content"]).contains("[\"item-1\"]"));
+            assert!(text(&messages[1]["content"]).contains(&selected.to_string()));
             let tools = request["tools"].as_array().expect("tools");
             let is_offered = |name: &str| tools.iter().any(|tool| tool["function"]["name"] == name);
             assert!(is_offered("plan_write") && !is_offered("issue_create") && !is_offered("epic_create"));
@@ -721,7 +730,7 @@ async fn an_assistant_plans_in_its_own_plan(app: Application) {
 
     let started = app
         .post(format!("{PLANS}/{}/session", plan_ids[0]))
-        .json(json!({ "text": "Draft it", "agent_id": agent["user_id"], "plan_item_ids": ["item-1"] }))
+        .json(json!({ "text": "Draft it", "agent_id": agent["user_id"], "plan_item_ids": [selected] }))
         .acting_as(&owner)
         .await
         .assert_ok()
@@ -754,6 +763,28 @@ async fn an_assistant_plans_in_its_own_plan(app: Application) {
     assert_eq!(Issue::query().count().await.expect("a count"), 0);
     assert_eq!(Epic::query().count().await.expect("a count"), 0);
     assert!(offered[0]["prompt_entry_id"].is_string(), "{offered}");
+
+    let session_id = text(&started["session_id"]).parse().expect("a session id");
+    let url = format!("/api/workspaces/acme/sessions/{session_id}");
+    app.post(format!("{url}/messages"))
+        .json(json!({ "text": "Edit this", "plan_id": plan_ids[1], "plan_item_ids": [selected], "file_ids": [] }))
+        .acting_as(&owner)
+        .await
+        .assert_status(202);
+    RunAssistant {
+        workspace_id: workspace.id,
+        session_id,
+    }
+    .handle()
+    .await
+    .expect("the refused turn");
+    let detail = app.get(&url).acting_as(&owner).await.assert_ok().json();
+    let error = detail["entries"]
+        .as_array()
+        .and_then(|entries| entries.last())
+        .expect("the failed turn");
+    assert_eq!(error["kind"], "error");
+    assert!(text(&error["context_error"]).contains("selected board item"));
 }
 
 // Another workspace does not reach a reply.
