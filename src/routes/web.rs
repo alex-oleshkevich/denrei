@@ -27,6 +27,7 @@ fn epic_routes(route: &mut Router) {
     let epic_path = "/workspaces/{slug}/projects/{project_id}/epics/{epic_id}";
     route.get(epics_path, epics::index);
     route.post(epics_path, epics::store);
+    route.get(epic_path, epics::show);
     route.patch(epic_path, epics::update);
     route.delete(epic_path, epics::destroy);
     route.post(

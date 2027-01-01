@@ -123,7 +123,7 @@ async fn an_epic_issue_list_keeps_a_matching_focus_in_scope(app: Application) {
 // GIVEN project MOB with no epics and a member Jonas
 // WHEN a member posts "Offline sync" with lead Jonas, start Nov 3, target Dec 5 and hue teal
 // THEN the reply is 201 with the epic as Planned, dates as YYYY-MM-DD and an empty bar
-// AND the row is stored, the list returns it and the workspace sync id moves by one
+// AND the row is stored, the list and detail return it and the workspace sync id moves by one
 #[laravel::test]
 async fn a_member_creates_an_epic(app: Application) {
     let (workspace, member) = a_workspace_with_member().await;
@@ -155,6 +155,13 @@ async fn a_member_creates_an_epic(app: Application) {
     assert_eq!(epic["completed_issues"], 0);
     app.assert_database_count("epics", 1).await;
     assert_eq!(the_epics(&app, &member, &project).await, json!([epic]));
+    let detail = app
+        .get(epic_url("acme", &project, &epic))
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(detail, epic);
     assert_eq!(last_sync_id(&workspace).await, before + 1);
 }
 
@@ -340,7 +347,7 @@ async fn deleting_an_epic_keeps_its_issues(app: Application) {
 
 // GIVEN an epic
 // WHEN a member deletes it twice, lists with ?trashed=only, then posts to restore
-// THEN the row stays with deleted_at set to the first delete, the trash list holds it, and restore clears it
+// THEN the trash list keeps the first deletion time, detail returns 404, and restore clears the deletion
 #[laravel::test]
 async fn a_deleted_epic_is_trashed_and_restorable(app: Application) {
     let (_workspace, member) = a_workspace_with_member().await;
@@ -358,6 +365,10 @@ async fn a_deleted_epic_is_trashed_and_restorable(app: Application) {
         .acting_as(&member)
         .await
         .assert_no_content();
+    app.get(epic_url("acme", &project, &epic))
+        .acting_as(&member)
+        .await
+        .assert_not_found();
     let first: Value = app.get(&trash_url).acting_as(&member).await.assert_ok().json();
     app.delete(epic_url("acme", &project, &epic))
         .acting_as(&member)
@@ -385,8 +396,8 @@ async fn a_deleted_epic_is_trashed_and_restorable(app: Application) {
 
 // AC-15
 // GIVEN epics in project MOB and PAY of workspace A, and a member of workspace B
-// WHEN B's member lists, patches or deletes A's epic, through A's or B's slug
-// AND an epic of PAY is patched or deleted under MOB's path, or an unknown epic id is used
+// WHEN B's member lists, reads, patches or deletes A's epic, through A's or B's slug
+// AND Pay's epic is used under MOB's path, through a key scoped to MOB, or with an unknown id
 // THEN every reply is 404 and nothing changes
 #[laravel::test]
 async fn an_epic_is_reachable_only_through_its_own_project_and_workspace(app: Application) {
@@ -402,11 +413,23 @@ async fn an_epic_is_reachable_only_through_its_own_project_and_workspace(app: Ap
     .await;
     let outsider_owner = a_user("owner-b@example.com").await;
     let other = a_workspace(&outsider_owner, "beta").await;
+    let key = app
+        .post("/api/workspaces/acme/connections")
+        .acting_as(&member)
+        .json(json!({"name":"Mobile reader","scope":"read","project_ids":[mobile["project_id"]]}))
+        .await
+        .assert_created()
+        .json();
+    let token = key["token"].as_str().expect("a scoped token");
     let before = (last_sync_id(&workspace).await, last_sync_id(&other).await);
     let unknown = json!({ "epic_id": uuid() });
 
     for slug in ["acme", "beta"] {
         app.get(epics_url(slug, &payments))
+            .acting_as(&outsider_owner)
+            .await
+            .assert_not_found();
+        app.get(epic_url(slug, &payments, &epic))
             .acting_as(&outsider_owner)
             .await
             .assert_not_found();
@@ -421,6 +444,10 @@ async fn an_epic_is_reachable_only_through_its_own_project_and_workspace(app: Ap
             .assert_not_found();
     }
     for target in [&epic, &unknown] {
+        app.get(epic_url("acme", &mobile, target))
+            .acting_as(&member)
+            .await
+            .assert_not_found();
         app.patch(epic_url("acme", &mobile, target))
             .json(json!({ "title": "Hijacked" }))
             .acting_as(&member)
@@ -431,6 +458,10 @@ async fn an_epic_is_reachable_only_through_its_own_project_and_workspace(app: Ap
             .await
             .assert_not_found();
     }
+    app.get(epic_url("acme", &payments, &epic))
+        .token(token)
+        .await
+        .assert_not_found();
 
     assert_eq!(the_epics(&app, &member, &payments).await, json!([epic]));
     assert_eq!((last_sync_id(&workspace).await, last_sync_id(&other).await), before);

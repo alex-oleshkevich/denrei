@@ -241,6 +241,19 @@ pub async fn epic_view(workspace_id: Uuid, epic_id: Uuid) -> laravel::Result<Opt
     Ok(rows.into_iter().next().map(EpicView::from))
 }
 
+pub(crate) async fn project_epic_view(
+    workspace_id: Uuid,
+    project_id: Uuid,
+    epic_id: Uuid,
+) -> laravel::Result<EpicView> {
+    epic_rows(workspace_id, Some(project_id), Some(&[epic_id]), EpicTrash::Live)
+        .await?
+        .into_iter()
+        .next()
+        .map(EpicView::from)
+        .ok_or_else(|| laravel::abort(404))
+}
+
 pub async fn epic_views(workspace_id: Uuid, epic_ids: &[Uuid]) -> laravel::Result<Vec<EpicView>> {
     let mut rows = epic_rows(workspace_id, None, Some(epic_ids), EpicTrash::Include).await?;
     rows.sort_by_key(|row| epic_ids.iter().position(|id| *id == row.epic_id));
