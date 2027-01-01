@@ -23,6 +23,7 @@ type Navigate = CommandEnv["navigate"]
 const WIKI_HOME = "wiki"
 const PROJECT_SETTINGS = [
     { id: "general", title: "Project settings", path: "", extra: [] },
+    { id: "repositories", title: "Repositories", path: "", extra: ["repository", "github", "git"] },
     { id: "labels", title: "Labels", path: "/labels", extra: ["tags"] },
     { id: "statuses", title: "Statuses", path: "/statuses", extra: ["release", "workflow"] },
     { id: "apps", title: "Apps", path: "/apps", extra: ["versions"] },

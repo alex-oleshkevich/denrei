@@ -5,6 +5,7 @@ use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 
 use crate::common::http;
+use crate::common::mcp::tool;
 use crate::common::roster;
 
 use http::{a_project, an_api_key};
@@ -95,6 +96,10 @@ async fn an_owner_links_and_unlinks_a_repository(app: Application) {
         .await
         .assert_ok()
         .assert_json_path("0.repositories.0.path", "acme/api");
+
+    let key = an_api_key(&app, &owner, "read").await;
+    let detail = tool(&app, &key, "project_get", json!({ "project": "PAY" })).await;
+    assert_eq!(detail["structuredContent"]["repositories"], linked["repositories"]);
 
     app.delete(format!("{url}/{repository_id}"))
         .acting_as(&owner)

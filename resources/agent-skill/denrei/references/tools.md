@@ -38,9 +38,9 @@ Parameters, enums, limits, return shapes and errors for the Denrei tools. A `?` 
 
 ## Projects
 
-- **`project_list {limit?, cursor?}`** returns `{projects: [{project_id, key, name, hue}], next_cursor}`, ordered by key.
+- **`project_list {limit?, cursor?}`** returns projects ordered by key, each with its linked `repositories: [{repository_id, path}]`, and `next_cursor`.
 - **`project_update {project, name?, key?, hue?, version_scheme?, calver_format?}`** returns `{project}`. `key` is 2 to 5 capital letters or digits, starting with a letter.
-- **`project_get {project}`** returns `{statuses, release_statuses, labels, members, epics, apps, version_scheme, calver_format}`.
+- **`project_get {project}`** returns `{statuses, release_statuses, labels, members, epics, apps, version_scheme, calver_format, repositories}`. An owner or admin links repositories under Project settings → Repositories.
   - `statuses` is `[{name, category}]`. Categories are backlog, unstarted, started, completed, canceled and duplicate.
   - `labels` is a list of names you may use in this project, and the workspace-wide labels.
   - `members` is `[{user_id, name, email, kind, role, status}]`. `kind` is `human` or `agent`. `status` is `active` or `disabled`. Pick only `active` members.

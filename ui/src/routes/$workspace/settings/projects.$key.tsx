@@ -143,7 +143,6 @@ function ProjectSettingsRoute() {
     return (
         <SettingsPage>
             <ProjectGeneralSettings key={project.project_id} project={project} onSave={save} />
-            <ProjectVersions key={project.project_id} workspace={workspace} project={project} onSave={save} />
             <RepositoriesSection
                 repositories={project.repositories}
                 projects={projects}
@@ -160,6 +159,7 @@ function ProjectSettingsRoute() {
                     void saveOrToast(({ project_id }) => removeRepository(project_id, repository_id))
                 }
             />
+            <ProjectVersions key={project.project_id} workspace={workspace} project={project} onSave={save} />
             <SettingsGroup title="Issues">
                 <SettingsBox>
                     <SettingsRow

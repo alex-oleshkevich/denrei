@@ -381,11 +381,12 @@ impl Denrei {
     }
 
     #[tool(
-        description = "A project's statuses, release statuses, labels, members, epics, apps and version scheme.",
+        description = "A project's statuses, release statuses, labels, members, epics, apps, version scheme and linked repositories.",
         annotations(read_only_hint = true)
     )]
     async fn project_get(&self, Parameters(params): Parameters<ProjectParams>, caller: Caller) -> ToolResult {
-        let project = project_named(&caller, &params.project).await?;
+        let mut project = project_named(&caller, &params.project).await?;
+        project.load(Project::repositories).await?;
         let statuses = project_statuses(project.id).await?;
         let release_statuses = release_status_rows(project.id).await?;
         let labels = usable_labels(caller.workspace_id, project.id).await?;
@@ -403,6 +404,7 @@ impl Denrei {
             "apps": app_rows(caller.workspace_id, Some(project.id), None, None, 0).await?,
             "version_scheme": project.version_scheme,
             "calver_format": project.calver_format,
+            "repositories": ProjectView::from(&project).repositories,
         }))
     }
 
