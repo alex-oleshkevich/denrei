@@ -46,6 +46,8 @@ pub struct NewAgent {
     #[validate(min_length(1), max_length(100))]
     effort: Option<String>,
     can_read_code: Option<bool>,
+    #[validate(max_length(2048))]
+    code_base_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -87,6 +89,7 @@ pub async fn store(
                 input.model,
                 input.effort,
                 input.can_read_code.unwrap_or_default(),
+                input.code_base_url,
             )
             .await?;
         }
@@ -160,6 +163,7 @@ pub struct AgentSettingsView {
     model: Option<String>,
     effort: Option<String>,
     can_read_code: bool,
+    code_base_url: Option<String>,
 }
 
 pub async fn settings(
@@ -168,7 +172,7 @@ pub async fn settings(
 ) -> laravel::Result<Json<Vec<AgentSettingsView>>> {
     let (workspace, _) = manager(&user, &slug).await?;
     let workspace_id = workspace.id;
-    let rows = db::query!("SELECT s.agent_id, s.provider_id, s.model, s.effort, s.can_read_code FROM agent_settings s JOIN workspace_members m ON m.workspace_id = s.workspace_id AND m.user_id = s.agent_id WHERE s.workspace_id = {workspace_id} AND m.removed_at IS NULL")
+    let rows = db::query!("SELECT s.agent_id, s.provider_id, s.model, s.effort, s.can_read_code, p.base_url AS code_base_url FROM agent_settings s JOIN workspace_members m ON m.workspace_id = s.workspace_id AND m.user_id = s.agent_id LEFT JOIN ai_providers p ON p.workspace_id = s.workspace_id AND p.id = s.provider_id WHERE s.workspace_id = {workspace_id} AND m.removed_at IS NULL")
         .select_as::<AgentSettingsView>().await?;
     Ok(Json(rows))
 }
@@ -182,6 +186,8 @@ pub struct AgentSettingsInput {
     #[validate(min_length(1), max_length(100))]
     effort: Option<String>,
     can_read_code: Option<bool>,
+    #[validate(max_length(2048))]
+    code_base_url: Option<String>,
 }
 
 pub async fn set_settings(
@@ -209,6 +215,7 @@ pub async fn set_settings(
             input.model,
             input.effort,
             input.can_read_code.unwrap_or_default(),
+            input.code_base_url,
         )
         .await?;
         record_change(
@@ -233,17 +240,20 @@ async fn save_settings(
     model: Option<String>,
     effort: Option<String>,
     can_read_code: bool,
+    code_base_url: Option<String>,
 ) -> laravel::Result<()> {
     if let Some(id) = provider_id {
         if model.is_none() {
             invalid!(model => "Choose a model.");
         }
-        if !AiProvider::query()
-            .filter(AiProvider::workspace_id.eq(workspace_id) & AiProvider::id.eq(id))
-            .exists()
-            .await?
-        {
+        let Some(provider) =
+            AiProvider::first_where(AiProvider::workspace_id.eq(workspace_id) & AiProvider::id.eq(id)).await?
+        else {
             invalid!(provider_id => "Choose a provider in this workspace.");
+        };
+        // Consent covers the address the manager saw, not one set since.
+        if can_read_code && provider.base_url != code_base_url {
+            invalid!(can_read_code => "The provider's address changed. Turn code access off and on again.");
         }
     } else if can_read_code {
         invalid!(can_read_code => "Only assistants can use this setting.");

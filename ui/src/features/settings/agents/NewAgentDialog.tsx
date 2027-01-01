@@ -80,13 +80,15 @@ export function NewAgentDialog({
             model: settings?.model ?? "",
             effort: settings?.effort ?? "",
             can_read_code: String(settings?.can_read_code ?? false),
+            code_base_url: settings?.code_base_url ?? "",
         },
-        submit: async ({ name, provider_id, model, effort, can_read_code }) => {
+        submit: async ({ name, provider_id, model, effort, can_read_code, code_base_url }) => {
             await onCreate(name.trim(), {
                 provider_id: provider_id || null,
                 model: model.trim() || null,
                 effort: effort.trim() || null,
                 can_read_code: Boolean(provider_id) && can_read_code === "true",
+                code_base_url: code_base_url || null,
             })
             close()
         },
@@ -209,7 +211,11 @@ export function NewAgentDialog({
                                     <Switch
                                         id={codeId}
                                         checked={field.state.value === "true"}
-                                        onCheckedChange={(value) => field.handleChange(String(value))}
+                                        onCheckedChange={(value) => {
+                                            field.handleChange(String(value))
+                                            const provider = providers.find((item) => item.provider_id === providerId)
+                                            form.setFieldValue("code_base_url", provider?.base_url ?? "")
+                                        }}
                                     />
                                     Allow sending project code to this provider
                                 </label>
