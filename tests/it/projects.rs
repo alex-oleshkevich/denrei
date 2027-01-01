@@ -219,7 +219,7 @@ async fn project_assistant_defaults_follow_a_workspace_provider(app: Application
         .assert_json(&defaults);
     assert_eq!(last_sync_id(&workspace).await, before + 1);
     for field in ["assistant_model", "assistant_effort"] {
-        for value in ["   ".to_owned(), "x".repeat(101)] {
+        for value in [String::new(), "   ".to_owned(), "x".repeat(101)] {
             app.patch(&url)
                 .json(json!({(field): value}))
                 .acting_as(&owner)
@@ -229,6 +229,12 @@ async fn project_assistant_defaults_follow_a_workspace_provider(app: Application
         }
     }
 
+    app.patch(&url)
+        .json(json!({"assistant_effort": null}))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_json(json!({"assistant_model": "local", "assistant_effort": null}));
     app.patch(&url)
         .json(json!({"assistant_provider_id": null}))
         .acting_as(&owner)

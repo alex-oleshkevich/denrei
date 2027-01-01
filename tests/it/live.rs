@@ -442,6 +442,9 @@ async fn project_deltas_carry_their_view_and_never_a_foreign_one(app: Applicatio
             "require_passed_criteria": true,
             "wake_on_ci_errors": false,
             "wake_on_reviews": false,
+            "assistant_provider_id": null,
+            "assistant_model": null,
+            "assistant_effort": null,
             "repositories": []
         })
     );
