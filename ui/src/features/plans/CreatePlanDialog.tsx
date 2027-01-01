@@ -204,9 +204,7 @@ function CreatePlanForm({
             </div>
             <FieldServerError form={form} name="project_id" />
             <FieldServerError form={form} name="release_id" />
-            {epics.length === 0 && (
-                <p className="text-fg-tertiary text-ui">There are no issues ready to create.</p>
-            )}
+            {epics.length === 0 && <p className="text-fg-tertiary text-ui">There are no issues ready to create.</p>}
             {epics.map(({ plan_item_id, title, epic, drafts }) => (
                 <section key={plan_item_id} aria-label={title}>
                     <h3 className="wrap-anywhere font-medium text-fg-primary text-ui">{title}</h3>
