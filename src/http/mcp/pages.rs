@@ -15,6 +15,7 @@ use crate::actions::pages::{
     NewPage, PageChange, PageTrash, PageWrite, TextEdit, create_page, duplicate_page, find_page, page_children,
     page_summary, restore_page, save_open_page, search_pages_from, trash_page, update_page,
 };
+use crate::actions::plans::replies::Origin;
 use crate::actions::projects::ProjectScope;
 use crate::models::Page;
 
@@ -87,6 +88,14 @@ async fn page_value(caller: &Caller, page: &Page) -> Result<Value, ToolError> {
 
 async fn page_reply(caller: &Caller, page: &Page) -> ToolResult {
     reply(page_value(caller, page).await?)
+}
+
+async fn page_write_reply(caller: &Caller, page: &Page) -> ToolResult {
+    if matches!(caller.origin, Origin::Prompt { .. }) {
+        return reply(json!({ "page": page_summary(caller.workspace_id, page).await? }));
+    }
+
+    page_reply(caller, page).await
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -271,7 +280,7 @@ impl Denrei {
 
         let page = create_page(caller.workspace_id, caller.user_id, input, false, &caller.projects).await?;
 
-        page_reply(&caller, &page).await
+        page_write_reply(&caller, &page).await
     }
 
     #[tool(
@@ -328,7 +337,13 @@ impl Denrei {
         )
         .await?
         {
-            PageWrite::Saved(page) => page_reply(&caller, &page).await,
+            PageWrite::Saved(page) => page_write_reply(&caller, &page).await,
+            PageWrite::Conflict(page) if matches!(caller.origin, Origin::Prompt { .. }) => {
+                Ok(CallToolResult::structured_error(json!({
+                    "message": "This page changed. Read it again with page_get before updating it.",
+                    "version": page.version,
+                })))
+            }
             PageWrite::Conflict(page) => Ok(CallToolResult::structured_error(json!({
                 "message": format!("This page changed since version {}.", params.base_version.unwrap_or_default()),
                 "version": page.version,
