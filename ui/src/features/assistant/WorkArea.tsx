@@ -16,7 +16,7 @@ import { usePlans } from "@/features/plans/plans-data"
 import { SessionConversation } from "@/features/sessions"
 import type { SessionWorkAreaProps } from "@/features/sessions/SessionPage"
 import { useAttachedPlan } from "@/features/sessions/sessions-data"
-import { UnsavedChanges } from "@/lib/use-unsaved-guard"
+import { UnsavedChanges, type UnsavedTabs } from "@/lib/use-unsaved-guard"
 
 const PlanPage = lazy(() => import("@/features/plans/PlanPage").then(({ PlanPage }) => ({ default: PlanPage })))
 
@@ -58,7 +58,7 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: Sessi
     const [selection, setSelection] = useState<readonly PlanSelection[]>([])
     const [keptPlan, setKeptPlan] = useState<string>()
     const [confirming, setConfirming] = useState(false)
-    const [pending] = useState(() => new Set<(event: BeforeUnloadEvent) => void>())
+    const [pending] = useState<UnsavedTabs>(() => new Map())
     const bar = useRef<HTMLDivElement>(null)
     const { plans, isLoading, error, retry } = usePlans(workspace, picking || tabs.length > 0)
     const chatHidden = visible && (mobile || expanded)
@@ -107,14 +107,27 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: Sessi
         else back()
     }
 
+    const requestClose = () => {
+        if (active && active !== planId && [...pending.values()].includes(active)) setConfirming(true)
+        else close()
+    }
+
+    // Phone Back hides the work area before the departure guard runs.
     useBlocker({
         disabled: !mobile || !visible,
         enableBeforeUnload: false,
         shouldBlockFn: ({ action, next }) => {
-            if (action !== "BACK" && next.routeId !== "/$workspace/assistant/") return false
+            const toChat = next.routeId === "/$workspace/assistant/" && next.params.workspace === workspace
+            if (action !== "BACK" && !toChat) return false
             back()
             return true
         },
+    })
+
+    const leaving = useBlocker({
+        enableBeforeUnload: false,
+        withResolver: true,
+        shouldBlockFn: ({ current, next }) => pending.size > 0 && current.pathname !== next.pathname,
     })
 
     const target = active ?? planId
@@ -124,7 +137,7 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: Sessi
             open: !visible && target ? () => open(target) : undefined,
             back: visible ? back : undefined,
             expand: visible && !mobile ? () => setExpanded(!expanded) : undefined,
-            close: visible ? () => (pending.size && active !== planId ? setConfirming(true) : close()) : undefined,
+            close: visible ? requestClose : undefined,
         },
     })
 
@@ -219,7 +232,7 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: Sessi
                         const shown = visible && id === active
                         return (
                             <CommandsEnabled key={id} value={shown}>
-                                <UnsavedChanges value={shown ? pending : null}>
+                                <UnsavedChanges value={{ pending, tabId: id }}>
                                     <div
                                         className={cn(
                                             "@container/main flex min-h-0 flex-1 flex-col",
@@ -244,6 +257,14 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: Sessi
                     description="Some changes have not reached the server. Closing this tab may discard them."
                     confirmLabel="Close tab"
                     onConfirm={close}
+                />
+                <ConfirmDialog
+                    open={leaving.status === "blocked"}
+                    onOpenChange={(open) => !open && leaving.reset?.()}
+                    title="Leave this conversation?"
+                    description="Some changes in the work area have not reached the server. Leaving may discard them."
+                    confirmLabel="Leave"
+                    onConfirm={() => leaving.proceed?.()}
                 />
             </div>
         </>
