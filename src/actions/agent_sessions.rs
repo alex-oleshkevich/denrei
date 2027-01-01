@@ -610,12 +610,15 @@ pub async fn change_prompt(
         let mut changed = Vec::new();
 
         if is_edit {
+            let is_direct_text = text.is_some() || entry.body["direct_human"].as_bool() == Some(true);
             let text = text
                 .cloned()
                 .unwrap_or_else(|| entry.body["text"].as_str().unwrap_or_default().to_owned());
             let file_ids = file_ids.cloned().unwrap_or_else(|| attached_file_ids(&entry.body));
             let files = attachable_files(workspace_id, editor_id, &file_ids, Some(entry.id)).await?;
             let mut body = prompt_body(&session, &text, &files)?;
+            body["direct_human"] =
+                json!(is_direct_text && User::find_or_fail(editor_id).await?.kind == UserKind::Human);
             detach_files_from_entry(entry.id, &file_ids).await?;
             attach_files_to_entry(entry.id, &files).await?;
             for field in [PLAN_ITEM_IDS, PAGE_ID, SELECTED_TEXT, QUESTION, "is_delegation"] {

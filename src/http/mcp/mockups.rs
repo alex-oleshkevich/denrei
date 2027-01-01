@@ -18,7 +18,35 @@ use crate::actions::mockups::{
 use crate::actions::plans::draw::place_screen;
 use crate::actions::plans::find_plan;
 use crate::actions::plans::replies::{chat_plan, recorded};
-use crate::models::{Device, MockupKind, Parts};
+use crate::models::{Device, Mockup, MockupKind, Parts};
+
+async fn check_component_size(workspace_id: Uuid, project_id: Option<Uuid>) -> Result<(), ToolError> {
+    let bytes = db::query!("SELECT COALESCE(SUM(COALESCE(octet_length(parts::text), 0) + COALESCE(octet_length(html), 0)), 0)::bigint FROM mockups WHERE workspace_id = {workspace_id} AND project_id IS NOT DISTINCT FROM {project_id}::uuid AND kind = 'component' AND deleted_at IS NULL")
+        .scalar::<i64>().await?.unwrap_or_default();
+    if bytes > super::MAX_ASSISTANT_SOURCE_BYTES {
+        return Err(invalid("The project components are too large to read in one reply."));
+    }
+    Ok(())
+}
+
+async fn check_mockup_size(mockup: &Mockup) -> Result<(), ToolError> {
+    let workspace_id = mockup.workspace_id;
+    let mockup_id = mockup.id;
+    let comment_bytes = db::query!("SELECT COALESCE(SUM(octet_length(body)), 0)::bigint FROM mockup_comments WHERE workspace_id = {workspace_id} AND mockup_id = {mockup_id} AND deleted_at IS NULL")
+        .scalar::<i64>().await?.unwrap_or_default();
+    if comment_bytes > super::MAX_ASSISTANT_SOURCE_BYTES {
+        return Err(invalid("The screen comments are too large to read in one reply."));
+    }
+    if mockup.kind == MockupKind::Screen {
+        check_component_size(workspace_id, mockup.project_id).await?;
+        let bytes = db::query!("SELECT COALESCE(MAX(COALESCE(octet_length(content::text), 0) + COALESCE(octet_length(html), 0)), 0)::bigint FROM mockup_versions WHERE workspace_id = {workspace_id} AND mockup_id = {mockup_id} AND approved_at IS NOT NULL")
+            .scalar::<i64>().await?.unwrap_or_default();
+        if bytes > super::MAX_ASSISTANT_SOURCE_BYTES {
+            return Err(invalid("The approved screen is too large to read in one reply."));
+        }
+    }
+    Ok(())
+}
 
 #[derive(Deserialize, schemars::JsonSchema)]
 struct MockupGetParams {
@@ -128,6 +156,9 @@ impl Denrei {
     async fn mockup_get(&self, Parameters(params): Parameters<MockupGetParams>, caller: Caller) -> ToolResult {
         if let Some(mockup_ref) = &params.mockup {
             let mockup = find_mockup(caller.workspace_id, mockup_ref, &caller.projects, false).await?;
+            if matches!(caller.origin, super::Origin::Prompt { .. }) {
+                check_mockup_size(&mockup).await?;
+            }
 
             let build = match mockup.kind {
                 MockupKind::Screen => Some(build_of(&mockup).await?),
@@ -150,7 +181,12 @@ impl Denrei {
             (None, None) => None,
         };
         let components = match project_id {
-            Some(project_id) => components_of(caller.workspace_id, project_id).await?,
+            Some(project_id) => {
+                if matches!(caller.origin, super::Origin::Prompt { .. }) {
+                    check_component_size(caller.workspace_id, project_id).await?;
+                }
+                components_of(caller.workspace_id, project_id).await?
+            }
             None => Vec::new(),
         };
         let components: Vec<Value> = components
