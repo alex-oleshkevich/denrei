@@ -22,6 +22,8 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
 const PLANS: &str = "/api/workspaces/acme/plans";
+const LARGE_PLAN_ROWS: i32 = 21;
+const LARGE_PLAN_ROW_BYTES: i32 = 210_000;
 
 struct Chat {
     app: Application,
@@ -33,6 +35,28 @@ struct Chat {
     token: String,
     plan_url: String,
     plan_id: String,
+}
+
+#[laravel::test(app = app_allowing_private_urls)]
+async fn a_large_plan_is_refused_before_a_recorded_write(app: Application) {
+    let chat = a_chat(app).await;
+    let workspace_id = chat.workspace_id;
+    let plan_id: Uuid = chat.plan_id.parse().expect("plan id");
+    db::query!("INSERT INTO plan_items (id, workspace_id, plan_id, kind, body, created_at, updated_at) SELECT gen_random_uuid(), {workspace_id}, {plan_id}, 'fact', jsonb_build_object('text', repeat('x', {LARGE_PLAN_ROW_BYTES})), now(), now() FROM generate_series(1, {LARGE_PLAN_ROWS})")
+        .statement().await.expect("large plan");
+    let result = tool(
+        &chat.app,
+        &chat.token,
+        "plan_write",
+        json!({"plan":chat.plan_id, "title":"Changed"}),
+    )
+    .await;
+    assert_eq!(result["isError"], true, "{result}");
+    let title = db::query!("SELECT title FROM plans WHERE id = {plan_id}")
+        .scalar::<String>()
+        .await
+        .expect("title");
+    assert_ne!(title.as_deref(), Some("Changed"));
 }
 
 fn rows<'a>(value: &'a Value, field: &str) -> &'a [Value] {

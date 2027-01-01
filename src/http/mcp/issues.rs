@@ -572,11 +572,23 @@ impl Denrei {
     async fn issue_get(&self, Parameters(params): Parameters<IssueKeyParams>, caller: Caller) -> ToolResult {
         let issue = issue_keyed(&caller, &params.key).await?;
         let summary = issue_summary(&issue).await?;
+        let is_assistant = matches!(caller.origin, super::Origin::Prompt { .. });
+        let mut comments = subject_comments(
+            caller.workspace_id,
+            CommentSubject::Issue(issue.id),
+            if is_assistant { 2 } else { u64::MAX },
+        )
+        .await?;
+        let comments_truncated = is_assistant && comments.len() > 1;
+        if comments_truncated {
+            comments.remove(0);
+        }
 
         reply(json!({
             "issue": summary,
             "description": issue.description,
-            "comments": subject_comments(caller.workspace_id, CommentSubject::Issue(issue.id)).await?,
+            "comments": comments,
+            "comments_truncated": comments_truncated,
             "relations": relations_view(caller.workspace_id, issue.id, &caller.projects).await?,
             "criteria": criteria_view(caller.workspace_id, issue.id).await?,
             "references": linked_references(caller.workspace_id, issue.id).await?,

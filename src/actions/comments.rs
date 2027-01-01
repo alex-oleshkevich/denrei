@@ -162,12 +162,16 @@ pub async fn comment_views(comments: &[Comment]) -> laravel::Result<Vec<CommentV
         .collect())
 }
 
-pub async fn subject_comments(workspace_id: Uuid, subject: CommentSubject) -> laravel::Result<Vec<CommentView>> {
+pub async fn subject_comments(
+    workspace_id: Uuid,
+    subject: CommentSubject,
+    limit: u64,
+) -> laravel::Result<Vec<CommentView>> {
     let mut comments = Comment::query()
         .filter(Comment::workspace_id.eq(workspace_id) & subject.filter() & Comment::deleted_at.is_null())
         .order_by(Comment::created_at.desc())
         .order_by(Comment::id.desc())
-        .limit(COMMENTS_PER_SUBJECT)
+        .limit(limit.min(COMMENTS_PER_SUBJECT))
         .get()
         .await?;
     comments.reverse();

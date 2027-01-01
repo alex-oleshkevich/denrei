@@ -27,6 +27,7 @@ use crate::sync::{Action, Change, record_change};
 
 pub const CHANGE_RETENTION_DAYS: i64 = 30;
 const MAX_CHANGES_BYTES: usize = 8 * 1024 * 1024;
+pub(crate) const MAX_SNAPSHOT_BYTES: i64 = 4 * 1024 * 1024;
 const MAX_LISTED_REPLIES: i64 = 200;
 const MAX_KEPT_NAMES: usize = 3;
 const MAX_NAME_CHARS: usize = 60;
@@ -114,6 +115,11 @@ pub(super) async fn running_prompt(author: &Author, plan_id: Uuid) -> laravel::R
 /// Everything of a plan that an agent can write, with only the screens and project components asked for.
 async fn snapshot(plan_id: Uuid, mockup_ids: &[Uuid]) -> laravel::Result<Rows> {
     let mockup_ids = mockup_ids.iter().map(Uuid::to_string).collect::<Vec<_>>().join(",");
+    let bytes = db::query!("SELECT (COALESCE((SELECT SUM(octet_length(body::text)) FROM plan_items WHERE plan_id = {plan_id}), 0) + COALESCE((SELECT SUM(COALESCE(octet_length(parts::text), 0)) FROM mockups WHERE id = ANY(string_to_array({mockup_ids}, ',')::uuid[])), 0))::bigint")
+        .scalar::<i64>().await?.unwrap_or_default();
+    if bytes > MAX_SNAPSHOT_BYTES {
+        return Err(laravel::abort_with(409, "The plan is too large to record this change."));
+    }
     let text = db::query!(
         "SELECT jsonb_strip_nulls(jsonb_build_object( \
              'plan', (SELECT jsonb_build_object('title', title) FROM plans WHERE id = {plan_id}), \

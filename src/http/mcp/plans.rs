@@ -1,9 +1,10 @@
+use laravel::db;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::{schemars, tool, tool_router};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Caller, Denrei, ToolResult, parse_id, parse_optional_id, reply};
+use super::{Caller, Denrei, ToolError, ToolResult, parse_id, parse_optional_id, reply};
 use crate::actions::mockups::plan_screens;
 use crate::actions::plans::board::{BoardItemView, board_view};
 use crate::actions::plans::draw::{DrawItem, draw};
@@ -16,6 +17,19 @@ use crate::actions::plans::{find_plan, plan_view};
 use crate::actions::references::{address_of, plan_references};
 use crate::actions::runner_sessions::project_repositories;
 use crate::models::Plan;
+
+async fn check_plan_size(caller: &Caller, plan: &Plan) -> Result<(), ToolError> {
+    if matches!(caller.origin, super::Origin::Prompt { .. }) {
+        let workspace_id = caller.workspace_id;
+        let plan_id = plan.id;
+        let bytes = db::query!("SELECT COALESCE(SUM(octet_length(i.body::text) + COALESCE(octet_length(e.description), 0)), 0)::bigint FROM plan_items i LEFT JOIN epics e ON e.id = i.epic_id AND e.workspace_id = i.workspace_id WHERE i.workspace_id = {workspace_id} AND i.plan_id = {plan_id}")
+            .scalar::<i64>().await?.unwrap_or_default();
+        if bytes > super::MAX_ASSISTANT_SOURCE_BYTES {
+            return Err(super::invalid("This plan is too large to process in one tool call."));
+        }
+    }
+    Ok(())
+}
 
 #[derive(Deserialize, schemars::JsonSchema)]
 struct PlanGetParams {
@@ -85,6 +99,7 @@ impl Denrei {
     async fn plan_get(&self, Parameters(params): Parameters<PlanGetParams>, caller: Caller) -> ToolResult {
         let plan_id = parse_id("plan", &params.plan)?;
         let plan = find_plan(caller.workspace_id, plan_id, &caller.projects, false).await?;
+        check_plan_size(&caller, &plan).await?;
         let board: Vec<Value> = board_view(&plan, &caller.projects)
             .await?
             .into_iter()
