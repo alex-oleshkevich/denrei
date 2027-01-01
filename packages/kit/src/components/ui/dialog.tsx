@@ -4,6 +4,7 @@ import { cn } from "cn"
 
 import { Button } from "./button"
 import { XIcon } from "lucide-react"
+import { useSlideAway } from "./mobile-sheet"
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
@@ -14,7 +15,8 @@ function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
 }
 
 function DialogPortal({ ...props }: DialogPrimitive.Portal.Props) {
-  return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />
+  const portal = useSlideAway()
+  return <DialogPrimitive.Portal ref={portal} data-slot="dialog-portal" {...props} />
 }
 
 function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
