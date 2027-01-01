@@ -12,13 +12,10 @@ import type { AgentSettings, Provider, ProviderModels } from "./agents-data"
 const DIALOG_WIDTH_PX = 480
 const MAX_NAME_LENGTH = 64
 const MAX_OPTION_LENGTH = 100
-const ASSISTANT_EFFORTS = ["low", "medium", "high"]
-
-// A typed effort stays in the list, or Enter on the reopened list would replace it.
-function effortOptions(value: string) {
-    const ids = value && !ASSISTANT_EFFORTS.includes(value) ? [...ASSISTANT_EFFORTS, value] : ASSISTANT_EFFORTS
-    return [{ value: "", label: "Model default" }, ...ids.map((id) => ({ value: id, label: id, keywords: [id] }))]
-}
+const ASSISTANT_EFFORTS = [
+    { value: "", label: "Model default" },
+    ...["low", "medium", "high"].map((id) => ({ value: id, label: id, keywords: [id] })),
+]
 
 export type NewAgentDialogProps = {
     open: boolean
@@ -169,7 +166,7 @@ export function NewAgentDialog({
                                         <OptionSelect
                                             label="Effort"
                                             value={value}
-                                            options={effortOptions(value)}
+                                            options={ASSISTANT_EFFORTS}
                                             onChange={field.handleChange}
                                             allowCustom
                                             placeholder="Model default"
