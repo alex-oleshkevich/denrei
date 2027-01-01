@@ -14,8 +14,8 @@ import { useWorkspacePeople } from "@/features/issues/issue-people"
 import { useProjectIssues, useTrackerIssues } from "@/features/issues/issues-data"
 import { projectLabels, useWorkspaceLabels } from "@/features/issues/labels-data"
 import { ProjectIssues } from "@/features/issues/ProjectIssues"
-import { TrackerNavigation } from "@/features/issues/tracker-navigation"
 import { TrashedIssues } from "@/features/issues/TrashedIssues"
+import { TrackerNavigation } from "@/features/issues/tracker-navigation"
 import type { IssueViewSearch } from "@/features/issues/view-search"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { releaseLabel } from "@/features/releases/release-parts"
@@ -40,11 +40,13 @@ const unavailable = (
     />
 )
 
+export type TrackerTarget = TrackerView & { issueKey?: string }
+
 type TrackerTabProps = {
     workspace: string
     tabId: string
-    view: TrackerView
-    open: (view: TrackerView) => void
+    view: TrackerTarget
+    open: (view: TrackerTarget) => void
     close: () => void
     rename: (id: string, title: string) => void
 }
@@ -66,13 +68,13 @@ type ProjectTabProps = TrackerTabProps & { project: ProjectData }
 function useMissingTarget(
     workspace: string,
     projectId: string,
-    kind: "epic" | "release",
+    kind: "epic" | "release" | "issue",
     id: string | undefined,
     reload: (id: string) => Promise<unknown>,
 ) {
     return useQuery({
         queryKey: workspaceQueryKey(workspace, "tracker-target", projectId, kind, id ?? ""),
-        queryFn: id ? async () => (await reload(id)) ?? null : skipToken,
+        queryFn: id ? () => reload(id).then(() => null) : skipToken,
         retry: false,
     }).isFetching
 }
@@ -88,11 +90,13 @@ function ProjectTab({ workspace, project, view, open, close, tabId, rename }: Pr
     const list = view.kind === "issues" || view.kind === "kanban"
     const issueId = view.kind === "issue" ? view.issue_id : undefined
     const current = issueId && issues.allIssues.find((item) => item.issue_id === issueId)
+    const missingKey = !current && !issues.isLoading && issueId ? view.issueKey : undefined
+    const loadingIssue = useMissingTarget(workspace, project_id, "issue", missingKey, issues.loadIssueByKey)
     const focus = useTrackerIssues(workspace, project_id, {
-        focusId: current || (issues.isLoading && !issues.allIssues.length) ? undefined : issueId,
+        focusId: current || view.issueKey || (issues.isLoading && !issues.allIssues.length) ? undefined : issueId,
     })
     const issue = current || focus.data?.find((item) => item.issue_id === issueId)
-    const epic = view.kind === "epic" && epics.epics.find((item) => item.epic_id === view.epic_id)
+    const epic = view.kind === "epic" ? epics.epics.find((item) => item.epic_id === view.epic_id) : undefined
     const release = view.kind === "release" && releases.releases.find((item) => item.release_id === view.release_id)
     const missingEpic = view.kind === "epic" && !epic && !epics.isLoading ? view.epic_id : undefined
     const missingRelease = view.kind === "release" && !release && !releases.isLoading ? view.release_id : undefined
@@ -106,14 +110,15 @@ function ProjectTab({ workspace, project, view, open, close, tabId, rename }: Pr
     const listTitle = view.kind === "kanban" ? "Kanban" : "Issues"
     const title = list
         ? listTitle
-        : (issue && issueKey(project, issue)) || (epic && epic.title) || (release && releaseLabel(release))
-    const loading = issues.isLoading || focus.isLoading || epics.isLoading || releases.isLoading || loadingTarget
+        : (issue && issueKey(project, issue)) || epic?.title || (release && releaseLabel(release))
+    const loading =
+        issues.isLoading || focus.isLoading || epics.isLoading || releases.isLoading || loadingIssue || loadingTarget
     const label = title || (loading ? "Loading…" : "Unavailable")
     useLayoutEffect(() => rename(tabId, label), [rename, tabId, label])
 
     const openIssue = (key: string, id?: string) => {
-        const issue_id = id ?? issues.issues.find((item) => issueKey(project, item) === key)?.issue_id
-        open(issue_id ? { kind: "issue", project_id, issue_id } : { kind: "unavailable" })
+        const issue_id = id ?? issues.allIssues.find((item) => issueKey(project, item) === key)?.issue_id
+        open(issue_id ? { kind: "issue", project_id, issue_id, issueKey: key } : { kind: "unavailable" })
     }
     const openEpic = (epic_id: string) => open({ kind: "epic", project_id, epic_id })
     const followLink = (event: MouseEvent) => {
@@ -127,7 +132,7 @@ function ProjectTab({ workspace, project, view, open, close, tabId, rename }: Pr
         if (route?.id === "/$workspace/issue/$key" && key) {
             if (link.hash.startsWith("#comment-") && issue && issueKey(project, issue) === key) return
             const { projectId, issueId } = link.dataset
-            if (projectId && issueId) open({ kind: "issue", project_id: projectId, issue_id: issueId })
+            if (projectId && issueId) open({ kind: "issue", project_id: projectId, issue_id: issueId, issueKey: key })
             else openIssue(key, issueId)
         } else if (key === project.key && epic_id) openEpic(epic_id)
         else if (key === project.key && release_id) open({ kind: "release", project_id, release_id })
@@ -218,11 +223,15 @@ function TrackerList({ workspace, project, view }: TrackerListProps) {
             <RemovableChips
                 aria-label="Issue filters"
                 className="px-3 py-1"
-                chips={trash ? [] : [
-                    ...(epic ? [{ id: "epic", label: epic.title }] : []),
-                    ...(blocked ? [{ id: "blocked", label: "Blocked" }] : []),
-                ]}
-                onRemove={(id) => id === "epic" ? setEpic(undefined) : setBlocked(false)}
+                chips={
+                    trash
+                        ? []
+                        : [
+                              ...(epic ? [{ id: "epic", label: epic.title }] : []),
+                              ...(blocked ? [{ id: "blocked", label: "Blocked" }] : []),
+                          ]
+                }
+                onRemove={(id) => (id === "epic" ? setEpic(undefined) : setBlocked(false))}
             />
             {trash ? (
                 <TrashedIssues workspace={workspace} project={project} search={search} />

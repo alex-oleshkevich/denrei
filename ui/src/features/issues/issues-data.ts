@@ -280,10 +280,11 @@ export function useProjectIssues(slug: string, project_id: string, release_id?: 
             loadIssueByKey: async (key: string) => {
                 const issue = await api<IssueData>(
                     "GET",
-                    `/api/workspaces/${encodeURIComponent(slug)}/issues/${key}`,
+                    `/api/workspaces/${encodeURIComponent(slug)}/issues/${encodeURIComponent(key)}`,
                     undefined,
                     getToken,
                 )
+                if (issue.project_id !== project_id) throw new Error("Issue not found")
                 issues.utils.writeUpsert(issue)
                 return issue
             },

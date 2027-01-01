@@ -31,7 +31,7 @@ export function TrashedIssues({ workspace, project, search, noMatch }: TrashedIs
                 code: key,
                 icon: <StatusIcon status={statusById.get(issue.status_id)} />,
                 deleted_at: issue.deleted_at ?? issue.updated_at,
-                link: <Link to="/$workspace/issue/$key" params={{ workspace, key }} />,
+                link: <Link to="/$workspace/issue/$key" params={{ workspace, key }} data-issue-id={issue.issue_id} />,
                 context: {
                     issue: {
                         ...issueCommandContext({ issue, key, pickers: [], openPicker: () => undefined }),

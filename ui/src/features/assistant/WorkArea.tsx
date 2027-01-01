@@ -22,11 +22,12 @@ import {
 import { type TrackerView, useWorkAreaRequests } from "@/features/sessions/sessions-data"
 import { assistantDraft, chatKeyOf, useAssistantChat } from "@/lib/assistant-store"
 import { UnsavedChanges, type UnsavedTabs } from "@/lib/use-unsaved-guard"
+import type { TrackerTarget } from "./TrackerTab"
 
 const PlanPage = lazy(() => import("@/features/plans/PlanPage").then(({ PlanPage }) => ({ default: PlanPage })))
 const TrackerTab = lazy(() => import("./TrackerTab"))
 
-type WorkTab = { id: string; tracker?: TrackerView; title?: string }
+type WorkTab = { id: string; tracker?: TrackerTarget; title?: string }
 
 function trackerId(view: TrackerView) {
     switch (view.kind) {
@@ -106,7 +107,7 @@ export function WorkArea({ workspace, session, ref, actions, newSession }: WorkA
 
     const focusTab = () =>
         requestAnimationFrame(() => bar.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus())
-    const open = (target: string | TrackerView) => {
+    const open = (target: string | TrackerTarget) => {
         const id = typeof target === "string" ? target : trackerId(target)
         const tracker = typeof target === "string" ? undefined : target
         setPicking(false)
