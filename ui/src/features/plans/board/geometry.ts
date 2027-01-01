@@ -90,6 +90,9 @@ export function freeSpot(box: Box, others: readonly Box[], side: "right" | "bott
     return spot
 }
 
+/** For what an arrow ties to a card: `clearRight` then keeps room for the arrow above and below it too. */
+export const withArrowRoom = (box: Box): Box => ({ ...box, y: box.y - ARROW_ROOM, h: box.h + 2 * ARROW_ROOM })
+
 /** `box`, moved right until it covers none of `others` and an arrow has room beside each. */
 export function clearRight(box: Box, others: readonly Box[]): Box {
     // The move lands exactly on the edge that is compared, so a fraction cannot make the same item hit again.

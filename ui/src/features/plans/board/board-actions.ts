@@ -36,6 +36,7 @@ import {
     roomOf,
     SCREEN_GAP,
     snap,
+    withArrowRoom,
 } from "./geometry"
 import { tidyBoard } from "./layout"
 
@@ -214,11 +215,16 @@ export function createBoardActions(board: Board, screens: BoardScreens) {
             const converted = idsOf(notes)
             const taken = items()
                 .filter((item) => item.kind !== "arrow" && item.kind !== "frame" && !converted.has(item.plan_item_id))
-                .map((item) => roomOf(item.kind, board.boxOfItem(item)))
+                .map((item) => ({ id: item.plan_item_id, box: roomOf(item.kind, board.boxOfItem(item)) }))
+            const arrows = items().filter(({ kind }) => kind === "arrow")
+            const isTied = (a: string, b: string) =>
+                arrows.some(({ from_id, to_id }) => (from_id === a && to_id === b) || (from_id === b && to_id === a))
             // Left to right, so that the cards keep the order of their notes.
-            for (const place of [...places].sort((a, b) => a.x - b.x)) {
-                place.x = clearRight(place, taken).x
-                taken.push(place)
+            const cards = places.map((place, index) => ({ place, id: notes[index]?.plan_item_id ?? "" }))
+            for (const { place, id } of cards.sort((a, b) => a.place.x - b.place.x)) {
+                const others = taken.map((other) => (isTied(id, other.id) ? withArrowRoom(other.box) : other.box))
+                place.x = clearRight(place, others).x
+                taken.push({ id, box: place })
             }
             const issueIds = new Map(notes.map((note, index) => [note.plan_item_id, places[index]?.plan_item_id ?? ""]))
             const issues = notes.map((note): PlanIssue => {
@@ -237,7 +243,7 @@ export function createBoardActions(board: Board, screens: BoardScreens) {
             const all = [...plan().issues.map((issue) => ({ ...issue, blocked_by: [...issue.blocked_by] })), ...issues]
             const blockersOf = new Map<string, string[]>()
             const kept: BoardItem[] = []
-            for (const arrow of items().filter(({ kind }) => kind === "arrow")) {
+            for (const arrow of arrows) {
                 const from = issueIds.get(arrow.from_id ?? "")
                 const to = issueIds.get(arrow.to_id ?? "")
                 if (!from && !to) continue
