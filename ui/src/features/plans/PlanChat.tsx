@@ -18,6 +18,7 @@ import {
     useAgentChoices,
     useSession,
 } from "@/features/sessions"
+import type { CarryTo } from "@/lib/carried-text"
 import { GrillCard } from "./grill/GrillCard"
 import { type RoundEnd, type RoundQuestion, usePlanRound } from "./grill/round-data"
 import { OutsideChanges } from "./OutsideChanges"
@@ -96,7 +97,7 @@ export type PlanChatProps = {
     ref?: Ref<SessionConversationHandle>
     sessionId: string | null
     projectId?: string
-    onStart: (input: NewSessionInput) => Promise<void>
+    onStart: (input: NewSessionInput, carryTo: CarryTo) => Promise<void>
     /** Brings the chat on the screen, for a command that writes in its message box. */
     onOpen: () => void
     /** Shows in the plan what a reply changed, while the chat covers the plan. */
@@ -185,8 +186,8 @@ function NewChat({ workspace, projectId, tab, selection, onSelect, onOpen, repli
                         agentsState={agentsState}
                         onRetryAgents={retry}
                         projectId={projectId}
-                        onStart={(input) =>
-                            onStart({ ...input, plan_item_ids: selection.map(({ item_id }) => item_id) })
+                        onStart={(input, carryTo) =>
+                            onStart({ ...input, plan_item_ids: selection.map(({ item_id }) => item_id) }, carryTo)
                         }
                     />
                 </div>

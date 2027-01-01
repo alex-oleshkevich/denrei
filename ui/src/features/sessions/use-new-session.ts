@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router"
 import { useWorkspaceProjects } from "@/features/projects"
+import type { CarryTo } from "@/lib/carried-text"
 import { type NewSessionInput, useAgentChoices, useStartSession } from "./sessions-data"
 
 export type NewSessionOptions = {
@@ -17,8 +18,9 @@ export function useNewSession(
     const { projects } = useWorkspaceProjects(workspace)
     const projectId = projects.find((project) => project.key === projectKey)?.project_id
 
-    const onStart = async (input: NewSessionInput) => {
+    const onStart = async (input: NewSessionInput, carryTo: CarryTo) => {
         const { session_id } = await startSession(input)
+        carryTo(session_id)
         await navigate({ to: chatRoute, params: { workspace, session_id } })
     }
 

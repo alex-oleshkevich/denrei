@@ -4,7 +4,7 @@ use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::CallToolResult;
 use rmcp::{schemars, tool, tool_router};
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::{
     Caller, Denrei, ToolError, ToolResult, clearable, invalid, invalid_cursor, not_found, page_limit, parse_id,
@@ -20,6 +20,8 @@ use crate::models::Page;
 
 const WIKI: &str = "wiki";
 const EDITS_PER_UPDATE: usize = 100;
+// A character is at most 6 bytes in JSON, so a full part leaves 11 KiB of an Assistant's result for the other fields.
+const BODY_PART_CHARS: usize = 20_000;
 
 async fn home_project_id(caller: &Caller, home: &str) -> Result<Option<Uuid>, ToolError> {
     match home {
@@ -72,15 +74,19 @@ async fn new_page_project_id(
     home_project_id(caller, home).await
 }
 
-async fn page_reply(caller: &Caller, page: &Page) -> ToolResult {
+async fn page_value(caller: &Caller, page: &Page) -> Result<Value, ToolError> {
     let children = page_children(caller.workspace_id, page.id).await?;
 
-    reply(json!({
+    Ok(json!({
         "page": page_summary(caller.workspace_id, page).await?,
         "body": page.body,
         "full_width": page.full_width,
         "children": children,
     }))
+}
+
+async fn page_reply(caller: &Caller, page: &Page) -> ToolResult {
+    reply(page_value(caller, page).await?)
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -101,6 +107,16 @@ struct PageSearchParams {
 struct PageIdParams {
     /// The page id: the last 36 characters of a page URL.
     page: String,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct PageGetParams {
+    /// The page id: the last 36 characters of a page URL.
+    page: String,
+    /// The character of the body to start at: the `next_offset` of the previous reply.
+    offset: Option<usize>,
+    /// The most characters of the body to return, at most 20000.
+    limit: Option<usize>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -201,13 +217,24 @@ impl Denrei {
     }
 
     #[tool(
-        description = "One page with its markdown body, its parent_id and its subpages in order.",
+        description = "One page with its markdown body, its parent_id and its subpages in order. If a long body is too large for one reply, read it in parts: give limit, then offset from next_offset until it is null. After you read only a part, change the body with edits, never with body.",
         annotations(read_only_hint = true)
     )]
-    async fn page_get(&self, Parameters(params): Parameters<PageIdParams>, caller: Caller) -> ToolResult {
+    async fn page_get(&self, Parameters(params): Parameters<PageGetParams>, caller: Caller) -> ToolResult {
         let page = page_in_scope(&caller, parse_id("page", &params.page)?).await?;
+        let mut value = page_value(&caller, &page).await?;
 
-        page_reply(&caller, &page).await
+        if params.offset.is_some() || params.limit.is_some() {
+            let offset = params.offset.unwrap_or_default();
+            let limit = params.limit.unwrap_or(BODY_PART_CHARS).clamp(1, BODY_PART_CHARS);
+            let body_length = page.body.chars().count();
+            let end = offset.saturating_add(limit);
+            value["body"] = json!(page.body.chars().skip(offset).take(limit).collect::<String>());
+            value["body_length"] = json!(body_length);
+            value["next_offset"] = json!((end < body_length).then_some(end));
+        }
+
+        reply(value)
     }
 
     #[tool(description = "Move a page and its subpages to the trash. They stay restorable for 30 days.")]
@@ -260,7 +287,7 @@ impl Denrei {
     }
 
     #[tool(
-        description = "Update a page; omitted fields stay as they are. Change the body with edits, which never conflict while people type. Replacing the whole body needs base_version."
+        description = "Update a page; omitted fields stay as they are. Change the body with edits, which never conflict while people type. Replacing the whole body needs base_version. After you read only a part of a body with page_get, use edits, never body."
     )]
     async fn page_update(&self, Parameters(params): Parameters<PageUpdateParams>, caller: Caller) -> ToolResult {
         let page_id = parse_id("page", &params.page)?;

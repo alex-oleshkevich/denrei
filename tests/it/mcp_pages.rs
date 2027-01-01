@@ -42,8 +42,10 @@ async fn a_page(app: &Application, token: &str, arguments: Value) -> String {
 
 // AC-18
 // GIVEN a write key
-// WHEN I call page_create {home: "wiki", title: "Runbook"}, page_get, then page_update with base_version 1
-// THEN page_get returns version 1 in the wiki and the update saves and returns 2
+// WHEN I call page_create {home: "wiki", title: "Runbook"}, page_get, page_update with base_version 1, then
+//      page_get with an offset and a limit
+// THEN page_get returns version 1 in the wiki, the update saves and returns 2, and the last call returns only
+//      those characters of the body, its length and the next offset
 #[laravel::test]
 async fn a_page_is_created_read_and_saved(app: Application) {
     let owner = a_user("owner@example.com").await;
@@ -65,10 +67,21 @@ async fn a_page_is_created_read_and_saved(app: Application) {
         &app,
         &token,
         "page_update",
-        json!({ "page": page_id, "base_version": 1, "body": "Restart the worker." }),
+        json!({ "page": page_id, "base_version": 1, "body": "Перезапустите воркер." }),
     )
     .await;
     assert_eq!(saved["structuredContent"]["page"]["version"], 2);
+
+    let part = tool(
+        &app,
+        &token,
+        "page_get",
+        json!({ "page": page_id, "offset": 14, "limit": 6 }),
+    )
+    .await;
+    assert_eq!(part["structuredContent"]["body"], "воркер");
+    assert_eq!(part["structuredContent"]["body_length"], 21);
+    assert_eq!(part["structuredContent"]["next_offset"], 20);
 }
 
 // AC-18

@@ -7,6 +7,7 @@ import { type ReactNode, Suspense, useRef, useState } from "react"
 import { CommandButton, commands, usePageCommandContext } from "@/commands"
 import { HotkeyHint } from "@/commands/HotkeyHint"
 import { assistantDraft, assistantStore, chatKeyOf, useAssistantChat, useIsAssistantOpen } from "@/lib/assistant-store"
+import { unsent } from "@/lib/carried-text"
 import { lazyPart } from "@/lib/lazy-part"
 
 const MAX_SELECTED_TEXT_CHARS = 20_000
@@ -63,6 +64,13 @@ export function AssistantDock({ workspace, projectId, subject, selectionWithin, 
     const setSessionId = (session_id: string | undefined) =>
         assistantStore.set({ chats: { ...assistantStore.get().chats, [chatKey]: session_id } })
     const requestFocus = () => setFocusRequest((count) => count + 1)
+    // The box is read when the send ends, so text typed since then stays, also in a box opened since then.
+    // `attached` is the value of the render that sent, so a selection added since then stays too.
+    const clearSent = (sent: string) => {
+        const draft = assistantDraft(chatKey)
+        draft.onChange(unsent(draft.text, sent))
+        setAttached((current) => (current === attached ? undefined : current))
+    }
     const close = () => {
         setAttached(undefined)
         assistantStore.set({ isOpen: false })
@@ -131,15 +139,11 @@ export function AssistantDock({ workspace, projectId, subject, selectionWithin, 
                         focusRequest={focusRequest}
                         canManageAgents={canManageAgents}
                         draft={assistantDraft(chatKey)}
-                        onStarted={(session_id) => {
-                            assistantDraft(chatKey).onChange("")
+                        onStarted={(session_id, sent) => {
+                            clearSent(sent)
                             setSessionId(session_id)
-                            setAttached(undefined)
                         }}
-                        onSent={() => {
-                            assistantDraft(chatKey).onChange("")
-                            setAttached(undefined)
-                        }}
+                        onSent={clearSent}
                         onNewChat={startNew}
                         onClose={close}
                     />
