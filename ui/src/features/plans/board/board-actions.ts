@@ -210,9 +210,11 @@ export function createBoardActions(board: Board, screens: BoardScreens) {
             const places = notes.map((note, index) =>
                 newItem("issue", {}, { x: note.x, y: note.y, ...CARD_SIZE }, top + index),
             )
+            // A card covers nothing that stays. Arrows follow their ends, and a frame is there to hold cards.
+            const converted = idsOf(notes)
             const taken = items()
-                .filter(({ kind }) => kind === "issue")
-                .map((card) => board.boxOfItem(card))
+                .filter((item) => item.kind !== "arrow" && item.kind !== "frame" && !converted.has(item.plan_item_id))
+                .map((item) => roomOf(item.kind, board.boxOfItem(item)))
             // Left to right, so that the cards keep the order of their notes.
             for (const place of [...places].sort((a, b) => a.x - b.x)) {
                 place.x = clearRight(place, taken).x
