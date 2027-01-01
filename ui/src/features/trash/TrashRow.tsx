@@ -4,10 +4,10 @@ import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import type { ComponentProps, ReactElement, ReactNode } from "react"
+import { type FocusedIdSetter, useRowFocus } from "@/commands"
 import { withContextMenu } from "@/hoc/withContextMenu"
 import { formatDate } from "@/lib/dates"
 import type { TrashItem } from "./TrashList"
-import { type FocusedIdSetter, useRowFocus } from "./use-row-focus"
 
 export type TrashRowData = {
     id: string
