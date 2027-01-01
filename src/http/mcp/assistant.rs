@@ -135,16 +135,16 @@ pub(crate) async fn call(
     prompt_entry_id: Uuid,
     name: &str,
     arguments: Value,
-) -> laravel::Result<Value> {
+) -> laravel::Result<(Value, bool)> {
     if !allowed(session, name) {
         return Err(laravel::abort(403));
     }
     // A delegate starts a build agent, and text the assistant reads must not be able to do that.
     let delegate = &arguments["delegate"];
     if matches!(name, "issue_create" | "issue_update") && !delegate.is_null() && delegate != "none" {
-        return Ok(json!(
-            "Only a person can delegate an issue to an agent. Nothing was changed. Ask them to set the delegate."
-        ));
+        let refusal =
+            "Only a person can delegate an issue to an agent. Nothing was changed. Ask them to set the delegate.";
+        return Ok((json!(refusal), true));
     }
     let projects = match session.plan_id.filter(|_| is_plan_tool(name)) {
         Some(plan_id) => plan_scope(session, plan_id, &arguments).await?,
@@ -174,5 +174,6 @@ pub(crate) async fn call(
     let bytes = to_bytes(Body::new(response.into_body()), usize::MAX).await?;
     let result: Value = serde_json::from_slice(&bytes)?;
     let result = result.get("result").ok_or_else(|| laravel::abort(502))?;
-    Ok(result.get("structuredContent").unwrap_or(&result["content"]).clone())
+    let content = result.get("structuredContent").unwrap_or(&result["content"]).clone();
+    Ok((content, result["isError"] == true))
 }

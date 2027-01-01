@@ -182,6 +182,10 @@ pub async fn send_with_search(
 ) -> laravel::Result<Response> {
     if let Some(search) = search.filter(|_| *can_search) {
         let mut searching = body.clone();
+        // OpenAI caps searches on the request, not on the tool. Our function tools do not count.
+        if search["type"] == "web_search" {
+            searching["max_tool_calls"] = json!(MAX_SEARCHES);
+        }
         match searching["tools"].as_array_mut() {
             Some(tools) => tools.push(search),
             None => searching["tools"] = json!([search]),
@@ -270,8 +274,6 @@ fn responses_body(body: &mut Value, messages: &[Value], tools: &[Value], effort:
     body["store"] = json!(false);
     body["include"] = json!(["reasoning.encrypted_content"]);
     body["input"] = Value::Array(input);
-    // Caps the searches. Our function tools do not count.
-    body["max_tool_calls"] = json!(MAX_SEARCHES);
     let tools: Vec<Value> = tools
         .iter()
         .map(|tool| {

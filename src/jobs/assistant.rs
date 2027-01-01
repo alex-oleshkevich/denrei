@@ -292,25 +292,27 @@ impl RunAssistant {
             if !Self::can_read_code(&session).await? {
                 return Err(laravel::abort(403));
             }
-            assistant_code::call(self.workspace_id, project_id, name, arguments).await
+            assistant_code::call(self.workspace_id, project_id, name, arguments)
+                .await
+                .map(|value| (value, false))
         } else if name == "web_fetch" {
-            Ok(web_fetch::call(&arguments).await)
+            Ok((web_fetch::call(&arguments).await, false))
         } else {
             if is_write {
                 self.mark_tool_write(prompt_id).await?;
             }
             assistant::call(&session, prompt_id, name, arguments).await
         };
-        let content = match result {
-            Ok(value) => value.to_string(),
-            Err(_) => "Tool unavailable or access denied.".to_owned(),
+        let (content, is_refused) = match result {
+            Ok((value, is_refused)) => (value.to_string(), is_refused),
+            Err(_) => ("Tool unavailable or access denied.".to_owned(), true),
         };
         if content.len() > MAX_TOOL_BYTES {
             // A model that is told to try again would make the change twice.
-            let note = if is_write {
-                "The change was saved. The reply was too large and is left out."
-            } else {
-                "Result too large. Narrow the request."
+            let note = match (is_write, is_refused) {
+                (true, false) => "The change was saved. The reply was too large and is left out.",
+                (true, true) => "The change was not saved. Read the item again before you retry.",
+                (false, _) => "Result too large. Narrow the request.",
             };
             return Ok(note.to_owned());
         }
