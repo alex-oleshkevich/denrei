@@ -7,6 +7,7 @@ import {
     type RefObject,
     useCallback,
     useContext,
+    useLayoutEffect,
     useRef,
     useState,
 } from "react"
@@ -18,6 +19,7 @@ const CLOSE_AT_SHEET_FRACTION = 1 / 3
 const FLICK_PX_PER_MS = 0.5
 const FLICK_WINDOW_MS = 100
 const FLICK_MAX_PAUSE_MS = 100
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)"
 const NO_DRAG_SELECTOR = "input, textarea, [contenteditable]:not([contenteditable='false']), [role='slider']"
 
 // Base UI places anchored popups with inline styles, so on phones the bottom-sheet placement overrides them with !important.
@@ -66,6 +68,64 @@ export function isFocusInMenu() {
     return focused === document.body || Boolean(focused?.closest('[role="menu"]'))
 }
 
+// A copy stands in for the removed popup: inert, without ids or roles, and gone after the exit.
+function slideAway(portal: HTMLElement) {
+    const sheet = portal.querySelector(".phone-sheet[data-open]")
+    if (!portal.isConnected || !sheet || !window.matchMedia(MOBILE_QUERY).matches) return
+
+    const copy = portal.cloneNode(true) as HTMLElement
+    const originals = portal.querySelectorAll("*")
+    const moving: HTMLElement[] = []
+    const scrolled: { element: HTMLElement; top: number; left: number }[] = []
+    copy.querySelectorAll<HTMLElement>("*").forEach((element, index) => {
+        const original = originals[index] as Element
+        if (original.scrollTop || original.scrollLeft)
+            scrolled.push({ element, top: original.scrollTop, left: original.scrollLeft })
+        if (element.matches(".phone-sheet, .phone-backdrop")) {
+            const { transform, opacity } = getComputedStyle(original)
+            Object.assign(element.style, { transition: "none", transform, opacity })
+            moving.push(element)
+        }
+        for (const name of ["id", "name", "role", "data-starting-style", "data-dragging"]) element.removeAttribute(name)
+        if (element.hasAttribute("data-open")) {
+            element.removeAttribute("data-open")
+            element.style.animationFillMode = "forwards"
+            element.setAttribute("data-closed", "")
+        }
+    })
+    copy.removeAttribute("id")
+    copy.inert = true
+    copy.setAttribute("aria-hidden", "true")
+    portal.after(copy)
+    for (const { element, top, left } of scrolled) element.scrollTo({ top, left, behavior: "instant" })
+
+    queueMicrotask(() => {
+        // StrictMode and Suspense run the cleanup while the popup stays.
+        if (sheet.isConnected) return copy.remove()
+        // The exit starts from the styles flushed here.
+        copy.getBoundingClientRect()
+        for (const element of moving) {
+            for (const property of ["transition", "transform", "opacity"]) element.style.removeProperty(property)
+            element.setAttribute("data-ending-style", "")
+        }
+        const exits = moving.flatMap((element) => element.getAnimations())
+        Promise.allSettled(exits.map((exit) => exit.finished)).then(() => copy.remove())
+    })
+}
+
+/** For a popup portal's `ref`: a sheet that its owner unmounts while it is open still slides away. */
+export function useSlideAway() {
+    const portal = useRef<HTMLDivElement>(null)
+    // A layout cleanup of the portal's parent runs before React takes any of the popup out of the document.
+    useLayoutEffect(
+        () => () => {
+            if (portal.current) slideAway(portal.current)
+        },
+        [],
+    )
+    return portal
+}
+
 function isScrolled(target: Element, sheet: Element) {
     for (let element: Element | null = target; element; element = element.parentElement) {
         if (element.scrollTop > 0) return true
@@ -75,7 +135,13 @@ function isScrolled(target: Element, sheet: Element) {
 }
 
 function listenForSwipe(sheet: HTMLElement, close: () => void) {
-    let touched: { x: number; y: number; trail: { y: number; time: number }[]; isDragging: boolean } | null = null
+    let touched: {
+        x: number
+        y: number
+        trail: { y: number; time: number }[]
+        isDragging: boolean
+        isStill: boolean
+    } | null = null
 
     const release = () => {
         delete sheet.dataset.dragging
@@ -99,6 +165,7 @@ function listenForSwipe(sheet: HTMLElement, close: () => void) {
                   y: touch.clientY,
                   trail: [{ y: touch.clientY, time: event.timeStamp }],
                   isDragging: false,
+                  isStill: window.matchMedia(REDUCED_MOTION_QUERY).matches,
               }
             : null
     }
@@ -123,7 +190,7 @@ function listenForSwipe(sheet: HTMLElement, close: () => void) {
         if (!touched.isDragging && distance < DRAG_SLOP_PX) return
         touched.isDragging = true
         sheet.dataset.dragging = ""
-        sheet.style.setProperty("--sheet-drag", `${Math.max(0, distance)}px`)
+        if (!touched.isStill) sheet.style.setProperty("--sheet-drag", `${Math.max(0, distance)}px`)
     }
 
     const end = (event: TouchEvent) => {
@@ -200,7 +267,7 @@ export function KeyboardInset({ children }: KeyboardInsetProps) {
 const InsideMobileSheet = createContext(false)
 
 export type MobileSheetPortalProps = {
-    portal: ComponentType<{ children?: ReactNode; render?: ReactElement }>
+    portal: ComponentType<{ children?: ReactNode; render?: ReactElement; ref?: RefObject<HTMLDivElement | null> }>
     backdrop: ComponentType<{ className?: string }>
     landmarkLabel?: string
     children: ReactNode
@@ -210,8 +277,9 @@ export type MobileSheetPortalProps = {
 export function MobileSheetPortal({ portal: Portal, backdrop: Backdrop, landmarkLabel, children }: MobileSheetPortalProps) {
     const nested = useContext(InsideMobileSheet)
     const landmark = landmarkLabel ? <section aria-label={landmarkLabel} /> : undefined
+    const portal = useSlideAway()
     return (
-        <Portal render={landmark}>
+        <Portal ref={portal} render={landmark}>
             <InsideMobileSheet value={true}>
                 {!nested && <Backdrop className={`fixed inset-0 z-50 touch-none md:hidden ${mobileSheetBackdrop}`} />}
                 <KeyboardInset>{children}</KeyboardInset>

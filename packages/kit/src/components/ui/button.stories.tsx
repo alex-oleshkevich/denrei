@@ -68,15 +68,14 @@ export const States = meta.story({
     ),
 })
 
-// The press forms show only without hover: emulate a phone in the browser's device toolbar.
+// As a finger leaves them while it is down.
 export const Press = meta.story({
-    parameters: { pseudo: { active: ["#press-shrink", "#press-row"] } },
     render: (args) => (
         <div className="flex max-w-sm flex-col items-start gap-2">
-            <Button {...args} id="press-shrink">
+            <Button {...args} data-press="on">
                 Pressed button
             </Button>
-            <ListRow id="press-row" selected className="w-full">
+            <ListRow id="press-row" data-press="on" selected className="w-full">
                 <RowTitleLink link={<a href="#press-row" />}>Pressed row, selected</RowTitleLink>
             </ListRow>
         </div>
