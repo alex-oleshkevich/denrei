@@ -6,7 +6,7 @@ use laravel::queue::{Queueable, job};
 use laravel::str::{Uuid, uuid7};
 use serde_json::{Value, json};
 
-use crate::actions::agent_sessions::{entry_change, find_session, session_change, waiting_prompts};
+use crate::actions::agent_sessions::{entry_change, find_session, page_note, session_change, waiting_prompts};
 use crate::actions::agents::{agent_setting, find_active_agent};
 use crate::actions::members::lock_workspace;
 use crate::actions::plans::note::{plan_note, references_note, selection_note};
@@ -248,10 +248,9 @@ impl RunAssistant {
             let selected: Vec<String> = serde_json::from_value(entry.body["plan_item_ids"].clone()).unwrap_or_default();
             let text = entry.body["text"].as_str().or_else(|| entry.body["question"].as_str());
             let text = text.unwrap_or_default();
-            let content = match selection_note(&selected) {
-                Some(note) => format!("{note}\n\n{text}"),
-                None => text.to_owned(),
-            };
+            let notes = [selection_note(&selected), page_note(&entry.body)];
+            let content: Vec<String> = notes.into_iter().flatten().chain([text.to_owned()]).collect();
+            let content = content.join("\n\n");
             messages.push(json!({"role":role,"content":content}));
         }
         Ok(messages)
@@ -350,10 +349,13 @@ impl RunAssistant {
                     Ok(value) => value.to_string(),
                     Err(_) => "Tool unavailable or access denied.".to_owned(),
                 };
-                let content = if content.len() > MAX_TOOL_BYTES {
-                    "Result too large. Narrow the request."
-                } else {
+                let content: &str = if content.len() <= MAX_TOOL_BYTES {
                     &content
+                } else if assistant::writes(name) {
+                    // A model that is told to try again would make the change twice.
+                    "The reply was too large to read. Read the item to see if the change was saved before you retry."
+                } else {
+                    "Result too large. Narrow the request."
                 };
                 messages.push(json!({"role":"tool","tool_call_id":call["id"],"content":content}));
             }

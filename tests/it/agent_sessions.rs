@@ -314,6 +314,87 @@ async fn an_assistant_asks_and_the_starter_gets_an_email(app: Application) {
     queue.assert_pushed_where::<EmailAgentStopped>(|job| job.session_id == session_id);
 }
 
+// The model learns which page a message is about, and only from the workspace of that page.
+// GIVEN an Assistant in "acme", a page of "acme" and a page of "globex"
+// WHEN a member of "acme" asks about the page of "globex"
+// THEN the reply is 422 on page_id
+// WHEN they ask about the page of "acme" with the selected text "Ship it"
+// THEN the model gets the page id and "Ship it" before the message, also on a follow-up
+// AND the chat shows the message alone
+#[laravel::test(app = app_allowing_private_urls)]
+async fn an_assistant_learns_the_page_and_selection_of_its_workspace_only(app: Application) {
+    let _queue = queue::fake();
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    a_workspace(&ada, "globex").await;
+    let mut page_ids = Vec::new();
+    for slug in ["acme", "globex"] {
+        let page = app
+            .post(format!("/api/workspaces/{slug}/pages"))
+            .acting_as(&ada)
+            .json(json!({"title":"Release checklist"}))
+            .await
+            .assert_created()
+            .json();
+        page_ids.push(page["page_id"].as_str().expect("a page id").to_owned());
+    }
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
+    let base = format!("http://{}/v1", listener.local_addr().expect("an address"));
+    let page_id = page_ids[0].clone();
+    let handler = move |Json(request): Json<Value>| async move {
+        let asked = request["messages"]
+            .as_array()
+            .and_then(|messages| messages.last())
+            .and_then(|message| message["content"].as_str())
+            .expect("a message");
+        assert!(asked.contains(&page_id));
+        assert!(asked.contains("\"Ship it\""));
+        assert!(asked.ends_with("Make this shorter"));
+        "data: {\"choices\":[{\"delta\":{\"content\":\"Done\"}}]}\n\ndata: [DONE]\n\n".to_owned()
+    };
+    let server = Router::new().route("/v1/chat/completions", post(handler));
+    tokio::spawn(async move { axum::serve(listener, server).await });
+    let agent = an_assistant(&app, &ada, &base).await;
+    let ask = |page_id: &str| {
+        app.post(sessions_url("acme")).acting_as(&ada).json(json!({
+            "text":"Make this shorter",
+            "file_ids":[],
+            "agent_id":agent["user_id"],
+            "page_id":page_id,
+            "selected_text":"Ship it",
+        }))
+    };
+
+    ask(&page_ids[1])
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["page_id"]);
+    let session = ask(&page_ids[0]).await.assert_created().json();
+    let session_id = session_row(&session).await.id;
+    let turn = || RunAssistant {
+        workspace_id: acme.id,
+        session_id,
+    };
+    turn().handle().await.expect("the first turn");
+    app.post(format!("{}/messages", session_target(&session)))
+        .acting_as(&ada)
+        .json(json!({"text":"Make this shorter","file_ids":[],"page_id":page_ids[0],"selected_text":"Ship it"}))
+        .await
+        .assert_status(202);
+    turn().handle().await.expect("the second turn");
+
+    let detail = app
+        .get(session_target(&session))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(detail["entries"][0]["text"], "Make this shorter");
+    assert_eq!(detail["entries"][0].get("selected_text"), None);
+    assert_eq!(detail["entries"][3]["text"], "Done");
+}
+
 // GIVEN an agent with a runner that is offline
 // WHEN a member starts a session with a multi-line prompt and then lists and opens it
 // THEN the session is created with the first line as its title and a queued prompt entry,
