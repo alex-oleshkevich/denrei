@@ -10,7 +10,8 @@ export const OFFLINE_AFTER_MS = 5000
 type LiveModel = {
     queryKey: readonly unknown[]
     ignores?: (changes: Change[]) => boolean
-    apply: (changes: Change[]) => Promise<void>
+    /** A model that cannot show its rows at once gives `holdBack` the promise of the moment they show. */
+    apply: (changes: Change[], holdBack: (shown: Promise<unknown>) => void) => Promise<void>
 }
 
 type ConnectOptions = {
@@ -114,8 +115,11 @@ export function createLiveSync({
         const batchGeneration = generation
         pending = []
         // Marked before the changes reach the screen, so each row knows the writer when it renders them. The writes
-        // below run in microtasks, so at the next frame they have rendered.
-        scheduleFrame(markAgentChanges(batch))
+        // below run in microtasks, so by the next frame they have rendered, except the rows that a model holds back.
+        const settle = markAgentChanges(batch)
+        const held: Promise<unknown>[] = []
+        const holdBack = (shown: Promise<unknown>) => void held.push(shown)
+        scheduleFrame(() => void Promise.allSettled(held).then(() => scheduleFrame(settle)))
         const byModel = new Map<string, Change[]>()
         for (const change of batch.flatMap((frame) => frame.changes)) {
             const changes = byModel.get(change.model)
@@ -135,7 +139,7 @@ export function createLiveSync({
                                 dirtyQueries.add(JSON.stringify(entry.queryKey))
                             }
                             await Promise.resolve()
-                                .then(() => entry.apply(changes))
+                                .then(() => entry.apply(changes, holdBack))
                                 .catch(() => queryClient.refetchQueries({ queryKey: entry.queryKey, exact: true }))
                         }),
                     )
