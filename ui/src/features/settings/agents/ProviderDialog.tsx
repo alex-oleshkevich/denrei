@@ -73,7 +73,16 @@ export function ProviderDialog({ onClose, onSave, provider }: ProviderDialogProp
             )}
             {isCompatible && (
                 <form.AppField name="base_url">
-                    {(field) => <field.TextField label="Base URL" type="url" maxLength={MAX_URL} />}
+                    {(field) => (
+                        <field.TextField
+                            label="Base URL"
+                            type="url"
+                            maxLength={MAX_URL}
+                            description={
+                                provider ? "A new address turns off code access for its Assistants." : undefined
+                            }
+                        />
+                    )}
                 </form.AppField>
             )}
             <form.AppField name="api_key">
