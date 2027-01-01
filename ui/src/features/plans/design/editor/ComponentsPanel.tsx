@@ -126,7 +126,7 @@ function ChoiceButton({ choice, isFirst, onAdd, onEditComponent }: ChoiceButtonP
                 onClick={() => onAdd(type)}
                 onPointerDown={(event) => dragPart(editor, event, { kind: "new", type, label, source: type })}
                 className={cn(
-                    "flex min-h-8 w-full min-w-0 cursor-grab touch-manipulation select-none items-center gap-2 rounded-md px-1.5 text-left text-fg-secondary text-ui outline-none hover:bg-hover hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus max-md:min-h-touch",
+                    "press-row flex min-h-8 w-full min-w-0 cursor-grab touch-manipulation select-none items-center gap-2 rounded-md px-1.5 text-left text-fg-secondary text-ui outline-none hover:bg-hover hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus max-md:min-h-touch",
                     own && "pr-9",
                     isDragging && "opacity-50",
                 )}

@@ -332,7 +332,7 @@ export function SecretDialog({ options, secret, onSave, onClose }: SecretDialogP
                     // biome-ignore lint/a11y/noLabelWithoutControl: Base UI renders the control inside the label
                     <label
                         key={agent.user_id}
-                        className="flex min-h-control items-center gap-2 text-fg-primary text-ui"
+                        className="press-row flex min-h-control items-center gap-2 text-fg-primary text-ui"
                     >
                         <Checkbox
                             label={agent.name}

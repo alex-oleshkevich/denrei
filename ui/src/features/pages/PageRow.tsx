@@ -71,7 +71,7 @@ function PageRowView({
                                 aria-label={`${expanded ? "Collapse" : "Expand"} ${title}`}
                                 aria-expanded={expanded}
                                 onClick={() => onToggleExpand?.(page.page_id)}
-                                className="relative z-[1] -ml-2 grid h-touch w-8 shrink-0 place-items-center rounded-md text-fg-tertiary"
+                                className="press-shrink relative z-[1] -ml-2 grid h-touch w-8 shrink-0 place-items-center rounded-md text-fg-tertiary"
                             >
                                 <ChevronRight className={cn("size-4", expanded && "rotate-90")} />
                             </button>
@@ -114,7 +114,7 @@ function PageRowView({
                         aria-label={`${expanded ? "Collapse" : "Expand"} ${title}`}
                         aria-expanded={expanded}
                         onClick={() => onToggleExpand?.(page.page_id)}
-                        className="relative z-[1] grid size-5 shrink-0 place-items-center rounded-md text-fg-tertiary hover:bg-band hover:text-fg-primary"
+                        className="press-shrink relative z-[1] grid size-5 shrink-0 place-items-center rounded-md text-fg-tertiary hover:bg-band hover:text-fg-primary"
                     >
                         <ChevronRight className={cn("size-3.5", expanded && "rotate-90")} />
                     </button>

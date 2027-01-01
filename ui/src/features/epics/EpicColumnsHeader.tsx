@@ -22,7 +22,7 @@ export const EpicColumnsHeader = memo(function EpicColumnsHeader({ orderBy, onOr
             aria-pressed={orderBy === order}
             onClick={() => onOrder(order)}
             className={cn(
-                "flex items-center gap-1 whitespace-nowrap rounded-md hover:text-fg-secondary",
+                "press-shrink flex items-center gap-1 whitespace-nowrap rounded-md hover:text-fg-secondary",
                 orderBy === order && "text-fg-secondary",
                 className,
             )}

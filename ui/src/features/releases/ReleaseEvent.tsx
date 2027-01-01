@@ -89,7 +89,7 @@ export function ReleaseEvent({ event, people, releases, apps, linkTo, defaultOpe
                 type="button"
                 aria-expanded={isExpanded}
                 onClick={() => setExpanded(!isExpanded)}
-                className="inline-flex items-center gap-0.5 rounded-sm text-fg-secondary outline-none hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus"
+                className="press-shrink inline-flex items-center gap-0.5 rounded-sm text-fg-secondary outline-none hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus"
             >
                 {count} issues
                 <ChevronRight

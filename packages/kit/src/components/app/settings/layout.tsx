@@ -178,7 +178,7 @@ export function SettingsRow({
         props: {
             ...props,
             className: cn(
-                "flex min-h-14 items-center gap-3 p-4",
+                "press-row flex min-h-14 items-center gap-3 p-4",
                 render &&
                     "w-full text-left outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:bg-band focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset",
                 className,

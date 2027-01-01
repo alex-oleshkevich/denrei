@@ -1,6 +1,7 @@
 import { PlusIcon, Trash2Icon } from "lucide-react"
 import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
+import { ListRow, RowTitleLink } from "../app/list"
 import { Button } from "./button"
 
 const meta = preview.meta({
@@ -63,6 +64,20 @@ export const States = meta.story({
             <Button {...args} id="state-active">
                 Active
             </Button>
+        </div>
+    ),
+})
+
+// As a finger leaves them while it is down.
+export const Press = meta.story({
+    render: (args) => (
+        <div className="flex max-w-sm flex-col items-start gap-2">
+            <Button {...args} data-press="on">
+                Pressed button
+            </Button>
+            <ListRow id="press-row" data-press="on" selected className="w-full">
+                <RowTitleLink link={<a href="#press-row" />}>Pressed row, selected</RowTitleLink>
+            </ListRow>
         </div>
     ),
 })
