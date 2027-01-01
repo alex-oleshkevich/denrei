@@ -287,10 +287,9 @@ impl RunAssistant {
     }
 
     async fn can_read_code(session: &AgentSession) -> laravel::Result<bool> {
-        Ok(session.project_id.is_some()
-            && agent_setting(session.workspace_id, session.agent_id)
-                .await?
-                .is_some_and(|s| s.can_read_code && s.provider_id == session.provider_id))
+        Ok(agent_setting(session.workspace_id, session.agent_id)
+            .await?
+            .is_some_and(|s| s.can_read_code && s.provider_id == session.provider_id))
     }
 
     /// What the model reads back for one of its tool calls.
@@ -306,11 +305,10 @@ impl RunAssistant {
             .ok_or_else(|| laravel::abort(404))?;
         let is_write = assistant::writes(name)?;
         let result = if name.starts_with("repository_") {
-            let project_id = session.project_id.ok_or_else(|| laravel::abort(403))?;
             if !Self::can_read_code(&session).await? {
                 return Err(laravel::abort(403));
             }
-            assistant_code::call(self.workspace_id, project_id, name, arguments)
+            assistant_code::call(&session, prompt_id, name, arguments)
                 .await
                 .map(|value| (value, false))
         } else if name == "web_fetch" {
