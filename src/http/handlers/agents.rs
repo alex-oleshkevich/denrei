@@ -258,7 +258,7 @@ async fn save_settings(
             .await?
             .is_some_and(|saved| saved.can_read_code && saved.provider_id == Some(id));
         if can_read_code && !is_granted && (code_provider_id != Some(id) || provider.base_url != code_base_url) {
-            invalid!(can_read_code => "The provider changed. Check it and allow code access again.");
+            invalid!(can_read_code => "Code access changed. Check the provider and allow it again.");
         }
     } else if can_read_code {
         invalid!(can_read_code => "Only assistants can use this setting.");

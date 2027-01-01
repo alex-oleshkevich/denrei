@@ -80,7 +80,8 @@ export function NewAgentDialog({
             model: settings?.model ?? "",
             effort: settings?.effort ?? "",
             can_read_code: String(settings?.can_read_code ?? false),
-            code_provider_id: (settings?.can_read_code && settings.provider_id) || "",
+            // Only the switch names a recipient, so a save from a stale dialog cannot restore withdrawn access.
+            code_provider_id: "",
             code_base_url: settings?.code_base_url ?? "",
         },
         submit: async ({ name, provider_id, model, effort, can_read_code, code_provider_id, code_base_url }) => {
