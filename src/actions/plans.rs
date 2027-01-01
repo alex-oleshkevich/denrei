@@ -383,11 +383,29 @@ async fn ensure_can_move(
     Ok(())
 }
 
+pub(crate) async fn pin_waiting_prompts(plan: &Plan) -> laravel::Result<()> {
+    let workspace_id = plan.workspace_id;
+    let plan_id = plan.id;
+    let project_id = plan.project_id;
+    db::query!(
+        "UPDATE session_entries e SET body = e.body || jsonb_build_object('plan_project_id', {project_id}::uuid)
+         FROM agent_sessions s
+         WHERE s.workspace_id = {workspace_id} AND s.plan_id = {plan_id} AND s.provider_id IS NOT NULL
+           AND e.workspace_id = s.workspace_id AND e.session_id = s.id AND e.kind = 'prompt' AND e.sent_at IS NULL
+           AND e.body -> 'plan_project_id' IS NULL"
+    )
+    .statement()
+    .await?;
+
+    Ok(())
+}
+
 /// Runner chats follow the plan's repository. An Assistant keeps its conversation scope.
 async fn move_plan(tx: &mut Transaction<'_>, plan: &mut Plan, project_id: Uuid) -> laravel::Result<()> {
     if plan.project_id == Some(project_id) {
         return Ok(());
     }
+    pin_waiting_prompts(plan).await?;
     // A removed row keeps its link for Undo, but not to an epic of a project the plan leaves.
     PlanItem::query()
         .filter(PlanItem::plan_id.eq(plan.id) & PlanItem::deleted_at.is_not_null())

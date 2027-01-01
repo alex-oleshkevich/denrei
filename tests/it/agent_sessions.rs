@@ -14,6 +14,7 @@ use app::models::{
     SteerState, User, UserKind, Workspace,
 };
 use app::runner::{AgentChoice, AgentOptions, RunnerKey, RunnerRegistry};
+use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Json, Router};
@@ -28,6 +29,7 @@ use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use roster::{a_user, a_workspace, join, last_sync_id};
 use serde_json::{Value, json};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::net::TcpListener;
 
@@ -156,11 +158,9 @@ async fn an_assistant_cannot_run_again_after_attempting_a_write(app: Application
     a_project(&app, "acme", &ada, "PAY").await;
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
     let base = format!("http://{}/v1", listener.local_addr().expect("an address"));
-    let handler = |Json(request): Json<Value>| async move {
+    let handler = |State(started): State<Arc<AtomicBool>>, Json(request): Json<Value>| async move {
         let messages = request["messages"].as_array().expect("messages");
-        if messages.iter().filter(|message| message["role"] == "user").count() == 1
-            || messages.last().expect("a message")["role"] == "tool"
-        {
+        if !started.swap(true, Ordering::Relaxed) || messages.last().expect("a message")["role"] == "tool" {
             return (StatusCode::BAD_GATEWAY, String::new());
         }
         let args = json!({"project":"PAY","text":"Use euros.","kind":"decision"});
@@ -168,7 +168,9 @@ async fn an_assistant_cannot_run_again_after_attempting_a_write(app: Application
         let event = json!({"choices":[{"delta":{"tool_calls":[call]}}]});
         (StatusCode::OK, format!("data: {event}\n\ndata: [DONE]\n\n"))
     };
-    let server = Router::new().route("/v1/chat/completions", post(handler));
+    let server = Router::new()
+        .route("/v1/chat/completions", post(handler))
+        .with_state(Arc::new(AtomicBool::new(false)));
     tokio::spawn(async move { axum::serve(listener, server).await });
 
     let agent = an_assistant(&app, &ada, &base).await;
@@ -187,6 +189,19 @@ async fn an_assistant_cannot_run_again_after_attempting_a_write(app: Application
     let retry = format!("{}/run-again", session_target(&session));
     run().handle().await.expect("fail before writing");
     app.post(&retry).acting_as(&ada).await.assert_no_content();
+    let entries = app
+        .get(session_target(&session))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+    let queued = entries["entries"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .find(|entry| entry["is_queued"] == true)
+        .expect("a queued prompt");
+    assert_eq!(queued["entry_id"], session["prompt_entry_id"]);
     run().handle().await.expect("fail after writing");
 
     assert_eq!(session_row(&session).await.status, SessionStatus::Error);
@@ -317,6 +332,12 @@ async fn an_assistant_attaches_and_draws_on_one_plan_in_the_same_turn(app: Appli
         .json();
     let session_id = session_row(&session).await.id;
     let url = session_target(&session);
+    let send = |text| {
+        app.post(format!("{url}/messages"))
+            .acting_as(&ada)
+            .json(json!({"text":text,"file_ids":[]}))
+    };
+    let before_attach = send("Add an error state").await.assert_status(202).json();
     RunAssistant {
         workspace_id: acme.id,
         session_id,
@@ -339,6 +360,18 @@ async fn an_assistant_attaches_and_draws_on_one_plan_in_the_same_turn(app: Appli
         .json();
     assert_eq!(replies[0]["prompt_entry_id"], prompt["entry_id"]);
     assert_eq!(replies[0]["board_item_ids"].as_array().expect("board items").len(), 1);
+    let after_attach = send("Add a loading state").await.assert_status(202).json();
+    let other = a_project(&app, "acme", &ada, "WEB").await;
+    app.patch(format!("/api/workspaces/acme/plans/{plan_id}"))
+        .acting_as(&ada)
+        .json(json!({"project_id":other["project_id"]}))
+        .await
+        .assert_ok();
+    for entry in [before_attach, after_attach] {
+        let entry_id: Uuid = serde_json::from_value(entry["entry_id"].clone()).expect("prompt id");
+        let queued = SessionEntry::find_or_fail(entry_id).await.expect("queued prompt");
+        assert_eq!(queued.body["plan_project_id"], project["project_id"]);
+    }
 }
 
 // GIVEN an Assistant that Ada mentioned on PAY-1

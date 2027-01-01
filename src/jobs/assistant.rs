@@ -11,7 +11,7 @@ use crate::actions::agents::{agent_setting, find_active_agent};
 use crate::actions::loops::today_in_timezone;
 use crate::actions::members::lock_workspace;
 use crate::actions::plans::note::{message_note, plan_note, references_note, selection_note};
-use crate::actions::plans::{find_plan, insert_draft, plan_change};
+use crate::actions::plans::{find_plan, insert_draft, pin_waiting_prompts, plan_change};
 use crate::actions::projects::{ProjectScope, find_project};
 use crate::actions::references::plan_references;
 use crate::actions::session_questions::resting_status;
@@ -241,6 +241,7 @@ impl RunAssistant {
             body["attached_plan_id"] = json!(plan.id);
             update!(prompt { body }).await?;
             update!(session { plan_id: Some(plan.id) }).await?;
+            pin_waiting_prompts(&plan).await?;
             record_change(
                 tx,
                 workspace_id,

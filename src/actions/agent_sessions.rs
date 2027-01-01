@@ -25,8 +25,8 @@ use crate::actions::session_questions::{has_open_question, open_question, restin
 use crate::http::github::GithubPullRequest;
 use crate::jobs::assistant::RunAssistant;
 use crate::models::{
-    AgentSession, AgentSetting, File, Issue, Plan, Runner, SessionEntry, SessionEntryKind, SessionStatus, SteerState,
-    User, UserKind, Workspace,
+    AgentSession, AgentSetting, File, Issue, Runner, SessionEntry, SessionEntryKind, SessionStatus, SteerState, User,
+    UserKind, Workspace,
 };
 use crate::runner::{AgentChoice as Choice, AgentOptions, RunnerKey, RunnerRegistry, notify_runner};
 use crate::sync::{Action, Change, record_change};
@@ -1286,18 +1286,10 @@ pub(crate) async fn insert_prompt(
     workspace_id: Uuid,
     session: &AgentSession,
     user_id: Uuid,
-    mut body: Value,
+    body: Value,
     queue_position: i32,
     steer: Option<SteerState>,
 ) -> laravel::Result<SessionEntry> {
-    if session.provider_id.is_some()
-        && let Some(plan_id) = session.plan_id
-        && body.get("plan_project_id").is_none()
-        && let Some(plan) = Plan::first_where(Plan::workspace_id.eq(workspace_id) & Plan::id.eq(plan_id)).await?
-    {
-        body["plan_project_id"] = json!(plan.project_id);
-    }
-
     let entry = create!(SessionEntry {
         workspace_id,
         session_id: session.id,
