@@ -16,6 +16,8 @@ export type AgentSettings = {
     model: string | null
     effort: string | null
     can_read_code: boolean
+    /** The provider address that the code access is given for. */
+    code_base_url?: string | null
 }
 
 export type ProviderModels = (providerId: string) => UseQueryOptions<RunnerChoice["models"]>
