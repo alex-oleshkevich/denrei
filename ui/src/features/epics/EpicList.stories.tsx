@@ -49,6 +49,15 @@ export const Many = meta.story({
 })
 
 export const Narrow = meta.story({
+    args: {
+        epics: [
+            sampleEpic({
+                epic_id: "mobile-rollout",
+                title: "Coordinate the mobile rollout with the support and infrastructure teams",
+            }),
+            ...sampleEpics.slice(1),
+        ],
+    },
     decorators: [
         (Story) => (
             <div className="@container/panel flex h-[640px] w-[375px] flex-col">

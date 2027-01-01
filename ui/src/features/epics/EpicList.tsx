@@ -80,13 +80,16 @@ export function EpicList({
                 )
             }
         >
-            <EpicColumnsHeader
-                orderBy={search.orderBy ?? "target"}
-                onOrder={(order: EpicOrder) =>
-                    onSearchChange({ ...search, orderBy: order === "target" ? undefined : order })
-                }
-            />
-            <List aria-label="Epics" className="min-h-0 flex-1 overflow-auto">
+            <List
+                aria-label="Epics"
+                className="min-h-0 min-w-0 flex-1 scroll-pt-band overflow-auto @max-md/panel:scroll-pt-0 max-md:scroll-pt-0"
+            >
+                <EpicColumnsHeader
+                    orderBy={search.orderBy ?? "target"}
+                    onOrder={(order: EpicOrder) =>
+                        onSearchChange({ ...search, orderBy: order === "target" ? undefined : order })
+                    }
+                />
                 {shown.map((epic) => (
                     <EpicRow
                         key={epic.epic_id}
