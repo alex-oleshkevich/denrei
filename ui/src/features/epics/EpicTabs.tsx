@@ -128,7 +128,7 @@ const EpicFeed = memo(function EpicFeed({ workspace, project, epicId, viewer, is
         epicId,
         isShown,
     )
-    const { pages } = useEpicPages(workspace, project_id, epicId)
+    const { pages } = useEpicPages(workspace, project_id, epicId, isShown)
 
     return (
         <EpicActivity
