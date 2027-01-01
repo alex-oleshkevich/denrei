@@ -16,7 +16,8 @@ export type AgentSettings = {
     model: string | null
     effort: string | null
     can_read_code: boolean
-    /** The provider address that the code access is given for. */
+    /** The provider and address that new code access is given for. */
+    code_provider_id?: string | null
     code_base_url?: string | null
 }
 
