@@ -74,7 +74,7 @@ export function createWorkspaceCollection<T extends object>({
         model,
         {
             queryKey,
-            apply: async (changes, holdBack) => {
+            apply: async (changes) => {
                 // TanStack DB rejects the whole batch on a duplicate key or a delete of a row it does not hold
                 const effective = lastChangePerId(changes.filter(hasEffect))
                 collection.utils.writeBatch(() => {
@@ -91,9 +91,6 @@ export function createWorkspaceCollection<T extends object>({
                         else write(change)
                     }
                 })
-                // While an optimistic update saves, the collection keeps these rows as its last pending transaction.
-                const pending = collection._state.pendingSyncedTransactions.at(-1)
-                if (pending) holdBack(pending.applied.promise)
             },
         },
         scope,
