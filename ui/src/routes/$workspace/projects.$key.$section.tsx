@@ -15,6 +15,7 @@ import {
     ProjectIssues,
     parseIssueViewSearch,
     projectLabels,
+    TrashedIssues,
     useWorkspaceLabels,
     useWorkspacePeople,
 } from "@/features/issues"
@@ -66,6 +67,17 @@ function ProjectSectionRoute() {
 
     if (section.id === "issues" && project) {
         const onSearchChange = (next: typeof search) => navigate({ search: next, replace: true })
+        const noMatch = hasIssueFilters(search) ? (
+            <EmptyState
+                icon={<ListFilter />}
+                title="No issues match these filters."
+                action={
+                    <Button variant="outline" onClick={() => onSearchChange(clearIssueFilters(search))}>
+                        Clear filters
+                    </Button>
+                }
+            />
+        ) : undefined
         return (
             <>
                 <ProjectHeader
@@ -89,25 +101,17 @@ function ProjectSectionRoute() {
                         />
                     }
                 />
-                <ProjectIssues
-                    key={project.project_id}
-                    workspace={workspace}
-                    project={project}
-                    search={search}
-                    empty={
-                        hasIssueFilters(search) ? (
-                            <EmptyState
-                                icon={<ListFilter />}
-                                title="No issues match these filters."
-                                action={
-                                    <Button variant="outline" onClick={() => onSearchChange(clearIssueFilters(search))}>
-                                        Clear filters
-                                    </Button>
-                                }
-                            />
-                        ) : undefined
-                    }
-                />
+                {search.tab === "trashed" ? (
+                    <TrashedIssues workspace={workspace} project={project} search={search} noMatch={noMatch} />
+                ) : (
+                    <ProjectIssues
+                        key={project.project_id}
+                        workspace={workspace}
+                        project={project}
+                        search={search}
+                        empty={noMatch}
+                    />
+                )}
             </>
         )
     }

@@ -1,5 +1,5 @@
 export { CommandButton, useRunCommand } from "./command-button"
-export { isOverlayOpen, OVERLAY_SELECTOR, useCommandHotkeys } from "./hotkeys"
+export { isOverlayOpen, leavesRow, OVERLAY_SELECTOR, useCommandHotkeys } from "./hotkeys"
 export {
     type CreateIssueDefaults,
     type CreateIssueEpic,
@@ -42,3 +42,4 @@ export {
     useIsCommandAvailable,
     usePageCommandContext,
 } from "./use-commands"
+export { type FocusedIdSetter, useRowFocus } from "./use-row-focus"

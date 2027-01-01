@@ -80,6 +80,7 @@ const meta = preview.meta({
         onMerge: fn(),
         onArchive: fn(),
         onUnarchive: fn(),
+        onDelete: fn(),
     },
     decorators: [
         (Story) => (

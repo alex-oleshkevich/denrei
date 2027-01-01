@@ -451,3 +451,23 @@ const noReleaseMatchWorkspace = freshWorkspace()
 export const NoMatchForRelease = meta.story({
     render: issuesAt(noReleaseMatchWorkspace, { tab: "all", release: "r2" }),
 })
+
+const trashedIssues = sampleIssuesFor(6).map((issue, index) => ({
+    ...issue,
+    deleted_at: `2026-12-${30 - index * 4}T10:00:00Z`,
+}))
+
+const trashAt = (rows: readonly IssueData[]) =>
+    http.get(ISSUES_URL, ({ request }) =>
+        HttpResponse.json(new URL(request.url).searchParams.get("trashed") === "only" ? rows : sampleIssues),
+    )
+
+export const Trashed = meta.story({
+    render: issuesAt(freshWorkspace(), { tab: "trashed" }),
+    beforeEach: ({ msw }) => msw.use(trashAt(trashedIssues)),
+})
+
+export const TrashEmpty = meta.story({
+    render: issuesAt(freshWorkspace(), { tab: "trashed" }),
+    beforeEach: ({ msw }) => msw.use(trashAt([])),
+})

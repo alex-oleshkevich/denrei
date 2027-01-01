@@ -17,6 +17,11 @@ const meta = preview.meta({
         onCreate: fn(async () => undefined),
         onUpdate: fn(async () => undefined),
         onMerge: fn(async () => undefined),
+        onDelete: fn(async () => undefined),
+        onRestore: fn(async () => undefined),
+        search: {},
+        onSearchChange: fn(),
+        trash: { labels: [], onRetry: fn() },
     },
     decorators: [
         (Story) => (

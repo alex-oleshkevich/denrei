@@ -8,7 +8,7 @@ export type EpicOrder = (typeof EPIC_ORDERS)[number]
 
 export const NO_LEAD = "none"
 
-export const EPIC_TABS = ["in_progress", "planned", "done", "all"] as const
+export const EPIC_TABS = ["in_progress", "planned", "done", "all", "trashed"] as const
 export type EpicTab = (typeof EPIC_TABS)[number]
 
 export const EPIC_TAB_ITEMS: readonly TabItem<EpicTab | "active">[] = [
@@ -17,9 +17,10 @@ export const EPIC_TAB_ITEMS: readonly TabItem<EpicTab | "active">[] = [
     { value: "planned", label: EPIC_STATE_LABEL.planned },
     { value: "done", label: EPIC_STATE_LABEL.done },
     { value: "all", label: "All epics" },
+    { value: "trashed", label: "Trashed" },
 ]
 
-const EPIC_TAB_STATES: Record<Exclude<EpicTab, "all"> | "active", readonly EpicState[]> = {
+const EPIC_TAB_STATES: Record<Exclude<EpicTab, "all" | "trashed"> | "active", readonly EpicState[]> = {
     active: ["planned", "in_progress"],
     in_progress: ["in_progress"],
     planned: ["planned"],
@@ -48,6 +49,7 @@ export const EPIC_TAB_EMPTY_TITLES: Record<EpicTab | "active", string> = {
     planned: "No planned epics",
     done: "No done epics",
     all: "No epics to show",
+    trashed: "Trash is empty",
 }
 
 export function hasEpicFilters(search: EpicsSearch): boolean {
@@ -62,12 +64,13 @@ const byName = (a: EpicData, b: EpicData) => a.title.localeCompare(b.title)
 
 export function visibleEpics(epics: readonly EpicData[], search: EpicsSearch): readonly EpicData[] {
     const { state, lead, orderBy } = search
-    const tabStates = state === "all" ? undefined : EPIC_TAB_STATES[state ?? "active"]
+    const tabStates = state === "all" || state === "trashed" ? undefined : EPIC_TAB_STATES[state ?? "active"]
     const matching = epics.filter(
         (epic) =>
             (!tabStates || tabStates.includes(epic.state)) &&
             (!lead || (lead === NO_LEAD ? epic.lead_id === null : epic.lead_id === lead)),
     )
+    if (state === "trashed") return matching
     if (orderBy === "name") return [...matching].sort(byName)
     if (orderBy === "progress") return [...matching].sort((a, b) => completion(b) - completion(a) || byName(a, b))
     return [...matching].sort(

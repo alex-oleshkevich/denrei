@@ -9,8 +9,10 @@ import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { cn } from "@denrei/kit/lib/utils"
 import { ArrowUpDown, ChevronRight, FolderPlus, ListFilter, Plus, Tag } from "lucide-react"
 import { type ComponentProps, useDeferredValue, useMemo, useState } from "react"
+import { commandActions, type FocusedIdSetter, useRowFocus } from "@/commands"
 import type { WorkspaceLabel } from "@/features/issues"
 import { withContextMenu } from "@/hoc/withContextMenu"
+import { FocusedLabel } from "./FocusedLabel"
 
 type Sort = "asc" | "desc"
 
@@ -27,6 +29,7 @@ export type LabelsSectionProps = {
     onMerge: (label: WorkspaceLabel) => void
     onArchive: (label_id: string) => void
     onUnarchive: (label_id: string) => void
+    onDelete: (label: WorkspaceLabel) => void
 }
 
 type LabelActions = Omit<LabelsSectionProps, "labels" | "onNew" | "onNewGroup">
@@ -42,16 +45,18 @@ export function LabelsSection({
     onMerge,
     onArchive,
     onUnarchive,
+    onDelete,
 }: LabelsSectionProps) {
     const isMobile = useIsMobile()
     const [query, setQuery] = useState("")
     const [sort, setSort] = useState<Sort>("asc")
     const [isArchivedOpen, setArchivedOpen] = useState(false)
+    const [focusedId, setFocusedId] = useState<string>()
     const deferredQuery = useDeferredValue(query.trim().toLowerCase())
 
     const actions = useMemo<LabelActions>(
-        () => ({ onEdit, onMerge, onArchive, onUnarchive }),
-        [onEdit, onMerge, onArchive, onUnarchive],
+        () => ({ onEdit, onMerge, onArchive, onUnarchive, onDelete }),
+        [onEdit, onMerge, onArchive, onUnarchive, onDelete],
     )
 
     const { groups, archived } = useMemo(() => {
@@ -81,10 +86,13 @@ export function LabelsSection({
         },
     }
     const hasActiveLabels = labels.some((label) => !label.archived_at)
+    const focused = labels.find((label) => label.label_id === focusedId)
     const showArchived = isArchivedOpen || deferredQuery !== ""
 
     const rows = (shown: readonly WorkspaceLabel[]) =>
-        shown.map((label) => <LabelRow key={label.label_id} label={label} actions={actions} />)
+        shown.map((label) => (
+            <LabelRow key={label.label_id} label={label} actions={actions} setFocusedId={setFocusedId} />
+        ))
 
     return (
         <div className="flex flex-col [&>section:first-of-type]:mt-0">
@@ -172,28 +180,37 @@ export function LabelsSection({
                     {showArchived && <SettingsBox>{rows(archived)}</SettingsBox>}
                 </SettingsGroup>
             )}
+            {focused && <FocusedLabel context={liveContext(focused, actions)} />}
         </div>
     )
 }
 
+const liveContext = (label: WorkspaceLabel, { onDelete }: LabelActions) => ({
+    label: { isTrashed: false, remove: () => onDelete(label), restore: () => undefined },
+})
+
 function labelActions(label: WorkspaceLabel, actions: LabelActions): RowMenuAction[] {
+    const remove = commandActions(["label-delete"], liveContext(label, actions))
     if (label.archived_at) {
-        return [{ id: "unarchive", label: "Unarchive", onSelect: () => actions.onUnarchive(label.label_id) }]
+        return [{ id: "unarchive", label: "Unarchive", onSelect: () => actions.onUnarchive(label.label_id) }, ...remove]
     }
     return [
         { id: "edit", label: "Edit…", movesFocus: true, onSelect: () => actions.onEdit(label) },
         { id: "merge", label: "Merge…", movesFocus: true, onSelect: () => actions.onMerge(label) },
         { type: "separator", id: "separator" },
-        { id: "archive", label: "Archive", destructive: true, onSelect: () => actions.onArchive(label.label_id) },
+        { id: "archive", label: "Archive", onSelect: () => actions.onArchive(label.label_id) },
+        ...remove,
     ]
 }
 
 type LabelRowProps = Omit<ComponentProps<"div">, "title"> & {
     label: WorkspaceLabel
     actions: LabelActions
+    setFocusedId: FocusedIdSetter
 }
 
-function LabelRowView({ label, actions, ...props }: LabelRowProps) {
+function LabelRowView({ label, actions, setFocusedId, ...props }: LabelRowProps) {
+    const rowFocus = useRowFocus(label.label_id, setFocusedId)
     const handle = {
         edit() {
             actions.onEdit(label)
@@ -203,6 +220,7 @@ function LabelRowView({ label, actions, ...props }: LabelRowProps) {
     return (
         <SettingsRow
             {...props}
+            {...rowFocus}
             data-label-row
             icon={
                 <span className={cn("inline-flex", label.archived_at && "grayscale")}>

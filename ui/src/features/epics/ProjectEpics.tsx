@@ -4,8 +4,9 @@ import { openOverlay } from "@/commands"
 import { type EpicData, useProjectEpics, useWorkspacePeople } from "@/features/issues"
 import type { ProjectData } from "@/features/projects"
 import { DeleteEpicDialog } from "./DeleteEpicDialog"
-import { EpicList } from "./EpicList"
-import type { EpicsSearch } from "./epics-search"
+import { EpicList, EpicsNoMatch } from "./EpicList"
+import { type EpicsSearch, hasEpicFilters } from "./epics-search"
+import { TrashedEpics } from "./TrashedEpics"
 
 const reportFailure = (failure: unknown) =>
     toast.add({ title: failure instanceof Error ? failure.message : "Could not delete the epic", type: "error" })
@@ -22,6 +23,17 @@ export function ProjectEpics({ workspace, project, search, onSearchChange }: Pro
     const { people } = useWorkspacePeople(workspace)
     const [deleting, setDeleting] = useState<EpicData>()
     const requestDelete = useCallback((epic: EpicData) => setDeleting(epic), [])
+
+    if (search.state === "trashed") {
+        return (
+            <TrashedEpics
+                workspace={workspace}
+                project={project}
+                search={search}
+                noMatch={hasEpicFilters(search) && <EpicsNoMatch search={search} onSearchChange={onSearchChange} />}
+            />
+        )
+    }
 
     return (
         <>

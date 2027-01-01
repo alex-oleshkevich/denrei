@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api, type TokenGetter } from "@/lib/api"
-import { collectionCache, createWorkspaceCollection, deleteSynced } from "@/lib/live"
+import { collectionCache, createWorkspaceCollection, deleteSynced, useLiveFetch } from "@/lib/live"
 import { createSaveQueue } from "@/lib/live/save-queue"
 import { workspaceQueryKey } from "@/lib/live/sync"
 import { queryClient } from "@/lib/query-client"
@@ -27,6 +27,7 @@ export type EpicData = {
     completed_issues: number
     created_at: string
     updated_at: string
+    deleted_at?: string | null
 }
 
 export type EpicInput = Pick<EpicData, "title" | "hue"> &
@@ -115,6 +116,15 @@ export function useProjectEpics(slug: string, project_id: string) {
                 if (isLatestSave(epic_id, save)) epicCollection.utils.writeUpsert(epic)
             },
             deleteEpic: (epic_id: string) => epicCollection.delete(epic_id).when("settled"),
+            restoreEpic: async (epic_id: string) =>
+                epicCollection.utils.writeUpsert(
+                    await api<EpicData>(
+                        "POST",
+                        `${epicsPath(slug, project_id)}/${epic_id}/restore`,
+                        undefined,
+                        getToken,
+                    ),
+                ),
         }
     }, [collection, slug, project_id, getToken])
 
@@ -128,4 +138,11 @@ export function useProjectEpics(slug: string, project_id: string) {
         retry: () => void collection.epics.utils.refetch(),
         ...actions,
     }
+}
+
+export function useTrashedEpics(slug: string, project_id: string) {
+    const { getToken } = useAuthAdapter()
+    return useLiveFetch(slug, EPICS_MODEL, `trashed:${project_id}`, () =>
+        api<EpicData[]>("GET", `${epicsPath(slug, project_id)}?trashed=only`, undefined, getToken),
+    )
 }

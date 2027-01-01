@@ -5,7 +5,7 @@ import { useLiveQuery } from "@tanstack/react-db"
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api, type TokenGetter } from "@/lib/api"
-import { collectionCache, createWorkspaceCollection } from "@/lib/live"
+import { collectionCache, createWorkspaceCollection, useLiveFetch } from "@/lib/live"
 import { workspaceQueryKey } from "@/lib/live/sync"
 import { queryClient } from "@/lib/query-client"
 
@@ -19,6 +19,7 @@ export type WorkspaceLabel = {
     group_name: string | null
     description: string
     archived_at: string | null
+    deleted_at?: string | null
 }
 
 export type LabelInput = Pick<WorkspaceLabel, "name" | "hue" | "group_name" | "description">
@@ -84,6 +85,14 @@ export function useLabelSettings(slug: string, project_id: string | null) {
                 await api("POST", `${labelsPath(slug)}/${label_id}/merge`, { into_label_id }, getToken)
                 if (collection.has(label_id)) collection.utils.writeDelete(label_id)
             },
+            deleteLabel: async (label_id: string) => {
+                await api("DELETE", `${labelsPath(slug)}/${label_id}`, undefined, getToken)
+                if (collection.has(label_id)) collection.utils.writeDelete(label_id)
+            },
+            restoreLabel: async (label_id: string) =>
+                collection.utils.writeUpsert(
+                    await api<WorkspaceLabel>("POST", `${labelsPath(slug)}/${label_id}/restore`, undefined, getToken),
+                ),
         }),
         [collection, slug, project_id, getToken],
     )
@@ -97,6 +106,18 @@ export function useLabelSettings(slug: string, project_id: string | null) {
                 : undefined,
         ...actions,
     }
+}
+
+export function useTrashedLabels(slug: string, project_id: string | null, isShown: boolean) {
+    const { getToken } = useAuthAdapter()
+    const query = useLiveFetch(slug, LABELS_MODEL, isShown ? "trashed" : undefined, () =>
+        api<WorkspaceLabel[]>("GET", `${labelsPath(slug)}?trashed=only`, undefined, getToken),
+    )
+    const labels = useMemo(
+        () => query.data?.filter((label) => label.deleted_at && label.project_id === project_id) ?? [],
+        [query.data, project_id],
+    )
+    return { labels, isLoading: query.isLoading, error: query.error, retry: () => void query.refetch() }
 }
 
 export function offeredLabels(labels: readonly WorkspaceLabel[], project_id: string): LabelOption[] {

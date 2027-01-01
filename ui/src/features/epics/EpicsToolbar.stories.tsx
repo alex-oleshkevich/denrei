@@ -52,6 +52,10 @@ export const DoneTab = meta.story({
     args: { search: { state: "done" } },
 })
 
+export const TrashedTab = meta.story({
+    args: { search: { state: "trashed" } },
+})
+
 export const Dark = meta.story({
     globals: { theme: "dark" },
     args: { search: { state: "planned" } },

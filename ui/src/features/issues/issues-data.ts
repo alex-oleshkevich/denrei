@@ -2,7 +2,7 @@ import { useLiveQuery } from "@tanstack/react-db"
 import { useCallback, useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api, type TokenGetter } from "@/lib/api"
-import { collectionCache, createWorkspaceCollection } from "@/lib/live"
+import { collectionCache, createWorkspaceCollection, useLiveFetch } from "@/lib/live"
 import { createSaveQueue } from "@/lib/live/save-queue"
 import { workspaceQueryKey } from "@/lib/live/sync"
 import { queryClient } from "@/lib/query-client"
@@ -311,4 +311,30 @@ export function useProjectIssues(slug: string, project_id: string, release_id?: 
         },
         ...actions,
     }
+}
+
+export function useTrashedIssues(slug: string, project_id: string) {
+    const { getToken } = useAuthAdapter()
+    const scope = `trashed:${project_id}`
+    return useLiveFetch(
+        slug,
+        ISSUES_MODEL,
+        scope,
+        () => api<IssueData[]>("GET", `${projectPath(slug, project_id)}/issues?trashed=only`, undefined, getToken),
+        {
+            ignores: (_, changes) => {
+                const queryKey = workspaceQueryKey(slug, ISSUES_MODEL, scope)
+                const trashed = queryClient.getQueryData<IssueData[]>(queryKey)
+                // A load in flight can bring an issue that the cached trash does not have yet.
+                const isLoading = queryClient.isFetching({ queryKey, exact: true }) > 0
+                return (
+                    !isLoading &&
+                    trashed !== undefined &&
+                    changes.every(
+                        ({ id, data }) => data && !data.deleted_at && !trashed.some((issue) => issue.issue_id === id),
+                    )
+                )
+            },
+        },
+    )
 }

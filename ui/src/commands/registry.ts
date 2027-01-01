@@ -19,6 +19,7 @@ export type CommandSection =
     | "General"
     | "Members"
     | "Issue"
+    | "Label"
     | "Criterion"
     | "List"
     | "Session"
@@ -76,6 +77,7 @@ export type CommandScope =
     | "environments"
     | "environment"
     | "app"
+    | "label"
     | "labels"
     | "releaseStatuses"
     | "deliveryStatuses"
@@ -139,6 +141,7 @@ export type CommandContext = {
     epics?: { create(): void }
     app?: { title: string; rename(): void; setVersion(): void; openDeliveryStatuses(): void }
     labels?: { create(): void }
+    label?: { isTrashed: boolean; remove(): void; restore(): void }
     overview?: { canEdit: boolean; canWrite: boolean; write(): void; chooseWriter(): void }
     releaseStatuses?: { create(category: "planning" | "stabilizing"): void }
     deliveryStatuses?: { create(category: "pending" | "active" | "live" | "failed"): void }
@@ -219,8 +222,10 @@ export type CommandContext = {
         issuePreset: CreateIssueEpic
         previousId?: string
         nextId?: string
+        isTrashed?: true
         openPicker?(kind: EpicPickerKind): void
-        remove(): void
+        remove?(): void
+        restore?(): void
     }
     loop?: {
         loop_id: string
@@ -389,6 +394,8 @@ const issueUrl = (workspace: string, key: string) => `${location.origin}/${works
 const isLiveIssue = ({ issue }: CommandRunContext) => issue?.isDeleted === false
 
 const isLivePage = ({ page }: CommandRunContext) => page?.isTrashed === false
+
+const isLiveEpic = ({ epic }: CommandRunContext) => epic !== undefined && !epic.isTrashed
 
 const isLiveRelease = ({ release }: CommandRunContext) => release?.isTrashed === false
 
@@ -781,7 +788,10 @@ export const commands: readonly Command[] = [
         scope: "global",
         when: (ctx) => !ctx.release?.isSubject || isOpenRelease(ctx),
         run: ({ epic, release }) =>
-            openOverlay("createIssue", { epic: epic?.issuePreset, release: release?.issuePreset }),
+            openOverlay("createIssue", {
+                epic: epic?.isTrashed ? undefined : epic?.issuePreset,
+                release: release?.issuePreset,
+            }),
     },
     {
         id: "new-epic",
@@ -1525,6 +1535,7 @@ export const commands: readonly Command[] = [
         section: "Epic",
         keywords: ["url", "share"],
         scope: "epic",
+        when: isLiveEpic,
         run: ({ epic, workspace }) =>
             void copyToClipboard(
                 `${location.origin}/${workspace}/projects/${epic.projectKey}/epics/${epic.epic_id}`,
@@ -1556,7 +1567,36 @@ export const commands: readonly Command[] = [
         destructive: true,
         scope: "epic",
         startsGroup: true,
-        run: ({ epic }) => epic.remove(),
+        when: isLiveEpic,
+        run: ({ epic }) => epic.remove?.(),
+    },
+    {
+        id: "label-delete",
+        title: "Delete",
+        section: "Label",
+        keywords: ["remove", "trash"],
+        destructive: true,
+        scope: "label",
+        when: ({ label }) => label?.isTrashed === false,
+        run: ({ label }) => label.remove(),
+    },
+    {
+        id: "label-restore",
+        title: "Restore",
+        section: "Label",
+        keywords: ["undelete", "untrash"],
+        scope: "label",
+        when: ({ label }) => label?.isTrashed === true,
+        run: ({ label }) => label.restore(),
+    },
+    {
+        id: "epic-restore",
+        title: "Restore",
+        section: "Epic",
+        keywords: ["undelete", "untrash"],
+        scope: "epic",
+        when: ({ epic }) => epic?.isTrashed === true,
+        run: ({ epic }) => epic.restore?.(),
     },
     {
         id: "rename-page",

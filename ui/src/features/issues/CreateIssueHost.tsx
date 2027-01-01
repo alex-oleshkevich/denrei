@@ -44,7 +44,9 @@ export function CreateIssueHost({ workspace, projects, routeProjectKey, issueTab
             projects={projects}
             defaultProjectId={defaultProject.project_id}
             statusId={defaults?.statusId}
-            fallbackCategories={issueTab && issueTab !== "all" ? ISSUE_TAB_CATEGORIES[issueTab] : undefined}
+            fallbackCategories={
+                issueTab && issueTab !== "all" && issueTab !== "trashed" ? ISSUE_TAB_CATEGORIES[issueTab] : undefined
+            }
             parent={parent}
             epic={epic}
             release={release}
