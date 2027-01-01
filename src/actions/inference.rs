@@ -125,6 +125,7 @@ pub async fn infer<F>(
     effort: Option<&str>,
     messages: &[Value],
     tools: &[Value],
+    can_search: &mut bool,
     on_text: impl FnMut(String) -> F + Send,
 ) -> laravel::Result<Turn>
 where
@@ -141,15 +142,11 @@ where
     if kind == "openai" {
         responses_body(&mut body, messages, tools, effort);
     } else if matches!(kind, "anthropic" | "anthropic_compatible") {
-        anthropic_body(&mut body, messages, tools, effort, kind == "anthropic")?;
+        anthropic_body(&mut body, messages, tools, effort)?;
     } else {
         body["messages"] = json!(messages);
-        let mut tools = tools.to_vec();
-        if kind == "openrouter" {
-            tools.push(json!({"type":"openrouter:web_search","parameters":{"max_uses":MAX_SEARCHES}}));
-        }
         if !tools.is_empty() {
-            body["tools"] = Value::Array(tools);
+            body["tools"] = json!(tools);
         }
         if let Some(effort) = effort {
             if kind == "openrouter" {
@@ -159,7 +156,14 @@ where
             }
         }
     }
-    let response = request.json(&body).send().await.map_err(transport_error)?;
+    let search = match kind {
+        "openai" => Some(json!({"type":"web_search"})),
+        // The basic version: the newer ones run the search inside code execution.
+        "anthropic" => Some(json!({"type":"web_search_20250305","name":"web_search","max_uses":MAX_SEARCHES})),
+        "openrouter" => Some(json!({"type":"openrouter:web_search","parameters":{"max_uses":MAX_SEARCHES}})),
+        _ => None,
+    };
+    let response = send_with_search(request, body, search, can_search).await?;
     match response.status().as_u16() {
         200..=299 => {}
         status @ (400 | 401 | 403 | 404 | 422 | 429) => return Err(laravel::abort(status)),
@@ -167,6 +171,30 @@ where
     }
 
     read_stream(response, on_text).await
+}
+
+/// A provider or key without web search refuses the whole request, so it goes once more without the tool.
+pub async fn send_with_search(
+    request: RequestBuilder,
+    body: Value,
+    search: Option<Value>,
+    can_search: &mut bool,
+) -> laravel::Result<Response> {
+    if let Some(search) = search.filter(|_| *can_search) {
+        let mut searching = body.clone();
+        match searching["tools"].as_array_mut() {
+            Some(tools) => tools.push(search),
+            None => searching["tools"] = json!([search]),
+        }
+        let first = request.try_clone().ok_or_else(failed)?;
+        let response = first.json(&searching).send().await.map_err(transport_error)?;
+        if response.status().as_u16() != 400 {
+            return Ok(response);
+        }
+        *can_search = false;
+    }
+
+    request.json(&body).send().await.map_err(transport_error)
 }
 
 pub async fn read_stream<F>(
@@ -242,7 +270,9 @@ fn responses_body(body: &mut Value, messages: &[Value], tools: &[Value], effort:
     body["store"] = json!(false);
     body["include"] = json!(["reasoning.encrypted_content"]);
     body["input"] = Value::Array(input);
-    let mut tools: Vec<Value> = tools
+    // Caps the searches. Our function tools do not count.
+    body["max_tool_calls"] = json!(MAX_SEARCHES);
+    let tools: Vec<Value> = tools
         .iter()
         .map(|tool| {
             let mut function = tool["function"].clone();
@@ -251,20 +281,13 @@ fn responses_body(body: &mut Value, messages: &[Value], tools: &[Value], effort:
             function
         })
         .collect();
-    tools.push(json!({"type":"web_search"}));
     body["tools"] = Value::Array(tools);
     if let Some(effort) = effort {
         body["reasoning"] = json!({"effort":effort});
     }
 }
 
-fn anthropic_body(
-    body: &mut Value,
-    messages: &[Value],
-    tools: &[Value],
-    effort: Option<&str>,
-    can_search: bool,
-) -> laravel::Result<()> {
+fn anthropic_body(body: &mut Value, messages: &[Value], tools: &[Value], effort: Option<&str>) -> laravel::Result<()> {
     let mut history: Vec<Value> = Vec::new();
     let mut system = Vec::new();
     for message in messages {
@@ -310,17 +333,13 @@ fn anthropic_body(
     if let Some(effort) = effort {
         body["output_config"] = json!({"effort":effort});
     }
-    let mut tools: Vec<Value> = tools
+    let tools: Vec<Value> = tools
         .iter()
         .map(|tool| {
             let function = &tool["function"];
             json!({"name":function["name"],"description":function["description"],"input_schema":function["parameters"]})
         })
         .collect();
-    if can_search {
-        // The basic version: the newer ones run the search inside code execution.
-        tools.push(json!({"type":"web_search_20250305","name":"web_search","max_uses":MAX_SEARCHES}));
-    }
     if !tools.is_empty() {
         body["tools"] = Value::Array(tools);
     }
@@ -335,6 +354,7 @@ struct Stream {
     output: i64,
     finished: bool,
     is_paused: bool,
+    follows_search: bool,
     // Anthropic's content blocks by index. A turn that searched sends them back as they came.
     blocks: BTreeMap<u64, Map<String, Value>>,
 }
@@ -381,6 +401,10 @@ impl Stream {
         match event["type"].as_str() {
             Some("response.failed" | "response.incomplete" | "error") => return Err(failed()),
             Some("response.output_text.delta" | "response.refusal.delta") => return delta.as_str().ok_or_else(failed),
+            // OpenAI writes before and after a search in separate messages.
+            Some("response.output_item.added") if event["item"]["type"] == "message" && !self.text.is_empty() => {
+                return Ok("\n\n");
+            }
             Some("message_start") => {
                 self.input = event["message"]["usage"]["input_tokens"].as_i64().unwrap_or_default()
             }
@@ -397,6 +421,14 @@ impl Stream {
                 let index = event["index"].as_u64().ok_or_else(failed)?;
                 let block = event["content_block"].as_object().ok_or_else(failed)?;
                 self.blocks.insert(index, block.clone());
+                // Text before and after a search comes in separate blocks, with nothing between them.
+                match event["content_block"]["type"].as_str() {
+                    Some("web_search_tool_result") => self.follows_search = true,
+                    Some("text") if std::mem::take(&mut self.follows_search) && !self.text.is_empty() => {
+                        return Ok("\n\n");
+                    }
+                    _ => {}
+                }
             }
             Some("content_block_delta") => {
                 if let Some(block) = event["index"].as_u64().and_then(|index| self.blocks.get_mut(&index)) {

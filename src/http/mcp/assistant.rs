@@ -11,8 +11,6 @@ use crate::actions::plans::replies::Origin;
 use crate::actions::projects::ProjectScope;
 use crate::models::{AgentSession, MockupKind, UserKind};
 
-const MAX_TOOL_BYTES: usize = 1024 * 1024;
-
 fn is_plan_tool(name: &str) -> bool {
     matches!(
         name,
@@ -172,7 +170,8 @@ pub(crate) async fn call(
         .header("mcp-protocol-version", "2025-11-25")
         .body(Body::from(body.to_string()))?;
     let response = service().handle(request).await;
-    let bytes = to_bytes(Body::new(response.into_body()), MAX_TOOL_BYTES).await?;
+    // No limit here: a failure after the tool wrote would read as not done. The job limits what the model reads.
+    let bytes = to_bytes(Body::new(response.into_body()), usize::MAX).await?;
     let result: Value = serde_json::from_slice(&bytes)?;
     let result = result.get("result").ok_or_else(|| laravel::abort(502))?;
     Ok(result.get("structuredContent").unwrap_or(&result["content"]).clone())

@@ -277,31 +277,42 @@ impl RunAssistant {
     }
 
     /// What the model reads back for one of its tool calls.
-    async fn tool_result(&self, session: &AgentSession, prompt_id: Uuid, call: &Value) -> laravel::Result<String> {
+    async fn tool_result(&self, prompt_id: Uuid, call: &Value) -> laravel::Result<String> {
         let name = call["function"]["name"].as_str().ok_or_else(|| laravel::abort(502))?;
         let Ok(arguments) = serde_json::from_str(call["function"]["arguments"].as_str().unwrap_or_default()) else {
             return Ok("Invalid JSON arguments. Retry with a JSON object.".to_owned());
         };
+        // "Set project…" and plan_write move the chat during a turn, so each call reads its session again.
+        let session = find_session(self.workspace_id, self.session_id)
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        let is_write = assistant::writes(name)?;
         let result = if name.starts_with("repository_") {
             let project_id = session.project_id.ok_or_else(|| laravel::abort(403))?;
-            if !Self::can_read_code(session).await? {
+            if !Self::can_read_code(&session).await? {
                 return Err(laravel::abort(403));
             }
             assistant_code::call(self.workspace_id, project_id, name, arguments).await
         } else if name == "web_fetch" {
             Ok(web_fetch::call(&arguments).await)
         } else {
-            if assistant::writes(name)? {
+            if is_write {
                 self.mark_tool_write(prompt_id).await?;
             }
-            assistant::call(session, prompt_id, name, arguments).await
+            assistant::call(&session, prompt_id, name, arguments).await
         };
         let content = match result {
             Ok(value) => value.to_string(),
             Err(_) => "Tool unavailable or access denied.".to_owned(),
         };
         if content.len() > MAX_TOOL_BYTES {
-            return Ok("Result too large. Narrow the request.".to_owned());
+            // A model that is told to try again would make the change twice.
+            let note = if is_write {
+                "The change was saved. The reply was too large and is left out."
+            } else {
+                "Result too large. Narrow the request."
+            };
+            return Ok(note.to_owned());
         }
 
         Ok(content)
@@ -322,6 +333,7 @@ impl RunAssistant {
         if Self::can_read_code(session).await? {
             tools.extend(assistant_code::tools());
         }
+        let mut can_search = true;
         let mut input = 0;
         let mut output = 0;
         for _ in 0..MAX_ROUNDS {
@@ -337,6 +349,7 @@ impl RunAssistant {
                 session.effort.as_deref(),
                 &messages,
                 &tools,
+                &mut can_search,
                 |delta| {
                     text.push_str(&delta);
                     let update = (last.elapsed() >= UPDATE_INTERVAL).then(|| {
@@ -376,7 +389,7 @@ impl RunAssistant {
                 {
                     return Err(laravel::abort(409));
                 }
-                let content = self.tool_result(session, prompt.id, call).await?;
+                let content = self.tool_result(prompt.id, call).await?;
                 messages.push(json!({"role":"tool","tool_call_id":call["id"],"content":content}));
             }
         }
