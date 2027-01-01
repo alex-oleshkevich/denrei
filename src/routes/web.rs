@@ -389,6 +389,8 @@ fn workspace_routes(route: &mut Router) {
         "/workspaces/{slug}/search-providers/{search_provider_id}",
         search_providers::destroy,
     );
+    route.get("/workspaces/{slug}/search-limit", search_providers::limit);
+    route.put("/workspaces/{slug}/search-limit", search_providers::set_limit);
     route.delete("/workspaces/{slug}/agents/{agent_id}", agents::destroy);
     route.get("/workspaces/{slug}/runners", runners::index);
     route.delete("/workspaces/{slug}/runners/{runner_id}", runners::destroy);
