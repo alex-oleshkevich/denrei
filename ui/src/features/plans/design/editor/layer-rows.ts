@@ -42,8 +42,9 @@ function partRows({ mockup_id, parts, collapsed }: PartRowsInput): LayerRow[] {
     const addPart = (part_id: string, level: number) => {
         const part = parts[part_id]
         if (!part) return
-        const isExpanded = !collapsed.has(part_id)
         const hasChildren = childrenOf(parts, part_id).length > 0
+        // A part with nothing in it has no control to open it, so it stays open.
+        const isExpanded = !hasChildren || !collapsed.has(part_id)
         rows.push({
             kind: "part",
             id: rowIdOf(mockup_id, part_id),
