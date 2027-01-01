@@ -1,4 +1,5 @@
 import { FeedEvent } from "@denrei/kit/components/app/activity"
+import type { AgentChange } from "@denrei/kit/components/app/agent-change"
 import { Person } from "@denrei/kit/components/app/people"
 import { GitFork } from "lucide-react"
 import { memo } from "react"
@@ -32,12 +33,12 @@ export const IssueActivity = memo(function IssueActivity({
 }: IssueActivityProps) {
     const personOf = (user_id: string) => people.find((person) => person.id === user_id)
     const nameOf = (user_id: string) => personOf(user_id)?.name ?? "Former member"
-    const describe = (event: ActivityData) => {
+    const describe = (event: ActivityData, change?: AgentChange) => {
         const pullRequestVerb = PULL_REQUEST_VERBS[event.kind]
         if (pullRequestVerb) {
             const { login, path, number, title } = event.data
             return (
-                <FeedEvent icon={<GitFork />} time={compactAgo(event.created_at)} singleLine>
+                <FeedEvent icon={<GitFork />} time={compactAgo(event.created_at)} change={change} singleLine>
                     <span className="max-w-32 shrink-0 truncate">{String(login)}</span>
                     <span>{pullRequestVerb}</span>
                     <a
@@ -56,6 +57,7 @@ export const IssueActivity = memo(function IssueActivity({
             <FeedEvent
                 icon={event.actor_name ? <GitFork /> : <Person person={personOf(event.actor_id)} size={AVATAR_SIZE} />}
                 time={compactAgo(event.created_at)}
+                change={change}
             >
                 {event.actor_name ?? nameOf(event.actor_id)}
                 {event.on_behalf_of ? ` (for ${nameOf(event.on_behalf_of)})` : ""}{" "}

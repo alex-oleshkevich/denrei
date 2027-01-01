@@ -1,3 +1,4 @@
+import { type AgentChange, START_BADGE, useAgentMotion, ValueSwap } from "@denrei/kit/components/app/agent-change"
 import { ListRow, RowTitleLink } from "@denrei/kit/components/app/list"
 import { Person, type PersonData } from "@denrei/kit/components/app/people"
 import { type LabelData, LabelPills, Pill } from "@denrei/kit/components/app/pills"
@@ -63,9 +64,14 @@ export function IssueKeyColumn({ issueKey, className }: IssueKeyColumnProps) {
     )
 }
 
-export type PropertyPillProps = { name: "Release" | "Apps"; value: string; status?: StatusIconData }
+export type PropertyPillProps = {
+    name: "Release" | "Apps"
+    value: string
+    status?: StatusIconData
+    change?: AgentChange
+}
 
-export function PropertyPill({ name, value, status }: PropertyPillProps) {
+export function PropertyPill({ name, value, status, change }: PropertyPillProps) {
     return (
         <Pill
             title={`${name}: ${value}${status ? ` (${status.name})` : ""}`}
@@ -73,7 +79,11 @@ export function PropertyPill({ name, value, status }: PropertyPillProps) {
             className="min-w-0 max-w-40"
         >
             <span className="sr-only">{`${name}: `}</span>
-            <span className="truncate">{value}</span>
+            <span className="truncate">
+                <ValueSwap value={value} change={change} truncates>
+                    {value}
+                </ValueSwap>
+            </span>
         </Pill>
     )
 }
@@ -118,6 +128,9 @@ export type IssueRowProps = Omit<ComponentProps<typeof ListRow>, "title" | "chil
     link?: ReactElement
     wrapProperty?: WrapProperty
     actions?: ReactNode
+    /** What an agent just changed. The row shows it when `changeValue` is what changed. */
+    change?: AgentChange
+    changeValue?: string
 }
 
 /**
@@ -145,9 +158,12 @@ export const IssueRow = memo(function IssueRow({
     link,
     wrapProperty,
     actions,
+    change,
+    changeValue,
     className,
     ...props
 }: IssueRowProps) {
+    const motion = useAgentMotion(changeValue, change, START_BADGE)
     const priorityLabel = PRIORITY_LABELS[priority] ?? PRIORITY_LABELS[0]
     const assigneeMark = (
         <>
@@ -166,15 +182,19 @@ export const IssueRow = memo(function IssueRow({
             {...props}
             className={cn(
                 "@max-md/panel:h-auto @max-md/panel:min-h-[calc(var(--spacing-row)*1.6)] max-md:h-auto max-md:min-h-[calc(var(--spacing-row)*1.6)] max-md:py-2.5",
+                motion.className,
                 className,
             )}
         >
+            {motion.badge}
             {propertyTrigger(
                 wrapProperty,
                 "priority",
                 `Priority: ${priorityLabel}`,
                 "-m-1 grid shrink-0 place-items-center p-1 max-md:hidden",
-                <PriorityIcon priority={priority} />,
+                <ValueSwap value={priority} change={change}>
+                    <PriorityIcon priority={priority} />
+                </ValueSwap>,
             )}
             <IssueKeyColumn issueKey={issueKey} className="max-md:hidden" />
             {propertyTrigger(
@@ -182,7 +202,9 @@ export const IssueRow = memo(function IssueRow({
                 "status",
                 `Status: ${status?.name ?? "None"}`,
                 "-m-1 grid shrink-0 place-items-center p-1 max-md:hidden",
-                <StatusIcon status={status} />,
+                <ValueSwap value={status?.name} change={change}>
+                    <StatusIcon status={status} />
+                </ValueSwap>,
             )}
             <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="flex min-w-0 items-center gap-2">
@@ -198,35 +220,45 @@ export const IssueRow = memo(function IssueRow({
                 <span className="@max-md/panel:flex hidden min-w-0 items-center gap-2 text-fg-tertiary text-meta max-md:flex">
                     <span className="flex shrink-0 items-center gap-2 md:hidden">
                         <span className="sr-only">{`Priority: ${priorityLabel}, status: ${status?.name ?? "None"}`}</span>
-                        <PriorityIcon priority={priority} />
-                        <StatusIcon status={status} />
+                        <ValueSwap value={priority} change={change}>
+                            <PriorityIcon priority={priority} />
+                        </ValueSwap>
+                        <ValueSwap value={status?.name} change={change}>
+                            <StatusIcon status={status} />
+                        </ValueSwap>
                     </span>
                     <span className="tabular whitespace-nowrap tracking-[-0.02em]">{issueKey}</span>
                     <span className="ml-auto flex shrink-0 items-center gap-1.5">
                         {shownSpend && <SpendText spend={shownSpend} className="text-fg-secondary" />}
                         {pullRequestSlot}
-                        <span
-                            className={cn("flex items-center justify-end -space-x-1", hasPullRequestSlot && "min-w-8")}
-                        >
-                            {assigneeMark}
-                        </span>
+                        <ValueSwap value={`${delegate?.name}/${assignee?.name}`} change={change}>
+                            <span
+                                className={cn(
+                                    "flex items-center justify-end -space-x-1",
+                                    hasPullRequestSlot && "min-w-8",
+                                )}
+                            >
+                                {assigneeMark}
+                            </span>
+                        </ValueSwap>
                     </span>
                 </span>
             </span>
             <span className="ml-auto flex shrink-0 items-center gap-3 max-md:hidden">
-                {labels && labels.length > 0 && !hide?.includes("labels") && (
+                {/* Mounted without labels too, so that the first one an agent adds is seen as new. */}
+                {labels && !hide?.includes("labels") && (
                     <RowColumn priority={4}>
-                        <LabelPills labels={labels} max={ROW_LABELS} />
+                        <LabelPills labels={labels} max={ROW_LABELS} change={change} />
                     </RowColumn>
                 )}
                 {release && !hide?.includes("release") && (
                     <RowColumn priority={4}>
-                        <PropertyPill name="Release" value={release} status={releaseStatus} />
+                        <PropertyPill name="Release" value={release} status={releaseStatus} change={change} />
                     </RowColumn>
                 )}
                 {apps && !hide?.includes("app") && (
                     <RowColumn priority={4}>
-                        <PropertyPill name="Apps" value={apps} />
+                        <PropertyPill name="Apps" value={apps} change={change} />
                     </RowColumn>
                 )}
                 {shownSpend && (
@@ -245,18 +277,22 @@ export const IssueRow = memo(function IssueRow({
                                 "delegate",
                                 `Delegate: ${delegate?.name ?? "None"}`,
                                 cn("flex p-0.5", !delegate && hoverOnly),
-                                delegate ? (
-                                    <Person person={delegate} />
-                                ) : (
-                                    <Bot role="img" aria-label="None" className="size-[18px] text-fg-tertiary" />
-                                ),
+                                <ValueSwap value={delegate?.name} change={change}>
+                                    {delegate ? (
+                                        <Person person={delegate} />
+                                    ) : (
+                                        <Bot role="img" aria-label="None" className="size-[18px] text-fg-tertiary" />
+                                    )}
+                                </ValueSwap>,
                             )}
                         {propertyTrigger(
                             wrapProperty,
                             "assignee",
                             `Assignee: ${assignee?.name ?? "Unassigned"}`,
                             "flex rounded-full p-0.5",
-                            <Person person={assignee} />,
+                            <ValueSwap value={assignee?.name} change={change}>
+                                <Person person={assignee} />
+                            </ValueSwap>,
                         )}
                     </span>
                 </RowColumn>

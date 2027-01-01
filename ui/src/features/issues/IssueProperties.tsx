@@ -1,3 +1,4 @@
+import { ChangeItem, CORNER_BADGE, useAgentMotion, useLeaving } from "@denrei/kit/components/app/agent-change"
 import { Person } from "@denrei/kit/components/app/people"
 import { LabelPicker, type PersonOption } from "@denrei/kit/components/app/pickers"
 import { HueDot, LabelPill } from "@denrei/kit/components/app/pills"
@@ -8,6 +9,7 @@ import { memo, type ReactNode, useMemo } from "react"
 import type { AppView } from "@/features/apps"
 import { releaseStatusLabel } from "@/features/releases/release-parts"
 import type { ReleaseView } from "@/features/releases/releases-data"
+import { useAgentChange } from "@/lib/live"
 import { AppPicker, appNames } from "./AppPicker"
 import { EpicLink } from "./EpicLink"
 import { EpicPicker } from "./EpicPicker"
@@ -23,6 +25,8 @@ import { ReleasePicker } from "./ReleasePicker"
 import type { IssueChangeHandler, PropertyPicker } from "./use-issue-properties"
 
 const CHIP_PICKERS: readonly PropertyPicker[] = ["status", "priority", "assignee"]
+
+const labelKey = (label: WorkspaceLabel) => label.label_id
 
 export type IssuePropertiesProps = {
     workspace: string
@@ -62,9 +66,12 @@ export const IssueProperties = memo(function IssueProperties({
     children,
 }: IssuePropertiesProps) {
     const strip = usePropStrip()
+    const change = useAgentChange("issues", issue.issue_id)
     const reporter = people.find((person) => person.id === issue.reporter_id)
     const offered = useMemo(() => offeredLabels(labels, issue.project_id), [labels, issue.project_id])
     const issueLabels = useMemo(() => labelsOf(issue.label_ids, labelMap(labels)), [issue.label_ids, labels])
+    const shownLabels = useLeaving(issueLabels, labelKey, change)
+    const labelMotion = useAgentMotion(issue.label_ids.join(), change, CORNER_BADGE)
     const onChangeLabels = (label_ids: string[]) => onChange({ label_ids })
     const onCreateLabel = useCreateLabel(workspace, offered, issue.label_ids, onChangeLabels)
     const parent = issues.find((candidate) => candidate.issue_id === issue.parent_id)
@@ -95,19 +102,34 @@ export const IssueProperties = memo(function IssueProperties({
                     trigger={(property, { status, assignee, delegate }) => {
                         if (property === "status")
                             return (
-                                <PropRow label="Status" icon={<StatusIcon status={status} />}>
+                                <PropRow
+                                    label="Status"
+                                    icon={<StatusIcon status={status} />}
+                                    change={change}
+                                    changeValue={issue.status_id}
+                                >
                                     {status?.name ?? "None"}
                                 </PropRow>
                             )
                         if (property === "priority")
                             return (
-                                <PropRow label="Priority" icon={<PriorityIcon priority={issue.priority} />}>
+                                <PropRow
+                                    label="Priority"
+                                    icon={<PriorityIcon priority={issue.priority} />}
+                                    change={change}
+                                    changeValue={issue.priority}
+                                >
                                     {PRIORITY_LABELS[issue.priority]}
                                 </PropRow>
                             )
                         if (property === "type")
                             return (
-                                <PropRow label="Type" icon={<TypeIcon type={issue.type} />}>
+                                <PropRow
+                                    label="Type"
+                                    icon={<TypeIcon type={issue.type} />}
+                                    change={change}
+                                    changeValue={issue.type}
+                                >
                                     {TYPE_LABELS[issue.type]}
                                 </PropRow>
                             )
@@ -117,6 +139,8 @@ export const IssueProperties = memo(function IssueProperties({
                                     label="Delegate"
                                     emptyText="Delegate"
                                     icon={<Person person={delegate} size={AVATAR_SIZE} />}
+                                    change={change}
+                                    changeValue={issue.delegate_id}
                                 >
                                     {delegate?.name}
                                 </PropRow>
@@ -126,6 +150,8 @@ export const IssueProperties = memo(function IssueProperties({
                                 label="Assignee"
                                 emptyText="Assign"
                                 icon={<Person person={assignee} size={AVATAR_SIZE} />}
+                                change={change}
+                                changeValue={issue.assignee_id}
                             >
                                 {assignee?.name}
                             </PropRow>
@@ -144,7 +170,11 @@ export const IssueProperties = memo(function IssueProperties({
                             open={open === "reporter"}
                             onOpenChange={onOpenChange("reporter")}
                         >
-                            <PropRow icon={<Person person={reporter} size={AVATAR_SIZE} />}>
+                            <PropRow
+                                icon={<Person person={reporter} size={AVATAR_SIZE} />}
+                                change={change}
+                                changeValue={issue.reporter_id}
+                            >
                                 {reporter?.name ?? <span className="text-fg-tertiary">Unknown</span>}
                             </PropRow>
                         </ReporterPicker>
@@ -162,7 +192,11 @@ export const IssueProperties = memo(function IssueProperties({
                             open={open === "parent"}
                             onOpenChange={onOpenChange("parent")}
                         >
-                            <PropRow icon={<CornerLeftUp className="size-3.5" />}>
+                            <PropRow
+                                icon={<CornerLeftUp className="size-3.5" />}
+                                change={change}
+                                changeValue={issue.parent_id}
+                            >
                                 {parent ? (
                                     `${issueKey({ key: projectKey }, parent)} ${parent.title}`
                                 ) : (
@@ -185,7 +219,12 @@ export const IssueProperties = memo(function IssueProperties({
                             open={open === "epic"}
                             onOpenChange={onOpenChange("epic")}
                         >
-                            <PropRow icon={epic ? <HueDot hue={epic.hue} /> : <Layers />} title={epic?.title}>
+                            <PropRow
+                                icon={epic ? <HueDot hue={epic.hue} /> : <Layers />}
+                                title={epic?.title}
+                                change={change}
+                                changeValue={issue.epic_id}
+                            >
                                 {epic ? epic.title : <span className="text-fg-tertiary">No epic</span>}
                             </PropRow>
                         </EpicPicker>
@@ -199,7 +238,12 @@ export const IssueProperties = memo(function IssueProperties({
                             open={open === "apps"}
                             onOpenChange={onOpenChange("apps")}
                         >
-                            <PropRow icon={<Boxes />} title={issueApps || undefined}>
+                            <PropRow
+                                icon={<Boxes />}
+                                title={issueApps || undefined}
+                                change={change}
+                                changeValue={issue.app_ids.join()}
+                            >
                                 {issueApps || <span className="text-fg-tertiary">No apps</span>}
                             </PropRow>
                         </AppPicker>
@@ -227,6 +271,8 @@ export const IssueProperties = memo(function IssueProperties({
                             <PropRow
                                 icon={release ? <StatusIcon status={release.status} /> : <Rocket />}
                                 title={release && releaseStatusLabel(release)}
+                                change={change}
+                                changeValue={issue.release_id}
                             >
                                 {release ? (
                                     releaseStatusLabel(release)
@@ -253,15 +299,23 @@ export const IssueProperties = memo(function IssueProperties({
                     <button
                         type="button"
                         className={cn(
-                            "press-row flex flex-wrap items-center gap-1.5 rounded-md px-2 py-0.5 text-left transition-colors duration-150 hover:bg-band hover:duration-0 aria-expanded:bg-band",
+                            "press-row relative flex flex-wrap items-center gap-1.5 rounded-md px-2 py-0.5 text-left transition-colors duration-150 hover:bg-band hover:duration-0 aria-expanded:bg-band",
                             strip && "min-h-touch rounded-full border border-line-secondary px-3",
+                            labelMotion.className,
                         )}
                     >
+                        {labelMotion.badge}
                         <span className={cn("font-medium text-fg-tertiary text-ui", !strip && "sr-only")}>
                             {strip ? "Labels" : issueLabels.length ? "Labels: " : "Add label"}
                         </span>
-                        {issueLabels.map((label) => (
-                            <LabelPill key={label.label_id} name={label.name} hue={label.hue} />
+                        {shownLabels.items.map((label) => (
+                            <ChangeItem
+                                key={label.label_id}
+                                change={change}
+                                isLeaving={shownLabels.leavingKeys.has(label.label_id)}
+                            >
+                                <LabelPill name={label.name} hue={label.hue} />
+                            </ChangeItem>
                         ))}
                         <span className="grid size-5 place-items-center rounded-full text-fg-tertiary">
                             <Plus className="size-3.5" />

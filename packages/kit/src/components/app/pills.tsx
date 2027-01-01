@@ -1,5 +1,6 @@
 import { type ComponentProps, memo, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
+import { type AgentChange, CORNER_BADGE, useAgentMotion, useLeaving, ValueSwap } from "./agent-change"
 import { type Hue, hueSolidClass } from "./initial-mark"
 
 export type PillTone = "neutral" | "brand" | "danger"
@@ -47,25 +48,45 @@ export type ChipProps = Omit<ComponentProps<"button">, "children"> & {
     icon?: ReactNode
     iconClassName?: string
     label: ReactNode
+    /** What an agent just changed. The chip shows it when `changeValue` is what changed. */
+    change?: AgentChange
+    changeValue?: string | number | null
 }
 
 /** 30px property chip rendered as a `<button>` that spreads props and ref, so it can be a picker or menu trigger. */
-export const Chip = memo(function Chip({ icon, iconClassName, label, className, ...props }: ChipProps) {
+export const Chip = memo(function Chip({
+    icon,
+    iconClassName,
+    label,
+    change,
+    changeValue,
+    className,
+    ...props
+}: ChipProps) {
+    const motion = useAgentMotion(changeValue, change, CORNER_BADGE)
     return (
         <button
             type="button"
             className={cn(
-                "press-shrink flex h-control max-w-[220px] items-center gap-1.5 rounded-lg border border-line-secondary bg-panel px-2 text-fg-secondary text-ui hover:bg-band hover:text-fg-primary aria-expanded:bg-band disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
+                "press-shrink relative flex h-control max-w-[220px] items-center gap-1.5 rounded-lg border border-line-secondary bg-panel px-2 text-fg-secondary text-ui hover:bg-band hover:text-fg-primary aria-expanded:bg-band disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
+                motion.className,
                 className,
             )}
             {...props}
         >
             {icon && (
                 <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center", iconClassName)}>
-                    {icon}
+                    <ValueSwap value={changeValue} change={change}>
+                        {icon}
+                    </ValueSwap>
                 </span>
             )}
-            <span className="min-w-0 truncate">{label}</span>
+            <span className="min-w-0 truncate">
+                <ValueSwap value={changeValue} change={change} truncates>
+                    {label}
+                </ValueSwap>
+            </span>
+            {motion.badge}
         </button>
     )
 })
@@ -96,15 +117,27 @@ export type LabelPillsProps = {
     labels: readonly LabelData[]
     /** Show only the first `max` pills; the rest are named for screen readers only. */
     max?: number
+    /** What an agent just changed. A label it added scales in, a label it took away fades out. */
+    change?: AgentChange
 }
 
-export const LabelPills = memo(function LabelPills({ labels, max }: LabelPillsProps) {
-    const shown = labels.slice(0, max)
-    const hidden = labels.slice(shown.length)
+const labelKey = (label: LabelData) => label.label_id
+
+export const LabelPills = memo(function LabelPills({ labels, max, change }: LabelPillsProps) {
+    const { items, leavingKeys, addedKeys } = useLeaving(labels, labelKey, change)
+    // A leaving pill keeps its place among the first `max`, so the row never grows for the fade.
+    const shown = items.slice(0, max)
+    const hidden = labels.filter((label) => !shown.includes(label))
+    if (!items.length) return null
     return (
         <span className="flex min-w-0 flex-wrap gap-1">
-            {shown.map((label) => (
-                <LabelPill key={label.label_id} name={label.name} hue={label.hue} />
+            {shown.map(({ label_id, name, hue }) => (
+                <LabelPill
+                    key={label_id}
+                    name={name}
+                    hue={hue}
+                    className={cn(leavingKeys.has(label_id) && "change-out", addedKeys.has(label_id) && "change-pop")}
+                />
             ))}
             {hidden.length > 0 && <span className="sr-only">{hidden.map((label) => label.name).join(", ")}</span>}
         </span>

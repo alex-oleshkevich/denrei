@@ -6,13 +6,15 @@ import {
     type UploadFile,
 } from "@denrei/editor"
 import { CommentCard, CommentReply, type Reaction } from "@denrei/kit/components/app/activity"
+import type { AgentChange } from "@denrei/kit/components/app/agent-change"
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { Button } from "@denrei/kit/components/ui/button"
 import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
 import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
-import { Fragment, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { compactAgo } from "@/lib/dates"
+import { WithAgentChange } from "@/lib/live"
 import { CommentBox } from "./CommentBox"
 import { CommentFiles } from "./CommentFiles"
 import type { CommentData } from "./issue-feed-data"
@@ -26,7 +28,7 @@ export type FeedEntry = { activity_id: string; created_at: string }
 export type ActivityFeedProps<Entry extends FeedEntry> = {
     comments: readonly CommentData[]
     activity: readonly Entry[]
-    describe: (entry: Entry) => ReactNode
+    describe: (entry: Entry, change?: AgentChange) => ReactNode
     status?: ReactNode
     linkedCommentId?: string
     people: readonly PersonOption[]
@@ -140,74 +142,93 @@ export function ActivityFeed<Entry extends FeedEntry>({
             <h2 className="mb-2 font-medium text-body text-fg-primary">Activity</h2>
             {status}
             {entries.map((entry) => {
-                if ("activity" in entry) return <Fragment key={entry.id}>{describe(entry.activity)}</Fragment>
+                if ("activity" in entry)
+                    return (
+                        <WithAgentChange key={entry.id} model="activity" id={entry.id}>
+                            {(change) => describe(entry.activity, change)}
+                        </WithAgentChange>
+                    )
 
                 const { comment } = entry
                 return (
-                    <CommentCard
-                        key={entry.id}
-                        id={`comment-${comment.comment_id}`}
-                        isMarked={comment.comment_id === linkedCommentId}
-                        person={personOf(comment.author_id)}
-                        name={nameOf(comment.author_id)}
-                        time={compactAgo(comment.created_at)}
-                        timeTitle={new Date(comment.created_at).toLocaleString()}
-                        body={body(comment)}
-                        reactions={reactionsOf(comment)}
-                        choices={REACTION_CHOICES}
-                        onReact={
-                            isReadOnly
-                                ? undefined
-                                : (emoji) =>
-                                      onReact(
-                                          comment.comment_id,
-                                          emoji,
-                                          !comment.reactions[emoji]?.includes(currentUserId),
-                                      )
-                        }
-                        onDelete={canDelete(comment) ? () => setDeletingId(comment.comment_id) : undefined}
-                    >
-                        {entry.replies.map((reply) => (
-                            <CommentReply
-                                key={reply.comment_id}
-                                id={`comment-${reply.comment_id}`}
-                                isMarked={reply.comment_id === linkedCommentId}
-                                person={personOf(reply.author_id)}
-                                name={nameOf(reply.author_id)}
-                                time={compactAgo(reply.created_at)}
-                                timeTitle={new Date(reply.created_at).toLocaleString()}
-                                body={body(reply)}
-                                onDelete={canDelete(reply) ? () => setDeletingId(reply.comment_id) : undefined}
-                            />
-                        ))}
-                        {isReadOnly ? null : openReplyIds.includes(comment.comment_id) ? (
-                            <CommentBox
-                                autoFocus
-                                onCancel={() => {
-                                    closeReply(comment.comment_id)
-                                    setClosedReplyId(comment.comment_id)
-                                }}
-                                onSubmit={(text) =>
-                                    onPost(text, [], comment.comment_id).then(() => closeReply(comment.comment_id))
+                    <WithAgentChange key={entry.id} model="comments" id={entry.id}>
+                        {(change) => (
+                            <CommentCard
+                                id={`comment-${comment.comment_id}`}
+                                change={change}
+                                changeValue={comment.body}
+                                isMarked={comment.comment_id === linkedCommentId}
+                                person={personOf(comment.author_id)}
+                                name={nameOf(comment.author_id)}
+                                time={compactAgo(comment.created_at)}
+                                timeTitle={new Date(comment.created_at).toLocaleString()}
+                                body={body(comment)}
+                                reactions={reactionsOf(comment)}
+                                choices={REACTION_CHOICES}
+                                onReact={
+                                    isReadOnly
+                                        ? undefined
+                                        : (emoji) =>
+                                              onReact(
+                                                  comment.comment_id,
+                                                  emoji,
+                                                  !comment.reactions[emoji]?.includes(currentUserId),
+                                              )
                                 }
-                                references={references}
-                                renderReference={renderReference}
-                            />
-                        ) : (
-                            <Button
-                                ref={comment.comment_id === closedReplyId ? focusElement : undefined}
-                                variant="ghost"
-                                size="sm"
-                                className="mt-3 self-start text-fg-tertiary"
-                                onClick={() => {
-                                    setOpenReplyIds((ids) => [...ids, comment.comment_id])
-                                    setClosedReplyId(undefined)
-                                }}
+                                onDelete={canDelete(comment) ? () => setDeletingId(comment.comment_id) : undefined}
                             >
-                                Reply
-                            </Button>
+                                {entry.replies.map((reply) => (
+                                    <WithAgentChange key={reply.comment_id} model="comments" id={reply.comment_id}>
+                                        {(replyChange) => (
+                                            <CommentReply
+                                                id={`comment-${reply.comment_id}`}
+                                                change={replyChange}
+                                                changeValue={reply.body}
+                                                isMarked={reply.comment_id === linkedCommentId}
+                                                person={personOf(reply.author_id)}
+                                                name={nameOf(reply.author_id)}
+                                                time={compactAgo(reply.created_at)}
+                                                timeTitle={new Date(reply.created_at).toLocaleString()}
+                                                body={body(reply)}
+                                                onDelete={
+                                                    canDelete(reply) ? () => setDeletingId(reply.comment_id) : undefined
+                                                }
+                                            />
+                                        )}
+                                    </WithAgentChange>
+                                ))}
+                                {isReadOnly ? null : openReplyIds.includes(comment.comment_id) ? (
+                                    <CommentBox
+                                        autoFocus
+                                        onCancel={() => {
+                                            closeReply(comment.comment_id)
+                                            setClosedReplyId(comment.comment_id)
+                                        }}
+                                        onSubmit={(text) =>
+                                            onPost(text, [], comment.comment_id).then(() =>
+                                                closeReply(comment.comment_id),
+                                            )
+                                        }
+                                        references={references}
+                                        renderReference={renderReference}
+                                    />
+                                ) : (
+                                    <Button
+                                        ref={comment.comment_id === closedReplyId ? focusElement : undefined}
+                                        variant="ghost"
+                                        size="sm"
+                                        className="mt-3 self-start text-fg-tertiary"
+                                        onClick={() => {
+                                            setOpenReplyIds((ids) => [...ids, comment.comment_id])
+                                            setClosedReplyId(undefined)
+                                        }}
+                                    >
+                                        Reply
+                                    </Button>
+                                )}
+                            </CommentCard>
                         )}
-                    </CommentCard>
+                    </WithAgentChange>
                 )
             })}
             {!isReadOnly && (

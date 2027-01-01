@@ -1,3 +1,4 @@
+import { type AgentChange, ChangeItem, useLeaving } from "@denrei/kit/components/app/agent-change"
 import { CollapsibleSection, labeledOnPhone } from "@denrei/kit/components/app/collapsible-section"
 import { List } from "@denrei/kit/components/app/list"
 import { ItemRow } from "@denrei/kit/components/app/properties"
@@ -25,6 +26,8 @@ export type CriterionData = {
     status: CriterionStatus
     evidence_comment_id?: string | null
 }
+
+const criterionKey = (criterion: CriterionData) => criterion.criterion_id
 
 export const CRITERION_STATUS_LABELS: Record<CriterionStatus, string> = {
     open: "Open",
@@ -95,6 +98,8 @@ type CriterionRowProps = {
     onEdit: IssueCriteriaProps["onEdit"]
     onFocusChange: IssueCriteriaProps["onFocusChange"]
     getActions: IssueCriteriaProps["getActions"]
+    change: IssueCriteriaProps["change"]
+    isLeaving: boolean
 }
 
 const CriterionRow = memo(function CriterionRow({
@@ -106,6 +111,8 @@ const CriterionRow = memo(function CriterionRow({
     onEdit,
     onFocusChange,
     getActions,
+    change,
+    isLeaving,
 }: CriterionRowProps) {
     const { criterion_id, text, status, evidence_comment_id } = criterion
     const row = useRef<HTMLDivElement>(null)
@@ -126,7 +133,15 @@ const CriterionRow = memo(function CriterionRow({
             ref={row}
             data-criterion-id={criterion_id}
             tabIndex={0}
-            indicator={<CriterionStatusIcon status={status} />}
+            change={change}
+            changeValue={`${status}:${text}`}
+            isLeaving={isLeaving}
+            indicator={
+                // Keyed by the status, so an agent's mark fills the box anew.
+                <ChangeItem key={status} change={change}>
+                    <CriterionStatusIcon status={status} />
+                </ChangeItem>
+            }
             indicatorLabel={markLabel}
             onIndicatorClick={() => onMark(criterion_id, nextStatus)}
             muted={status === "passed"}
@@ -233,6 +248,8 @@ export type IssueCriteriaProps = {
     onFocusChange: (criterion_id: string | undefined) => void
     onRetry?: () => void
     getActions: (criterion: CriterionData) => RowMenuAction[]
+    /** What an agent just changed on the issue. */
+    change?: AgentChange
 }
 
 export const IssueCriteria = memo(function IssueCriteria({
@@ -249,7 +266,9 @@ export const IssueCriteria = memo(function IssueCriteria({
     onFocusChange,
     onRetry,
     getActions,
+    change,
 }: IssueCriteriaProps) {
+    const shown = useLeaving(criteria, criterionKey, change)
     const addButton = useRef<HTMLButtonElement>(null)
     const list = useRef<HTMLDivElement>(null)
     const restoreAddFocus = useRef(false)
@@ -264,7 +283,12 @@ export const IssueCriteria = memo(function IssueCriteria({
     useLayoutEffect(() => {
         const ids = criteria.map((criterion) => criterion.criterion_id)
         const lostId = lastFocusedId.current
-        const isFocusDropped = !document.activeElement || document.activeElement === document.body
+        const focused = document.activeElement
+        // A row that fades out still holds the focus.
+        const isFocusDropped =
+            !focused ||
+            focused === document.body ||
+            focused.closest("[data-criterion-id]")?.getAttribute("data-criterion-id") === lostId
         if (lostId && !ids.includes(lostId) && isFocusDropped) {
             const index = previousIds.current.indexOf(lostId)
             const isKept = (id: string) => ids.includes(id)
@@ -292,7 +316,7 @@ export const IssueCriteria = memo(function IssueCriteria({
         onAddingChange(false)
     }
 
-    if (!criteria.length && !isAdding && !isLoadingError)
+    if (!shown.items.length && !isAdding && !isLoadingError)
         return (
             <div className="mt-2 flex items-center gap-1 self-start max-md:-ml-3">
                 <Button ref={addButton} variant="ghost" size="sm" onClick={() => onAddingChange(true)}>
@@ -338,7 +362,7 @@ export const IssueCriteria = memo(function IssueCriteria({
                 ) : (
                     <>
                         <List ref={list} aria-label="Acceptance criteria">
-                            {criteria.map((criterion) => (
+                            {shown.items.map((criterion) => (
                                 <CriterionRow
                                     key={criterion.criterion_id}
                                     criterion={criterion}
@@ -349,6 +373,8 @@ export const IssueCriteria = memo(function IssueCriteria({
                                     onEdit={onEdit}
                                     onFocusChange={trackFocus}
                                     getActions={getActions}
+                                    change={change}
+                                    isLeaving={shown.leavingKeys.has(criterion.criterion_id)}
                                 />
                             ))}
                         </List>

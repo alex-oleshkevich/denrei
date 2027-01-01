@@ -13,6 +13,7 @@ use crate::actions::oauth::{RUNNER_CLIENT_ID, app_url, project_key_of};
 use crate::actions::projects::{ProjectScope, find_project_by_key};
 use crate::actions::workspaces::in_live_workspace;
 use crate::models::{Connection, Plan, User, UserKind, Workspace, WorkspaceMember};
+use crate::sync::written_by;
 
 const UNAUTHORIZED_CHALLENGE: &str = r#"Bearer error="invalid_token""#;
 const MCP_PATH: &str = "/mcp";
@@ -277,10 +278,11 @@ pub async fn authenticate_token(mut request: Request, next: Next) -> laravel::Re
     }
 
     let has_session = request.cookie(&laravel::config().session.cookie).is_some();
+    let user_id = principal.user.id;
     request.extensions_mut().insert(principal);
     if has_session && !is_mcp {
-        return PreventRequestForgery::new().handle(request, next).await;
+        return written_by(user_id, PreventRequestForgery::new().handle(request, next)).await;
     }
 
-    Ok(next.run(request).await)
+    Ok(written_by(user_id, next.run(request)).await)
 }

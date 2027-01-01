@@ -1,7 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query"
 import type { TokenGetter } from "@/lib/api"
 import { queryClient as appQueryClient } from "@/lib/query-client"
-import { type Change, parseFrame } from "./frames"
+import { markAgentChanges } from "./agent-changes"
+import { type AgentWriter, type Change, parseFrame } from "./frames"
 import { openLiveSocket, type SocketState } from "./socket"
 
 export const OFFLINE_AFTER_MS = 5000
@@ -28,7 +29,7 @@ type LiveSyncOptions = {
 export const workspaceQueryKey = (slug: string, ...rest: string[]) => ["workspaces", slug, ...rest] as const
 
 type Waiter = { syncId: number; resolve: () => void; reject: (error: Error) => void }
-type DeltaFrame = { syncId: number; changes: Change[] }
+type DeltaFrame = { syncId: number; agent: AgentWriter | null; changes: Change[] }
 
 export function createLiveSync({
     queryClient,
@@ -112,6 +113,10 @@ export function createLiveSync({
         const batch = pending
         const batchGeneration = generation
         pending = []
+        // Marked before the changes reach the screen, so each row knows the writer when it renders them. The writes
+        // below run in microtasks, so at the next frame they have rendered. Rows that a collection holds back while a
+        // save is in flight render later, without motion: waiting for them would give a person's change the mark.
+        scheduleFrame(markAgentChanges(batch))
         const byModel = new Map<string, Change[]>()
         for (const change of batch.flatMap((frame) => frame.changes)) {
             const changes = byModel.get(change.model)

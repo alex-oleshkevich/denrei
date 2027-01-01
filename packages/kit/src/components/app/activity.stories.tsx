@@ -3,6 +3,7 @@ import { useState } from "react"
 import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { CommentCard, CommentReply, FeedEvent, type Reaction, ReactionBar } from "./activity"
+import { SampleChange } from "./agent-change-sample"
 import { Person, type PersonData } from "./people"
 
 const ada: PersonData = { name: "Ada Lovelace", hue: "indigo" }
@@ -189,3 +190,26 @@ export const Feed = meta.story({
 })
 
 export const FeedDark = meta.story({ ...Feed.input, globals: { theme: "dark" } })
+
+export const ByAnAgent = meta.story({
+    render: (args) => (
+        <SampleChange>
+            {(change) => (
+                <div className="flex flex-col">
+                    <FeedEvent icon={<CircleDot />} time="now" change={change}>
+                        Assistant changed the status
+                    </FeedEvent>
+                    <CommentCard {...args} change={change}>
+                        <CommentReply
+                            person={grace}
+                            name={grace.name}
+                            time="now"
+                            change={change}
+                            body={<p>The release note is posted.</p>}
+                        />
+                    </CommentCard>
+                </div>
+            )}
+        </SampleChange>
+    ),
+})

@@ -8,6 +8,15 @@ use crate::actions::webhook_deliveries::queue_deliveries;
 // A change is at most about 100 bytes, so 64 of them stay under the 8000-byte NOTIFY limit.
 const CHANGES_PER_NOTIFICATION: usize = 64;
 
+tokio::task_local! {
+    static WRITER: Uuid;
+}
+
+/// Every notification that `write` sends names `user_id` as its writer, also one with no activity row.
+pub async fn written_by<F: Future>(user_id: Uuid, write: F) -> F::Output {
+    WRITER.scope(user_id, write).await
+}
+
 #[derive(Clone, Copy, Serialize)]
 pub enum Action {
     #[serde(rename = "I")]
@@ -56,8 +65,11 @@ pub async fn record_change(tx: &mut Transaction<'_>, workspace_id: Uuid, changes
         queue_deliveries(workspace_id, new_activity_ids).await?;
     }
 
+    let writer_id = WRITER.try_with(|writer_id| *writer_id).ok();
     for chunk in changes.chunks(CHANGES_PER_NOTIFICATION) {
-        let payload = json!({ "workspace_id": workspace_id, "sync_id": sync_id, "changes": chunk }).to_string();
+        let payload =
+            json!({ "workspace_id": workspace_id, "writer_id": writer_id, "sync_id": sync_id, "changes": chunk })
+                .to_string();
         db::query!(tx, "SELECT pg_notify('sync', {payload})")
             .statement()
             .await?;

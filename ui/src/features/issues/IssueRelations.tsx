@@ -1,3 +1,10 @@
+import {
+    type AgentChange,
+    START_BADGE,
+    useAgentMotion,
+    useLeaving,
+    ValueSwap,
+} from "@denrei/kit/components/app/agent-change"
 import { CollapsibleSection, labeledOnPhone } from "@denrei/kit/components/app/collapsible-section"
 import { List, ListRow } from "@denrei/kit/components/app/list"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
@@ -36,17 +43,39 @@ export type IssueRelationsProps = {
     relations: readonly Relation[]
     statuses: readonly StatusData[]
     onRemove: (kind: AddableRelationKind, issue: RelatedIssue) => void
+    /** What an agent just changed on this issue: an added relation rises in, a removed one fades out. */
+    change?: AgentChange
 }
 
-type RelationRowProps = Pick<IssueRelationsProps, "workspace" | "statuses" | "onRemove"> & {
+type RelationRowProps = Pick<IssueRelationsProps, "workspace" | "statuses" | "onRemove" | "change"> & {
     kind: RelationKind
     title: string
     issue: RelatedIssue
+    isLeaving: boolean
 }
 
-const RelationRow = memo(function RelationRow({ workspace, statuses, onRemove, kind, title, issue }: RelationRowProps) {
+const relationKey = ({ kind, issue }: Relation) => `${kind}:${issue.issue_id}`
+
+const RelationRow = memo(function RelationRow({
+    workspace,
+    statuses,
+    onRemove,
+    kind,
+    title,
+    issue,
+    change,
+    isLeaving,
+}: RelationRowProps) {
+    const motion = useAgentMotion(issue.status_id, change, START_BADGE)
     return (
-        <ListRow variant="inset" className="@max-md/panel:h-[calc(var(--spacing-row)*1.6)]">
+        <ListRow
+            variant="inset"
+            className={cn(
+                "@max-md/panel:h-[calc(var(--spacing-row)*1.6)]",
+                isLeaving ? "change-out" : motion.className,
+            )}
+        >
+            {!isLeaving && motion.badge}
             <Link
                 to="/$workspace/issue/$key"
                 params={{ workspace, key: issue.key }}
@@ -54,7 +83,9 @@ const RelationRow = memo(function RelationRow({ workspace, statuses, onRemove, k
             >
                 <Link2 aria-hidden className="size-3.5 shrink-0 text-fg-tertiary" />
                 <IssueKeyColumn issueKey={issue.key} />
-                <StatusIcon status={statusOfRelated(issue, statuses)} />
+                <ValueSwap value={issue.status_id} change={change}>
+                    <StatusIcon status={statusOfRelated(issue, statuses)} />
+                </ValueSwap>
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                     <span
                         className={cn(
@@ -98,9 +129,11 @@ export const IssueRelations = memo(function IssueRelations({
     relations,
     statuses,
     onRemove,
+    change,
 }: IssueRelationsProps) {
     const isMobile = useIsMobile()
-    const empty = relations.length === 0
+    const { items, leavingKeys } = useLeaving(relations, relationKey, change)
+    const empty = items.length === 0
     if (empty && (isMobile || !actions)) return actions ?? null
 
     return (
@@ -113,17 +146,19 @@ export const IssueRelations = memo(function IssueRelations({
                 {empty ? null : (
                     <List aria-label="Relations">
                         {RELATION_GROUPS.map(({ kind, title }) =>
-                            relations
+                            items
                                 .filter((relation) => relation.kind === kind)
-                                .map(({ issue }) => (
+                                .map((relation) => (
                                     <RelationRow
-                                        key={issue.issue_id}
+                                        key={relation.issue.issue_id}
                                         workspace={workspace}
                                         statuses={statuses}
                                         onRemove={onRemove}
                                         kind={kind}
                                         title={title}
-                                        issue={issue}
+                                        issue={relation.issue}
+                                        change={change}
+                                        isLeaving={leavingKeys.has(relationKey(relation))}
                                     />
                                 )),
                         )}
