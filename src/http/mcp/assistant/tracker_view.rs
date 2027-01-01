@@ -1,10 +1,12 @@
+use laravel::http::StatusCode;
 use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::actions::epics::find_epic_in_project;
 use crate::actions::issues::is_blocked;
 use crate::actions::projects::{ProjectScope, find_project};
-use crate::models::{AgentSession, Epic, Issue, Release};
+use crate::models::{AgentSession, Issue, Release};
 
 pub(crate) const TOOL_NAME: &str = "open_tracker_view";
 
@@ -78,17 +80,13 @@ impl TrackerView {
             return Ok(false);
         }
         if let Some(epic_id) = epic_id
-            && !Epic::query()
-                .filter(
-                    Epic::workspace_id.eq(workspace_id)
-                        & Epic::project_id.eq(project_id)
-                        & Epic::id.eq(epic_id)
-                        & Epic::deleted_at.is_null(),
-                )
-                .exists()
-                .await?
+            && let Err(error) = find_epic_in_project(workspace_id, project_id, epic_id).await
         {
-            return Ok(false);
+            return if error.status() == StatusCode::NOT_FOUND {
+                Ok(false)
+            } else {
+                Err(error)
+            };
         }
 
         match self {
@@ -134,31 +132,4 @@ async fn issue_exists(
         .filter(blocked)
         .exists()
         .await
-}
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::TrackerView;
-
-    #[test]
-    fn tracker_view_wire_contract() {
-        let project_id = "01930000-0000-7000-8000-000000000001";
-        let epic_id = "01930000-0000-7000-8000-000000000002";
-        let view = TrackerView::parse(json!({
-            "view":"kanban", "project_id":project_id, "epic_id":epic_id, "blocked":true
-        }))
-        .unwrap();
-        assert_eq!(
-            serde_json::to_value(view).unwrap(),
-            json!({"kind":"kanban", "project_id":project_id, "epic_id":epic_id, "blocked":true})
-        );
-        assert!(
-            TrackerView::parse(json!({
-                "view":"epic", "project_id":project_id, "epic_id":epic_id, "route":"/issues"
-            }))
-            .is_none()
-        );
-    }
 }

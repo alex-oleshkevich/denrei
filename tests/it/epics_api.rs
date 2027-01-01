@@ -4,6 +4,7 @@ use crate::common::http;
 
 use app::models::{Issue, IssueType, Status, User, UserKind};
 use http::{a_project, a_workspace_with_member, an_api_key, an_issue, issue_url, issues_url};
+use laravel::db;
 use laravel::model::create;
 use laravel::str::{Uuid, uuid};
 use laravel::testing::prelude::*;
@@ -12,6 +13,7 @@ use serde_json::{Value, json};
 
 const TITLE_LIMIT: usize = 255;
 const DESCRIPTION_LIMIT: usize = 100_000;
+const PROJECT_ISSUE_LIMIT: usize = 1000;
 
 fn epics_url(slug: &str, project: &Value) -> String {
     format!(
@@ -43,6 +45,78 @@ async fn the_epics(app: &Application, user: &User, project: &Value) -> Value {
         .await
         .assert_ok()
         .json()
+}
+
+// GIVEN an epic with more issues than the project list allows and one blocked issue older than the cap
+// WHEN a member filters by epic and focuses the older issue
+// THEN the reply includes it within the cap and keeps newest-first order
+// AND a focus outside the current filters is omitted and an epic from another project returns 404
+#[laravel::test]
+async fn an_epic_issue_list_keeps_a_matching_focus_in_scope(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "PAY").await;
+    let other = a_project(&app, "acme", &member, "API").await;
+    let epic = an_epic(&app, &member, &project, json!({"title":"Launch","hue":"blue"})).await;
+    let foreign = an_epic(&app, &member, &other, json!({"title":"Elsewhere","hue":"blue"})).await;
+    let epic_id = epic["epic_id"].as_str().expect("epic id");
+    let foreign_id = foreign["epic_id"].as_str().expect("foreign epic id");
+    let url = issues_url("acme", &project);
+    let focus = app
+        .post(&url)
+        .json(json!({"title":"First issue","type":"task","epic_id":epic_id}))
+        .acting_as(&member)
+        .await
+        .assert_created()
+        .json();
+    let focus_id: Uuid = focus["issue_id"].as_str().expect("issue id").parse().expect("UUID");
+    let blocker = an_issue(&app, "acme", &project, &member, "Blocker").await;
+    let blocker_id = blocker["issue_id"].as_str().expect("blocker id");
+    app.put(format!("{url}/{focus_id}/relations/blocked_by/{blocker_id}"))
+        .json(json!({}))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+
+    let last_number = PROJECT_ISSUE_LIMIT as i32 + 3;
+    db::query!(
+        "INSERT INTO issues (id, workspace_id, project_id, number, type, title, status_id, reporter_id, epic_id, created_at, updated_at)
+         SELECT gen_random_uuid(), workspace_id, project_id, issue_number, type, title, status_id, reporter_id,
+                CASE WHEN issue_number < {last_number} THEN epic_id END, now(), now()
+         FROM issues CROSS JOIN generate_series(3, {last_number}) AS newer(issue_number)
+         WHERE id = {focus_id}"
+    )
+    .statement()
+    .await
+    .expect("issues over the project cap");
+
+    let view = app
+        .get(format!("{url}?epic_id={epic_id}&focus_issue_id={focus_id}"))
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .assert_json_count(PROJECT_ISSUE_LIMIT)
+        .json();
+    let rows = view.as_array().expect("issues");
+    assert!(rows.iter().all(|issue| issue["epic_id"] == epic_id));
+    assert!(
+        rows.windows(2)
+            .all(|pair| pair[0]["number"].as_i64() > pair[1]["number"].as_i64())
+    );
+    assert_eq!(rows.last().expect("focused issue")["issue_id"], focus["issue_id"]);
+
+    let unblocked_id = rows[0]["issue_id"].as_str().expect("unblocked issue id");
+    app.get(format!(
+        "{url}?epic_id={epic_id}&blocked=true&focus_issue_id={unblocked_id}"
+    ))
+    .acting_as(&member)
+    .await
+    .assert_ok()
+    .assert_json_count(1)
+    .assert_json_path("0.issue_id", focus["issue_id"].clone());
+    app.get(format!("{url}?epic_id={foreign_id}"))
+        .acting_as(&member)
+        .await
+        .assert_not_found();
 }
 
 // AC-1

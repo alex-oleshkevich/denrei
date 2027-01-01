@@ -276,7 +276,7 @@ impl RunAssistant {
 
             let available = view.is_available(session).await?;
             let (tracker_view, status, message) = if available {
-                (serde_json::to_value(view)?, "completed", "Opened the tracker view.")
+                (serde_json::to_value(view)?, "completed", "Requested the tracker view.")
             } else {
                 (
                     json!({"kind":"unavailable"}),

@@ -1,9 +1,12 @@
+use std::cmp::Reverse;
+
 use laravel::http::Created;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
 
 use crate::actions::environments::{IssueEnvironment, issue_environments};
+use crate::actions::epics::find_epic_in_project;
 use crate::actions::issue_agents::{IssueAgent, issue_agents};
 use crate::actions::issue_spend::{IssueSpend, issue_spend, project_spend};
 use crate::actions::issues::{
@@ -45,6 +48,8 @@ pub enum IssueTrash {
 #[laravel::query]
 pub struct IssueFilters {
     release_id: Option<Uuid>,
+    epic_id: Option<Uuid>,
+    focus_issue_id: Option<Uuid>,
     #[default]
     blocked: bool,
     #[default]
@@ -78,16 +83,27 @@ pub async fn index(
     if let Some(release_id) = filters.release_id {
         scope &= release_filter(Some(release_id));
     }
+    if let Some(epic_id) = filters.epic_id {
+        find_epic_in_project(workspace.id, project.id, epic_id).await?;
+        scope &= Issue::epic_id.eq(epic_id);
+    }
     if filters.blocked {
         scope &= Issue::deleted_at.is_null() & is_blocked(&projects);
     }
 
-    let issues = Issue::query()
-        .filter(scope)
-        .order_by(order)
-        .limit(ISSUES_PER_PROJECT)
-        .get()
-        .await?;
+    let mut query = Issue::query().filter(scope);
+    if let Some(issue_id) = filters.focus_issue_id {
+        query = query.order_by(db::raw!("issues.id <> {issue_id}"));
+    }
+    let mut issues = query.order_by(order).limit(ISSUES_PER_PROJECT).get().await?;
+    if let Some(issue_id) = filters.focus_issue_id
+        && issues.first().is_some_and(|issue| issue.id == issue_id)
+    {
+        match filters.trashed {
+            IssueTrash::Live => issues.sort_unstable_by_key(|issue| Reverse(issue.number)),
+            IssueTrash::Only => issues.sort_unstable_by_key(|issue| Reverse(issue.deleted_at)),
+        }
+    }
 
     Ok(Json(issue_views(&issues).await?))
 }
