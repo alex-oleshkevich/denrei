@@ -11,7 +11,7 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { MessageSquare, Workflow } from "lucide-react"
 import { type ComponentType, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { type PlanTab, usePageCommandContext } from "@/commands"
-import { useWorkspaceProjects } from "@/features/projects"
+import { ProjectPicker, useWorkspaceProjects } from "@/features/projects"
 import type { SessionConversationHandle } from "@/features/sessions"
 import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
@@ -121,6 +121,7 @@ function PlanScreen({
     const removePlan = usePlanRemoval(actions)
     const { projects } = useWorkspaceProjects(workspace)
     const [isCreating, setCreating] = useState(false)
+    const [isPickingProject, setPickingProject] = useState(false)
     const [isChatSheetOpen, setChatSheetOpen] = useState(false)
     const [toolbar, setToolbar] = useState<HTMLElement | null>(null)
     const [selection, setSelection] = useState<readonly PlanSelection[]>([])
@@ -197,6 +198,7 @@ function PlanScreen({
         // The chat sheet covers the fields these two put focus in.
         addEpic: isChatSheetOpen ? undefined : () => editOutline("epic"),
         rename: isChatSheetOpen ? undefined : () => editOutline("title"),
+        pickProject: () => setPickingProject(true),
         toggleChat,
         toggleZen: () => onZenChange(!isZen),
         tab,
@@ -314,6 +316,16 @@ function PlanScreen({
             {isMobile && !isZen && (
                 <PlanDock blocker={createBlocker} onOpenChat={toggleChat} onCreate={() => setCreating(true)} />
             )}
+            <ProjectPicker
+                projects={projects}
+                value={project?.project_id ?? ""}
+                open={isPickingProject}
+                onOpenChange={setPickingProject}
+                onChange={(projectId) => {
+                    const picked = projects.find(({ project_id }) => project_id === projectId)
+                    if (picked) void actions.setProject(plan_id, picked)
+                }}
+            />
             {isCreating && (
                 <CreateDialog
                     onOpenChange={setCreating}

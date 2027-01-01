@@ -582,7 +582,7 @@ fn ensure_can_run(agent_id: Option<Uuid>, instructions: &str) -> laravel::Result
     Ok(agent_id)
 }
 
-fn today_in_timezone(timezone: &str) -> laravel::Result<Date> {
+pub(crate) fn today_in_timezone(timezone: &str) -> laravel::Result<Date> {
     Ok(laravel::now()
         .timestamp()
         .to_zoned_datetime(TimeZone::get(timezone)?)

@@ -3,7 +3,7 @@ use axum::http::Request;
 use laravel::str::Uuid;
 use serde_json::{Value, json};
 
-use super::{Caller, Denrei, service, web_search};
+use super::{Caller, Denrei, is_read_only, service, web_search};
 use crate::actions::mockups::mockup_by_ref;
 use crate::actions::oauth::app_url;
 use crate::actions::plans::find_plan;
@@ -11,8 +11,6 @@ use crate::actions::plans::replies::Origin;
 use crate::actions::projects::ProjectScope;
 use crate::actions::web_search::default_search_provider;
 use crate::models::{AgentSession, MockupKind, UserKind};
-
-const MAX_TOOL_BYTES: usize = 1024 * 1024;
 
 fn is_plan_tool(name: &str) -> bool {
     matches!(
@@ -30,40 +28,76 @@ fn allowed(session: &AgentSession, name: &str) -> bool {
         return session.plan_id.is_some();
     }
 
+    // Not here: webhooks, delivery and deployment reports, and uploads, which need bytes the chat cannot send.
     matches!(
         name,
         "project_list"
             | "project_get"
-            | "label_list"
+            | "project_update"
             | "issue_list"
             | "issue_get"
+            | "issue_update"
+            | "issue_delete"
+            | "issue_restore"
             | "comment_list"
+            | "comment_create"
+            | "comment_update"
+            | "comment_delete"
+            | "comment_restore"
+            | "criteria_update"
+            | "relation_add"
+            | "relation_remove"
+            | "reference_add"
+            | "reference_remove"
+            | "label_list"
+            | "label_create"
+            | "label_update"
+            | "label_delete"
+            | "label_restore"
             | "page_search"
             | "page_get"
-            | "epic_list"
-            | "epic_get"
-            | "memory_list"
-            | web_search::TOOL_NAME
-    ) || writes(name)
-}
-
-pub(crate) fn writes(name: &str) -> bool {
-    matches!(
-        name,
-        "issue_create"
-            | "issue_update"
-            | "comment_create"
             | "page_create"
             | "page_update"
-            | "epic_create"
+            | "page_duplicate"
+            | "page_move"
+            | "page_delete"
+            | "page_restore"
+            | "epic_list"
+            | "epic_get"
             | "epic_update"
+            | "epic_delete"
+            | "epic_restore"
+            | "epic_page_add"
+            | "epic_page_remove"
+            | "release_list"
+            | "release_get"
+            | "release_create"
+            | "release_update"
+            | "release_ship"
+            | "release_delete"
+            | "release_restore"
+            | "app_list"
+            | "app_versions"
+            | "app_create"
+            | "app_update"
+            | "app_set_version"
+            | "environment_list"
+            | "deployment_get"
+            | "overview_get"
+            | "overview_write"
+            | "memory_list"
             | "memory_record"
-            | "criteria_update"
-            | "plan_write"
-            | "plan_draw"
-            | "mockup_write"
-            | "question_ask"
+            | "memory_forget"
+            | web_search::TOOL_NAME
     )
+}
+
+// The read-only hint also holds back read-only keys, so a write tool cannot be missing from a second list.
+pub(crate) fn writes(name: &str) -> laravel::Result<bool> {
+    Ok(Denrei::new()?
+        .tool_router
+        .get(name)
+        .is_some_and(|tool| !is_read_only(tool)))
 }
 
 pub(crate) async fn tools(session: &AgentSession) -> laravel::Result<Vec<Value>> {
@@ -105,9 +139,16 @@ pub(crate) async fn call(
     prompt_entry_id: Uuid,
     name: &str,
     arguments: Value,
-) -> laravel::Result<Value> {
+) -> laravel::Result<(Value, bool)> {
     if !allowed(session, name) {
         return Err(laravel::abort(403));
+    }
+    // A delegate starts a build agent, and text the assistant reads must not be able to do that.
+    let delegate = &arguments["delegate"];
+    if matches!(name, "issue_create" | "issue_update") && !delegate.is_null() && delegate != "none" {
+        let refusal =
+            "Only a person can delegate an issue to an agent. Nothing was changed. Ask them to set the delegate.";
+        return Ok((json!(refusal), true));
     }
     let projects = match session.plan_id.filter(|_| is_plan_tool(name)) {
         Some(plan_id) => plan_scope(session, plan_id, &arguments).await?,
@@ -133,8 +174,10 @@ pub(crate) async fn call(
         .header("mcp-protocol-version", "2025-11-25")
         .body(Body::from(body.to_string()))?;
     let response = service().handle(request).await;
-    let bytes = to_bytes(Body::new(response.into_body()), MAX_TOOL_BYTES).await?;
+    // No limit here: a failure after the tool wrote would read as not done. The job limits what the model reads.
+    let bytes = to_bytes(Body::new(response.into_body()), usize::MAX).await?;
     let result: Value = serde_json::from_slice(&bytes)?;
     let result = result.get("result").ok_or_else(|| laravel::abort(502))?;
-    Ok(result.get("structuredContent").unwrap_or(&result["content"]).clone())
+    let content = result.get("structuredContent").unwrap_or(&result["content"]).clone();
+    Ok((content, result["isError"] == true))
 }

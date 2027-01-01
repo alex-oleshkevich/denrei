@@ -253,6 +253,7 @@ export type CommandContext = {
         tab?: PlanTab
         openTab?(tab: PlanTab): void
         rename?(): void
+        pickProject?(): void
         remove(): void
     }
     newPlan?: { startEmpty(): void; isGrilled: boolean; toggleGrill(): void }

@@ -146,6 +146,40 @@ async fn a_plan_is_invisible_without_access(app: Application) {
     assert_eq!(seen, json!([]));
 }
 
+// The project of a plan is chosen from the projects the caller reaches.
+// GIVEN a plan of project PAY and a key limited to PAY
+// WHEN the key asks to move the plan to project WEB, and then the owner asks
+// THEN the key gets 422 and the plan stays in PAY
+// AND the owner moves it
+#[laravel::test]
+async fn a_plan_moves_only_to_a_project_the_caller_reaches(app: Application) {
+    let plan = a_plan(&app).await;
+    let web = a_project(&app, "acme", &plan.owner, "WEB").await;
+    let key: Value = app
+        .post("/api/workspaces/acme/connections")
+        .json(json!({ "name": "CI", "scope": "write", "project_ids": [plan.project["project_id"]] }))
+        .acting_as(&plan.owner)
+        .await
+        .assert_created()
+        .json();
+    let body = json!({ "project_id": web["project_id"] });
+
+    app.patch(&plan.url)
+        .header("Authorization", format!("Bearer {}", text(&key, "token")))
+        .json(body.clone())
+        .await
+        .assert_unprocessable();
+
+    let moved: Value = app
+        .patch(&plan.url)
+        .json(body)
+        .acting_as(&plan.owner)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(moved["project"]["project_id"], web["project_id"]);
+}
+
 async fn undo(app: &Application, plan: &Plan, batch: &Value) -> Value {
     send(app, plan, "/create/undo", json!({ "batch": batch })).await
 }

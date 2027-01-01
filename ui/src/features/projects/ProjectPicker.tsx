@@ -14,7 +14,9 @@ const NO_PROJECT_VALUE = "__no_project"
 
 export type AllProjectsRow = { selected: boolean; onPick: () => void }
 
-export type ProjectPickerProps = PickerBaseProps & {
+export type ProjectPickerProps = Omit<PickerBaseProps, "children"> & {
+    /** The trigger. Left out for a picker that a command opens. */
+    children?: PickerBaseProps["children"]
     projects: readonly ProjectData[]
     allProjects?: AllProjectsRow
     /** Offers a first row that picks no project, as the project id "". */
