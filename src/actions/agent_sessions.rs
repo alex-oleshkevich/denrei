@@ -408,6 +408,45 @@ async fn assistant_provider(
     Ok(provider_id)
 }
 
+async fn session_agent_settings(
+    workspace_id: Uuid,
+    agent_id: Uuid,
+    input: &NewSession,
+) -> laravel::Result<Option<AgentSetting>> {
+    if input.provider_id.is_some() {
+        invalid!(agent_id => "Choose either a runner or an Assistant provider.");
+    }
+    let key = RunnerKey {
+        workspace_id,
+        user_id: agent_id,
+    };
+    let effort = input.effort.present().and_then(Option::as_deref);
+    check_options(&key, None, (None, None), input.model.as_deref(), effort).await?;
+    let Some(agent) = find_active_agent(workspace_id, agent_id).await? else {
+        invalid!(agent_id => "The agent does not exist in this workspace.");
+    };
+    let settings = agent_setting(workspace_id, agent_id).await?;
+    if settings.as_ref().is_some_and(|setting| setting.provider_id.is_some()) {
+        if input.loop_id.is_none() {
+            invalid!(agent_id => "Choose a provider and model instead.");
+        }
+        return Ok(settings);
+    }
+
+    let runner = Runner::first_where(Runner::workspace_id.eq(workspace_id) & Runner::user_id.eq(agent_id)).await?;
+    let Some(runner) = runner else {
+        if input.loop_id.is_some() {
+            return Err(laravel::abort_with(409, format!("{} has no runner.", agent.name)));
+        }
+        invalid!(agent_id => "The agent has no runner.");
+    };
+    if input.loop_id.is_some() && runner.status != "online" {
+        return Err(laravel::abort_with(409, format!("{} is offline.", agent.name)));
+    }
+
+    Ok(settings)
+}
+
 pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession) -> laravel::Result<Uuid> {
     let first_line = first_line(&input.text)?;
     let title = input.title.clone().unwrap_or(first_line);
@@ -427,36 +466,9 @@ pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession)
             None => None,
         };
         let (agent_id, provider_id, model, effort) = if let Some(agent_id) = input.agent_id {
-            if input.provider_id.is_some() {
-                invalid!(agent_id => "Choose either a runner or an Assistant provider.");
-            }
-            let key = RunnerKey {
-                workspace_id,
-                user_id: agent_id,
-            };
+            let settings = session_agent_settings(workspace_id, agent_id, &input).await?;
             let effort = input.effort.present().cloned().flatten();
-            check_options(&key, None, (None, None), input.model.as_deref(), effort.as_deref()).await?;
-            let Some(agent) = find_active_agent(workspace_id, agent_id).await? else {
-                invalid!(agent_id => "The agent does not exist in this workspace.");
-            };
-            let settings = agent_setting(workspace_id, agent_id).await?;
             let provider_id = settings.as_ref().and_then(|s| s.provider_id);
-            if provider_id.is_some() && input.loop_id.is_none() {
-                invalid!(agent_id => "Choose a provider and model instead.");
-            }
-            if provider_id.is_none() {
-                let runner =
-                    Runner::first_where(Runner::workspace_id.eq(workspace_id) & Runner::user_id.eq(agent_id)).await?;
-                let Some(runner) = runner else {
-                    if input.loop_id.is_some() {
-                        return Err(laravel::abort_with(409, format!("{} has no runner.", agent.name)));
-                    }
-                    invalid!(agent_id => "The agent has no runner.");
-                };
-                if input.loop_id.is_some() && runner.status != "online" {
-                    return Err(laravel::abort_with(409, format!("{} is offline.", agent.name)));
-                }
-            }
             let model = input.model.or_else(|| settings.as_ref().and_then(|s| s.model.clone()));
             let effort = effort.or_else(|| settings.and_then(|s| s.effort));
             (agent_id, provider_id, model, effort)
