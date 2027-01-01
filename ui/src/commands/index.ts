@@ -34,6 +34,7 @@ export {
 } from "./registry"
 export {
     boundCommands,
+    CommandsEnabled,
     commandActions,
     getCommandContext,
     isCommandAvailable,

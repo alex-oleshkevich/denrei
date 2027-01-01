@@ -2,7 +2,16 @@ import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { MOBILE_QUERY } from "@denrei/kit/hooks/use-is-mobile"
 import { useTheme } from "@denrei/kit/theme"
 import { useNavigate, useParams, useRouteContext, useRouter } from "@tanstack/react-router"
-import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react"
+import {
+    createContext,
+    createElement,
+    useContext,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useSyncExternalStore,
+} from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { useSignOut } from "@/auth/mutations"
 import { useEmailOnAgentStop } from "@/auth/queries"
@@ -22,6 +31,7 @@ const SCOPE_RANK: Record<CommandScope, number> = {
     criterion: 0,
     page: 0,
     assistant: 0,
+    workArea: 0,
     epic: 0,
     loop: 0,
     plan: 0,
@@ -106,17 +116,21 @@ export function useBoundCommandIds(env: CommandEnv) {
     )
 }
 
+export const CommandsEnabled = createContext(true)
+
 export function usePageCommandContext(ctx: CommandContext, layer: "screen" | "shell" = "screen") {
+    const enabled = useContext(CommandsEnabled)
     const ref = useRef(ctx)
     useLayoutEffect(() => {
         ref.current = ctx
         notifyPages()
     })
     useEffect(() => {
+        if (!enabled) return
         const mounted = layer === "shell" ? mountedShells : mountedPages
         trackPage(ref, true, mounted)
         return () => trackPage(ref, false, mounted)
-    }, [layer])
+    }, [layer, enabled])
 }
 
 export function useCommandEnv(): CommandEnv {

@@ -122,9 +122,14 @@ pub enum ProjectScope {
     #[default]
     All,
     Only(Vec<Uuid>),
+    NoProject,
 }
 
 impl ProjectScope {
+    pub(crate) fn only_home(project_id: Option<Uuid>) -> Self {
+        project_id.map_or(Self::NoProject, |id| Self::Only(vec![id]))
+    }
+
     pub fn of(project_ids: Option<&Json<Vec<Uuid>>>) -> Self {
         project_ids.map_or(Self::All, |ids| Self::Only(ids.0.clone()))
     }
@@ -133,13 +138,14 @@ impl ProjectScope {
         match self {
             Self::All => true,
             Self::Only(ids) => ids.contains(&project_id),
+            Self::NoProject => false,
         }
     }
 
     pub fn allows_home(&self, project_id: Option<Uuid>) -> bool {
         match project_id {
             Some(project_id) => self.allows(project_id),
-            None => *self == Self::All,
+            None => matches!(self, Self::All | Self::NoProject),
         }
     }
 
@@ -147,6 +153,7 @@ impl ProjectScope {
         match self {
             Self::All => None,
             Self::Only(ids) => Some(ids.clone()),
+            Self::NoProject => Some(Vec::new()),
         }
     }
 
@@ -154,6 +161,7 @@ impl ProjectScope {
         match self {
             Self::All => (true, String::new()),
             Self::Only(ids) => (false, ids.iter().map(Uuid::to_string).collect::<Vec<_>>().join(",")),
+            Self::NoProject => (false, String::new()),
         }
     }
 }

@@ -164,6 +164,7 @@ pub struct SessionSummary {
 pub struct SessionDetail {
     #[serde(flatten)]
     summary: SessionSummary,
+    plan_id: Option<Uuid>,
     quotas: Option<Value>,
     steps: [Value; 0],
     commands: [Value; 0],
@@ -254,6 +255,7 @@ pub async fn session_summary(workspace_id: Uuid, session_id: Uuid) -> laravel::R
 
 pub async fn session_detail(session: AgentSession) -> laravel::Result<SessionDetail> {
     let workspace_id = session.workspace_id;
+    let plan_id = session.plan_id;
     let quotas = Runner::first_where(Runner::workspace_id.eq(workspace_id) & Runner::user_id.eq(session.agent_id))
         .await?
         .and_then(|runner| {
@@ -279,6 +281,7 @@ pub async fn session_detail(session: AgentSession) -> laravel::Result<SessionDet
 
     Ok(SessionDetail {
         summary,
+        plan_id,
         quotas,
         steps: [],
         commands: [],
@@ -350,6 +353,15 @@ pub async fn agent_choices(workspace_id: Uuid, session_id: Option<Uuid>) -> lara
 }
 
 pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession) -> laravel::Result<Uuid> {
+    let (session_id, _) = start_session_with_prompt(workspace_id, user_id, input).await?;
+    Ok(session_id)
+}
+
+pub(crate) async fn start_session_with_prompt(
+    workspace_id: Uuid,
+    user_id: Uuid,
+    input: NewSession,
+) -> laravel::Result<(Uuid, Option<Uuid>)> {
     let first_line = first_line(&input.text)?;
     let title = input.title.clone().unwrap_or(first_line);
     if let Some(project_id) = input.project_id {
@@ -429,7 +441,7 @@ pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession)
             notify_runner(tx, &key).await?;
         }
 
-        Ok(session.id)
+        Ok((session.id, provider_id.map(|_| entry.id)))
     })
     .await
 }
@@ -601,7 +613,15 @@ pub async fn change_prompt(
                 json!(is_direct_text && User::find_or_fail(editor_id).await?.kind == UserKind::Human);
             detach_files_from_entry(entry.id, &file_ids).await?;
             attach_files_to_entry(entry.id, &files).await?;
-            for field in [PLAN_ITEM_IDS, PAGE_ID, SELECTED_TEXT, QUESTION, "is_delegation"] {
+            for field in [
+                PLAN_ITEM_IDS,
+                PAGE_ID,
+                SELECTED_TEXT,
+                QUESTION,
+                "is_delegation",
+                "plan_project_id",
+                "attached_plan_id",
+            ] {
                 if let Some(value) = entry.body.get(field) {
                     body[field] = value.clone();
                 }
@@ -1839,6 +1859,7 @@ async fn entry_views(entries: Vec<SessionEntry>) -> laravel::Result<Vec<Value>> 
                 SessionEntryKind::Prompt => {
                     view.remove("usage_recorded");
                     view.remove("tool_write_started");
+                    view.remove("plan_project_id");
                     view.remove("pull_request");
                     view.remove("is_delegation");
                     view.remove(QUESTION);

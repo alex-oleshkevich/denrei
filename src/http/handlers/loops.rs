@@ -115,6 +115,7 @@ pub async fn run(
 
     Ok(Created(SessionStarted {
         session_id: run_loop(workspace.id, &user, loop_id).await?,
+        prompt_entry_id: None,
     }))
 }
 

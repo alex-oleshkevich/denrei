@@ -73,6 +73,7 @@ pub enum Origin {
     Prompt {
         plan_id: Option<Uuid>,
         prompt_entry_id: Uuid,
+        plan_project_id: Option<Uuid>,
     },
     /// All sessions of an agent on a runner share one token, so its running chat of the plan stands for the call.
     Runner,
@@ -97,6 +98,7 @@ pub(super) async fn running_prompt(author: &Author, plan_id: Uuid) -> laravel::R
         Origin::Prompt {
             plan_id: own_plan_id,
             prompt_entry_id,
+            ..
         } => return Ok((own_plan_id == Some(plan_id)).then_some(prompt_entry_id)),
         Origin::Outside => return Ok(None),
         Origin::Runner => {}
@@ -255,6 +257,10 @@ pub async fn recorded<T>(
     let write = Box::pin(write);
     db::transaction(async |tx| {
         lock_workspace(author.workspace_id).await?;
+        if let Origin::Prompt { plan_project_id, .. } = author.origin {
+            let scope = ProjectScope::only_home(plan_project_id);
+            find_plan(author.workspace_id, plan_id, &scope, false).await?;
+        }
         let mut mockup_ids: Vec<Uuid> = mockup_id.into_iter().collect();
         let before = snapshot(plan_id, &mockup_ids).await?;
         let reply = write.await?;
@@ -272,18 +278,18 @@ pub async fn chat_plan(author: &Author, project_id: Option<Uuid>) -> laravel::Re
     let Author {
         workspace_id, agent_id, ..
     } = *author;
-    let prompt_entry_id = match author.origin {
+    match author.origin {
         Origin::Outside => return Ok(None),
-        Origin::Runner => None,
-        Origin::Prompt { prompt_entry_id, .. } => Some(prompt_entry_id),
-    };
+        Origin::Prompt { plan_id, .. } => return Ok(plan_id),
+        Origin::Runner => {}
+    }
 
     db::query!(
         "SELECT p.id FROM agent_sessions s JOIN plans p ON p.id = s.plan_id AND p.deleted_at IS NULL \
          JOIN session_entries e ON e.workspace_id = s.workspace_id AND e.session_id = s.id \
          WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.closed_at IS NULL \
          AND s.status IN ('running', 'asking') AND p.project_id IS NOT DISTINCT FROM {project_id} \
-         AND e.kind = 'prompt' AND e.sent_at IS NOT NULL AND e.id = COALESCE({prompt_entry_id}, e.id) \
+         AND e.kind = 'prompt' AND e.sent_at IS NOT NULL \
          ORDER BY e.sent_at DESC, e.id DESC LIMIT 1"
     )
     .scalar::<Uuid>()
